@@ -15,7 +15,7 @@ export function BackButton() {
       title={t("common.back")}
       aria-label={t("common.back")}
     >
-      <Icon icon="solar:alt-arrow-left-linear" className="h-5 w-5" />
+      <Icon icon="solar:arrow-left-bold" className="h-5 w-5" />
     </button>
   );
 }

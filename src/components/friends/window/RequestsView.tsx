@@ -126,7 +126,7 @@ const RequestRow = memo(function RequestRow({
         <div className="flex gap-1.5">
           <RequestAction
             tone="group-hover:text-red-400"
-            icon="solar:close-circle-linear"
+            icon="solar:close-circle-bold"
             label={t("common.deny")}
             busy={busy === "deny"}
             disabled={!!busy}
@@ -134,7 +134,7 @@ const RequestRow = memo(function RequestRow({
           />
           <RequestAction
             tone="group-hover:text-green-400"
-            icon="solar:check-circle-linear"
+            icon="solar:check-circle-bold"
             label={t("common.accept")}
             busy={busy === "accept"}
             disabled={!!busy}
@@ -144,7 +144,7 @@ const RequestRow = memo(function RequestRow({
       ) : (
         <RequestAction
           tone="group-hover:text-white"
-          icon="solar:close-circle-linear"
+          icon="solar:close-circle-bold"
           label={t("friends.cancel_request")}
           busy={!!busy}
           disabled={!!busy}
