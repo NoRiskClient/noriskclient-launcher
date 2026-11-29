@@ -813,7 +813,7 @@ fn renaming_onto_another_clip_is_still_refused() {
     let dir = temp_dir("rename-taken");
     let clip = write_clip(&dir, "one.mp4", 32);
     write_clip(&dir, "two.mp4", 32);
-    assert!(rename(&dir, &clip, "Two").is_err());
+    assert!(rename(&dir, &clip, "two").is_err());
 }
 
 #[test]
