@@ -1,10 +1,12 @@
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore } from "../../../store/friends-store";
+import { POPOUT_CHAT_UUID } from "./popout";
 
 export function BackButton() {
   const { t } = useTranslation();
   const openView = useFriendsStore((s) => s.openView);
+  if (POPOUT_CHAT_UUID) return null;
   return (
     <button
       type="button"

@@ -157,7 +157,7 @@ type OpenFriendMenu = (friend: FriendsFriendUser, event: MouseEvent<HTMLElement>
 function useFriendMenu() {
   const { t } = useTranslation();
   const openChat = useFriendsStore((s) => s.openChat);
-  const { busy, togglePing, remove, copy, confirmDialog } = useFriendActions();
+  const { busy, togglePing, remove, copy, popOut, confirmDialog } = useFriendActions();
   const { menu, open, close } = useCardContextMenu<FriendsFriendUser>();
 
 
@@ -166,6 +166,12 @@ function useFriendMenu() {
   const items: ContextMenuItem<FriendsFriendUser>[] = friend
     ? [
         { id: "chat", label: t("friends.menu.open_chat"), icon: "solar:chat-line-bold", onClick: openChat },
+        {
+          id: "popout",
+          label: t("friends.menu.pop_out"),
+          icon: "solar:square-arrow-right-up-bold",
+          onClick: popOut,
+        },
         {
           id: "ping",
           label: t(friend.pingEnabled ? "friends.ping_disable" : "friends.ping_enable"),

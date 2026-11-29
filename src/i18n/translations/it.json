@@ -1111,6 +1111,7 @@
   "friends.unavailable_body": "Assicurati di aver effettuato l'accesso con un account Minecraft, poi riprova.",
   "friends.remove_friend": "Rimuovi amico",
   "friends.menu.open_chat": "Apri chat",
+  "friends.menu.pop_out": "Apri in una finestra",
   "friends.menu.copy_server": "Copia indirizzo server",
   "friends.menu.copy_name": "Copia nome",
   "friends.menu.copy_uuid": "Copia UUID",

@@ -1120,6 +1120,7 @@
   "friends.unavailable_body": "पक्का करें कि आप Minecraft खाते से साइन इन हैं, फिर दोबारा कोशिश करें।",
   "friends.remove_friend": "मित्र हटाएं",
   "friends.menu.open_chat": "चैट खोलें",
+  "friends.menu.pop_out": "अलग विंडो में खोलें",
   "friends.menu.copy_server": "सर्वर पता कॉपी करें",
   "friends.menu.copy_name": "नाम कॉपी करें",
   "friends.menu.copy_uuid": "UUID कॉपी करें",

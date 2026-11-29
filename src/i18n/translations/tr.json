@@ -1111,6 +1111,7 @@
   "friends.unavailable_body": "Bir Minecraft hesabıyla giriş yaptığından emin ol ve tekrar dene.",
   "friends.remove_friend": "Arkadaşı Kaldır",
   "friends.menu.open_chat": "Sohbeti aç",
+  "friends.menu.pop_out": "Ayrı pencerede aç",
   "friends.menu.copy_server": "Sunucu adresini kopyala",
   "friends.menu.copy_name": "Adı kopyala",
   "friends.menu.copy_uuid": "UUID'yi kopyala",

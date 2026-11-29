@@ -313,3 +313,8 @@ pub async fn remove_message_reaction(
 pub async fn open_friends_window(app: tauri::AppHandle) -> Result<(), CommandError> {
     crate::utils::friends_window::open(&app).await.map_err(CommandError::from)
 }
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn open_chat_window(app: tauri::AppHandle, friend_uuid: uuid::Uuid) -> Result<(), CommandError> {
+    crate::utils::friends_window::open_chat(&app, friend_uuid).await.map_err(CommandError::from)
+}

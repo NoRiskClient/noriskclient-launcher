@@ -5,10 +5,11 @@ import { BackButton } from "../BackButton";
 import { PlayerAvatar } from "../PlayerAvatar";
 import { isOnlineState, statusMeta } from "../status";
 import { useFriendActions } from "../useFriendActions";
+import { POPOUT_CHAT_UUID } from "../popout";
 
 export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
-  const { busy, togglePing, remove, confirmDialog } = useFriendActions();
+  const { busy, togglePing, remove, popOut, confirmDialog } = useFriendActions();
   const online = isOnlineState(friend.state);
   const status = statusMeta(friend.state);
 
@@ -57,6 +58,20 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
         >
           <Icon icon="solar:user-minus-bold" className="h-4 w-4" />
         </button>
+        {!POPOUT_CHAT_UUID && (
+          <>
+            <span className="mx-1.5 h-4 w-px" style={{ backgroundColor: "var(--fw-line-strong)" }} />
+            <button
+              type="button"
+              className="fw-icon-btn"
+              onClick={() => popOut(friend)}
+              title={t("friends.menu.pop_out")}
+              aria-label={t("friends.menu.pop_out")}
+            >
+              <Icon icon="solar:square-arrow-right-up-bold" className="h-4 w-4" />
+            </button>
+          </>
+        )}
       </div>
 
       {confirmDialog}

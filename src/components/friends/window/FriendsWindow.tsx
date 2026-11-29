@@ -18,6 +18,7 @@ import { useLauncherAdsStore } from "../../../store/launcher-ads-store";
 import { BackgroundEffect } from "../../effects/BackgroundEffect";
 import { useBackgroundEffectStore } from "../../../store/background-effect-store";
 import { useQualitySettingsStore } from "../../../store/quality-settings-store";
+import { POPOUT_CHAT_UUID } from "./popout";
 import "./friends-window.css";
 
 const SYNCED_STORES = [useThemeStore, useBackgroundEffectStore, useQualitySettingsStore];
@@ -34,6 +35,9 @@ export function FriendsWindow() {
   const [refreshing, setRefreshing] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const railFits = useRailFits();
+  const popoutFriend = useFriendsStore((s) =>
+    POPOUT_CHAT_UUID ? s.friends.find((f) => f.uuid.toLowerCase() === POPOUT_CHAT_UUID.toLowerCase()) ?? null : null,
+  );
 
   const lastRefreshAt = useRef(0);
   const refreshAll = useCallback(async ({ force = true, manual = false } = {}) => {
@@ -44,11 +48,11 @@ export function FriendsWindow() {
     if (manual) setRefreshing(true);
     try {
       await friends.loadCurrentUser();
-      await Promise.all([
-        friends.loadFriends(force),
-        friends.loadPendingRequests(),
-        useChatStore.getState().loadChats(),
-      ]);
+      await Promise.all(
+        POPOUT_CHAT_UUID
+          ? [friends.loadFriends(force)]
+          : [friends.loadFriends(force), friends.loadPendingRequests(), useChatStore.getState().loadChats()],
+      );
     } finally {
       if (manual) setRefreshing(false);
     }
@@ -60,7 +64,7 @@ export function FriendsWindow() {
     theme.applyBorderRadiusToDOM();
     useFontStore.getState().applyFontToDOM();
     void useMinecraftAuthStore.getState().initializeAccounts();
-    void useLauncherAdsStore.getState().refresh();
+    if (!POPOUT_CHAT_UUID) void useLauncherAdsStore.getState().refresh();
 
     const onStorage = (e: StorageEvent) => {
       const store = SYNCED_STORES.find((s) => s.persist.getOptions().name === e.key);
@@ -83,6 +87,10 @@ export function FriendsWindow() {
       void unlisten.then((fn) => fn());
     };
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (POPOUT_CHAT_UUID && hasLoadedFriends && !popoutFriend) void getCurrentWindow().close();
+  }, [hasLoadedFriends, popoutFriend]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -108,13 +116,19 @@ export function FriendsWindow() {
 
   return (
     <div className="fw-root relative flex h-screen flex-col overflow-hidden">
-      <div className="pointer-events-none absolute inset-0">
-        <BackgroundEffect />
-      </div>
+      {!POPOUT_CHAT_UUID && (
+        <div className="pointer-events-none absolute inset-0">
+          <BackgroundEffect />
+        </div>
+      )}
       <FriendsTitlebar onRefresh={() => void refreshAll({ manual: true })} refreshing={refreshing} />
 
       {unavailable ? (
         <Unavailable message={error} onRetry={() => void refreshAll({ manual: true })} />
+      ) : POPOUT_CHAT_UUID ? (
+        <div className="relative z-10 flex min-h-0 flex-1">
+          {popoutFriend && <ChatView key={popoutFriend.uuid} friend={popoutFriend} />}
+        </div>
       ) : (
         <div className="relative z-10 flex min-h-0 flex-1">
           <FriendsListPane

@@ -31,3 +31,26 @@ pub async fn open(app: &AppHandle) -> Result<()> {
 
     Ok(())
 }
+
+pub async fn open_chat(app: &AppHandle, friend_uuid: uuid::Uuid) -> Result<()> {
+    let _opening = OPENING.lock().await;
+    let label = format!("chat_{}", friend_uuid.simple());
+
+    if let Some(window) = app.get_window(&label) {
+        crate::utils::window_focus::bring_to_front(&window)
+            .map_err(|e| AppError::Other(format!("Failed to bring the chat window to front: {e}")))?;
+        return Ok(());
+    }
+
+    let url = format!("friends-window.html?chat={friend_uuid}");
+    WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+        .title("Chat")
+        .inner_size(420.0, 640.0)
+        .min_inner_size(320.0, 400.0)
+        .decorations(false)
+        .visible(false)
+        .build()
+        .map_err(|e| AppError::Other(format!("Failed to open the chat window: {e}")))?;
+
+    Ok(())
+}

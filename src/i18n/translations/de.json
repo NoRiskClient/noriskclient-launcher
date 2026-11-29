@@ -1085,6 +1085,7 @@
   "friends.unavailable_body": "Stelle sicher, dass du mit einem Minecraft-Konto angemeldet bist, und versuche es erneut.",
   "friends.remove_friend": "Freund entfernen",
   "friends.menu.open_chat": "Chat öffnen",
+  "friends.menu.pop_out": "In eigenem Fenster öffnen",
   "friends.menu.copy_server": "Serveradresse kopieren",
   "friends.menu.copy_name": "Namen kopieren",
   "friends.menu.copy_uuid": "UUID kopieren",

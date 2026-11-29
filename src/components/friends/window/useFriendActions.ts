@@ -4,6 +4,7 @@ import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-
 import { toast } from "../../ui/GlobalToaster";
 import { translateApiError } from "../../../utils/nrc-error-translations";
 import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
+import { openChatWindow } from "../../../services/friends-window-service";
 
 export function useFriendActions() {
   const { t } = useTranslation();
@@ -51,5 +52,8 @@ export function useFriendActions() {
       () => toast.error(t("friends.copy_failed")),
     );
 
-  return { busy, togglePing, remove, copy, confirmDialog };
+  const popOut = (friend: FriendsFriendUser) =>
+    openChatWindow(friend.uuid).catch((e) => toast.error(translateApiError(e)));
+
+  return { busy, togglePing, remove, copy, popOut, confirmDialog };
 }

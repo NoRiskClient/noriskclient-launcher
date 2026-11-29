@@ -1290,6 +1290,7 @@
   "friends.unavailable_body": "Убедитесь, что вы вошли в аккаунт Minecraft, и попробуйте снова.",
   "friends.remove_friend": "Удалить друга",
   "friends.menu.open_chat": "Открыть чат",
+  "friends.menu.pop_out": "Открыть в отдельном окне",
   "friends.menu.copy_server": "Скопировать адрес сервера",
   "friends.menu.copy_name": "Скопировать имя",
   "friends.menu.copy_uuid": "Скопировать UUID",
