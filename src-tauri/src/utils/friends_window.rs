@@ -17,7 +17,7 @@ pub async fn open(app: &AppHandle) -> Result<()> {
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("friends-window.html".into()))
         .title("Friends")
         .inner_size(1240.0, 720.0)
-        .min_inner_size(760.0, 520.0)
+        .min_inner_size(360.0, 480.0)
         .decorations(false)
         .center()
         .visible(false)
