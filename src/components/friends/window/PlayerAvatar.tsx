@@ -36,7 +36,7 @@ export const PlayerAvatar = memo(function PlayerAvatar({
       style={{ width: size, height: size }}
     >
       {url ? (
-        <img src={url} alt="" draggable={false} />
+        <img className="mc-head" src={url} alt="" draggable={false} />
       ) : (
         <span className="fw-avatar-fallback" style={{ fontSize: Math.round(size * 0.42) }}>
           {name?.charAt(0).toUpperCase() ?? ""}

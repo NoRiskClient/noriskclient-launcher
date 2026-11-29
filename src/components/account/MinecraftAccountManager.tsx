@@ -281,7 +281,7 @@ function AccountItem({
     >
       <div className="flex items-center gap-2 min-w-0 flex-grow p-2">
         <div
-          className="relative overflow-hidden border border-white/20 flex items-center justify-center bg-black/50 flex-shrink-0 rounded-sm"
+          className="relative flex items-center justify-center flex-shrink-0"
           style={{
             width: isDropdownItem ? '32px' : '40px',
             height: isDropdownItem ? '32px' : '40px',

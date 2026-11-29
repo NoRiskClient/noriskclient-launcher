@@ -436,7 +436,7 @@ export function ProfileCardV2({
                 <img
                   src={preferredAccountAvatarUrl}
                   alt={preferredAccount.username}
-                  className="absolute bottom-1.5 right-1.5 z-10 w-6 h-6 rounded-sm drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)] pointer-events-none transition-[filter] group-hover:brightness-50"
+                  className="absolute bottom-1.5 right-1.5 z-10 mc-head w-6 h-6 pointer-events-none transition-[filter] group-hover:brightness-50"
                   style={{ imageRendering: 'pixelated' }}
                 />
               </Tooltip>
