@@ -8,7 +8,7 @@ import { useSettingsModalStore } from "../../store/settings-modal-store";
 import { cn } from "../../lib/utils";
 import { toast } from "react-hot-toast";
 import { ActionButton } from ".././ui/ActionButton";
-import { Modal } from ".././ui/Modal";
+import { SettingsShell, useSettingsShellSearch } from ".././ui/settings/SettingsShell";
 import { SearchWithFilters } from ".././ui/SearchWithFilters";
 import { SettingsSearchContext } from ".././ui/settings/SettingsSearchContext";
 import { openLauncherDirectory } from "../../services/tauri-service";
@@ -70,19 +70,11 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
 
   const adSettingsAvailable = useAdSettings();
   const [activeSection, setActiveSection] = useState<string | null>(null);
-  const [sidebarSearch, setSidebarSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedSearch(sidebarSearch), 150);
-    return () => clearTimeout(id);
-  }, [sidebarSearch]);
-  const sidebarQuery = debouncedSearch.trim().toLowerCase();
+  const search = useSettingsShellSearch();
+  const sidebarQuery = search.query;
 
   useEffect(() => { setDiscordState("Configuring Settings"); }, []);
 
-  useEffect(() => {
-    if (contentRef.current) contentRef.current.scrollTop = 0;
-  }, [activeTab, sidebarQuery]);
 
 
   const sectionDefs: Record<SettingsTabId, { id: string; label: string }[]> = {
@@ -139,10 +131,6 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
 
   const tabConfig = onlyTab ? allTabs.filter((tab) => tab.id === onlyTab) : allTabs;
 
-  const selectTab = (id: SettingsTabId) => {
-    setSidebarSearch("");
-    setActiveTab(id);
-  };
   const contentRef = useRef<HTMLDivElement>(null);
   const sidebarListRef = useRef<HTMLDivElement>(null);
   const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -292,7 +280,7 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
     }
   }, [tempConfig, config, autoSaveConfig]);
 
-  const renderTabContent = () => {
+  const renderTabContent = (tab: SettingsTabId) => {
     if (loading) {
       return (
         <div className="flex items-center justify-center h-64">
@@ -356,36 +344,15 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
       advanced: <AdvancedTab />,
     };
 
-    if (sidebarQuery && !onlyTab) {
-      const order: SettingsTabId[] = ["general", "appearance", "ads", "advanced"];
-      const ordered = [activeTab, ...order.filter((id) => id !== activeTab)].filter(
-        (id) => bodyOf[id],
-      ) as SettingsTabId[];
-      return (
-        <div className="space-y-6">
-          {ordered.map((id) => (
-            <Fragment key={id}>{bodyOf[id]}</Fragment>
-          ))}
-        </div>
-      );
-    }
-
-    if (activeTab === "debug") return <DebugSection />;
-    return bodyOf[activeTab] ?? null;
+    if (tab === "debug") return <DebugSection />;
+    return bodyOf[tab] ?? null;
   };
 
   return (
-    <Modal
+    <SettingsShell
       title={onlyTab ? tabConfig[0]?.label ?? t("nav.settings") : t("nav.settings")}
-      titleIcon={
-        <Icon
-          icon={onlyTab ? tabConfig[0]?.icon ?? "solar:settings-bold" : "solar:settings-bold"}
-          className="w-8 h-8"
-        />
-      }
+      titleIcon={onlyTab ? tabConfig[0]?.icon ?? "solar:settings-bold" : "solar:settings-bold"}
       onClose={onClose}
-      width="xl"
-      className="!max-w-6xl h-[85vh] min-h-[600px] flex flex-col"
       headerActions={
         <ActionButton
           id="open-directory"
@@ -404,96 +371,44 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
           }}
         />
       }
-    >
-      <div className="flex h-full p-4 gap-2">
-        <div className="w-64 flex flex-col flex-shrink-0">
-          <div className="px-1 pb-3">
-            <SearchWithFilters
-              placeholder={t("common.search")}
-              searchValue={sidebarSearch}
-              onSearchChange={setSidebarSearch}
-              showSort={false}
-              showFilter={false}
-              compact
-              className="w-full"
-            />
-          </div>
-          <div ref={sidebarListRef} className="space-y-0 flex-1 overflow-y-auto custom-scrollbar">
-            {tabConfig.map((tab) => {
-              const isActive = activeTab === tab.id;
+      tabs={tabConfig}
+      activeTab={activeTab}
+      onSelectTab={(id) => setActiveTab(id as SettingsTabId)}
+      renderTabExtra={(tab) =>
+        !sidebarQuery &&
+        tab.children && (
+          <div className="flex flex-col mt-1 ml-5 border-l border-white/10">
+            {tab.children.map((child) => {
+              const childActive = activeSection === child.id;
               return (
-                <div key={tab.id}>
-                  <button
-                    className={cn(
-                      "w-full text-left px-3 py-2.5 rounded-lg transition-colors border-0 outline-none flex items-center gap-3",
-                      isActive
-                        ? "text-white"
-                        : "bg-transparent text-white/60 hover:bg-white/5 hover:text-white/90",
-                    )}
-                    style={isActive ? { backgroundColor: `${accentColor.value}26` } : undefined}
-                    onClick={() => selectTab(tab.id)}
-                  >
-                    <Icon
-                      icon={tab.icon}
-                      className="w-6 h-6 transition-colors duration-200"
-                      style={{ color: isActive ? accentColor.value : undefined }}
-                    />
-                    <span
-                      className={cn(
-                        "font-smallcaps text-lg transition-colors duration-200",
-                        isActive && "font-medium",
-                      )}
-                    >
-                      {tab.label}
-                    </span>
-                  </button>
-
-                  {isActive && !sidebarQuery && tab.children && (
-                    <div className="flex flex-col mt-1 ml-5 border-l border-white/10">
-                      {tab.children.map((child) => {
-                        const childActive = activeSection === child.id;
-                        return (
-                          <button
-                            key={child.id}
-                            data-section-id={child.id}
-                            className={cn(
-                              "w-full text-left pl-4 pr-2 py-1.5 -ml-px border-l-2 outline-none font-smallcaps text-base transition-[color,border-color] duration-150",
-                              childActive
-                                ? "text-white"
-                                : "border-transparent text-white/40 hover:text-white/75",
-                            )}
-                            style={childActive ? { borderColor: accentColor.value } : undefined}
-                            onClick={() => scrollToSection(child.id)}
-                          >
-                            {child.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                <button
+                  key={child.id}
+                  data-section-id={child.id}
+                  className={cn(
+                    "w-full text-left pl-4 pr-2 py-1.5 -ml-px border-l-2 outline-none font-smallcaps text-base transition-[color,border-color] duration-150",
+                    childActive
+                      ? "text-white"
+                      : "border-transparent text-white/40 hover:text-white/75",
                   )}
-                </div>
+                  style={childActive ? { borderColor: accentColor.value } : undefined}
+                  onClick={() => scrollToSection(child.id)}
+                >
+                  {child.label}
+                </button>
               );
             })}
           </div>
-        </div>
-
-        <div className="flex items-center">
-          <div className="border-l border-white/10 mx-4 my-3 h-[85%]"></div>
-        </div>
-
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <div
-            ref={contentRef}
-            className="flex-1 py-2 px-5 overflow-y-auto overflow-x-hidden custom-scrollbar min-w-0"
-          >
-            <SettingsConfigProvider value={{ config, tempConfig, setTempConfig, saving }}>
-              <SettingsSearchContext.Provider value={sidebarQuery}>
-                {renderTabContent()}
-              </SettingsSearchContext.Provider>
-            </SettingsConfigProvider>
-          </div>
-        </div>
-      </div>
-    </Modal>
+        )
+      }
+      sidebarListRef={sidebarListRef}
+      contentRef={contentRef}
+      search={search}
+      searchableTabs={onlyTab || !config || !tempConfig ? [] : ["general", "appearance", "ads", "advanced"]}
+      renderTab={(id) => (
+        <SettingsConfigProvider value={{ config, tempConfig, setTempConfig, saving }}>
+          {renderTabContent(id as SettingsTabId)}
+        </SettingsConfigProvider>
+      )}
+    />
   );
 }

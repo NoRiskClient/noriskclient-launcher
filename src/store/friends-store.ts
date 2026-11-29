@@ -10,9 +10,7 @@ export interface FriendsFriendUser {
   state: OnlineState;
   server: string | null;
   pingEnabled: boolean | null;
-  /** Epoch milliseconds. */
   lastSeenAt?: number | null;
-  /** "DEFAULT" for players without a rank. */
   rank?: string | null;
   noriskPlus?: boolean;
   loginStreak?: LoginStreak | null;
@@ -21,7 +19,6 @@ export interface FriendsFriendUser {
 export interface LoginStreak {
   days: number;
   maxDays: number;
-  /** Last day the streak counted, as YYYY-MM-DD. */
   lastDay?: string | null;
 }
 
@@ -42,7 +39,7 @@ export interface FriendRequestUser {
   username: string;
 }
 
-export type FriendsView = "chat" | "requests" | "settings" | null;
+export type FriendsView = "chat" | "requests" | null;
 
 export interface FriendRequestWithUsers {
   id: string;
@@ -61,7 +58,6 @@ interface FriendsState {
   hasLoadedFriends: boolean;
   activeView: FriendsView;
   wsConnected: boolean;
-  notificationsEnabled: boolean;
   error: string | null;
   activeChatFriend: FriendsFriendUser | null;
   lastFetchedAt: number | null;
@@ -103,7 +99,6 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   hasLoadedFriends: false,
   activeView: null,
   wsConnected: false,
-  notificationsEnabled: true,
   error: null,
   activeChatFriend: null,
   lastFetchedAt: null,
@@ -118,7 +113,6 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
       return;
     }
 
-    // Only the first load shows skeletons; refreshes swap the list in place.
     set({ isLoading: !state.hasLoadedFriends, error: null });
     try {
       const friends = await invoke<FriendsFriendUser[]>('get_friends');
@@ -127,7 +121,6 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
         isLoading: false,
         hasLoadedFriends: true,
         lastFetchedAt: now,
-        // Keep the open chat in sync with the refreshed friend.
         activeChatFriend: s.activeChatFriend
           ? friends.find((f) => f.uuid === s.activeChatFriend?.uuid) ?? s.activeChatFriend
           : null,

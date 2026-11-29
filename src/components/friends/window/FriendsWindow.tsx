@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useFriendsStore } from "../../../store/friends-store";
 import { useChatStore } from "../../../store/chat-store";
-import { THEME_STORAGE_KEY, useThemeStore } from "../../../store/useThemeStore";
+import { useThemeStore } from "../../../store/useThemeStore";
 import { useFontStore } from "../../../store/font-store";
 import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
 import { FriendsTitlebar } from "./FriendsTitlebar";
@@ -12,13 +12,15 @@ import { CountBadge } from "./CountBadge";
 import { FriendsListPane } from "./FriendsListPane";
 import { ChatView } from "./chat/ChatView";
 import { RequestsView } from "./RequestsView";
-import { SettingsView } from "./SettingsView";
 import { FriendsRail } from "./rail/FriendsRail";
 import { useRailFits } from "./rail/useRailFits";
 import { useLauncherAdsStore } from "../../../store/launcher-ads-store";
+import { BackgroundEffect } from "../../effects/BackgroundEffect";
+import { useBackgroundEffectStore } from "../../../store/background-effect-store";
+import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import "./friends-window.css";
 
-/** The friends socket is disabled, so lists refresh on an interval and on focus. */
+const SYNCED_STORES = [useThemeStore, useBackgroundEffectStore, useQualitySettingsStore];
 const LIST_POLL_MS = 30_000;
 const MIN_REFRESH_GAP_MS = 3_000;
 
@@ -33,7 +35,6 @@ export function FriendsWindow() {
   const searchRef = useRef<HTMLInputElement>(null);
   const railFits = useRailFits();
 
-  // Background refreshes are silent and skipped right after another one.
   const lastRefreshAt = useRef(0);
   const refreshAll = useCallback(async ({ force = true, manual = false } = {}) => {
     const now = Date.now();
@@ -53,7 +54,6 @@ export function FriendsWindow() {
     }
   }, []);
 
-  // Launcher theme, kept in sync while open.
   useEffect(() => {
     const theme = useThemeStore.getState();
     theme.applyAccentColorToDOM();
@@ -63,7 +63,8 @@ export function FriendsWindow() {
     void useLauncherAdsStore.getState().refresh();
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === THEME_STORAGE_KEY) void useThemeStore.persist.rehydrate();
+      const store = SYNCED_STORES.find((s) => s.persist.getOptions().name === e.key);
+      if (store) void store.persist.rehydrate();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -106,21 +107,22 @@ export function FriendsWindow() {
   const unavailable = !currentUser && !!error && !refreshing;
 
   return (
-    <div className="fw-root flex h-screen flex-col overflow-hidden">
+    <div className="fw-root relative flex h-screen flex-col overflow-hidden">
+      <div className="pointer-events-none absolute inset-0">
+        <BackgroundEffect />
+      </div>
       <FriendsTitlebar onRefresh={() => void refreshAll({ manual: true })} refreshing={refreshing} />
 
       {unavailable ? (
         <Unavailable message={error} onRetry={() => void refreshAll({ manual: true })} />
       ) : (
-        <div className="flex min-h-0 flex-1">
+        <div className="relative z-10 flex min-h-0 flex-1">
           <FriendsListPane ref={searchRef} incomingCount={incoming.length} />
           <main className="flex min-w-0 flex-1">
             {activeView === "chat" && activeChatFriend ? (
               <ChatView key={activeChatFriend.uuid} friend={activeChatFriend} />
             ) : activeView === "requests" ? (
               <RequestsView incoming={incoming} outgoing={outgoing} />
-            ) : activeView === "settings" ? (
-              <SettingsView />
             ) : (
               <Welcome incomingCount={incoming.length} ready={hasLoadedFriends} />
             )}
@@ -154,7 +156,7 @@ function Welcome({ incomingCount, ready }: { incomingCount: number; ready: boole
 function Unavailable({ message, onRetry }: { message: string | null; onRetry: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="m-auto flex max-w-sm flex-col items-center px-6 text-center">
+    <div className="relative z-10 m-auto flex max-w-sm flex-col items-center px-6 text-center">
       <span className="fw-icon-tile mb-4">
         <Icon icon="solar:cloud-cross-bold" className="h-6 w-6" />
       </span>

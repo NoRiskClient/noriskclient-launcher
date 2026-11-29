@@ -6,14 +6,14 @@ import { toast } from "../../ui/GlobalToaster";
 import { translateApiError } from "../../../utils/nrc-error-translations";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { Popover } from "./Popover";
+import { SettingsModal } from "./SettingsModal";
 import { SELECTABLE_STATUSES, statusMeta } from "./status";
 
 export function SelfBar() {
   const { t } = useTranslation();
   const currentUser = useFriendsStore((s) => s.currentUser);
-  const activeView = useFriendsStore((s) => s.activeView);
-  const openView = useFriendsStore((s) => s.openView);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -46,8 +46,8 @@ export function SelfBar() {
       <button
         type="button"
         className="fw-icon-btn"
-        data-active={activeView === "settings"}
-        onClick={() => openView("settings")}
+        data-active={settingsOpen}
+        onClick={() => setSettingsOpen(true)}
         title={t("common.settings")}
         aria-label={t("common.settings")}
       >
@@ -58,6 +58,7 @@ export function SelfBar() {
         <div className="fw-label px-2.5 pb-1 pt-1.5">{t("friends.settings.status")}</div>
         {currentUser && <StatusOptions current={currentUser.state} onPicked={() => setMenuOpen(false)} />}
       </Popover>
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }
