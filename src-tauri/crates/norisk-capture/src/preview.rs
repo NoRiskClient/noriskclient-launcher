@@ -7,11 +7,40 @@ fn preview_dir() -> PathBuf {
     std::env::temp_dir().join("nrc-clip-preview")
 }
 
-fn fresh_preview_dir() -> Result<PathBuf> {
-    let dir = preview_dir();
-    let _ = std::fs::remove_dir_all(&dir);
+const STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+pub fn fresh_preview_dir() -> Result<PathBuf> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    let root = preview_dir();
+    sweep_stale(&root, STALE_AFTER);
+    let request = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = root.join(format!("{}-{request}", std::process::id()));
     std::fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
     Ok(dir)
+}
+
+pub fn sweep_stale(root: &Path, older_than: std::time::Duration) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > older_than);
+        if !stale {
+            continue;
+        }
+        let path = entry.path();
+        let _ = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
 }
 
 pub fn prepare(source: &Path, waveform_only: bool) -> Result<Vec<norisk_ipc::PreviewTrack>> {
@@ -72,7 +101,7 @@ pub fn prepare(source: &Path, waveform_only: bool) -> Result<Vec<norisk_ipc::Pre
     Ok(out)
 }
 
-fn write_wav(path: &Path, samples: &[f32], sample_rate: u32, channels: u16) -> Result<()> {
+pub fn write_wav(path: &Path, samples: &[f32], sample_rate: u32, channels: u16) -> Result<()> {
     let bytes_per_sample = 2u32;
     let data_len = samples.len() as u32 * bytes_per_sample;
     let byte_rate = sample_rate * channels as u32 * bytes_per_sample;
@@ -104,70 +133,4 @@ fn write_wav(path: &Path, samples: &[f32], sample_rate: u32, channels: u16) -> R
 
     std::fs::write(path, out)?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn parse_header(bytes: &[u8]) -> (u16, u32, u16, u32) {
-        let channels = u16::from_le_bytes([bytes[22], bytes[23]]);
-        let rate = u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]);
-        let bits = u16::from_le_bytes([bytes[34], bytes[35]]);
-        let data = u32::from_le_bytes([bytes[40], bytes[41], bytes[42], bytes[43]]);
-        (channels, rate, bits, data)
-    }
-
-    fn round_trip(samples: &[f32]) -> Vec<i16> {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let tag = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("nrc-wav-{tag}.wav"));
-        write_wav(&path, samples, 48_000, 2).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-
-        bytes[44..]
-            .chunks_exact(2)
-            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
-            .collect()
-    }
-
-    #[test]
-    fn the_header_says_what_the_file_holds() {
-        let path = std::env::temp_dir().join("nrc-wav-header.wav");
-        write_wav(&path, &[0.0; 8], 48_000, 2).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-
-        assert_eq!(&bytes[0..4], b"RIFF");
-        assert_eq!(&bytes[8..12], b"WAVE");
-        assert_eq!(parse_header(&bytes), (2, 48_000, 16, 16));
-        assert_eq!(bytes.len(), 44 + 16);
-    }
-
-    #[test]
-    fn silence_stays_silent() {
-        assert!(round_trip(&[0.0; 16]).iter().all(|s| *s == 0));
-    }
-
-    #[test]
-    fn the_loudest_sample_does_not_wrap_around() {
-        let out = round_trip(&[1.0, -1.0]);
-        assert_eq!(out[0], 32_767);
-        assert_eq!(out[1], -32_768);
-    }
-
-    #[test]
-    fn anything_past_full_scale_is_clamped_rather_than_wrapped() {
-        let out = round_trip(&[2.5, -2.5]);
-        assert_eq!(out[0], 32_767);
-        assert_eq!(out[1], -32_768);
-    }
-
-    #[test]
-    fn ordinary_samples_keep_their_level() {
-        let out = round_trip(&[0.5, -0.5]);
-        assert!((out[0] as f32 / 32_767.0 - 0.5).abs() < 0.001);
-        assert!((out[1] as f32 / 32_768.0 + 0.5).abs() < 0.001);
-    }
 }

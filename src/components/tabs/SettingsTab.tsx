@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { setDiscordState } from "../../utils/discordRpc";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { useClipSettingsSync } from "../../hooks/useClipSettingsSync";
+import { applyClipSettings } from "../../services/clip-service";
 import { isMacOS, supportsClips } from "../../utils/platform";
 
 type SettingsTabId = "general" | "appearance" | "clips" | "ads" | "advanced" | "debug";
@@ -39,6 +40,12 @@ const SETTINGS_TAB_IDS: SettingsTabId[] = [
 interface SettingsTabProps {
   onClose: () => void;
 }
+
+const applyChangedClips = async (before: LauncherConfig | null, saved: LauncherConfig) => {
+  if (JSON.stringify(before?.clips) !== JSON.stringify(saved.clips)) {
+    await applyClipSettings();
+  }
+};
 
 export function SettingsTab({ onClose }: SettingsTabProps) {
   const { t } = useTranslation();
@@ -139,6 +146,10 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const sidebarListRef = useRef<HTMLDivElement>(null);
   const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSaveRef = useRef<LauncherConfig | null>(null);
+  const savedConfigRef = useRef<LauncherConfig | null>(null);
+  const mountedRef = useRef(true);
+  savedConfigRef.current = config;
 
   useEffect(() => {
     if (!activeSection) return;
@@ -223,11 +234,19 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
       clearTimeout(autoSaveTimeoutRef.current);
     }
 
+    pendingSaveRef.current = configToSave;
     autoSaveTimeoutRef.current = setTimeout(async () => {
+      autoSaveTimeoutRef.current = null;
+      pendingSaveRef.current = null;
       setSaving(true);
       try {
+        const before = savedConfigRef.current;
         const updatedConfig =
           await ConfigService.setLauncherConfig(configToSave);
+        if (!mountedRef.current) {
+          await applyChangedClips(before, updatedConfig);
+          return;
+        }
         setConfig(updatedConfig);
         toast.success(t("settings.toast.auto_saved"), {
           duration: 2000,
@@ -246,6 +265,22 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const pending = pendingSaveRef.current;
+      if (!autoSaveTimeoutRef.current || !pending) return;
+      clearTimeout(autoSaveTimeoutRef.current);
+      autoSaveTimeoutRef.current = null;
+      pendingSaveRef.current = null;
+      const before = savedConfigRef.current;
+      ConfigService.setLauncherConfig(pending)
+        .then((saved) => applyChangedClips(before, saved))
+        .catch((err) => console.error("Failed to save settings on close:", err));
+    };
+  }, []);
 
   useEffect(() => {
     if (
