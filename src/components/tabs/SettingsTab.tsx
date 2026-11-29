@@ -41,6 +41,12 @@ interface SettingsTabProps {
   onClose: () => void;
 }
 
+const applyChangedClips = async (before: LauncherConfig | null, saved: LauncherConfig) => {
+  if (JSON.stringify(before?.clips) !== JSON.stringify(saved.clips)) {
+    await applyClipSettings();
+  }
+};
+
 export function SettingsTab({ onClose }: SettingsTabProps) {
   const { t } = useTranslation();
   const [config, setConfig] = useState<LauncherConfig | null>(null);
@@ -238,9 +244,7 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
         const updatedConfig =
           await ConfigService.setLauncherConfig(configToSave);
         if (!mountedRef.current) {
-          if (JSON.stringify(before?.clips) !== JSON.stringify(updatedConfig.clips)) {
-            await applyClipSettings();
-          }
+          await applyChangedClips(before, updatedConfig);
           return;
         }
         setConfig(updatedConfig);
@@ -273,11 +277,7 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
       pendingSaveRef.current = null;
       const before = savedConfigRef.current;
       ConfigService.setLauncherConfig(pending)
-        .then((saved) => {
-          if (JSON.stringify(before?.clips) !== JSON.stringify(saved.clips)) {
-            return applyClipSettings();
-          }
-        })
+        .then((saved) => applyChangedClips(before, saved))
         .catch((err) => console.error("Failed to save settings on close:", err));
     };
   }, []);
