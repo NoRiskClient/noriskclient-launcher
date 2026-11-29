@@ -8,7 +8,8 @@ import { parseMotdToHtml } from "../../../utils/motd-utils";
 import type { ServerInfo, ServerPingInfo } from "../../../types/minecraft";
 import { useRecentProfiles } from "./useRecentProfiles";
 import { displayAddress, quickJoinServers, serverDisplayName, type QuickJoinServer } from "./server-list";
-import { PixelImage, StatusDot, WidgetLoading, WidgetMessage, WidgetRow } from "./WidgetParts";
+import { ServerStatus } from "../../profiles/v3/shared/McServerRow";
+import { PixelImage, WidgetLoading, WidgetMessage, WidgetRow } from "./WidgetParts";
 
 const VISIBLE_SERVERS = 6;
 const NO_SERVERS: ServerInfo[] = [];
@@ -88,9 +89,9 @@ function ServerRow({ server, disabled, status, onJoin }: ServerRowProps) {
           <span className="max-w-[45%] font-minecraft text-[11px] text-white/60 truncate">{status}</span>
         ) : (
           !loading && (
-            <span className="flex items-center gap-1.5 font-minecraft text-[11px] tabular-nums text-white/40">
-              {reachable ? (ping.players_online ?? 0).toLocaleString() : t("rail_widgets.quick_join.offline")}
-              <StatusDot color={reachable ? "#4ade80" : "rgba(255,255,255,0.2)"} />
+            <span className="flex items-center gap-1.5 font-minecraft text-[11px] text-white/40">
+              {!reachable && t("rail_widgets.quick_join.offline")}
+              <ServerStatus ping={ping} failed={!reachable} />
             </span>
           )
         )

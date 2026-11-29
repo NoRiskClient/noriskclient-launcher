@@ -16,6 +16,29 @@ export function signalBars(latency: number | null | undefined): number {
   return 1;
 }
 
+export function ServerStatus({
+  ping,
+  failed,
+  className,
+}: {
+  ping: { players_online?: number | null; players_max?: number | null; latency_ms?: number | null } | null | undefined;
+  failed: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={`flex shrink-0 items-center gap-1.5 tabular-nums ${className ?? ""}`}>
+      {ping?.players_online != null && ping.players_max != null && (
+        <span>
+          {ping.players_online}
+          <span className="opacity-50">/</span>
+          {ping.players_max}
+        </span>
+      )}
+      <PingBars bars={signalBars(ping?.latency_ms)} failed={failed} />
+    </span>
+  );
+}
+
 export function PingBars({ bars, failed }: { bars: number; failed: boolean }) {
   return (
     <div className="flex items-end gap-[2px] h-3.5" style={{ imageRendering: "pixelated" }}>
@@ -61,14 +84,7 @@ export function McServerRow({ name, pingState, savedIcon, className = "", onPlay
       <div className="flex-1 min-w-0">
         <div className="flex items-start gap-2">
           <span className="flex-1 truncate text-[16px] text-white" dangerouslySetInnerHTML={{ __html: parseMotdToHtml(name) }} />
-          {ping?.players_online != null && ping.players_max != null && (
-            <span className="text-[16px] text-[#aaaaaa] tabular-nums">
-              {ping.players_online}
-              <span className="text-[#555555]">/</span>
-              {ping.players_max}
-            </span>
-          )}
-          <PingBars bars={signalBars(ping?.latency_ms)} failed={failed || pending} />
+          <ServerStatus ping={ping} failed={failed || pending} className="text-[16px] text-[#aaaaaa]" />
         </div>
         {failed ? (
           <div className="text-[16px] text-[#aa0000]">{t("profiles.v3.servers.cantConnect")}</div>
