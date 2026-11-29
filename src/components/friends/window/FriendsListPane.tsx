@@ -1,5 +1,6 @@
 import { forwardRef, memo, useMemo, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
+import { SearchWithFilters } from "../../ui/SearchWithFilters";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-store";
@@ -33,33 +34,16 @@ export const FriendsListPane = forwardRef<HTMLInputElement, FriendsListPaneProps
     <aside className="fw-pane fw-line-r flex w-[300px] shrink-0 flex-col">
       <div className="p-3">
         <div className="flex items-center gap-1.5">
-          <label className="fw-field min-w-0 flex-1">
-            <Icon icon="solar:magnifer-linear" className="fw-faint h-3.5 w-3.5 shrink-0" />
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
-                  e.stopPropagation();
-                  setQuery("");
-                }
-              }}
-              placeholder={t("friends.search_placeholder")}
-              spellCheck={false}
-              autoComplete="off"
-            />
-            {query && (
-              <button
-                type="button"
-                className="fw-faint hover:text-white"
-                onClick={() => setQuery("")}
-                aria-label={t("common.clear_search")}
-              >
-                <Icon icon="solar:close-circle-bold" className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </label>
+          <SearchWithFilters
+            inputRef={searchRef}
+            placeholder={t("friends.search_placeholder")}
+            searchValue={query}
+            onSearchChange={setQuery}
+            showSort={false}
+            showFilter={false}
+            compact
+            className="min-w-0 flex-1"
+          />
           <button
             type="button"
             className="fw-icon-btn"
