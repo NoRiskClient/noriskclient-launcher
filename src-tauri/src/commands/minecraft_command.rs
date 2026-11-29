@@ -13,7 +13,7 @@ use crate::minecraft::dto::VersionManifest;
 use crate::state::skin_state::MinecraftSkin;
 use crate::state::state_manager::State;
 use crate::utils::mc_utils;
-use log::{debug, error, info};
+use log::{debug, error, info, warn};
 use std::path::PathBuf;
 use uuid::Uuid;
 
@@ -144,6 +144,12 @@ pub async fn get_active_skin(
 ) -> Result<Option<crate::state::active_skin_state::ActiveSkin>, CommandError> {
     let (uuid, _token) = active_skin_credentials().await?;
     let state = State::get().await?;
+    if let Some(skin) = state.active_skin_manager.get(&uuid).await {
+        return Ok(Some(skin));
+    }
+    if let Err(e) = state.active_skin_manager.reconcile(&uuid).await {
+        warn!("Could not fetch the active skin for {}: {}", uuid, e);
+    }
     Ok(state.active_skin_manager.get(&uuid).await)
 }
 
