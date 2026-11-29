@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type OnlineState } from "../../../store/friends-store";
@@ -58,7 +59,11 @@ export function SelfBar() {
         <div className="fw-label px-2.5 pb-1 pt-1.5">{t("friends.settings.status")}</div>
         {currentUser && <StatusOptions current={currentUser.state} onPicked={() => setMenuOpen(false)} />}
       </Popover>
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen &&
+        createPortal(
+          <SettingsModal onClose={() => setSettingsOpen(false)} />,
+          document.querySelector(".fw-root") ?? document.body,
+        )}
     </div>
   );
 }
