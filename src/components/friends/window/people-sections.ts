@@ -18,9 +18,11 @@ export interface PeopleSection {
 
 const RECENT_LIMIT = 8;
 
+const names = new Intl.Collator(undefined, { sensitivity: "base" });
+
 const byStatusThenName = (a: FriendsFriendUser, b: FriendsFriendUser) => {
   const online = Number(isOnlineState(b.state)) - Number(isOnlineState(a.state));
-  return online || a.username.localeCompare(b.username, undefined, { sensitivity: "base" });
+  return online || names.compare(a.username, b.username);
 };
 
 interface PeopleInput {

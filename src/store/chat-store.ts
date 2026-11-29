@@ -121,3 +121,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 window.addEventListener('storage', (event) => {
   if (event.key === READ_KEY) useChatStore.setState({ readUpTo: loadReadUpTo() });
 });
+
+export const findPrivateChat = (chats: ComputedChat[], friendUuid: string) => {
+  const friend = friendUuid.toLowerCase();
+  return chats.find(
+    (chat) => chat.participants.length === 2 && chat.participants.some((p) => p.userId.toLowerCase() === friend),
+  );
+};

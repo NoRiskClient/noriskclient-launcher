@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useFriendsStore } from "../../../../store/friends-store";
-import { messageTime, useChatStore, type ChatMessage } from "../../../../store/chat-store";
+import { findPrivateChat, messageTime, useChatStore, type ChatMessage } from "../../../../store/chat-store";
 import { translateApiError } from "../../../../utils/nrc-error-translations";
 import { getChatMessages, getOrCreateChat, sendChatMessage, type ChatInfo } from "../../../../services/chat-service";
 import { mergeMessages, sortByTime } from "./message-rows";
 
 const POLL_MS = 5000;
+const loadedMessages = new Map<string, ChatMessage[]>();
 
 export interface ChatScrollHooks {
   beforeOlder: () => void;
@@ -33,9 +34,11 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
 
   useEffect(() => {
     let cancelled = false;
-    setChat(null);
-    setMessages([]);
-    setLoading(true);
+    const known = findPrivateChat(useChatStore.getState().chats, friendUuid);
+    const cached = known ? loadedMessages.get(known._id) : undefined;
+    setChat(cached && known ? known : null);
+    setMessages(cached ?? []);
+    setLoading(!cached);
     setLoadError(null);
     setHasMore(true);
     setOlderFailed(false);
@@ -43,12 +46,13 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
 
     (async () => {
       try {
-        const info = await getOrCreateChat(friendUuid);
+        const info = known ?? (await getOrCreateChat(friendUuid));
         if (cancelled) return;
-        const first = await getChatMessages(info._id, 1);
+        const first = sortByTime((await getChatMessages(info._id, 1)).filter(Boolean));
         if (cancelled) return;
+        loadedMessages.set(info._id, first);
         setChat(info);
-        setMessages(sortByTime(first.filter(Boolean)));
+        setMessages((prev) => mergeMessages(prev, first));
         setHasMore(first.length > 0);
       } catch (e) {
         if (!cancelled) setLoadError(translateApiError(e));
