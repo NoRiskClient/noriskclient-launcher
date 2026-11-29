@@ -1,5 +1,7 @@
 mod cape_browse;
 mod cosmetic_pack_api;
+mod forge_patched_jar;
+mod loader_installer;
 mod jvm_security;
 mod launcher_news;
 mod legacy_nrc_assets;
@@ -7,6 +9,8 @@ mod loader_overwrite;
 mod logging_config_download;
 mod minecraft_auth;
 mod mod_resolver;
+mod norisk_natives_download;
 mod pack_jvm_rules;
 mod share_details;
 mod temp_profile;
+mod twitch_auth;

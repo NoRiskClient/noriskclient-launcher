@@ -835,7 +835,9 @@ impl ProcessManager {
             }
 
             if let Ok(global_state) = State::get().await {
-                if global_state.config_manager.get_config().await.clips.enabled {
+                if global_state.config_manager.get_config().await.clips.enabled
+                    && global_state.capture_supervisor.attached() == Some(pid)
+                {
                     let _ = global_state
                         .capture_supervisor
                         .send(norisk_ipc::LauncherToCapture::DetachWindow);
@@ -962,15 +964,6 @@ impl ProcessManager {
         processes_map
             .get(&process_id)
             .map(|entry| entry.metadata.clone())
-    }
-
-    pub async fn get_process_metadata_by_profile(&self, profile_id: Uuid) -> Vec<ProcessMetadata> {
-        let processes_map = self.processes.read().await;
-        processes_map
-            .values()
-            .filter(|entry| entry.metadata.profile_id == profile_id)
-            .map(|entry| entry.metadata.clone())
-            .collect()
     }
 
     pub async fn list_processes(&self) -> Vec<ProcessMetadata> {

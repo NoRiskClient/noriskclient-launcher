@@ -9,7 +9,6 @@ use serde::Deserialize;
 use std::path::PathBuf;
 use tokio::fs;
 
-const LIBRARIES_DIR: &str = "libraries";
 const DEFAULT_CONCURRENT_DOWNLOADS: usize = 10;
 
 #[derive(Debug, Deserialize)]
@@ -51,7 +50,7 @@ pub struct ForgeLibrariesDownload {
 
 impl ForgeLibrariesDownload {
     pub fn new() -> Self {
-        let base_path = LAUNCHER_DIRECTORY.meta_dir().join(LIBRARIES_DIR);
+        let base_path = LAUNCHER_DIRECTORY.libraries_dir();
         Self {
             base_path,
             concurrent_downloads: DEFAULT_CONCURRENT_DOWNLOADS,

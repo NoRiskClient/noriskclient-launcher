@@ -95,7 +95,7 @@ impl NoriskNativesDownloadService {
         LAUNCHER_DIRECTORY.meta_dir().join(NATIVES_DIR).join(bundle.id)
     }
 
-    fn install_dir(bundle: &NativeBundle, platform: &str) -> PathBuf {
+    pub fn install_dir(bundle: &NativeBundle, platform: &str) -> PathBuf {
         let digest = format!("{:x}", Sha256::digest(Self::fingerprint(bundle, platform).as_bytes()));
         Self::bundle_root(bundle).join(&digest[..DIR_NAME_LEN])
     }
@@ -205,7 +205,7 @@ impl NoriskNativesDownloadService {
         let filename = format!("{}-{}-{}.jar", artifact.artifact_id, artifact.version, classifier);
         let relative = format!("{}/{}/{}/{}", group_path, artifact.artifact_id, artifact.version, filename);
         let url = format!("{}/{}", repository.trim_end_matches('/'), relative);
-        let target_path = LAUNCHER_DIRECTORY.meta_dir().join("libraries").join(&relative);
+        let target_path = LAUNCHER_DIRECTORY.libraries_dir().join(&relative);
 
         let config = DownloadConfig::new().with_streaming(true).with_retries(3).with_sha256(sha256);
         DownloadUtils::download_file(&url, &target_path, config).await?;
@@ -245,44 +245,5 @@ impl NoriskNativesDownloadService {
         })
         .await
         .map_err(|e| AppError::Other(format!("native extraction task failed: {}", e)))?
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SUPPORTED: [&str; 5] = ["windows-x86_64", "linux-x86_64", "linux-arm64", "macosx-x86_64", "macosx-arm64"];
-
-    #[test]
-    fn every_supported_platform_downloads_against_a_pinned_checksum() {
-        for artifact in FFMPEG.artifacts {
-            for platform in SUPPORTED {
-                let pinned = artifact.sha256.iter().find(|(p, _)| *p == platform).map(|(_, sha)| *sha);
-                let sha = pinned.unwrap_or_else(|| panic!("{} has no checksum for {}", artifact.artifact_id, platform));
-                assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
-            }
-        }
-    }
-
-    #[test]
-    fn this_machine_resolves_to_a_supported_platform_or_none() {
-        if let Some(platform) = NoriskNativesDownloadService::platform_key() {
-            assert!(SUPPORTED.contains(&platform));
-        }
-    }
-
-    #[test]
-    fn a_version_bump_installs_into_a_new_folder() {
-        const BUMPED: NativeBundle = NativeBundle {
-            id: "nrc-ffmpeg",
-            repository: "https://repo1.maven.org/maven2",
-            notice: "",
-            artifacts: &[NativeArtifact { group_id: "org.bytedeco", artifact_id: "ffmpeg", version: "9.0-1.5.15", sha256: &[] }],
-        };
-        let current = NoriskNativesDownloadService::install_dir(&FFMPEG, "windows-x86_64");
-        let bumped = NoriskNativesDownloadService::install_dir(&BUMPED, "windows-x86_64");
-        assert_ne!(current, bumped);
-        assert_eq!(current.parent(), bumped.parent());
     }
 }

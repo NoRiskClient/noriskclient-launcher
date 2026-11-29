@@ -17,7 +17,7 @@ impl QuiltLibrariesDownloadService {
     pub fn new() -> Self {
         Self {
             base_path: LAUNCHER_DIRECTORY.meta_dir().join("quilt"),
-            libraries_path: LAUNCHER_DIRECTORY.meta_dir().join("libraries"),
+            libraries_path: LAUNCHER_DIRECTORY.libraries_dir(),
             concurrent_downloads: 10,
         }
     }

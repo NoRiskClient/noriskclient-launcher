@@ -6,16 +6,16 @@ use norisk_ipc::{ClipCodec, EncoderCapability, EncoderPreference};
 use crate::capture::CaptureDevice;
 use crate::encoder::hw::{av_error, HwFramePool};
 
-struct Candidate {
+pub struct Candidate {
     preference: EncoderPreference,
     name: &'static str,
     vendor: &'static str,
-    hardware: bool,
+    pub hardware: bool,
 }
 
 const PROBE_SIZE: (u32, u32) = (1920, 1080);
 
-fn candidates(codec: ClipCodec) -> &'static [Candidate] {
+pub fn candidates(codec: ClipCodec) -> &'static [Candidate] {
     match codec {
         ClipCodec::H264 => &[
             Candidate { preference: EncoderPreference::Nvenc,     name: "h264_nvenc", vendor: "NVIDIA NVENC",     hardware: true },
@@ -220,7 +220,7 @@ impl Drop for ContextGuard {
     }
 }
 
-fn driver_too_old(candidate: &Candidate, error: &str) -> bool {
+pub fn driver_too_old(candidate: &Candidate, error: &str) -> bool {
     candidate.preference == EncoderPreference::Nvenc && error.contains("not implemented")
 }
 
@@ -272,33 +272,4 @@ pub fn resolve(
         );
     }
     resolved
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_codec_offers_hardware_before_software() {
-        for codec in ClipCodec::all() {
-            let list = candidates(codec);
-            let software_at = list.iter().position(|c| !c.hardware);
-            assert_eq!(
-                software_at,
-                Some(list.len() - 1),
-                "{codec:?} must list its software encoder last"
-            );
-        }
-    }
-
-    #[test]
-    fn only_an_nvenc_that_ffmpeg_calls_unimplemented_means_an_old_driver() {
-        let nvenc = &candidates(ClipCodec::H264)[0];
-        let amf = &candidates(ClipCodec::H264)[1];
-        let unimplemented = av_error(ff::AVERROR(ff::ENOSYS));
-
-        assert!(driver_too_old(nvenc, &unimplemented), "FFmpeg said {unimplemented:?}");
-        assert!(!driver_too_old(nvenc, &av_error(ff::AVERROR(ff::EINVAL))));
-        assert!(!driver_too_old(amf, &unimplemented));
-    }
 }
