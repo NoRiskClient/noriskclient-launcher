@@ -1,3 +1,4 @@
+import "./lib/block-native-context-menu";
 import "./polyfills";
 import ReactDOM from "react-dom/client";
 import { I18nextProvider } from "react-i18next";

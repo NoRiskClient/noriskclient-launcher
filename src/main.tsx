@@ -1,3 +1,4 @@
+import "./lib/block-native-context-menu";
 import "./polyfills";
 import { disableBackdropBlurOnLinux, initializeClipSupport } from "./utils/platform";
 import ReactDOM from "react-dom/client";
