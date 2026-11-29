@@ -1,12 +1,16 @@
-import { forwardRef, memo, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { SearchWithFilters } from "../../ui/SearchWithFilters";
+import { CardContextMenu, useCardContextMenu } from "../../ui/CardContextMenu";
+import type { ContextMenuItem } from "../../ui/SettingsContextMenu";
 import { prefetchOnHover } from "./chat/useChatMessages";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-store";
 import { messageTime, useChatStore, type ComputedChat } from "../../../store/chat-store";
 import { PlayerAvatar } from "./PlayerAvatar";
+import { RemoveFriendPopover } from "./RemoveFriendPopover";
+import { useFriendActions } from "./useFriendActions";
 import { CountBadge } from "./CountBadge";
 import { Popover } from "./Popover";
 import { AddFriendForm } from "./AddFriendForm";
@@ -102,6 +106,7 @@ function PeopleList({ query, scroller }: { query: string; scroller: HTMLElement 
   const chats = useChatStore((s) => s.chats);
   const readUpTo = useChatStore((s) => s.readUpTo);
   const [collapsed, setCollapsed] = useState<Partial<Record<SectionKey, boolean>>>({});
+  const menu = useFriendMenu();
 
   const sections = useMemo(
     () => buildPeopleSections({ friends, chats, readUpTo, me: currentUserUuid, query }),
@@ -140,29 +145,94 @@ function PeopleList({ query, scroller }: { query: string; scroller: HTMLElement 
   }
 
   return (
-    <Virtuoso
-      customScrollParent={scroller}
-      data={items}
-      computeItemKey={(_, item) => (item.kind === "header" ? `h:${item.section.key}` : `${item.section}:${item.row.friend.uuid}`)}
-      itemContent={(_, item) =>
-        item.kind === "header" ? (
-          <SectionHeader
-            section={item.section}
-            collapsed={!!collapsed[item.section.key]}
-            onToggle={() => setCollapsed((c) => ({ ...c, [item.section.key]: !c[item.section.key] }))}
-          />
-        ) : item.section === "recent" && item.row.chat ? (
-          <div className="pb-px">
-            <ChatRow chat={item.row.chat} friend={item.row.friend} unread={item.row.unread} />
-          </div>
-        ) : (
-          <div className="pb-px">
-            <FriendRow friend={item.row.friend} unread={item.row.unread} />
-          </div>
-        )
-      }
-    />
+    <>
+      <Virtuoso
+        customScrollParent={scroller}
+        data={items}
+        computeItemKey={(_, item) => (item.kind === "header" ? `h:${item.section.key}` : `${item.section}:${item.row.friend.uuid}`)}
+        itemContent={(_, item) =>
+          item.kind === "header" ? (
+            <SectionHeader
+              section={item.section}
+              collapsed={!!collapsed[item.section.key]}
+              onToggle={() => setCollapsed((c) => ({ ...c, [item.section.key]: !c[item.section.key] }))}
+            />
+          ) : item.section === "recent" && item.row.chat ? (
+            <div className="pb-px">
+              <ChatRow chat={item.row.chat} friend={item.row.friend} unread={item.row.unread} onMenu={menu.open} />
+            </div>
+          ) : (
+            <div className="pb-px">
+              <FriendRow friend={item.row.friend} unread={item.row.unread} onMenu={menu.open} />
+            </div>
+          )
+        }
+      />
+      {menu.element}
+    </>
   );
+}
+
+type OpenFriendMenu = (friend: FriendsFriendUser, event: MouseEvent<HTMLElement>) => void;
+
+function useFriendMenu() {
+  const { t } = useTranslation();
+  const openChat = useFriendsStore((s) => s.openChat);
+  const { busy, togglePing, remove, copy } = useFriendActions();
+  const { menu, open: openMenu, close } = useCardContextMenu<FriendsFriendUser>();
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const [confirming, setConfirming] = useState<FriendsFriendUser | null>(null);
+
+  const open = useCallback<OpenFriendMenu>(
+    (friend, event) => {
+      anchorRef.current = event.currentTarget;
+      openMenu(friend, event);
+    },
+    [openMenu],
+  );
+
+  const friend = menu?.target;
+  const server = friend && isOnlineState(friend.state) ? friend.server : null;
+  const items: ContextMenuItem<FriendsFriendUser>[] = friend
+    ? [
+        { id: "chat", label: t("friends.menu.open_chat"), icon: "solar:chat-line-bold", onClick: openChat },
+        {
+          id: "ping",
+          label: t(friend.pingEnabled ? "friends.ping_disable" : "friends.ping_enable"),
+          icon: friend.pingEnabled ? "solar:bell-linear" : "solar:bell-bing-bold",
+          disabled: busy,
+          onClick: togglePing,
+        },
+        ...(server
+          ? [{ id: "server", label: t("friends.menu.copy_server"), icon: "solar:server-bold", separator: true, onClick: () => copy(server) }]
+          : []),
+        { id: "name", label: t("friends.menu.copy_name"), icon: "solar:copy-bold", separator: !server, onClick: (f) => copy(f.username) },
+        { id: "uuid", label: t("friends.menu.copy_uuid"), icon: "solar:hashtag-bold", onClick: (f) => copy(f.uuid) },
+        {
+          id: "remove",
+          label: t("friends.remove_friend"),
+          icon: "solar:user-minus-bold",
+          destructive: true,
+          separator: true,
+          onClick: setConfirming,
+        },
+      ]
+    : [];
+
+  const element = (
+    <>
+      <CardContextMenu menu={menu} items={items} onClose={close} />
+      <RemoveFriendPopover
+        friend={confirming}
+        anchorRef={anchorRef}
+        removing={busy}
+        onConfirm={(f) => remove(f).then(() => setConfirming(null))}
+        onClose={() => setConfirming(null)}
+      />
+    </>
+  );
+
+  return { open, element };
 }
 
 function SectionHeader({
@@ -195,7 +265,15 @@ function SectionHeader({
   );
 }
 
-const FriendRow = memo(function FriendRow({ friend, unread }: { friend: FriendsFriendUser; unread: number }) {
+const FriendRow = memo(function FriendRow({
+  friend,
+  unread,
+  onMenu,
+}: {
+  friend: FriendsFriendUser;
+  unread: number;
+  onMenu: OpenFriendMenu;
+}) {
   const { t } = useTranslation();
   const isActive = useFriendsStore((s) => s.activeView === "chat" && s.activeChatFriend?.uuid === friend.uuid);
   const openChat = useFriendsStore((s) => s.openChat);
@@ -208,6 +286,7 @@ const FriendRow = memo(function FriendRow({ friend, unread }: { friend: FriendsF
       data-active={isActive}
       {...prefetchOnHover(friend.uuid)}
       onClick={() => openChat(friend)}
+      onContextMenu={(e) => onMenu(friend, e)}
     >
       <PlayerAvatar uuid={friend.uuid} name={friend.username} size={32} status={friend.state} dim={!online} />
       <span className="min-w-0 flex-1">
@@ -227,10 +306,12 @@ const ChatRow = memo(function ChatRow({
   chat,
   friend,
   unread,
+  onMenu,
 }: {
   chat: ComputedChat;
   friend: FriendsFriendUser;
   unread: number;
+  onMenu: OpenFriendMenu;
 }) {
   const { t } = useTranslation();
   const isActive = useFriendsStore((s) => s.activeView === "chat" && s.activeChatFriend?.uuid === friend.uuid);
@@ -246,6 +327,7 @@ const ChatRow = memo(function ChatRow({
       data-active={isActive}
       {...prefetchOnHover(friend.uuid)}
       onClick={() => openChat(friend)}
+      onContextMenu={(e) => onMenu(friend, e)}
     >
       <PlayerAvatar uuid={friend.uuid} name={friend.username} size={32} status={friend.state} />
       <span className="min-w-0 flex-1">

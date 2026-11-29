@@ -4,6 +4,8 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type OnlineState } from "../../../store/friends-store";
 import { toast } from "../../ui/GlobalToaster";
+import { menuItemClasses } from "../../ui/design-system";
+import { cn } from "../../../lib/utils";
 import { translateApiError } from "../../../utils/nrc-error-translations";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { Popover } from "./Popover";
@@ -23,7 +25,6 @@ export function SelfBar() {
         ref={anchorRef}
         type="button"
         className="fw-row min-h-0 flex-1"
-        data-active={menuOpen}
         onClick={() => setMenuOpen((v) => !v)}
         disabled={!currentUser}
         aria-haspopup="menu"
@@ -97,8 +98,11 @@ export function StatusOptions({ current, onPicked }: { current: OnlineState; onP
           type="button"
           role="menuitemradio"
           aria-checked={state === current}
-          className="fw-menu-item"
-          data-active={state === current}
+          className={cn(
+            menuItemClasses(true),
+            "rounded hover:bg-white/5",
+            state === current ? "text-white" : "text-white/80 hover:text-white",
+          )}
           onClick={() => pick(state)}
         >
           <span className="fw-dot" style={{ backgroundColor: statusMeta(state, true).color }} />

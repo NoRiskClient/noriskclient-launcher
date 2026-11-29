@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { MENU_PANEL_CLASSES } from "../../ui/design-system";
 
 interface PopoverProps {
   open: boolean;
@@ -73,7 +74,7 @@ export function Popover({ open, onClose, anchorRef, width, side = "bottom", alig
   return createPortal(
     <div
       ref={panelRef}
-      className="fw-portal fw-popover p-1"
+      className={`fw-portal fw-popover p-1 ${MENU_PANEL_CLASSES}`}
       style={{
         width,
         top: pos?.top ?? -9999,

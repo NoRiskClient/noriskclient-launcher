@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@iconify/react";
+import { Button } from "../../ui/buttons/Button";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore } from "../../../store/friends-store";
 import { translateApiError } from "../../../utils/nrc-error-translations";
@@ -67,9 +68,16 @@ export function AddFriendForm({ autoFocus = false }: AddFriendFormProps) {
             disabled={busy}
           />
         </label>
-        <button type="submit" className="fw-btn fw-btn-primary" disabled={busy || !name.trim()}>
-          {busy ? <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" /> : t("friends.send_request")}
-        </button>
+        <Button
+          type="submit"
+          variant="flat"
+          size="sm"
+          heightClassName="!h-[34px] !min-h-0 !py-0"
+          disabled={busy || !name.trim()}
+          icon={<Icon icon={busy ? "svg-spinners:ring-resize" : "solar:user-plus-bold"} className="h-4 w-4" />}
+        >
+          {t("friends.send_request")}
+        </Button>
       </div>
       {error && (
         <p className="fw-meta flex items-start gap-1.5" style={{ color: "var(--fw-danger)" }}>

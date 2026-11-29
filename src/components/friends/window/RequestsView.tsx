@@ -1,5 +1,7 @@
 import { memo, useState } from "react";
+import { Virtuoso } from "react-virtuoso";
 import { Icon } from "@iconify/react";
+import { IconButton } from "../../ui/buttons/IconButton";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendRequestWithUsers } from "../../../store/friends-store";
 import { toast } from "../../ui/GlobalToaster";
@@ -16,15 +18,18 @@ interface RequestsViewProps {
 export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
   const { t } = useTranslation();
   const empty = incoming.length === 0 && outgoing.length === 0;
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 
   return (
     <section className="flex min-w-0 flex-1 flex-col">
       <ViewHeader icon="solar:inbox-bold" title={t("friends.requests_title")} />
-      <div className="fw-scroll min-h-0 flex-1">
-        <div className="mx-auto max-w-[620px] px-6 py-6">
-          <div className="fw-label mb-2">{t("friends.add_friend")}</div>
-          <AddFriendForm />
-          <p className="fw-meta fw-faint mt-2">{t("friends.add_friend_hint")}</p>
+      <div ref={setScroller} className="fw-scroll min-h-0 flex-1">
+        <div className="px-6 py-6">
+          <div className="max-w-[620px]">
+            <div className="fw-label mb-2">{t("friends.add_friend")}</div>
+            <AddFriendForm />
+            <p className="fw-meta fw-faint mt-2">{t("friends.add_friend_hint")}</p>
+          </div>
 
           {empty ? (
             <div className="fw-line-t mt-8 flex flex-col items-center pt-10 text-center">
@@ -35,10 +40,12 @@ export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
               <p className="fw-meta fw-faint mt-1">{t("friends.no_requests_hint")}</p>
             </div>
           ) : (
+            scroller && (
             <>
-              <RequestSection label={t("friends.incoming")} requests={incoming} type="incoming" />
-              <RequestSection label={t("friends.sent")} requests={outgoing} type="outgoing" />
+              <RequestSection label={t("friends.incoming")} requests={incoming} type="incoming" scroller={scroller} />
+              <RequestSection label={t("friends.sent")} requests={outgoing} type="outgoing" scroller={scroller} />
             </>
+            )
           )}
         </div>
       </div>
@@ -50,10 +57,12 @@ function RequestSection({
   label,
   requests,
   type,
+  scroller,
 }: {
   label: string;
   requests: FriendRequestWithUsers[];
   type: "incoming" | "outgoing";
+  scroller: HTMLElement;
 }) {
   if (requests.length === 0) return null;
   return (
@@ -62,11 +71,12 @@ function RequestSection({
         <span className="fw-label">{label}</span>
         <span className="fw-label fw-num">{requests.length}</span>
       </div>
-      <ul>
-        {requests.map((r) => (
-          <RequestRow key={r.id} request={r} type={type} />
-        ))}
-      </ul>
+      <Virtuoso
+        customScrollParent={scroller}
+        data={requests}
+        computeItemKey={(_, r) => r.id}
+        itemContent={(_, r) => <RequestRow request={r} type={type} />}
+      />
     </div>
   );
 }
@@ -104,7 +114,7 @@ const RequestRow = memo(function RequestRow({
   };
 
   return (
-    <li className="fw-sep flex items-center gap-3 py-3">
+    <div className="fw-sep flex items-center gap-3 py-3">
       <PlayerAvatar uuid={other.uuid} name={other.username} size={36} />
       <div className="min-w-0 flex-1">
         <p className="fw-name fw-ink truncate">{other.username}</p>
@@ -114,18 +124,62 @@ const RequestRow = memo(function RequestRow({
       </div>
       {type === "incoming" ? (
         <div className="flex gap-1.5">
-          <button type="button" className="fw-btn fw-btn-ghost" onClick={() => run("deny")} disabled={!!busy}>
-            {busy === "deny" ? <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" /> : t("common.deny")}
-          </button>
-          <button type="button" className="fw-btn fw-btn-primary" onClick={() => run("accept")} disabled={!!busy}>
-            {busy === "accept" ? <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" /> : t("common.accept")}
-          </button>
+          <RequestAction
+            tone="group-hover:text-red-400"
+            icon="solar:close-circle-linear"
+            label={t("common.deny")}
+            busy={busy === "deny"}
+            disabled={!!busy}
+            onClick={() => run("deny")}
+          />
+          <RequestAction
+            tone="group-hover:text-green-400"
+            icon="solar:check-circle-linear"
+            label={t("common.accept")}
+            busy={busy === "accept"}
+            disabled={!!busy}
+            onClick={() => run("accept")}
+          />
         </div>
       ) : (
-        <button type="button" className="fw-btn fw-btn-ghost" onClick={() => run("deny")} disabled={!!busy}>
-          {busy ? <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" /> : t("friends.cancel_request")}
-        </button>
+        <RequestAction
+          tone="group-hover:text-white"
+          icon="solar:close-circle-linear"
+          label={t("friends.cancel_request")}
+          busy={!!busy}
+          disabled={!!busy}
+          onClick={() => run("deny")}
+        />
       )}
-    </li>
+    </div>
   );
 });
+
+function RequestAction({
+  tone,
+  icon,
+  label,
+  busy,
+  disabled,
+  onClick,
+}: {
+  tone: string;
+  icon: string;
+  label: string;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      className="group !rounded-full"
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+      icon={<Icon icon={busy ? "svg-spinners:ring-resize" : icon} className={`h-5 w-5 text-white/60 transition-colors ${tone}`} />}
+    />
+  );
+}

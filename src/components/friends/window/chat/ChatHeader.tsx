@@ -1,46 +1,19 @@
 import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
-import { useFriendsStore, type FriendsFriendUser } from "../../../../store/friends-store";
-import { toast } from "../../../ui/GlobalToaster";
-import { translateApiError } from "../../../../utils/nrc-error-translations";
+import type { FriendsFriendUser } from "../../../../store/friends-store";
 import { PlayerAvatar } from "../PlayerAvatar";
-import { Popover } from "../Popover";
+import { RemoveFriendPopover } from "../RemoveFriendPopover";
 import { isOnlineState, statusMeta } from "../status";
+import { useFriendActions } from "../useFriendActions";
 
 export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
-  const togglePing = useFriendsStore((s) => s.togglePing);
-  const removeFriend = useFriendsStore((s) => s.removeFriend);
-  const [pinging, setPinging] = useState(false);
+  const { busy, togglePing, remove } = useFriendActions();
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const removeRef = useRef<HTMLButtonElement>(null);
   const online = isOnlineState(friend.state);
   const status = statusMeta(friend.state);
-
-  const onTogglePing = async () => {
-    setPinging(true);
-    try {
-      const enabled = await togglePing(friend.username);
-      toast.info(enabled ? t("friends.ping_on", { name: friend.username }) : t("friends.ping_off", { name: friend.username }));
-    } catch (e) {
-      toast.error(translateApiError(e));
-    } finally {
-      setPinging(false);
-    }
-  };
-
-  const onRemove = async () => {
-    setRemoving(true);
-    try {
-      await removeFriend(friend.username, friend.uuid);
-      toast.success(t("friends.removed", { name: friend.username }));
-    } catch (e) {
-      toast.error(translateApiError(e));
-      setRemoving(false);
-    }
-  };
 
   return (
     <header className="fw-line-b flex h-14 shrink-0 items-center gap-3 px-5">
@@ -68,8 +41,8 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
           type="button"
           className="fw-icon-btn"
           data-active={!!friend.pingEnabled}
-          onClick={onTogglePing}
-          disabled={pinging}
+          onClick={() => togglePing(friend)}
+          disabled={busy}
           title={friend.pingEnabled ? t("friends.ping_disable") : t("friends.ping_enable")}
           aria-label={friend.pingEnabled ? t("friends.ping_disable") : t("friends.ping_enable")}
           aria-pressed={!!friend.pingEnabled}
@@ -89,20 +62,13 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
         </button>
       </div>
 
-      <Popover open={confirmOpen} onClose={() => setConfirmOpen(false)} anchorRef={removeRef} width={260} align="end">
-        <div className="p-2.5">
-          <p className="fw-name fw-ink">{t("friends.remove_title", { name: friend.username })}</p>
-          <p className="fw-meta fw-faint mt-1">{t("friends.remove_body")}</p>
-          <div className="mt-3 flex justify-end gap-1.5">
-            <button type="button" className="fw-btn fw-btn-ghost" onClick={() => setConfirmOpen(false)}>
-              {t("common.cancel")}
-            </button>
-            <button type="button" className="fw-btn fw-btn-danger" onClick={onRemove} disabled={removing}>
-              {removing ? <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" /> : t("friends.remove_action")}
-            </button>
-          </div>
-        </div>
-      </Popover>
+      <RemoveFriendPopover
+        friend={confirmOpen ? friend : null}
+        anchorRef={removeRef}
+        removing={busy}
+        onConfirm={remove}
+        onClose={() => setConfirmOpen(false)}
+      />
     </header>
   );
 }
