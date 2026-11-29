@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-store";
 import { toast } from "../../ui/GlobalToaster";
 import { translateApiError } from "../../../utils/nrc-error-translations";
+import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
 
 export function useFriendActions() {
   const { t } = useTranslation();
   const togglePingAction = useFriendsStore((s) => s.togglePing);
   const removeFriendAction = useFriendsStore((s) => s.removeFriend);
   const [busy, setBusy] = useState(false);
+  const { confirm, confirmDialog } = useConfirmDialog();
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -27,11 +29,21 @@ export function useFriendActions() {
       toast.info(t(enabled ? "friends.ping_on" : "friends.ping_off", { name: friend.username }));
     });
 
-  const remove = (friend: FriendsFriendUser) =>
-    run(async () => {
+  const remove = async (friend: FriendsFriendUser) => {
+    const confirmed = await confirm({
+      title: t("friends.remove_title", { name: friend.username }),
+      message: t("friends.remove_body"),
+      confirmText: t("friends.remove_action"),
+      cancelText: t("common.cancel"),
+      type: "danger",
+      icon: "solar:user-minus-bold",
+    });
+    if (!confirmed) return;
+    await run(async () => {
       await removeFriendAction(friend.username, friend.uuid);
       toast.success(t("friends.removed", { name: friend.username }));
     });
+  };
 
   const copy = (text: string) =>
     navigator.clipboard.writeText(text).then(
@@ -39,5 +51,5 @@ export function useFriendActions() {
       () => toast.error(t("friends.copy_failed")),
     );
 
-  return { busy, togglePing, remove, copy };
+  return { busy, togglePing, remove, copy, confirmDialog };
 }

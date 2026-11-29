@@ -1,18 +1,14 @@
-import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import type { FriendsFriendUser } from "../../../../store/friends-store";
 import { BackButton } from "../BackButton";
 import { PlayerAvatar } from "../PlayerAvatar";
-import { RemoveFriendPopover } from "../RemoveFriendPopover";
 import { isOnlineState, statusMeta } from "../status";
 import { useFriendActions } from "../useFriendActions";
 
 export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
-  const { busy, togglePing, remove } = useFriendActions();
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const removeRef = useRef<HTMLButtonElement>(null);
+  const { busy, togglePing, remove, confirmDialog } = useFriendActions();
   const online = isOnlineState(friend.state);
   const status = statusMeta(friend.state);
 
@@ -52,11 +48,10 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
           <Icon icon={friend.pingEnabled ? "solar:bell-bing-bold" : "solar:bell-linear"} className="h-4 w-4" />
         </button>
         <button
-          ref={removeRef}
           type="button"
           className="fw-icon-btn"
-          data-active={confirmOpen}
-          onClick={() => setConfirmOpen((v) => !v)}
+          onClick={() => remove(friend)}
+          disabled={busy}
           title={t("friends.remove_friend")}
           aria-label={t("friends.remove_friend")}
         >
@@ -64,13 +59,7 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
         </button>
       </div>
 
-      <RemoveFriendPopover
-        friend={confirmOpen ? friend : null}
-        anchorRef={removeRef}
-        removing={busy}
-        onConfirm={remove}
-        onClose={() => setConfirmOpen(false)}
-      />
+      {confirmDialog}
     </header>
   );
 }

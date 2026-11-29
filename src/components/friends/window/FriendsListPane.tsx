@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
+import { forwardRef, memo, useMemo, useState, type MouseEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { SearchWithFilters } from "../../ui/SearchWithFilters";
 import { CardContextMenu, useCardContextMenu } from "../../ui/CardContextMenu";
@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-store";
 import { messageTime, useChatStore, type ComputedChat } from "../../../store/chat-store";
 import { PlayerAvatar } from "./PlayerAvatar";
-import { RemoveFriendPopover } from "./RemoveFriendPopover";
 import { useFriendActions } from "./useFriendActions";
 import { CountBadge } from "./CountBadge";
 import { SelfBar } from "./SelfBar";
@@ -158,18 +157,9 @@ type OpenFriendMenu = (friend: FriendsFriendUser, event: MouseEvent<HTMLElement>
 function useFriendMenu() {
   const { t } = useTranslation();
   const openChat = useFriendsStore((s) => s.openChat);
-  const { busy, togglePing, remove, copy } = useFriendActions();
-  const { menu, open: openMenu, close } = useCardContextMenu<FriendsFriendUser>();
-  const anchorRef = useRef<HTMLElement | null>(null);
-  const [confirming, setConfirming] = useState<FriendsFriendUser | null>(null);
+  const { busy, togglePing, remove, copy, confirmDialog } = useFriendActions();
+  const { menu, open, close } = useCardContextMenu<FriendsFriendUser>();
 
-  const open = useCallback<OpenFriendMenu>(
-    (friend, event) => {
-      anchorRef.current = event.currentTarget;
-      openMenu(friend, event);
-    },
-    [openMenu],
-  );
 
   const friend = menu?.target;
   const server = friend && isOnlineState(friend.state) ? friend.server : null;
@@ -194,7 +184,7 @@ function useFriendMenu() {
           icon: "solar:user-minus-bold",
           destructive: true,
           separator: true,
-          onClick: setConfirming,
+          onClick: remove,
         },
       ]
     : [];
@@ -202,13 +192,7 @@ function useFriendMenu() {
   const element = (
     <>
       <CardContextMenu menu={menu} items={items} onClose={close} />
-      <RemoveFriendPopover
-        friend={confirming}
-        anchorRef={anchorRef}
-        removing={busy}
-        onConfirm={(f) => remove(f).then(() => setConfirming(null))}
-        onClose={() => setConfirming(null)}
-      />
+      {confirmDialog}
     </>
   );
 
