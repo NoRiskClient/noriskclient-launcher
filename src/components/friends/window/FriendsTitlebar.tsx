@@ -1,6 +1,6 @@
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { WindowControls } from "../../ui/WindowControls";
 
 interface FriendsTitlebarProps {
   onRefresh: () => void;
@@ -9,7 +9,6 @@ interface FriendsTitlebarProps {
 
 export function FriendsTitlebar({ onRefresh, refreshing }: FriendsTitlebarProps) {
   const { t } = useTranslation();
-  const appWindow = getCurrentWindow();
 
   return (
     <header className="fw-titlebar relative z-10 flex h-10 shrink-0 select-none items-center pl-3 pr-1" data-tauri-drag-region>
@@ -31,34 +30,8 @@ export function FriendsTitlebar({ onRefresh, refreshing }: FriendsTitlebarProps)
         >
           <Icon icon="solar:refresh-bold" className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
         </button>
-        <span className="mx-1 h-4 w-px" style={{ backgroundColor: "var(--fw-line-strong)" }} />
-        <button
-          type="button"
-          className="fw-icon-btn"
-          onClick={() => appWindow.minimize()}
-          title={t("window.minimize")}
-          aria-label={t("window.minimize")}
-        >
-          <Icon icon="pixel:minus-solid" className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          className="fw-icon-btn"
-          onClick={() => appWindow.toggleMaximize()}
-          title={t("window.maximize")}
-          aria-label={t("window.maximize")}
-        >
-          <Icon icon="pixel:expand-solid" className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          className="fw-icon-btn fw-close-btn"
-          onClick={() => appWindow.close()}
-          title={t("window.close")}
-          aria-label={t("window.close")}
-        >
-          <Icon icon="pixel:window-close-solid" className="h-4 w-4" />
-        </button>
+        <span className="mx-2 h-4 w-px" style={{ backgroundColor: "var(--fw-line-strong)" }} />
+        <WindowControls className="mr-2" />
       </div>
     </header>
   );

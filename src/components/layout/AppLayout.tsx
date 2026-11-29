@@ -2,6 +2,7 @@ import type React from "react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { Icon } from "@iconify/react";
+import { WindowControls } from "../ui/WindowControls";
 
 import { VerticalNavbar } from ".././navigation/VerticalNavbar";
 import { UserProfileBar } from ".././header/UserProfileBar";
@@ -61,9 +62,6 @@ export function AppLayout({
   const { t } = useTranslation();
   const launcherRef = useRef<HTMLDivElement>(null);
   const backgroundPatternRef = useRef<HTMLDivElement>(null);
-  const minimizeRef = useRef<HTMLDivElement>(null);
-  const maximizeRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLDivElement>(null);
   const { customMediaUrl, customMediaOnlyOnPlay, customMediaHideEffects } = useBackgroundEffectStore();
   const isCustomMediaVisible = Boolean(customMediaUrl) && (!customMediaOnlyOnPlay || activeTab === 'play');
   const shouldShowEffects = !(isCustomMediaVisible && customMediaHideEffects);
@@ -172,47 +170,16 @@ export function AppLayout({
 
     let stopListeningForQuit: (() => void) | undefined;
 
-    const setupWindowControls = async () => {
-      try {
-        const tauriModule = await import("@tauri-apps/api/window").catch(
-          () => null,
-        );
-
-        if (tauriModule) {
-          const { Window } = tauriModule;
-          const currentWindow = Window.getCurrent();
-
-          if (minimizeRef.current) {
-            minimizeRef.current.addEventListener("click", () =>
-              currentWindow.minimize(),
-            );
-          }
-
-          if (maximizeRef.current) {
-            maximizeRef.current.addEventListener("click", () =>
-              currentWindow.toggleMaximize(),
-            );
-          }
-
-          const { listen } = await import("@tauri-apps/api/event");
-          stopListeningForQuit = await listen("quit_requested", () => {
-            closeClipEditorThen(() => exit(0)).catch(() => exit(0));
-          });
-
-          if (closeRef.current) {
-            closeRef.current.addEventListener("click", () => currentWindow.close());
-          }
-        } else {
-          console.log(
-            "Tauri API not available, window controls will be decorative only",
-          );
-        }
-      } catch (error) {
-        console.error("Failed to initialize window controls:", error);
-      }
-    };
-
-    setupWindowControls();
+    import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen("quit_requested", () => {
+          closeClipEditorThen(() => exit(0)).catch(() => exit(0));
+        }),
+      )
+      .then((stop) => {
+        stopListeningForQuit = stop;
+      })
+      .catch((error) => console.error("Failed to listen for quit:", error));
 
     return () => {
       stopListeningForQuit?.();
@@ -262,11 +229,7 @@ export function AppLayout({
       />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden">
-        <HeaderBar
-          minimizeRef={minimizeRef}
-          maximizeRef={maximizeRef}
-          closeRef={closeRef}
-        />
+        <HeaderBar />
 
         <div className="flex-1 relative overflow-hidden">
           <CustomMediaBackground activeTab={activeTab} />
@@ -321,13 +284,7 @@ function BorderGlowEffects({ accentColor }: { accentColor: string }) {
   );
 }
 
-interface HeaderBarProps {
-  minimizeRef: React.RefObject<HTMLDivElement>;
-  maximizeRef: React.RefObject<HTMLDivElement>;
-  closeRef: React.RefObject<HTMLDivElement>;
-}
-
-function HeaderBar({ minimizeRef, maximizeRef, closeRef }: HeaderBarProps) {
+function HeaderBar() {
   const { t } = useTranslation();
   const accentColor = useThemeStore((state) => state.accentColor);
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -444,51 +401,9 @@ function HeaderBar({ minimizeRef, maximizeRef, closeRef }: HeaderBarProps) {
       <div className="flex items-center gap-4">
         <UserProfileBar />
 
-        <WindowControls
-          minimizeRef={minimizeRef}
-          maximizeRef={maximizeRef}
-          closeRef={closeRef}
-        />
+        <WindowControls className="ml-4" />
       </div>
     </div>
   );
 }
 
-interface WindowControlsProps {
-  minimizeRef: React.RefObject<HTMLDivElement>;
-  maximizeRef: React.RefObject<HTMLDivElement>;
-  closeRef: React.RefObject<HTMLDivElement>;
-}
-
-function WindowControls({
-  minimizeRef,
-  maximizeRef,
-  closeRef,
-}: WindowControlsProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-center gap-3 ml-4">
-      <div
-        ref={minimizeRef}
-        className="titlebar-button-borderless w-5 h-5 flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
-        title={t('window.minimize')}
-      >
-        <Icon icon="pixel:minus-solid" className="w-4 h-4" />
-      </div>
-      <div
-        ref={maximizeRef}
-        className="titlebar-button-borderless w-5 h-5 flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
-        title={t('window.maximize')}
-      >
-        <Icon icon="pixel:expand-solid" className="w-4 h-4" />
-      </div>
-      <div
-        ref={closeRef}
-        className="titlebar-button-borderless w-5 h-5 flex items-center justify-center text-white/60 hover:text-red-500 transition-colors cursor-pointer"
-        title={t('window.close')}
-      >
-        <Icon icon="pixel:window-close-solid" className="w-4 h-4" />
-      </div>
-    </div>
-  );
-}
