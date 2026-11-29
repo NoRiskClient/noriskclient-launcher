@@ -24,6 +24,7 @@ interface MinecraftAuthState {
   addAccount: () => Promise<void>;
   removeAccount: (accountId: string) => Promise<void>;
   setActiveAccount: (accountId: string) => Promise<void>;
+  moveAccount: (accountId: string, toIndex: number) => Promise<void>;
 }
 
 export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
@@ -277,6 +278,27 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         });
         toast.error(i18n.t('auth.errors.switch_failed', { error: errorMsg }), { duration: 3000 });
       }
+    }
+  },
+
+  moveAccount: async (accountId: string, toIndex: number) => {
+    const previousAccounts = get().accounts;
+    const from = previousAccounts.findIndex((account) => account.id === accountId);
+    if (from < 0 || toIndex < 0 || toIndex >= previousAccounts.length || from === toIndex) return;
+
+    const accounts = [...previousAccounts];
+    const [moved] = accounts.splice(from, 1);
+    accounts.splice(toIndex, 0, moved);
+    set({ accounts });
+
+    try {
+      await MinecraftAuthService.moveAccount(accountId, toIndex);
+    } catch (error) {
+      console.error("Failed to move account:", error);
+      set({
+        accounts: previousAccounts,
+        error: i18n.t('auth.errors.move_account', { error: parseErrorMessage(error) }),
+      });
     }
   },
 }));

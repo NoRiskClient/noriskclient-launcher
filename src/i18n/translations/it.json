@@ -446,6 +446,7 @@
   "auth.errors.login_failed": "Login fallito",
   "auth.errors.add_account": "Impossibile aggiungere account: {{error}}",
   "auth.errors.remove_account": "Impossibile rimuovere account: {{error}}",
+  "auth.errors.move_account": "Impossibile spostare account: {{error}}",
   "auth.errors.set_active": "Impossibile impostare account attivo: {{error}}",
   "auth.loading.browser_sign_in": "Accedi tramite il browser...",
   "auth.success.account_added": "Account '{{username}}' aggiunto con successo.",

@@ -413,6 +413,7 @@
   "auth.errors.login_failed": "Anmeldung fehlgeschlagen",
   "auth.errors.add_account": "Konto konnte nicht hinzugefügt werden: {{error}}",
   "auth.errors.remove_account": "Konto konnte nicht entfernt werden: {{error}}",
+  "auth.errors.move_account": "Konto konnte nicht verschoben werden: {{error}}",
   "auth.errors.set_active": "Aktives Konto konnte nicht gesetzt werden: {{error}}",
   "auth.errors.session_expired": "Sitzung abgelaufen. Bitte melde dich erneut an.",
   "auth.errors.switch_failed": "Kontowechsel fehlgeschlagen: {{error}}",

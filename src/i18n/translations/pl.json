@@ -448,6 +448,7 @@
   "auth.errors.login_failed": "Logowanie nie powiodło się",
   "auth.errors.add_account": "Nie udało się dodać konta: {{error}}",
   "auth.errors.remove_account": "Nie udało się usunąć konta: {{error}}",
+  "auth.errors.move_account": "Nie udało się przenieść konta: {{error}}",
   "auth.errors.set_active": "Nie udało się ustawić aktywnego konta: {{error}}",
   "auth.loading.browser_sign_in": "Zaloguj się przez przeglądarkę...",
   "auth.success.account_added": "Konto '{{username}}' dodane pomyślnie.",

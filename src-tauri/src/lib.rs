@@ -78,7 +78,7 @@ use commands::process_command::{
     set_discord_state, stop_process,
 };
 use commands::minecraft_auth_command::{
-    begin_login, cancel_login, get_accounts, get_active_account, is_flatpak, remove_account, set_active_account
+    begin_login, cancel_login, get_accounts, get_active_account, is_flatpak, move_account, remove_account, set_active_account
 };
 use commands::twitch_command::{
     twitch_available_scopes, twitch_begin_device_login, twitch_cancel_login, twitch_is_linked,
@@ -570,6 +570,7 @@ pub async fn run() {
             cancel_login,
             is_flatpak,
             remove_account,
+            move_account,
             get_active_account,
             set_active_account,
             get_accounts,

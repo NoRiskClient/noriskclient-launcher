@@ -20,6 +20,10 @@ export class MinecraftAuthService {
     }
   }
 
+  static async moveAccount(accountId: string, toIndex: number): Promise<void> {
+    await invoke("move_account", { accountId, toIndex });
+  }
+
   static async getActiveAccount(): Promise<MinecraftAccount | null> {
     try {
       return await invoke<MinecraftAccount | null>("get_active_account");

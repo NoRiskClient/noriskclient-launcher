@@ -1380,6 +1380,22 @@ impl MinecraftAuthStore {
         Ok(())
     }
 
+    pub async fn move_account(&self, id: Uuid, to_index: usize) -> Result<()> {
+        {
+            let mut accounts = self.accounts.write().await;
+            let Some(from) = accounts.iter().position(|acc| acc.id == id) else {
+                return Ok(());
+            };
+            let to = to_index.min(accounts.len() - 1);
+            if from == to {
+                return Ok(());
+            }
+            let account = accounts.remove(from);
+            accounts.insert(to, account);
+        }
+        self.save().await
+    }
+
     pub async fn get_all_accounts(&self) -> Result<Vec<Credentials>> {
         trace!("[Account Manager] Starting get_all_accounts operation");
 
