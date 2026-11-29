@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 const COMPOSER_MAX_PX = 140;
 
-/** Enter sends, Shift+Enter adds a line. */
 export function Composer({
   friendName,
   disabled,

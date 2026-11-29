@@ -13,7 +13,6 @@ export interface ProfileSummary {
   rows: ProfileRow[];
 }
 
-/** "CONTENT_CREATOR" reads as "Content Creator". */
 export function formatRank(rank: string): string {
   return rank
     .toLowerCase()
@@ -30,13 +29,11 @@ function localDay(offsetDays: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** A streak only counts if it ran today or yesterday. */
 export function runningStreak(streak: LoginStreak | null | undefined): number {
   if (!streak?.days || !streak.lastDay) return 0;
   return streak.lastDay >= localDay(-1) ? streak.days : 0;
 }
 
-/** What the chat header does not show; null when there is nothing. */
 export function profileSummary(
   friend: FriendsFriendUser,
   online: boolean,

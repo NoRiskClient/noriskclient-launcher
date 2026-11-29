@@ -16,7 +16,6 @@ export interface PeopleSection {
   online: number;
 }
 
-/** Recent chats shown above the friend list. */
 const RECENT_LIMIT = 8;
 
 const byStatusThenName = (a: FriendsFriendUser, b: FriendsFriendUser) => {
@@ -32,7 +31,6 @@ interface PeopleInput {
   query: string;
 }
 
-/** Recent chats, then everyone else; each friend appears once. */
 export function buildPeopleSections({ friends, chats, readUpTo, me, query }: PeopleInput): PeopleSection[] {
   const self = me?.toLowerCase();
   const q = query.trim().toLowerCase();

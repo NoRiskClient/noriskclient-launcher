@@ -46,7 +46,6 @@ fn try_execute<R: Runtime>(app: &AppHandle<R>, plan: Plan) -> tauri::Result<()> 
                 }
                 None => create(&host_window, rect, url)?,
             };
-            // A hidden or just moved view can flash its last frame: repaint off screen first.
             let stale_frame = had_view && (from_hidden || moved);
             webview.set_size(LogicalSize::new(rect.width, rect.height))?;
             if offscreen {
@@ -83,7 +82,6 @@ fn park<R: Runtime>(webview: &Webview<R>) -> tauri::Result<()> {
     webview.set_position(OFFSCREEN)
 }
 
-/// Parks the ad view in the launcher before its window closes. Returns whether a view is left.
 pub(super) fn rescue<R: Runtime>(app: &AppHandle<R>, closing: &str) -> bool {
     let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
         return false;

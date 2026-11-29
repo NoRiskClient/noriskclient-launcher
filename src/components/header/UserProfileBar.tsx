@@ -124,7 +124,6 @@ function onOpenFriends() {
   openFriendsWindow().catch((e) => toast.error(translateApiError(e)));
 }
 
-/** Unread chats plus incoming requests, refreshed when the launcher regains focus. */
 function useFriendsUnreadCount(): number {
   const chats = useChatStore((s) => s.chats);
   const readUpTo = useChatStore((s) => s.readUpTo);

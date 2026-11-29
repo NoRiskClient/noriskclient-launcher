@@ -41,7 +41,6 @@ enum Plan {
         load: bool,
         from_hidden: bool,
         offscreen: bool,
-        /// Window the ad view has to sit in.
         host: &'static str,
     },
 }
@@ -54,7 +53,6 @@ struct WindowState {
     focused: bool,
 }
 
-/// What the watcher last saw of each window that can host a slot.
 type Windows = BTreeMap<&'static str, WindowState>;
 
 #[derive(Default)]
@@ -64,7 +62,6 @@ struct Ads {
     slots: BTreeMap<String, AdRect>,
     covered: BTreeSet<String>,
     windows: Windows,
-    /// See [`policy::pick_slot`].
     active_slot: Option<String>,
     loaded_url: Option<Url>,
     page_ready: bool,
@@ -113,7 +110,6 @@ impl Ads {
         std::mem::replace(&mut self.active_slot, picked) != self.active_slot
     }
 
-    /// The privacy dialog always opens over the launcher.
     fn host(&self) -> &'static str {
         if self.consent == ConsentMode::Dialog {
             return MAIN_WINDOW;
@@ -121,7 +117,6 @@ impl Ads {
         self.active_slot.as_deref().map(policy::slot_window).unwrap_or(MAIN_WINDOW)
     }
 
-    /// Where the ad view would sit, for the occlusion check.
     fn probe(&self, windows: &Windows) -> Option<(&'static str, AdRect)> {
         if self.consent == ConsentMode::Dialog {
             return Some((MAIN_WINDOW, consent_spot(windows)?));
@@ -200,8 +195,6 @@ impl Ads {
             .clone()
             .filter(|loaded| self.page_ready && !self.fresh_load && policy::same_ad_size(loaded, &url));
         if let Some(loaded) = stand_in {
-            // Moved to a same-size slot before the reload interval is over: the loaded page
-            // stands in until the right placement may load.
             return Plan::Show { url: loaded, rect, load: false, from_hidden: false, offscreen: false, host };
         }
         Plan::Hide
@@ -221,7 +214,6 @@ impl Ads {
         self.page_ready = false;
     }
 
-    /// Returns whether the window had any slots.
     fn forget_slots_of(&mut self, window: &str) -> bool {
         let before = self.slots.len();
         self.slots.retain(|slot, _| policy::slot_window(slot) != window);
@@ -230,7 +222,6 @@ impl Ads {
     }
 }
 
-/// The privacy dialog opens centred over the launcher.
 fn consent_spot(windows: &Windows) -> Option<AdRect> {
     let (width, height) = windows.get(MAIN_WINDOW)?.size?;
     Some(policy::consent_rect(width, height))
@@ -395,15 +386,12 @@ pub fn launcher_page_reloaded<R: Runtime>(app: &AppHandle<R>) {
     host_page_reloaded(app, MAIN_WINDOW);
 }
 
-/// A reloading page drops its slots until it reports them again.
 pub fn host_page_reloaded<R: Runtime>(app: &AppHandle<R>, window: &str) {
     if ads().forget_slots_of(window) {
         apply_later(app);
     }
 }
 
-/// The friends window is closing: its slots go, and the ad view moves back to the launcher
-/// first so it is not torn down with it. Other windows never host the ad view.
 pub fn host_closing<R: Runtime>(app: &AppHandle<R>, window: &str) {
     if window != FRIENDS_WINDOW {
         return;

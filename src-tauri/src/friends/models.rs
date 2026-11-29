@@ -147,7 +147,6 @@ pub struct FriendsFriendUser {
     pub state: OnlineState,
     pub server: Option<String>,
     pub ping_enabled: bool,
-    /// Epoch milliseconds.
     pub last_seen_at: Option<i64>,
     pub rank: Option<String>,
     pub norisk_plus: bool,
@@ -161,12 +160,10 @@ pub struct LoginStreak {
     pub days: u32,
     #[serde(default)]
     pub max_days: u32,
-    /// YYYY-MM-DD in the player's time zone.
     #[serde(default)]
     pub last_day: Option<String>,
 }
 
-/// `lastSeen` is UTC without a zone, with up to nine fraction digits.
 fn parse_last_seen(value: &str) -> Option<i64> {
     if let Ok(at) = chrono::DateTime::parse_from_rfc3339(value) {
         return Some(at.timestamp_millis());

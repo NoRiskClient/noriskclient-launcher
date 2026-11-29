@@ -14,7 +14,6 @@ export function isSameDay(a: number, b: number): boolean {
   return startOfDay(a) === startOfDay(b);
 }
 
-/** Day heading between messages: Today, Yesterday, or a full date. */
 export function formatDayLabel(ts: number, t: (key: string) => string): string {
   const today = startOfDay(Date.now());
   const day = startOfDay(ts);
@@ -29,7 +28,6 @@ export function formatDayLabel(ts: number, t: (key: string) => string): string {
   });
 }
 
-/** Short stamp for the chat list: a time today, a weekday this week, a date otherwise. */
 export function formatListStamp(ts: number, t: (key: string) => string): string {
   if (!ts) return "";
   const today = startOfDay(Date.now());

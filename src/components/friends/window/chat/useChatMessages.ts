@@ -6,19 +6,14 @@ import { translateApiError } from "../../../../utils/nrc-error-translations";
 import { getChatMessages, getOrCreateChat, sendChatMessage, type ChatInfo } from "../../../../services/chat-service";
 import { mergeMessages, sortByTime } from "./message-rows";
 
-/** The friends socket is disabled, so an open chat polls. */
 const POLL_MS = 5000;
 
 export interface ChatScrollHooks {
-  /** Before content lands above the reader. */
   beforeOlder: () => void;
-  /** Before new messages land below. */
   beforeNewer: () => void;
-  /** After the player sent a message. */
   afterSend: () => void;
 }
 
-/** Loads, pages, polls and sends one friend chat, and marks what is shown as read. */
 export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const wsConnected = useFriendsStore((s) => s.wsConnected);
   const markChatRead = useChatStore((s) => s.markChatRead);
@@ -33,7 +28,6 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const [olderFailed, setOlderFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const pageRef = useRef(1);
-  // Latest callbacks, without re-running the effects.
   const scrollRef = useRef(scroll);
   scrollRef.current = scroll;
 
@@ -86,7 +80,6 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     };
   }, [chat]);
 
-  // No socket: poll while the window is visible.
   useEffect(() => {
     if (!chat || wsConnected) return;
     let busy = false;
@@ -98,7 +91,6 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
         scrollRef.current.beforeNewer();
         setMessages((prev) => mergeMessages(prev, latest));
       } catch {
-        // Retried on the next tick.
       } finally {
         busy = false;
       }
@@ -106,7 +98,6 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     return () => window.clearInterval(id);
   }, [chat, wsConnected]);
 
-  // What is shown counts as read; the chat list preview follows.
   const newest = messages[messages.length - 1];
   useEffect(() => {
     if (!chat || !newest) return;
@@ -129,7 +120,6 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
       pageRef.current = next;
       setMessages((prev) => mergeMessages(prev, older));
     } catch {
-      // Not the start of the chat, so offer a retry.
       scrollRef.current.beforeOlder();
       setOlderFailed(true);
     } finally {
@@ -140,7 +130,6 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const retryOlder = useCallback(() => setOlderFailed(false), []);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  /** Throws when the API refuses the message. */
   const send = useCallback(
     async (content: string) => {
       if (!chat) throw new Error("The chat is not open yet");

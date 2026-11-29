@@ -261,8 +261,7 @@ interface ThemeState {
   shouldShowAnalyticsBanner: () => boolean;
 }
 
-/** Other windows listen for this key to follow theme changes. */
-export const THEME_STORAGE_KEY = "norisk-theme-storage";
+const THEME_STORAGE_KEY = "norisk-theme-storage";
 
 export const useThemeStore = create<ThemeState>()(
   persist(

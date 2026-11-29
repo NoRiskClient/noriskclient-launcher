@@ -6,7 +6,6 @@ interface PopoverProps {
   onClose: () => void;
   anchorRef: RefObject<HTMLElement>;
   width: number;
-  /** Preferred side; flips when there is no room. */
   side?: "top" | "bottom";
   align?: "start" | "end";
   children: ReactNode;

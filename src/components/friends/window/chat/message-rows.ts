@@ -1,14 +1,12 @@
 import { messageTime, type ChatMessage } from "../../../../store/chat-store";
 import { isSameDay } from "../time";
 
-/** Messages closer together than this from one sender read as one block. */
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
 export function sortByTime(list: ChatMessage[]): ChatMessage[] {
   return [...list].sort((a, b) => messageTime(a) - messageTime(b));
 }
 
-/** Merges by id. Returns `current` itself when nothing changed, so idle polls skip a render. */
 export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   const byId = new Map(current.map((m) => [m._id, m]));
   let changed = false;
@@ -26,9 +24,7 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
 export interface MessageRowData {
   message: ChatMessage;
   ts: number;
-  /** First message of its day, so it gets a day heading. */
   newDay: boolean;
-  /** First and last message of a group from one sender. */
   first: boolean;
   last: boolean;
   own: boolean;

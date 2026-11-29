@@ -11,7 +11,6 @@ interface CachedPing {
 interface ServerPingState {
   cache: Record<string, CachedPing>;
   pinging: Set<string>;
-  /** Last failed ping per server, cleared by the next success. Not persisted. */
   failed: Record<string, number>;
   // Subscribers for updates
   subscribers: Record<string, Set<(info: ServerPingInfo) => void>>;

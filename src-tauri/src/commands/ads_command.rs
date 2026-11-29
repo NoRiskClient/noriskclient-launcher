@@ -10,7 +10,6 @@ pub async fn ads_refresh(app: AppHandle) -> Result<BTreeMap<String, AdSize>, Com
     Ok(ads::configure(&app).await)
 }
 
-/// Slot bounds are window-relative, so only the slot's own window may report them.
 fn from_host(window: &tauri::Window, slot: &str) -> bool {
     let hosted = crate::ads::policy::slot_window(slot) == window.label();
     if !hosted {

@@ -11,13 +11,11 @@ pub fn is_ad_webview(label: &str) -> bool {
 }
 pub const AD_SLOTS: &[&str] = &["play-news", FRIENDS_AD_SLOT];
 
-/// The friends window's rail. Every other slot is in the main window.
 pub const FRIENDS_AD_SLOT: &str = "friends-rail";
 
 pub const MAIN_WINDOW: &str = crate::utils::main_window::LABEL;
 pub const FRIENDS_WINDOW: &str = crate::utils::friends_window::LABEL;
 
-/// The window that reports the slot and hosts the ad view while it fills it.
 pub fn slot_window(slot: &str) -> &'static str {
     if slot == FRIENDS_AD_SLOT {
         FRIENDS_WINDOW
@@ -26,8 +24,6 @@ pub fn slot_window(slot: &str) -> &'static str {
     }
 }
 
-/// Picks the one slot the ad view fills, from slots whose window is on screen: the focused
-/// window wins, else the current slot stays, else the launcher's slot comes first.
 pub fn pick_slot<'a>(
     candidates: &[&'a str],
     focused_window: Option<&str>,
@@ -48,7 +44,6 @@ pub fn pick_slot<'a>(
         .copied()
 }
 
-/// Whether two ad page urls ask for the same size, so one can stand in for the other.
 pub fn same_ad_size(a: &Url, b: &Url) -> bool {
     let size = |url: &Url| url.query_pairs().find(|(key, _)| key == "size").map(|(_, value)| value.into_owned());
     size(a).is_some() && size(a) == size(b)

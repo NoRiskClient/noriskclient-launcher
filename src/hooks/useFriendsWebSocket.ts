@@ -64,9 +64,7 @@ export function useFriendsWebSocket() {
           const friend = store.friends.find(f => f.uuid === event.payload.uuid);
           const username = event.payload.username || friend?.username || "Friend";
           store.updateFriendState(event.payload.uuid, "ONLINE", event.payload.server);
-          if (store.notificationsEnabled) {
-            toast.player(i18n.t('friends.notifications.online', { username }), event.payload.uuid);
-          }
+          toast.player(i18n.t('friends.notifications.online', { username }), event.payload.uuid);
         }
       );
 
@@ -77,9 +75,7 @@ export function useFriendsWebSocket() {
           const friend = store.friends.find(f => f.uuid === event.payload.uuid);
           const username = event.payload.username || friend?.username || "Friend";
           store.updateFriendState(event.payload.uuid, "OFFLINE", undefined);
-          if (store.notificationsEnabled) {
-            toast.player(i18n.t('friends.notifications.offline', { username }), event.payload.uuid);
-          }
+          toast.player(i18n.t('friends.notifications.offline', { username }), event.payload.uuid);
         }
       );
 
@@ -106,7 +102,7 @@ export function useFriendsWebSocket() {
             store.updateFriendState(uuid, friend.state, server ?? undefined);
           }
 
-          if (server && store.notificationsEnabled) {
+          if (server) {
             const displayName = username || friend?.username || "Friend";
             toast.player(i18n.t('friends.notifications.playing_on', { name: displayName, server }), uuid);
           }
@@ -120,7 +116,7 @@ export function useFriendsWebSocket() {
           store.loadPendingRequests();
           const senderUuid = event.payload.friendRequest?.sender;
           const senderUser = event.payload.users?.find(u => u.uuid === senderUuid);
-          if (senderUser && senderUuid !== store.currentUser?.uuid && store.notificationsEnabled) {
+          if (senderUser && senderUuid !== store.currentUser?.uuid) {
             toast.player(i18n.t('friends.notifications.friend_request', { name: senderUser.ign }), senderUuid);
           }
         }
@@ -144,7 +140,6 @@ export function useFriendsWebSocket() {
 
           if (senderId === store.currentUser?.uuid) return;
           if (store.activeChatFriend?.uuid === senderId) return;
-          if (!store.notificationsEnabled) return;
 
           const friend = store.friends.find(f => f.uuid === senderId);
           const senderName = friend?.username || "Someone";

@@ -7,7 +7,6 @@ import { AdFallback } from "./AdFallback";
 import { useOpenAdPause } from "./AdPauseDialog";
 
 export const MAIN_AD_SLOT = "play-news";
-/** Friends window rail; the ad view moves there while that window is in front. */
 export const FRIENDS_AD_SLOT = "friends-rail";
 const FALLBACK_DELAY_MS = 5000;
 

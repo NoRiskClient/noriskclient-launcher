@@ -1,13 +1,10 @@
 use crate::error::{AppError, Result};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
-/// Listed in the default capability.
 pub const LABEL: &str = "friends";
 
-/// Two quick clicks must not both build a window.
 static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Opens the friends window, or brings it to the front when it is already open.
 pub async fn open(app: &AppHandle) -> Result<()> {
     let _opening = OPENING.lock().await;
 
@@ -19,7 +16,6 @@ pub async fn open(app: &AppHandle) -> Result<()> {
 
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("friends-window.html".into()))
         .title("Friends")
-        // Wide enough for the rail (the page drops it below 1180px).
         .inner_size(1240.0, 720.0)
         .min_inner_size(760.0, 520.0)
         .decorations(false)

@@ -12,7 +12,6 @@ import { useChatMessages } from "./useChatMessages";
 
 const NEAR_BOTTOM_PX = 120;
 
-/** The open chat. Data comes from `useChatMessages`; this keeps the scroll position. */
 export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
   const currentUserUuid = useFriendsStore((s) => s.currentUser?.uuid);
@@ -30,7 +29,6 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
 
   const { messages, chat, loading, loadError, reload, loadingMore, hasMore, olderFailed, loadMore, retryOlder, send } =
     useChatMessages(friend.uuid, {
-      // Pin the distance to the bottom, so content above does not move the reader.
       beforeOlder: () => {
         const el = scrollRef.current;
         if (el) restoreFromBottom.current = el.scrollHeight - el.scrollTop;
@@ -59,7 +57,6 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
     if (stickToBottom.current) scrollToBottom();
   }, [messages, loading, hasMore, loadingMore, olderFailed, scrollToBottom]);
 
-  // Load older messages near the top.
   useEffect(() => {
     const sentinel = topSentinelRef.current;
     const root = scrollRef.current;

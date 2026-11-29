@@ -39,16 +39,13 @@ export interface ComputedChat {
   latestMessage?: ChatMessage;
 }
 
-/** The time a message was written, whichever field the backend filled in. */
 export function messageTime(message: Pick<ChatMessage, 'createdAt' | 'sentAt' | 'timestamp'> | undefined): number {
   if (!message) return 0;
   return message.createdAt || message.sentAt || message.timestamp || 0;
 }
 
-/** Per chat, the time of the newest message seen. */
 export type ReadUpTo = Record<string, number>;
 
-// The API has no read receipts; both windows share what was seen through localStorage.
 const READ_KEY = 'norisk-chat-read';
 
 function loadReadUpTo(): ReadUpTo {
@@ -64,14 +61,9 @@ function saveReadUpTo(readUpTo: ReadUpTo) {
   try {
     localStorage.setItem(READ_KEY, JSON.stringify(readUpTo));
   } catch {
-    // Without storage, only this window forgets the count.
   }
 }
 
-/**
- * The API counts deleted messages and knows nothing of what was read here, so a chat shows no
- * count when its newest message is gone, deleted, the player's own, or already seen.
- */
 export function visibleUnread(chat: ComputedChat, me: string | undefined, readUpTo: ReadUpTo): number {
   const count = chat.unreadMessages || 0;
   if (count <= 0) return 0;
@@ -89,9 +81,7 @@ interface ChatState {
   readUpTo: ReadUpTo;
 
   loadChats: () => Promise<void>;
-  /** Marks the chat as seen up to the message written at `upTo`. */
   markChatRead: (chatId: string, upTo: number) => void;
-  /** Moves a message into the chat list preview without waiting for a refetch. */
   setLatestMessage: (chatId: string, message: ChatMessage) => void;
 }
 
@@ -112,7 +102,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
   markChatRead: (chatId: string, upTo: number) => {
     const seen = get().readUpTo[chatId];
     if (seen !== undefined && seen >= upTo) return;
-    // Merge with storage, so the other window's marks survive.
     const readUpTo = { ...loadReadUpTo(), [chatId]: upTo };
     saveReadUpTo(readUpTo);
     set({ readUpTo });
@@ -129,7 +118,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 }));
 
-// Follow chats read in the other window.
 window.addEventListener('storage', (event) => {
   if (event.key === READ_KEY) useChatStore.setState({ readUpTo: loadReadUpTo() });
 });

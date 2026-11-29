@@ -18,7 +18,6 @@ interface MessageRowProps {
   message: ChatMessage;
   ts: number;
   newDay: boolean;
-  /** First and last message of a group from one sender. */
   first: boolean;
   last: boolean;
   own: boolean;
@@ -26,7 +25,6 @@ interface MessageRowProps {
   friendName: string;
 }
 
-/** A chat bubble. No names with only two people; head and time show once per group. */
 export const MessageRow = memo(function MessageRow({
   message,
   ts,

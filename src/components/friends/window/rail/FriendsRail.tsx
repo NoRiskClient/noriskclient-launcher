@@ -6,7 +6,6 @@ import { ProfileSection } from "./ProfileSection";
 import { ServerCard, useServerPing } from "./ServerCard";
 import { profileSummary } from "./profile-summary";
 
-/** Right rail of an open chat: server, profile and ad. Left out when all are empty. */
 export function FriendsRail({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
   const ad = useAdSize(FRIENDS_AD_SLOT);
