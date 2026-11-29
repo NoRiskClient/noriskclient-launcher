@@ -7,7 +7,37 @@ import { getChatMessages, getOrCreateChat, sendChatMessage, type ChatInfo } from
 import { mergeMessages, sortByTime } from "./message-rows";
 
 const POLL_MS = 5000;
+const HOVER_INTENT_MS = 120;
 const loadedMessages = new Map<string, ChatMessage[]>();
+const firstPages = new Map<string, Promise<ChatMessage[]>>();
+let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+function loadFirstPage(chatId: string): Promise<ChatMessage[]> {
+  const pending = firstPages.get(chatId);
+  if (pending) return pending;
+  const request = getChatMessages(chatId, 1)
+    .then((page) => {
+      const sorted = sortByTime(page.filter(Boolean));
+      loadedMessages.set(chatId, sorted);
+      return sorted;
+    })
+    .finally(() => firstPages.delete(chatId));
+  firstPages.set(chatId, request);
+  return request;
+}
+
+export function prefetchOnHover(friendUuid: string) {
+  return {
+    onPointerEnter: () => {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => {
+        const known = findPrivateChat(useChatStore.getState().chats, friendUuid);
+        if (known && !loadedMessages.has(known._id)) loadFirstPage(known._id).catch(() => {});
+      }, HOVER_INTENT_MS);
+    },
+    onPointerLeave: () => clearTimeout(hoverTimer),
+  };
+}
 
 export interface ChatScrollHooks {
   beforeOlder: () => void;
@@ -48,9 +78,8 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
       try {
         const info = known ?? (await getOrCreateChat(friendUuid));
         if (cancelled) return;
-        const first = sortByTime((await getChatMessages(info._id, 1)).filter(Boolean));
+        const first = await loadFirstPage(info._id);
         if (cancelled) return;
-        loadedMessages.set(info._id, first);
         setChat(info);
         setMessages((prev) => mergeMessages(prev, first));
         setHasMore(first.length > 0);

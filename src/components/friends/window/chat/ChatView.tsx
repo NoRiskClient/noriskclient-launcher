@@ -7,10 +7,12 @@ import { translateApiError } from "../../../../utils/nrc-error-translations";
 import { ChatHeader } from "./ChatHeader";
 import { Composer } from "./Composer";
 import { ConversationStart, MessageRow, MessagesSkeleton } from "./MessageRow";
+import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { buildMessageRows } from "./message-rows";
 import { useChatMessages } from "./useChatMessages";
 
 const NEAR_BOTTOM_PX = 120;
+const SKELETON_DELAY_MS = 300;
 
 export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
@@ -40,6 +42,8 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
         stickToBottom.current = true;
       },
     });
+
+  const showSkeleton = useDelayedTrue(loading, SKELETON_DELAY_MS, SKELETON_DELAY_MS);
 
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current;
@@ -92,9 +96,9 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
     <section className="flex min-w-0 flex-1 flex-col">
       <ChatHeader friend={friend} />
 
-      <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">
+      <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col [scrollbar-gutter:stable]">
         {loading ? (
-          <MessagesSkeleton />
+          showSkeleton && <MessagesSkeleton />
         ) : loadError ? (
           <div className="m-auto flex max-w-xs flex-col items-center px-6 text-center">
             <span className="fw-icon-tile mb-3">

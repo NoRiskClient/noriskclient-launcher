@@ -1,6 +1,7 @@
 import { forwardRef, memo, useMemo, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { SearchWithFilters } from "../../ui/SearchWithFilters";
+import { prefetchOnHover } from "./chat/useChatMessages";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-store";
@@ -201,7 +202,13 @@ const FriendRow = memo(function FriendRow({ friend, unread }: { friend: FriendsF
   const online = isOnlineState(friend.state);
 
   return (
-    <button type="button" className="fw-row" data-active={isActive} onClick={() => openChat(friend)}>
+    <button
+      type="button"
+      className="fw-row"
+      data-active={isActive}
+      {...prefetchOnHover(friend.uuid)}
+      onClick={() => openChat(friend)}
+    >
       <PlayerAvatar uuid={friend.uuid} name={friend.username} size={32} status={friend.state} dim={!online} />
       <span className="min-w-0 flex-1">
         <span className={`fw-name block truncate ${online ? "fw-ink" : "fw-muted"}`}>{friend.username}</span>
@@ -233,7 +240,13 @@ const ChatRow = memo(function ChatRow({
   const own = !!latest && latest.senderId.toLowerCase() === currentUserUuid?.toLowerCase();
 
   return (
-    <button type="button" className="fw-row" data-active={isActive} onClick={() => openChat(friend)}>
+    <button
+      type="button"
+      className="fw-row"
+      data-active={isActive}
+      {...prefetchOnHover(friend.uuid)}
+      onClick={() => openChat(friend)}
+    >
       <PlayerAvatar uuid={friend.uuid} name={friend.username} size={32} status={friend.state} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
