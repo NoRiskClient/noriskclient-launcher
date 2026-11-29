@@ -22,7 +22,9 @@ mod target;
 mod trouble;
 
 use audio::AudioSelection;
+pub use pipeline::encoders_to_try;
 use pipeline::{LatencyWindow, Pipeline};
+pub use save::reserve_path;
 use target::{Aim, Target};
 use trouble::{Trouble, Verdict, TROUBLE_LIMIT, TROUBLE_WINDOW};
 

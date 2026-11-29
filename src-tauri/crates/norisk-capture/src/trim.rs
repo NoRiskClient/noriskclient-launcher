@@ -371,11 +371,11 @@ pub(crate) fn usable_range(start: f64, end: f64, duration: f64) -> Result<(f64, 
     Ok((start, end))
 }
 
-pub(crate) struct SourceClip {
+pub struct SourceClip {
     pub(crate) track: TrackInfo,
-    pub(crate) video: Vec<Packet>,
+    pub video: Vec<Packet>,
     pub(crate) audio: Vec<AudioSource>,
-    pub(crate) first_pts: i64,
+    pub first_pts: i64,
 }
 
 pub(crate) struct AudioSource {
@@ -402,7 +402,7 @@ impl SourceClip {
     }
 }
 
-pub(crate) fn read(path: &Path) -> Result<SourceClip> {
+pub fn read(path: &Path) -> Result<SourceClip> {
     let c_path = CString::new(path.as_os_str().to_string_lossy().as_bytes())
         .context("the clip path contains an interior nul")?;
 

@@ -9,6 +9,10 @@ mod file_names;
 mod file_utils;
 mod game_sessions;
 mod hash_utils;
+#[cfg(windows)]
+mod hotkey_hook;
+#[cfg(windows)]
+mod hotkey_manager;
 mod import_safety;
 mod migration_utils;
 mod mp4_probe;
