@@ -1,6 +1,7 @@
 pub mod fabric_installer;
 pub mod forge_installer;
 pub mod neoforge_installer;
+pub mod patched_jar;
 pub mod quilt_installer;
 
 use crate::error::Result;

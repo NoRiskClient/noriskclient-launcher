@@ -15,7 +15,7 @@ pub struct FabricLibrariesDownloadService {
 impl FabricLibrariesDownloadService {
     pub fn new() -> Self {
         Self {
-            libraries_path: LAUNCHER_DIRECTORY.meta_dir().join("libraries"),
+            libraries_path: LAUNCHER_DIRECTORY.libraries_dir(),
             concurrent_downloads: 10, // Default value
         }
     }

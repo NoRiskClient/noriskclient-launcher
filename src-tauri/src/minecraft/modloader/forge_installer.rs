@@ -1,13 +1,15 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::minecraft::api::forge_api::ForgeApi;
-use crate::minecraft::downloads::{ForgeInstallerDownloadService, ForgeLibrariesDownload};
+use crate::minecraft::downloads::{ForgeLibrariesDownload, LoaderInstallerDownloadService, FORGE_INSTALLER};
+use crate::minecraft::dto::forge_install_profile::ForgeInstallProfile;
+use crate::minecraft::dto::forge_meta::ForgeVersion;
 use crate::minecraft::launch::forge_arguments::ForgeArguments;
 use crate::minecraft::ForgePatcher;
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
-use crate::utils::download_utils::DownloadUtils;
+use super::patched_jar::{patched_client_jar, processors_needed};
 use log::info;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -48,7 +50,7 @@ impl ForgeInstaller {
 
         let forge_api = ForgeApi::new();
         let mut forge_libraries_download = ForgeLibrariesDownload::new();
-        let forge_installer_download = ForgeInstallerDownloadService::new();
+        let forge_installer_download = LoaderInstallerDownloadService::new(FORGE_INSTALLER);
 
         forge_libraries_download.set_concurrent_downloads(self.concurrent_downloads);
 
@@ -141,7 +143,7 @@ impl ForgeInstaller {
             })
             .await?;
 
-        let (forge_version, profile_json) = forge_installer_download
+        let (forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
             .extract_installer(&target_forge_version)
             .await?;
 
@@ -165,17 +167,18 @@ impl ForgeInstaller {
 
         info!("Forge Libraries: {:?}", libraries);
 
-        let installer_path = forge_installer_download.get_installer_path(&target_forge_version);
+        let installer_path = forge_installer_download.installer_path(&target_forge_version);
 
         // None for the jarmod generation, which ships no processors at all and delivers its
         // Forge code as an ordinary library. Assuming a patched jar there puts a file that was
         // never written on the classpath — Java skips missing entries silently, so the
         // Minecraft jar just goes absent.
-        let patched_client_jar = profile_json
-            .as_ref()
-            .and_then(|p| p.data.get("PATCHED"))
-            .and_then(|patched| declared_patched_client_jar(&patched.client))
-            .map(|jar| LAUNCHER_DIRECTORY.meta_dir().join("libraries").join(jar));
+        let patched_client_jar = patched_client_jar(
+            profile_json
+                .as_ref()
+                .and_then(|p| p.data.get("PATCHED"))
+                .map(|patched| patched.client.as_str()),
+        );
 
         if let Some(forge_profile) = profile_json {
             state
@@ -193,19 +196,7 @@ impl ForgeInstaller {
                 .download_installer_libraries(&forge_profile)
                 .await?;
 
-            // Processors only need to run when their output is missing. A build that declares
-            // no patched jar has nothing to skip, so it always runs them.
-            let should_run_patcher = match &patched_client_jar {
-                Some(jar) if DownloadUtils::is_zip_file_complete(jar).await => {
-                    info!("✅ Pre-patched Forge client found: {}", jar.display());
-                    false
-                }
-                Some(jar) => {
-                    info!("Patched Forge client missing, running processors: {}", jar.display());
-                    true
-                }
-                None => true,
-            };
+            let should_run_patcher = processors_needed(patched_client_jar.as_deref(), "Forge").await;
 
             if should_run_patcher {
                 state
@@ -311,7 +302,7 @@ impl ForgeInstaller {
             main_class: forge_version.main_class.clone(),
             jvm_args: ForgeArguments::get_jvm_arguments(
                 &forge_version,
-                &LAUNCHER_DIRECTORY.meta_dir().join("libraries"),
+                &LAUNCHER_DIRECTORY.libraries_dir(),
                 // ${version_name} feeds -DignoreList: the jar BootstrapLauncher must NOT
                 // turn into a module. It has to name the Minecraft jar we actually put on the
                 // classpath, otherwise that jar becomes a second module and resolution fails
@@ -338,36 +329,6 @@ pub struct ForgeInstallResult {
     pub game_args: Vec<String>,
     pub minecraft_arguments: Option<String>,
     pub custom_client_path: Option<PathBuf>,
-}
-
-/// Resolves the patched client jar that an install profile declares in `data.PATCHED` to its
-/// path inside the libraries directory, returning `None` when the value is no coordinate.
-///
-/// The declared coordinate must not be reconstructed from a naming convention: Forge writes
-/// `[net.minecraftforge:forge:<version>:client]`, NeoForge up to 21.9
-/// `[net.neoforged:neoforge:<version>:client]`, and NeoForge from 21.10 on
-/// `[net.neoforged:minecraft-client-patched:<version>]` — a different artifact with no
-/// classifier at all.
-pub fn declared_patched_client_jar(declared: &str) -> Option<PathBuf> {
-    let coordinate = declared.trim().strip_prefix('[')?.strip_suffix(']')?;
-
-    let mut parts = coordinate.split(':');
-    let group = parts.next()?;
-    let artifact = parts.next()?;
-    let version = parts.next()?;
-    let classifier = parts.next();
-
-    let file_name = match classifier {
-        Some(c) => format!("{}-{}-{}.jar", artifact, version, c),
-        None => format!("{}-{}.jar", artifact, version),
-    };
-
-    Some(
-        group
-            .split('.')
-            .chain([artifact, version, file_name.as_str()])
-            .collect(),
-    )
 }
 
 /// Forge's launch generations, which differ in how the Minecraft classes reach the JVM.

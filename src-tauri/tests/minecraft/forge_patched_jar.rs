@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::declared_patched_client_jar;
+use noriskclient_launcher_v3_lib::minecraft::modloader::patched_jar::declared_patched_client_jar;
 use std::path::PathBuf;
 
 #[test]

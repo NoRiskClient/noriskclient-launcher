@@ -1,15 +1,16 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
-use crate::minecraft::downloads::{NeoForgeInstallerDownloadService, NeoForgeLibrariesDownload};
+use crate::minecraft::downloads::{LoaderInstallerDownloadService, NeoForgeLibrariesDownload, NEOFORGE_INSTALLER};
+use crate::minecraft::dto::neo_forge_install_profile::NeoForgeInstallProfile;
+use crate::minecraft::dto::neo_forge_meta::NeoForgeVersion;
 use crate::minecraft::launch::neo_forge_arguments::NeoForgeArguments;
 use crate::minecraft::{NeoForgeApi, NeoForgePatcher};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
-use crate::utils::download_utils::DownloadUtils;
 use log::info;
 use std::path::PathBuf;
-use super::forge_installer::declared_patched_client_jar;
+use super::patched_jar::{patched_client_jar, processors_needed};
 use uuid::Uuid;
 
 pub struct NeoForgeInstaller {
@@ -52,7 +53,7 @@ impl NeoForgeInstaller {
 
         let neoforge_api = NeoForgeApi::new();
         let mut neoforge_libraries_download = NeoForgeLibrariesDownload::new();
-        let neoforge_installer_download = NeoForgeInstallerDownloadService::new();
+        let neoforge_installer_download = LoaderInstallerDownloadService::new(NEOFORGE_INSTALLER);
 
         neoforge_libraries_download.set_concurrent_downloads(self.concurrent_downloads);
 
@@ -136,7 +137,7 @@ impl NeoForgeInstaller {
             })
             .await?;
 
-        let (neoforge_version, profile_json) = neoforge_installer_download
+        let (neoforge_version, profile_json): (NeoForgeVersion, Option<NeoForgeInstallProfile>) = neoforge_installer_download
             .extract_installer(&target_neoforge_version)
             .await?;
 
@@ -164,9 +165,9 @@ impl NeoForgeInstaller {
 
         // Use determined target_neoforge_version for client path and installer path
         let _custom_client_path =
-            neoforge_installer_download.get_client_path(&target_neoforge_version);
+            neoforge_installer_download.client_path(&target_neoforge_version);
         let installer_path =
-            neoforge_installer_download.get_installer_path(&target_neoforge_version);
+            neoforge_installer_download.installer_path(&target_neoforge_version);
 
 
         if let Some(neoforge_profile) = profile_json {
@@ -185,23 +186,13 @@ impl NeoForgeInstaller {
                 .download_installer_libraries(&neoforge_profile)
                 .await?;
 
-            let patched_client_jar = neoforge_profile
-                .data
-                .get("PATCHED")
-                .and_then(|patched| declared_patched_client_jar(&patched.client))
-                .map(|jar| LAUNCHER_DIRECTORY.meta_dir().join("libraries").join(jar));
-
-            let should_run_patcher = match &patched_client_jar {
-                Some(jar) if DownloadUtils::is_zip_file_complete(jar).await => {
-                    info!("✅ Pre-patched NeoForge client found: {}", jar.display());
-                    false
-                }
-                Some(jar) => {
-                    info!("Patched NeoForge client missing, running processors: {}", jar.display());
-                    true
-                }
-                None => true,
-            };
+            let patched_client_jar = patched_client_jar(
+                neoforge_profile
+                    .data
+                    .get("PATCHED")
+                    .map(|patched| patched.client.as_str()),
+            );
+            let should_run_patcher = processors_needed(patched_client_jar.as_deref(), "NeoForge").await;
 
             if should_run_patcher {
                 state
@@ -271,7 +262,7 @@ impl NeoForgeInstaller {
             main_class: neoforge_version.main_class.clone(),
             jvm_args: NeoForgeArguments::get_jvm_arguments(
                 &neoforge_version,
-                &LAUNCHER_DIRECTORY.meta_dir().join("libraries"),
+                &LAUNCHER_DIRECTORY.libraries_dir(),
                 // ${version_name} feeds -DignoreList: the jar BootstrapLauncher must NOT turn
                 // into a module. NeoForge only exists from 1.20.2 on, so this is always the
                 // BootstrapLauncher path and the name has to match the Minecraft jar on the
