@@ -2,6 +2,7 @@ use crate::config::HTTP_CLIENT;
 use crate::error::{AppError, Result};
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put};
 use crate::friends::models::{
+    ApiFriendsFriendUser,
     ApiFriendsInformationDto, ApiFriendsUser, FriendRequestState, FriendRequestUser,
     FriendRequestWithUsers, FriendsFriendUser, FriendsUser, OnlineState,
 };
@@ -327,14 +328,8 @@ impl FriendsApi {
 
         nrc_post(&url)
             .bearer(norisk_token)
-            .json::<PingToggleResponse>("Friends toggle ping")
+            .json::<ApiFriendsFriendUser>("Friends toggle ping")
             .await
-            .map(|response| response.has_ping_notification)
+            .map(|friend| friend.other_user.has_ping_notification)
     }
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PingToggleResponse {
-    has_ping_notification: bool,
 }
