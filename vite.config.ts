@@ -60,7 +60,8 @@ export default defineConfig(async ({ command }) => ({
         minecraftLogWindow: resolve(import.meta.dirname, 'minecraft-log-window.html'),
         singleLogWindow: resolve(import.meta.dirname, 'single-log-window.html'),
         clipOverlay: resolve(import.meta.dirname, 'clip-overlay.html'),
-        clipEditorWindow: resolve(import.meta.dirname, 'clip-editor-window.html')
+        clipEditorWindow: resolve(import.meta.dirname, 'clip-editor-window.html'),
+        friendsWindow: resolve(import.meta.dirname, 'friends-window.html')
       }
     }
   }

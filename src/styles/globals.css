@@ -610,3 +610,8 @@ html.no-backdrop-blur .glass-scrim {
     opacity: 0;
   }
 }
+
+.mc-head {
+  image-rendering: pixelated;
+  @apply rounded-[2px] drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)];
+}

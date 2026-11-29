@@ -1,5 +1,5 @@
 import { Icon } from "@iconify/react";
-import { useRef } from "react";
+import { useImperativeHandle, useRef } from "react";
 import { StableIcon } from "./IconWrapper";
 import { CustomDropdown } from "./CustomDropdown";
 import type { DropdownOption } from "./CustomDropdown";
@@ -37,6 +37,7 @@ export interface SearchWithFiltersProps {
   filterSlot?: React.ReactNode;
   dropdownSize?: 'sm' | 'md';
   compact?: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
 }
 
 export function SearchWithFilters({
@@ -57,8 +58,10 @@ export function SearchWithFilters({
   filterSlot,
   dropdownSize = 'md',
   compact = false,
+  inputRef: outerInputRef,
 }: SearchWithFiltersProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  useImperativeHandle(outerInputRef, () => inputRef.current as HTMLInputElement);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     onSearchChange?.(e.target.value);
@@ -67,6 +70,10 @@ export function SearchWithFilters({
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && onSearchEnter) {
       onSearchEnter(searchValue);
+    }
+    if (e.key === 'Escape' && searchValue) {
+      e.stopPropagation();
+      onSearchChange?.("");
     }
   };
 

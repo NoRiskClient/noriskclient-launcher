@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon } from "@iconify/react";
 import { gsap } from "gsap";
 import type { Profile, ProfilePatch } from "../../types/profile";
 import { GeneralSettingsTab } from "./settings/GeneralSettingsTab";
@@ -12,11 +11,10 @@ import { SymlinkSettingsTab } from "./settings/SymlinkSettingsTab";
 import { useProfileStore } from "../../store/profile-store";
 import * as ProfileService from "../../services/profile-service";
 import { logError } from "../../utils/logging-utils";
-import { Modal } from "../ui/Modal";
+import { SettingsShell } from "../ui/settings/SettingsShell";
 import { useThemeStore } from "../../store/useThemeStore";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { cn } from "../../lib/utils";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { applyPatch, mergePatches } from "../../utils/profile-patch";
 
@@ -45,7 +43,6 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const { accentColor } = useThemeStore();
   const isBackgroundAnimationEnabled = useThemeStore(
     (state) => state.isBackgroundAnimationEnabled,
   );
@@ -174,8 +171,8 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
     { id: "symlinks", label: t('profiles.settings.symlinks'), icon: "solar:link-bold" },
   ];
 
-  const renderTabContent = () => {
-    switch (activeTab) {
+  const renderTabContent = (tab: string) => {
+    switch (tab) {
       case "general":
         return (
           <GeneralSettingsTab
@@ -253,67 +250,15 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
   };
 
   return (
-    <Modal
+    <SettingsShell
       title={t('profiles.settings.title', { name: profile.name })}
       onClose={onClose}
-      width="xl"
-      className="!max-w-6xl h-[85vh] min-h-[600px] flex flex-col"
-    >
-      <div className="flex h-full p-4 gap-2">
-        <div
-          ref={sidebarRef}
-          className="w-64 flex flex-col flex-shrink-0"
-        >
-          <div className="space-y-0.5 flex-1 overflow-y-auto scrollbar-hover">
-            {tabConfig.map((tab) => {
-              const isActive = activeTab === tab.id;
-
-              return (
-                <button
-                  key={tab.id}
-                  className={cn(
-                    "w-full text-left px-3 py-2.5 rounded-lg transition-colors border-0 outline-none flex items-center gap-3",
-                    isActive
-                      ? "text-white"
-                      : "bg-transparent text-white/60 hover:bg-white/5 hover:text-white/90",
-                  )}
-                  style={isActive ? { backgroundColor: `${accentColor.value}26` } : undefined}
-                  onClick={() => handleTabClick(tab.id)}
-                >
-                  <Icon
-                    icon={tab.icon}
-                    className="w-6 h-6 transition-colors duration-200"
-                    style={{ color: isActive ? accentColor.value : undefined }}
-                  />
-                  <span
-                    className={cn(
-                      "font-smallcaps text-lg transition-colors duration-200",
-                      isActive && "font-medium",
-                    )}
-                  >
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Vertical separator line */}
-        <div className="flex items-center">
-          <div className="border-l border-white/10 mx-4 my-3 h-[85%]"></div>
-        </div>
-
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <div
-            className="flex-1 py-2 px-5 overflow-y-auto overflow-x-hidden custom-scrollbar min-w-0"
-            ref={contentRef}
-            style={{ maxWidth: '100%', boxSizing: 'border-box' }}
-          >
-            {renderTabContent()}
-          </div>
-        </div>
-      </div>
-    </Modal>
+      tabs={tabConfig}
+      activeTab={activeTab}
+      onSelectTab={handleTabClick}
+      sidebarRef={sidebarRef}
+      contentRef={contentRef}
+      renderTab={renderTabContent}
+    />
   );
 }
