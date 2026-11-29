@@ -168,21 +168,13 @@ export function AppLayout({
       }
     });
 
-    let stopListeningForQuit: (() => void) | undefined;
-
-    import("@tauri-apps/api/event")
-      .then(({ listen }) =>
-        listen("quit_requested", () => {
-          closeClipEditorThen(() => exit(0)).catch(() => exit(0));
-        }),
-      )
-      .then((stop) => {
-        stopListeningForQuit = stop;
-      })
-      .catch((error) => console.error("Failed to listen for quit:", error));
+    const quitListener = listen("quit_requested", () => {
+      closeClipEditorThen(() => exit(0)).catch(() => exit(0));
+    });
+    quitListener.catch((error) => console.error("Failed to listen for quit:", error));
 
     return () => {
-      stopListeningForQuit?.();
+      quitListener.then((stop) => stop()).catch(() => {});
       ctx.revert();
     };
   }, []);

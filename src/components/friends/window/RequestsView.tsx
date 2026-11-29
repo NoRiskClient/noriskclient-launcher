@@ -41,10 +41,10 @@ export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
             </div>
           ) : (
             scroller && (
-            <>
-              <RequestSection label={t("friends.incoming")} requests={incoming} type="incoming" scroller={scroller} />
-              <RequestSection label={t("friends.sent")} requests={outgoing} type="outgoing" scroller={scroller} />
-            </>
+              <>
+                <RequestSection label={t("friends.incoming")} requests={incoming} type="incoming" scroller={scroller} />
+                <RequestSection label={t("friends.sent")} requests={outgoing} type="outgoing" scroller={scroller} />
+              </>
             )
           )}
         </div>
