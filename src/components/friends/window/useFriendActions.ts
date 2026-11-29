@@ -26,7 +26,7 @@ export function useFriendActions() {
 
   const togglePing = (friend: FriendsFriendUser) =>
     run(async () => {
-      const enabled = await togglePingAction(friend.username);
+      const enabled = await togglePingAction(friend.uuid);
       toast.info(t(enabled ? "friends.ping_on" : "friends.ping_off", { name: friend.username }));
     });
 
@@ -41,7 +41,7 @@ export function useFriendActions() {
     });
     if (!confirmed) return;
     await run(async () => {
-      await removeFriendAction(friend.username, friend.uuid);
+      await removeFriendAction(friend.uuid);
       toast.success(t("friends.removed", { name: friend.username }));
     });
   };

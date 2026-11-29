@@ -217,54 +217,20 @@ impl FriendsApi {
             .await
     }
 
-    pub async fn accept_friend_request(
-        norisk_token: &str,
-        target_name: &str,
-        is_experimental: bool,
-    ) -> Result<()> {
-        let target_uuid = Self::get_uuid_from_username(target_name).await?;
-
+    pub async fn accept_friend_request(norisk_token: &str, target_uuid: Uuid, is_experimental: bool) -> Result<()> {
         let base_url = NoRiskApi::get_api_base(is_experimental);
         let url = format!("{}/friends/{}/add", base_url, target_uuid);
-
-        debug!("[Friends API] Accepting friend request from {} ({})", target_name, target_uuid);
-
+        debug!("[Friends API] Friends accept request {}", target_uuid);
         nrc_post(&url)
             .bearer(norisk_token)
             .expect_success("Friends accept request")
             .await
     }
 
-    pub async fn deny_friend_request(
-        norisk_token: &str,
-        target_name: &str,
-        is_experimental: bool,
-    ) -> Result<()> {
-        let target_uuid = Self::get_uuid_from_username(target_name).await?;
-
+    pub async fn remove_friend(norisk_token: &str, target_uuid: Uuid, is_experimental: bool) -> Result<()> {
         let base_url = NoRiskApi::get_api_base(is_experimental);
         let url = format!("{}/friends/{}/remove", base_url, target_uuid);
-
-        debug!("[Friends API] Denying friend request from {} ({})", target_name, target_uuid);
-
-        nrc_delete(&url)
-            .bearer(norisk_token)
-            .expect_success("Friends deny request")
-            .await
-    }
-
-    pub async fn remove_friend(
-        norisk_token: &str,
-        target_name: &str,
-        is_experimental: bool,
-    ) -> Result<()> {
-        let target_uuid = Self::get_uuid_from_username(target_name).await?;
-
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/{}/remove", base_url, target_uuid);
-
-        debug!("[Friends API] Removing friend {} ({})", target_name, target_uuid);
-
+        debug!("[Friends API] Friends remove {}", target_uuid);
         nrc_delete(&url)
             .bearer(norisk_token)
             .expect_success("Friends remove")
@@ -316,15 +282,13 @@ impl FriendsApi {
 
     pub async fn toggle_ping(
         norisk_token: &str,
-        friend_name: &str,
+        target_uuid: Uuid,
         is_experimental: bool,
     ) -> Result<bool> {
-        let target_uuid = Self::get_uuid_from_username(friend_name).await?;
-
         let base_url = NoRiskApi::get_api_base(is_experimental);
         let url = format!("{}/friends/{}/toggle-ping", base_url, target_uuid);
 
-        debug!("[Friends API] Toggling ping for {} ({})", friend_name, target_uuid);
+        debug!("[Friends API] Toggling ping for {}", target_uuid);
 
         nrc_post(&url)
             .bearer(norisk_token)

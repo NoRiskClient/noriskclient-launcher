@@ -102,10 +102,10 @@ const RequestRow = memo(function RequestRow({
     setBusy(kind);
     try {
       if (kind === "accept") {
-        await acceptRequest(other.username);
+        await acceptRequest(other.uuid);
         toast.success(t("friends.now_friends", { name: other.username }));
       } else {
-        await denyRequest(other.username);
+        await denyRequest(other.uuid);
       }
     } catch (e) {
       toast.error(translateApiError(e));
