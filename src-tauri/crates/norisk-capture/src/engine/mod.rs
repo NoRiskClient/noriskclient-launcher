@@ -19,13 +19,14 @@ mod edits;
 mod pipeline;
 mod save;
 mod target;
-mod trouble;
+pub mod trouble;
 
 use audio::AudioSelection;
 pub use pipeline::encoders_to_try;
 use pipeline::{LatencyWindow, Pipeline};
 pub use save::reserve_path;
-use target::{Aim, Target};
+pub use target::Aim;
+use target::Target;
 use trouble::{Trouble, Verdict, TROUBLE_LIMIT, TROUBLE_WINDOW};
 
 const STATUS_INTERVAL: Duration = Duration::from_secs(1);

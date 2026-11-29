@@ -2,7 +2,7 @@ use windows::core::{Interface, HSTRING};
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
 
-const NVIDIA: u32 = 0x10DE;
+pub const NVIDIA: u32 = 0x10DE;
 
 #[derive(Debug, Clone)]
 pub struct Gpu {
@@ -28,7 +28,7 @@ pub fn gpus() -> Vec<Gpu> {
         .collect()
 }
 
-fn driver_version(umd: u64, vendor: u32) -> String {
+pub fn driver_version(umd: u64, vendor: u32) -> String {
     let parts = [umd >> 48, (umd >> 32) & 0xFFFF, (umd >> 16) & 0xFFFF, umd & 0xFFFF];
     let full = format!("{}.{}.{}.{}", parts[0], parts[1], parts[2], parts[3]);
     if vendor != NVIDIA {
@@ -119,26 +119,5 @@ pub fn log_system(gpus: &[Gpu]) {
             if screen.primary { " (primary)" } else { "" },
             screen.device
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn umd(parts: [u64; 4]) -> u64 {
-        (parts[0] << 48) | (parts[1] << 32) | (parts[2] << 16) | parts[3]
-    }
-
-    #[test]
-    fn an_nvidia_driver_is_shown_the_way_nvidia_names_it() {
-        assert_eq!(driver_version(umd([32, 0, 15, 9597]), NVIDIA), "32.0.15.9597 (595.97)");
-        assert_eq!(driver_version(umd([31, 0, 15, 5222]), NVIDIA), "31.0.15.5222 (552.22)");
-        assert_eq!(driver_version(umd([32, 0, 15, 7005]), NVIDIA), "32.0.15.7005 (570.05)");
-    }
-
-    #[test]
-    fn other_drivers_keep_their_plain_version() {
-        assert_eq!(driver_version(umd([31, 0, 24033, 1003]), 0x1002), "31.0.24033.1003");
     }
 }
