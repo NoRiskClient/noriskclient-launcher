@@ -13,7 +13,7 @@ use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
 
 const CONFIG_FILENAME: &str = "launcher_config.json";
-const CONFIG_CURRENT_VERSION: u32 = 2;
+pub const CONFIG_CURRENT_VERSION: u32 = 2;
 
 /// Game initialization hooks
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -242,6 +242,14 @@ mod other_game {
 }
 
 impl ClipConfig {
+    pub fn move_pause_key_off_shift(&mut self) -> bool {
+        let moved = self.hotkey_save == "F8" && self.hotkey_toggle == "Shift+F8";
+        if moved {
+            self.hotkey_toggle = default_clip_hotkey_toggle();
+        }
+        moved
+    }
+
     pub fn records(&self, executable: &str) -> bool {
         self.other_game
             .as_ref()
@@ -368,7 +376,7 @@ fn default_true_bool() -> bool {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LauncherConfig {
-    #[serde(default = "default_config_version")]
+    #[serde(default = "first_config_version")]
     pub version: u32,
     #[serde(default)]
     pub is_experimental: bool,
@@ -447,8 +455,8 @@ impl From<LogLevel> for log::LevelFilter {
     }
 }
 
-fn default_config_version() -> u32 {
-    CONFIG_CURRENT_VERSION
+fn first_config_version() -> u32 {
+    1
 }
 
 fn default_concurrent_downloads() -> usize {
@@ -514,15 +522,13 @@ impl LauncherConfig {
         crate::state::profile_state::enabled_jvm_args(self.use_global_jvm_args, &self.global_jvm_args)
     }
 
-    fn upgrade(&mut self) -> bool {
-        if self.version >= CONFIG_CURRENT_VERSION {
-            return false;
+    pub fn upgrade(&mut self) -> bool {
+        let start = self.version;
+        if self.version < 2 {
+            self.clips.move_pause_key_off_shift();
+            self.version = 2;
         }
-        if self.clips.hotkey_save == "F8" && self.clips.hotkey_toggle == "Shift+F8" {
-            self.clips.hotkey_toggle = default_clip_hotkey_toggle();
-        }
-        self.version = CONFIG_CURRENT_VERSION;
-        true
+        self.version != start
     }
 }
 
@@ -1429,41 +1435,5 @@ mod clip_quality_tests {
                 serde_json::json!(name)
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod upgrade {
-    use super::*;
-
-    fn old(save: &str, toggle: &str) -> LauncherConfig {
-        let mut config = LauncherConfig::default();
-        config.version = 1;
-        config.clips.hotkey_save = save.into();
-        config.clips.hotkey_toggle = toggle.into();
-        config
-    }
-
-    #[test]
-    fn the_old_default_pause_key_moves_off_shift_once() {
-        let mut config = old("F8", "Shift+F8");
-        assert!(config.upgrade());
-        assert_eq!(config.clips.hotkey_toggle, "Alt+F8");
-        assert_eq!(config.version, CONFIG_CURRENT_VERSION);
-
-        config.clips.hotkey_toggle = "Shift+F8".into();
-        assert!(!config.upgrade(), "a key chosen after the upgrade stays");
-        assert_eq!(config.clips.hotkey_toggle, "Shift+F8");
-    }
-
-    #[test]
-    fn hand_picked_keys_are_left_alone() {
-        let mut config = old("F9", "Shift+F8");
-        config.upgrade();
-        assert_eq!(config.clips.hotkey_toggle, "Shift+F8");
-
-        let mut config = old("F8", "F10");
-        config.upgrade();
-        assert_eq!(config.clips.hotkey_toggle, "F10");
     }
 }
