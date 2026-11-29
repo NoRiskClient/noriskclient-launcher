@@ -2829,6 +2829,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.yarnpkg.com/hast-util-sanitize/-/hast-util-sanitize-5.0.2.tgz#edb260d94e5bba2030eb9375790a8753e5bf391f",
+        "sha512": "df24d6821072739d1a192ec9946864eb548f7a77c4fe9d6868578dc2438ecabb1c68e90c1ab716f7e0b2fd0008381a59c4fd72a8323314c474f8da748b4faeb2",
+        "dest-filename": "hast-util-sanitize-5.0.2.tgz",
+        "dest": "flatpak-node/yarn-mirror"
+    },
+    {
+        "type": "file",
         "url": "https://registry.yarnpkg.com/import-meta-resolve/-/import-meta-resolve-4.2.0.tgz#08cb85b5bd37ecc8eb1e0f670dc2767002d43734",
         "sha512": "22abf67f369340ddbcb3f170640a05ab4652b3fee13001c9557fb0f0f665ddc635f4fc64ea31456a5c50a087d6dbcdba8bf7c32d7bfc2221194484f4943b9672",
         "dest-filename": "import-meta-resolve-4.2.0.tgz",
@@ -2979,6 +2986,13 @@
         "url": "https://registry.yarnpkg.com/react-router/-/react-router-7.18.5.tgz#808611f9f8675fe4506699815168822f4d9f3ee3",
         "sha512": "75382f7170ceacb3eb94b1eb71902a5af7a22b584c4aa37eac6009cde80ff07b663647d1c4ea2c846581357dd92747198ce1e445d95426d68885930b2f21b23f",
         "dest-filename": "react-router-7.18.5.tgz",
+        "dest": "flatpak-node/yarn-mirror"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.yarnpkg.com/rehype-sanitize/-/rehype-sanitize-6.0.0.tgz#16e95f4a67a69cbf0f79e113c8e0df48203db73c",
+        "sha512": "0ac9e128db3223c4ee6fa2f8b26e5916c99ee29b867dcea963296f5e8d407aa6866e3398cb336fdea64fc2fb34a0c277f5eaf2c9e39d9b1c14228f78229121aa",
+        "dest-filename": "rehype-sanitize-6.0.0.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
