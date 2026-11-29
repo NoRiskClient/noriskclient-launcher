@@ -117,8 +117,12 @@ export function FriendsWindow() {
         <Unavailable message={error} onRetry={() => void refreshAll({ manual: true })} />
       ) : (
         <div className="relative z-10 flex min-h-0 flex-1">
-          <FriendsListPane ref={searchRef} incomingCount={incoming.length} />
-          <main className="flex min-w-0 flex-1">
+          <FriendsListPane
+            ref={searchRef}
+            incomingCount={incoming.length}
+            className={activeView ? "hidden" : "flex"}
+          />
+          <main className={`min-w-0 flex-1 md:flex ${activeView ? "flex" : "hidden"}`}>
             {activeView === "chat" && activeChatFriend ? (
               <ChatView key={activeChatFriend.uuid} friend={activeChatFriend} />
             ) : activeView === "requests" ? (

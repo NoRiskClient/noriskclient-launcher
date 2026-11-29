@@ -12,8 +12,6 @@ import { PlayerAvatar } from "./PlayerAvatar";
 import { RemoveFriendPopover } from "./RemoveFriendPopover";
 import { useFriendActions } from "./useFriendActions";
 import { CountBadge } from "./CountBadge";
-import { Popover } from "./Popover";
-import { AddFriendForm } from "./AddFriendForm";
 import { SelfBar } from "./SelfBar";
 import { isOnlineState, statusMeta } from "./status";
 import { formatListStamp } from "./time";
@@ -21,22 +19,21 @@ import { buildPeopleSections, type PeopleSection, type SectionKey } from "./peop
 
 interface FriendsListPaneProps {
   incomingCount: number;
+  className?: string;
 }
 
 export const FriendsListPane = forwardRef<HTMLInputElement, FriendsListPaneProps>(function FriendsListPane(
-  { incomingCount },
+  { incomingCount, className },
   searchRef,
 ) {
   const { t } = useTranslation();
   const activeView = useFriendsStore((s) => s.activeView);
   const openView = useFriendsStore((s) => s.openView);
   const [query, setQuery] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const addRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <aside className="fw-pane fw-line-r flex w-[300px] shrink-0 flex-col">
+    <aside className={`fw-pane fw-line-r w-full shrink-0 flex-col md:flex md:w-[300px] ${className ?? ""}`}>
       <div className="p-3">
         <div className="flex items-center gap-1.5">
           <SearchWithFilters
@@ -60,23 +57,6 @@ export const FriendsListPane = forwardRef<HTMLInputElement, FriendsListPaneProps
             <Icon icon="solar:inbox-bold" className="h-4 w-4" />
             <CountBadge count={incomingCount} max={9} corner />
           </button>
-          <button
-            ref={addRef}
-            type="button"
-            className="fw-icon-btn"
-            data-active={addOpen}
-            onClick={() => setAddOpen((v) => !v)}
-            title={t("friends.add_friend")}
-            aria-label={t("friends.add_friend")}
-          >
-            <Icon icon="solar:user-plus-bold" className="h-4 w-4" />
-          </button>
-          <Popover open={addOpen} onClose={() => setAddOpen(false)} anchorRef={addRef} width={300} align="end">
-            <div className="p-2">
-              <div className="fw-label mb-2">{t("friends.add_friend")}</div>
-              <AddFriendForm autoFocus />
-            </div>
-          </Popover>
         </div>
       </div>
 

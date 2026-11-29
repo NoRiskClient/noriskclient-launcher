@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import type { FriendsFriendUser } from "../../../../store/friends-store";
+import { BackButton } from "../BackButton";
 import { PlayerAvatar } from "../PlayerAvatar";
 import { RemoveFriendPopover } from "../RemoveFriendPopover";
 import { isOnlineState, statusMeta } from "../status";
@@ -17,6 +18,7 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
 
   return (
     <header className="fw-line-b flex h-14 shrink-0 items-center gap-3 px-5">
+      <BackButton />
       <PlayerAvatar
         uuid={friend.uuid}
         name={friend.username}

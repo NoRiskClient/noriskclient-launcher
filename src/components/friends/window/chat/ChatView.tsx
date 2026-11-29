@@ -96,7 +96,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
     <section className="flex min-w-0 flex-1 flex-col">
       <ChatHeader friend={friend} />
 
-      <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col [scrollbar-gutter:stable]">
+      <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">
         {loading ? (
           showSkeleton && <MessagesSkeleton />
         ) : loadError ? (

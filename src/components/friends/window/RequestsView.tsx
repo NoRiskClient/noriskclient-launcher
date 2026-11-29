@@ -27,7 +27,7 @@ export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
         <div className="px-6 py-6">
           <div className="max-w-[620px]">
             <div className="fw-label mb-2">{t("friends.add_friend")}</div>
-            <AddFriendForm />
+            <AddFriendForm autoFocus />
             <p className="fw-meta fw-faint mt-2">{t("friends.add_friend_hint")}</p>
           </div>
 
