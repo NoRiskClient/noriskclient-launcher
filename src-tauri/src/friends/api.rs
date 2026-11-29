@@ -327,7 +327,14 @@ impl FriendsApi {
 
         nrc_post(&url)
             .bearer(norisk_token)
-            .json::<bool>("Friends toggle ping")
+            .json::<PingToggleResponse>("Friends toggle ping")
             .await
+            .map(|response| response.has_ping_notification)
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PingToggleResponse {
+    has_ping_notification: bool,
 }
