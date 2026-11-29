@@ -1,6 +1,4 @@
-/* Friends window styles, matched to the launcher's accent theme and radius setting. */
 
-/* .fw-portal carries the tokens into portalled overlays. */
 .fw-root,
 .fw-portal {
   --fw-a: var(--accent-rgb, 79, 142, 255);
@@ -56,14 +54,12 @@
   color: var(--fw-ink);
 }
 
-/* Surfaces */
-.fw-pane { background-color: var(--fw-pane); }
+.fw-pane { background-color: var(--fw-pane); backdrop-filter: blur(12px); }
 .fw-line-b { border-bottom: 2px solid var(--fw-line); }
 .fw-line-t { border-top: 2px solid var(--fw-line); }
 .fw-line-r { border-right: 2px solid var(--fw-line); }
 .fw-sep { border-bottom: 1px solid var(--fw-line-soft); }
 
-/* Type */
 .fw-ink { color: var(--fw-ink); }
 .fw-muted { color: var(--fw-ink-muted); }
 .fw-faint { color: var(--fw-ink-faint); }
@@ -71,7 +67,7 @@
 .fw-name { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-sm); letter-spacing: 0.03em; line-height: 1.3; }
 .fw-name-lg { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-lg); letter-spacing: 0.03em; line-height: 1.2; }
 .fw-title { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-xl); letter-spacing: 0.02em; line-height: 1.15; }
-.fw-meta { font-family: var(--font-smallcaps), monospace; font-size: var(--fw-text-xs); letter-spacing: 0.05em; line-height: 1.4; }
+.fw-meta { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-xs); letter-spacing: 0.03em; line-height: 1.4; }
 .fw-label {
   font-family: var(--font-minecraft), sans-serif;
   font-size: var(--fw-text-xs);
@@ -81,7 +77,6 @@
 }
 .fw-num { font-variant-numeric: tabular-nums; }
 
-/* Icon button */
 .fw-icon-btn {
   position: relative;
   display: inline-flex;
@@ -104,13 +99,11 @@
 .fw-icon-btn:disabled { opacity: 0.4; pointer-events: none; }
 .fw-icon-btn:focus-visible,
 .fw-btn:focus-visible,
-.fw-row:focus-visible,
-.fw-switch:focus-visible {
+.fw-row:focus-visible {
   outline: 2px solid var(--fw-accent);
   outline-offset: -2px;
 }
 
-/* Text buttons */
 .fw-btn {
   display: inline-flex;
   align-items: center;
@@ -129,13 +122,18 @@
 .fw-btn-primary {
   background-color: var(--fw-accent);
   color: var(--fw-on-accent);
-  box-shadow: inset 0 -2px 0 var(--fw-accent-dark);
+  border: 2px solid var(--fw-accent);
+  border-bottom: 4px solid var(--fw-accent-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 6px rgba(0, 0, 0, 0.3);
 }
+.fw-btn-primary:active, .fw-btn-ghost:active { border-bottom-width: 2px; transform: translateY(2px); }
 .fw-btn-primary:hover { filter: brightness(1.1); }
 .fw-btn-ghost {
   background-color: var(--fw-accent-soft);
   color: var(--fw-ink);
-  box-shadow: inset 0 0 0 1px var(--fw-line-strong), inset 0 -2px 0 rgba(var(--fw-a), 0.6);
+  border: 2px solid rgba(var(--fw-a), 0.45);
+  border-bottom: 4px solid color-mix(in srgb, var(--fw-accent) 55%, #000);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 6px rgba(0, 0, 0, 0.3);
 }
 .fw-btn-ghost:hover { background-color: rgba(var(--fw-a), 0.3); }
 .fw-btn-danger {
@@ -145,7 +143,6 @@
 }
 .fw-btn-danger:hover { background-color: rgba(239, 68, 68, 0.28); }
 
-/* Inputs */
 .fw-field {
   display: flex;
   align-items: center;
@@ -154,11 +151,14 @@
   padding: 0 10px;
   border-radius: var(--fw-radius-sm);
   background-color: var(--fw-raised);
-  box-shadow: inset 0 0 0 1px var(--fw-line);
-  transition: box-shadow var(--fw-dur) var(--fw-ease), background-color var(--fw-dur) var(--fw-ease);
+  border: 2px solid rgba(var(--fw-a), 0.35);
+  border-bottom-width: 4px;
+  border-bottom-color: color-mix(in srgb, var(--fw-accent) 45%, #000);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 6px rgba(0, 0, 0, 0.3);
+  transition: border-color var(--fw-dur) var(--fw-ease), background-color var(--fw-dur) var(--fw-ease);
 }
-.fw-field:focus-within { box-shadow: inset 0 0 0 1px var(--fw-accent); background-color: rgba(var(--fw-a), 0.16); }
-.fw-field[data-invalid="true"] { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.6); }
+.fw-field:focus-within { border-color: var(--fw-accent); border-bottom-color: var(--fw-accent-dark); background-color: rgba(var(--fw-a), 0.16); }
+.fw-field[data-invalid="true"] { border-color: rgba(239, 68, 68, 0.6); }
 .fw-field input,
 .fw-field textarea {
   flex: 1;
@@ -173,7 +173,6 @@
 .fw-field input::placeholder,
 .fw-field textarea::placeholder { color: var(--fw-ink-faint); }
 
-/* List rows */
 .fw-row {
   position: relative;
   display: flex;
@@ -201,7 +200,6 @@
 }
 .fw-group-toggle:hover .fw-label { color: var(--fw-ink-muted); }
 
-/* Badges and dots */
 .fw-badge {
   display: inline-flex;
   align-items: center;
@@ -253,42 +251,11 @@
 }
 .fw-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-/* Empty and error states */
 .fw-icon-tile {
   display: inline-flex;
   color: var(--fw-ink-faint);
 }
 
-/* Switch */
-.fw-switch {
-  position: relative;
-  width: 36px;
-  height: 20px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
-  transition: background-color var(--fw-dur) var(--fw-ease), box-shadow var(--fw-dur) var(--fw-ease);
-}
-.fw-switch::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: min(var(--border-radius, 0px), 7px);
-  background-color: rgba(255, 255, 255, 0.45);
-  transition: transform var(--fw-dur) var(--fw-ease), background-color var(--fw-dur) var(--fw-ease);
-}
-.fw-switch[aria-checked="true"] {
-  background-color: rgba(var(--fw-a), 0.55);
-  box-shadow: inset 0 0 0 1px var(--fw-accent);
-}
-.fw-switch[aria-checked="true"]::after { transform: translateX(16px); background-color: #fff; }
-.fw-switch:disabled { opacity: 0.5; }
-
-/* Message bubbles. Tight corners where a group's bubbles meet, so it reads as one block. */
 .fw-bubble-row {
   display: flex;
   align-items: flex-end;
@@ -328,7 +295,7 @@
 }
 .fw-bubble-edited {
   margin-left: 6px;
-  font-family: var(--font-smallcaps), monospace;
+  font-family: var(--font-minecraft), sans-serif;
   font-size: var(--fw-text-2xs);
   letter-spacing: 0.05em;
   color: var(--fw-ink-faint);
@@ -337,7 +304,6 @@
 .fw-bubble-time { padding: 4px 20px 0 56px; }
 .fw-bubble-time[data-own="true"] { padding: 4px 22px 0 20px; text-align: right; }
 
-/* Day heading */
 .fw-divider {
   display: flex;
   justify-content: center;
@@ -352,7 +318,6 @@
   font-size: var(--fw-text-2xs);
 }
 
-/* Popover */
 .fw-popover {
   position: fixed;
   z-index: 60;
@@ -387,7 +352,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Skeleton */
 .fw-skeleton {
   background-color: rgba(var(--fw-a), 0.16);
   border-radius: var(--fw-radius-sm);
@@ -398,7 +362,6 @@
   50% { opacity: 1; }
 }
 
-/* Scroll areas, same thumb as the launcher */
 .fw-scroll {
   overflow-y: auto;
   scrollbar-width: thin;
@@ -419,14 +382,11 @@
   .fw-root *, .fw-popover { animation: none !important; transition: none !important; }
 }
 
-/* Composer: same height as the self bar beside it */
 .fw-composer { min-height: 44px; }
 .fw-composer textarea { line-height: 20px; }
 
-/* Right rail */
 .fw-line-l { border-left: 2px solid var(--fw-line); }
 
-/* Profile panel, in the launcher's card style */
 .fw-card {
   background-color: rgba(var(--fw-a), 0.1);
   border: 2px solid var(--fw-line);
@@ -460,7 +420,6 @@
 .fw-card-row + .fw-card-row { border-top: 1px solid var(--fw-line-soft); }
 .fw-card-row-icon { width: 15px; height: 15px; flex-shrink: 0; color: var(--fw-ink-faint); }
 
-/* Server entry */
 .fw-server {
   display: flex;
   gap: 12px;
@@ -486,7 +445,7 @@
 .fw-server-motd {
   margin-top: 2px;
   font-family: var(--font-minecraft), sans-serif;
-  font-size: var(--fw-text-xs);
+  font-size: 8.4px;
   line-height: 1.35;
   color: #aaaaaa;
   display: -webkit-box;
@@ -494,4 +453,10 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   white-space: pre-wrap;
+}
+.fw-titlebar {
+  background-color: rgba(var(--fw-a), 0.4);
+  backdrop-filter: blur(16px);
+  border-bottom: 2px solid rgba(var(--fw-a), 0.38);
+  box-shadow: inset 0 0 10px rgba(var(--fw-a), 0.19);
 }

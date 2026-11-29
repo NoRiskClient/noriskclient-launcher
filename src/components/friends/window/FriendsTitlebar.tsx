@@ -12,7 +12,7 @@ export function FriendsTitlebar({ onRefresh, refreshing }: FriendsTitlebarProps)
   const appWindow = getCurrentWindow();
 
   return (
-    <header className="fw-line-b flex h-10 shrink-0 select-none items-center pl-3 pr-1" data-tauri-drag-region>
+    <header className="fw-titlebar relative z-10 flex h-10 shrink-0 select-none items-center pl-3 pr-1" data-tauri-drag-region>
       <div className="pointer-events-none flex flex-1 items-center gap-2">
         <img src="/logo.png" alt="" className="h-4 w-4 object-contain" draggable={false} />
         <span className="fw-label fw-accent" style={{ fontSize: "var(--fw-text-sm)" }}>
