@@ -54,6 +54,7 @@ pub struct Engine {
     excluded: std::cell::Cell<Option<Option<u32>>>,
     excluded_checked: Instant,
     saves: Vec<std::thread::JoinHandle<()>>,
+    parts_swept: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -117,6 +118,7 @@ impl Engine {
             excluded: std::cell::Cell::new(None),
             excluded_checked: Instant::now(),
             saves: Vec::new(),
+            parts_swept: false,
         }
     }
 
@@ -233,7 +235,7 @@ impl Engine {
             LauncherToCapture::Configure(config) => {
                 self.trouble = Trouble::default();
                 let restart = self.active.is_some() && needs_restart(&self.config, &config);
-                if self.saves.is_empty() {
+                if !std::mem::replace(&mut self.parts_swept, true) {
                     crate::writer::sweep_parts(&config.output_dir);
                 }
                 self.config = config;
@@ -770,7 +772,7 @@ fn report_encoders(matrix: &[norisk_ipc::EncoderCapability]) {
     }
 }
 
-fn needs_restart(current: &CaptureConfig, next: &CaptureConfig) -> bool {
+pub fn needs_restart(current: &CaptureConfig, next: &CaptureConfig) -> bool {
     current.width != next.width
         || current.height != next.height
         || current.fps != next.fps
@@ -792,81 +794,6 @@ fn needs_restart(current: &CaptureConfig, next: &CaptureConfig) -> bool {
         || current.buffer_seconds != next.buffer_seconds
 }
 
-fn outgrows(wanted: (u32, u32), current: (u32, u32)) -> bool {
+pub fn outgrows(wanted: (u32, u32), current: (u32, u32)) -> bool {
     wanted.0 > current.0 || wanted.1 > current.1
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use norisk_ipc::EncoderPreference;
-
-    #[test]
-    fn only_a_window_that_outgrows_the_recording_rebuilds_it() {
-        assert!(!outgrows((854, 480), (1280, 672)));
-        assert!(!outgrows((1280, 672), (1280, 672)));
-        assert!(outgrows((1280, 672), (854, 480)));
-        assert!(outgrows((1280, 720), (1280, 672)));
-        assert!(outgrows((960, 720), (1280, 672)));
-    }
-
-    fn base() -> CaptureConfig {
-        CaptureConfig::default()
-    }
-
-    #[test]
-    fn resolution_and_encoder_changes_force_a_restart() {
-        let mut next = base();
-        next.width = 1280;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.encoder = EncoderPreference::Software;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.fps = 30;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.codec = norisk_ipc::ClipCodec::Av1;
-        assert!(needs_restart(&base(), &next));
-    }
-
-    #[test]
-    fn every_audio_setting_the_pipeline_reads_once_forces_a_restart() {
-        let mut next = base();
-        next.microphone_denoise = !base().microphone_denoise;
-        assert!(
-            needs_restart(&base(), &next),
-            "noise suppression is decided when the pipeline starts, so it has to restart",
-        );
-
-        let mut next = base();
-        next.capture_microphone = !base().capture_microphone;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.microphone_mono = !base().microphone_mono;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.microphone_device_id = Some("another".into());
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.excluded_audio_executable = Some("Spotify.exe".into());
-        assert!(needs_restart(&base(), &next));
-    }
-
-    #[test]
-    fn bitrate_and_buffer_length_rebuild_the_pipeline() {
-        let mut next = base();
-        next.bitrate_kbps = 40_000;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.buffer_seconds = 60;
-        assert!(needs_restart(&base(), &next));
-    }
 }

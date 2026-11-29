@@ -960,13 +960,6 @@ impl CaptureSupervisor {
                 }
 
                 crate::utils::clip_library::release_destination(&exported.path);
-                {
-                    let (source, path) = (exported.source.clone(), exported.path.clone());
-                    let _ = tokio::task::spawn_blocking(move || {
-                        crate::utils::clip_library::copy_origin_details(&source, &path)
-                    })
-                    .await;
-                }
                 if let Some(app) = self.app.read().await.as_ref() {
                     use tauri::Emitter;
                     if let Err(e) = app.emit("clip_exported", &exported) {

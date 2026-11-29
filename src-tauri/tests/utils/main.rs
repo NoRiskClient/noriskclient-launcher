@@ -1,4 +1,5 @@
 mod background_updater;
+mod clip_library;
 mod content_copy;
 mod deep_link_utils;
 mod disk_space_utils;
