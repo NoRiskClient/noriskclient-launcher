@@ -8,7 +8,8 @@ import { DropdownHeader } from "../ui/dropdown/DropdownHeader";
 import { DropdownFooter } from "../ui/dropdown/DropdownFooter";
 import { DropdownDivider } from "../ui/dropdown/DropdownDivider";
 import { StatusMessage } from "../ui/StatusMessage";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Reorder } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import { gsap } from "gsap";
 import { PlayerHead } from "../common/PlayerHead";
@@ -29,6 +30,7 @@ export function MinecraftAccountManager({
     error,
     removeAccount,
     setActiveAccount,
+    moveAccount,
   } = useMinecraftAuthStore();
   const { t } = useTranslation();
   const { startLogin: handleAddAccount } = useAddMinecraftAccount();
@@ -48,6 +50,33 @@ export function MinecraftAccountManager({
       console.error("Error removing account:", err);
     }
   };
+
+  const [order, setOrder] = useState(accounts);
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  useEffect(() => setOrder(accounts), [accounts]);
+
+  const handleDragEnd = (accountId: string) => {
+    const toIndex = orderRef.current.findIndex((account) => account.id === accountId);
+    moveAccount(accountId, toIndex);
+  };
+
+  const renderAccounts = (className: string, isDropdownItem?: boolean) => (
+    <Reorder.Group as="div" axis="y" values={order} onReorder={setOrder} className={className}>
+      {order.map((account) => (
+        <AccountItem
+          key={account.id}
+          account={account}
+          onSetActive={handleSetActive}
+          onRemoveAccount={handleRemoveAccount}
+          onDragEnd={handleDragEnd}
+          canDrag={order.length > 1 && !isLoading}
+          isLoading={isLoading}
+          isDropdownItem={isDropdownItem}
+        />
+      ))}
+    </Reorder.Group>
+  );
 
   if (isInDropdown) {
     return (
@@ -82,18 +111,7 @@ export function MinecraftAccountManager({
               </p>
             </div>
           ) : (
-            <div className="p-2 space-y-2">
-              {accounts.map((account) => (
-                <AccountItem
-                  key={account.id}
-                  account={account}
-                  onSetActive={handleSetActive}
-                  onRemoveAccount={handleRemoveAccount}
-                  isLoading={isLoading}
-                  isDropdownItem
-                />
-              ))}
-            </div>
+            renderAccounts("p-2 flex flex-col gap-2", true)
           )}
         </div>
 
@@ -163,15 +181,7 @@ export function MinecraftAccountManager({
                   </p>
                 </div>
               ) : (
-                accounts.map((account) => (
-                  <AccountItem
-                    key={account.id}
-                    account={account}
-                    onSetActive={handleSetActive}
-                    onRemoveAccount={handleRemoveAccount}
-                    isLoading={isLoading}
-                  />
-                ))
+                renderAccounts("flex flex-col gap-3")
               )}
             </div>
           </div>
@@ -202,6 +212,8 @@ interface AccountItemProps {
   account: MinecraftAccount;
   onSetActive: (accountId: string) => Promise<void>;
   onRemoveAccount: (accountId: string) => Promise<void>;
+  onDragEnd: (accountId: string) => void;
+  canDrag: boolean;
   isLoading: boolean;
   isDropdownItem?: boolean;
 }
@@ -210,10 +222,13 @@ function AccountItem({
   account,
   onSetActive,
   onRemoveAccount,
+  onDragEnd,
+  canDrag,
   isLoading,
   isDropdownItem,
 }: AccountItemProps) {
   const itemRef = useRef<HTMLDivElement>(null);
+  const wasDragged = useRef(false);
   const [isActivating, setIsActivating] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   const { t } = useTranslation();
@@ -222,6 +237,7 @@ function AccountItem({
 
   const handleAccountClick = () => {
     if (
+      wasDragged.current ||
       account.active ||
       isLoading ||
       isActivating ||
@@ -268,92 +284,110 @@ function AccountItem({
   const effectiveIsLoading = isLoading || isActivating || isRemoving;
 
   return (
-    <div
-      ref={itemRef}
-      className={`flex items-center justify-between rounded-md ${
-        account.active ? "bg-white/10" : "bg-black/40 hover:bg-white/5"
-      } border border-white/10 hover:border-white/20 transition-colors overflow-hidden ${
-        !account.active && !effectiveIsLoading
-          ? "cursor-pointer"
-          : "cursor-default"
-      } ${isActivating ? "opacity-75" : ""}`}
-      onClick={!account.active ? handleAccountClick : undefined}
+    <Reorder.Item
+      as="div"
+      value={account}
+      dragListener={canDrag}
+      onPointerDown={() => {
+        wasDragged.current = false;
+      }}
+      onDragStart={() => {
+        wasDragged.current = true;
+      }}
+      onDragEnd={() => onDragEnd(account.id)}
+      whileDrag={{ scale: 1.03, cursor: "grabbing" }}
+      transition={{ type: "spring", stiffness: 500, damping: 40 }}
+      className="relative"
     >
-      <div className="flex items-center gap-2 min-w-0 flex-grow p-2">
-        <div
-          className="relative flex items-center justify-center flex-shrink-0"
-          style={{
-            width: isDropdownItem ? '32px' : '40px',
-            height: isDropdownItem ? '32px' : '40px',
-          }}
-        >
-          <PlayerHead
-            uuid={account.id}
-            username={account.minecraft_username || account.username}
-            size={avatarSizePx}
-            className={isDropdownItem ? "text-xs" : ""}
-          />
-        </div>
-        <div className="min-w-0 flex items-center">
-          <h4
-            className={`${isDropdownItem ? "text-lg" : "text-base"} text-white font-smallcaps truncate`}
-            title={account.minecraft_username || account.username}
+      <div
+        ref={itemRef}
+        className={`flex items-center justify-between rounded-md ${
+          account.active ? "bg-white/10" : "bg-black/40 hover:bg-white/5"
+        } border border-white/10 hover:border-white/20 transition-colors overflow-hidden ${
+          canDrag
+            ? "cursor-grab active:cursor-grabbing"
+            : !account.active && !effectiveIsLoading
+              ? "cursor-pointer"
+              : "cursor-default"
+        } ${isActivating ? "opacity-75" : ""}`}
+        onClick={handleAccountClick}
+      >
+        <div className="flex items-center gap-2 min-w-0 flex-grow p-2">
+          <div
+            className="relative flex items-center justify-center flex-shrink-0"
+            style={{
+              width: isDropdownItem ? '32px' : '40px',
+              height: isDropdownItem ? '32px' : '40px',
+            }}
           >
-            {account.minecraft_username || account.username}
-          </h4>
-          {isActivating && (
-            <Icon
-              icon="svg-spinners:ring-resize"
-              className={`${isDropdownItem ? "w-4 h-4" : "w-5 h-5"} text-white/80 ml-2`}
+            <PlayerHead
+              uuid={account.id}
+              username={account.minecraft_username || account.username}
+              size={avatarSizePx}
+              className={isDropdownItem ? "text-xs" : ""}
             />
+          </div>
+          <div className="min-w-0 flex items-center">
+            <h4
+              className={`${isDropdownItem ? "text-lg" : "text-base"} text-white font-smallcaps truncate`}
+              title={account.minecraft_username || account.username}
+            >
+              {account.minecraft_username || account.username}
+            </h4>
+            {isActivating && (
+              <Icon
+                icon="svg-spinners:ring-resize"
+                className={`${isDropdownItem ? "w-4 h-4" : "w-5 h-5"} text-white/80 ml-2`}
+              />
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1 flex-shrink-0 p-1">
+          {isDropdownItem ? (
+            <IconButton
+              variant="ghost"
+              onClick={handleRemoveClick}
+              disabled={effectiveIsLoading}
+              shadowDepth="short"
+              icon={
+                isRemoving ? (
+                  <Icon
+                    icon="svg-spinners:ring-resize"
+                    className="w-3 h-3"
+                  />
+                ) : (
+                  <Icon icon="solar:trash-bin-trash-bold" className="w-3 h-3" />
+                )
+              }
+              size="xs"
+              aria-label={t('auth.removeAccount')}
+            />
+          ) : (
+            <Button
+              variant="destructive"
+              onClick={handleRemoveClick}
+              disabled={effectiveIsLoading}
+              size="md"
+              aria-label={t('auth.removeAccount')}
+            >
+              {isRemoving ? (
+                <>
+                  <Icon
+                    icon="svg-spinners:ring-resize"
+                    className="w-5 h-5"
+                  />
+                  <span className="ml-2">{t('auth.removing')}</span>
+                </>
+              ) : (
+                <>
+                  <Icon icon="solar:trash-bin-trash-bold" className="w-5 h-5" />
+                  <span className="ml-1">{t('auth.remove')}</span>
+                </>
+              )}
+            </Button>
           )}
         </div>
       </div>
-      <div className="flex items-center gap-1 flex-shrink-0 p-1">
-        {isDropdownItem ? (
-          <IconButton
-            variant="ghost"
-            onClick={handleRemoveClick}
-            disabled={effectiveIsLoading}
-            shadowDepth="short"
-            icon={
-              isRemoving ? (
-                <Icon
-                  icon="svg-spinners:ring-resize"
-                  className="w-3 h-3"
-                />
-              ) : (
-                <Icon icon="solar:trash-bin-trash-bold" className="w-3 h-3" />
-              )
-            }
-            size="xs"
-            aria-label={t('auth.removeAccount')}
-          />
-        ) : (
-          <Button
-            variant="destructive"
-            onClick={handleRemoveClick}
-            disabled={effectiveIsLoading}
-            size="md"
-            aria-label={t('auth.removeAccount')}
-          >
-            {isRemoving ? (
-              <>
-                <Icon
-                  icon="svg-spinners:ring-resize"
-                  className="w-5 h-5"
-                />
-                <span className="ml-2">{t('auth.removing')}</span>
-              </>
-            ) : (
-              <>
-                <Icon icon="solar:trash-bin-trash-bold" className="w-5 h-5" />
-                <span className="ml-1">{t('auth.remove')}</span>
-              </>
-            )}
-          </Button>
-        )}
-      </div>
-    </div>
+    </Reorder.Item>
   );
 }

@@ -448,6 +448,7 @@
   "auth.errors.login_failed": "लॉगिन विफल",
   "auth.errors.add_account": "खाता जोड़ने में विफल: {{error}}",
   "auth.errors.remove_account": "खाता हटाने में विफल: {{error}}",
+  "auth.errors.move_account": "खाता स्थानांतरित करने में विफल: {{error}}",
   "auth.errors.set_active": "सक्रिय खाता सेट करने में विफल: {{error}}",
   "auth.errors.session_expired": "सत्र समाप्त हो गया। कृपया पुनः साइन इन करें।",
   "auth.errors.switch_failed": "खाता स्विच करने में विफल: {{error}}",

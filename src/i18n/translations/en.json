@@ -413,6 +413,7 @@
   "auth.errors.login_failed": "Login failed",
   "auth.errors.add_account": "Failed to add account: {{error}}",
   "auth.errors.remove_account": "Failed to remove account: {{error}}",
+  "auth.errors.move_account": "Failed to move account: {{error}}",
   "auth.errors.set_active": "Failed to set active account: {{error}}",
   "auth.errors.session_expired": "Session expired. Please sign in again.",
   "auth.errors.switch_failed": "Failed to switch account: {{error}}",

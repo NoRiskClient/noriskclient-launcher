@@ -446,6 +446,7 @@
   "auth.errors.login_failed": "Falha no login",
   "auth.errors.add_account": "Falha ao adicionar conta: {{error}}",
   "auth.errors.remove_account": "Falha ao remover conta: {{error}}",
+  "auth.errors.move_account": "Falha ao mover conta: {{error}}",
   "auth.errors.set_active": "Falha ao definir conta ativa: {{error}}",
   "auth.loading.browser_sign_in": "Por favor, faça login pelo seu navegador...",
   "auth.success.account_added": "Conta '{{username}}' adicionada com sucesso.",

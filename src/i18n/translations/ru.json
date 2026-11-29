@@ -448,6 +448,7 @@
   "auth.errors.login_failed": "Ошибка входа",
   "auth.errors.add_account": "Не удалось добавить аккаунт: {{error}}",
   "auth.errors.remove_account": "Не удалось удалить аккаунт: {{error}}",
+  "auth.errors.move_account": "Не удалось переместить аккаунт: {{error}}",
   "auth.errors.set_active": "Не удалось установить активный аккаунт: {{error}}",
   "auth.loading.browser_sign_in": "Пожалуйста, войдите через браузер...",
   "auth.success.account_added": "Аккаунт '{{username}}' успешно добавлен.",

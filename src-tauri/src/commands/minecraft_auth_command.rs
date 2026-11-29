@@ -320,6 +320,16 @@ pub async fn remove_account(account_id: Uuid) -> Result<(), CommandError> {
     Ok(())
 }
 
+#[tauri::command]
+pub async fn move_account(account_id: Uuid, to_index: usize) -> Result<(), CommandError> {
+    let state = State::get().await?;
+    state
+        .minecraft_account_manager_v2
+        .move_account(account_id, to_index)
+        .await?;
+    Ok(())
+}
+
 /// Cancel an ongoing browser-based login
 #[tauri::command]
 pub async fn cancel_login() -> Result<(), CommandError> {
