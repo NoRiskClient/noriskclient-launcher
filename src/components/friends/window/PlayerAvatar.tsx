@@ -9,14 +9,11 @@ interface PlayerAvatarProps {
   name?: string;
   size: number;
   status?: OnlineState;
-  /** The player's own avatar, so Invisible is not shown as Offline. */
   self?: boolean;
-  /** Ring color around the status dot. */
   ringColor?: string;
   dim?: boolean;
 }
 
-// One size everywhere, so the render cache is shared.
 const RENDER_SIZE = 64;
 
 export const PlayerAvatar = memo(function PlayerAvatar({
@@ -28,9 +25,8 @@ export const PlayerAvatar = memo(function PlayerAvatar({
   ringColor,
   dim = false,
 }: PlayerAvatarProps) {
-  // Only fetch visible avatars: loading a long list at once hits Mojang's rate limit (429).
   const { ref, inView } = useInView({ triggerOnce: true, rootMargin: "120px 0px" });
-  const url = usePlayerAvatar({ uuid: inView ? uuid : null, size: RENDER_SIZE });
+  const url = usePlayerAvatar({ uuid, size: RENDER_SIZE, enabled: inView });
 
   return (
     <span

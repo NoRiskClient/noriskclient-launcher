@@ -1,4 +1,5 @@
 import { forwardRef, memo, useMemo, useRef, useState } from "react";
+import { Virtuoso } from "react-virtuoso";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../store/friends-store";
@@ -10,7 +11,7 @@ import { AddFriendForm } from "./AddFriendForm";
 import { SelfBar } from "./SelfBar";
 import { isOnlineState, statusMeta } from "./status";
 import { formatListStamp } from "./time";
-import { buildPeopleSections, type SectionKey } from "./people-sections";
+import { buildPeopleSections, type PeopleSection, type SectionKey } from "./people-sections";
 
 interface FriendsListPaneProps {
   incomingCount: number;
@@ -25,6 +26,7 @@ export const FriendsListPane = forwardRef<HTMLInputElement, FriendsListPaneProps
   const openView = useFriendsStore((s) => s.openView);
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -89,8 +91,8 @@ export const FriendsListPane = forwardRef<HTMLInputElement, FriendsListPaneProps
         </div>
       </div>
 
-      <div className="fw-scroll min-h-0 flex-1 px-2 pb-2">
-        <PeopleList query={query} />
+      <div ref={setScroller} className="fw-scroll min-h-0 flex-1 px-2 pb-2">
+        {scroller && <PeopleList query={query} scroller={scroller} />}
       </div>
 
       <SelfBar />
@@ -103,7 +105,11 @@ const SECTION_META: Record<SectionKey, { labelKey: string; icon: string }> = {
   friends: { labelKey: "friends.section_friends", icon: "solar:users-group-rounded-bold" },
 };
 
-function PeopleList({ query }: { query: string }) {
+type ListItem =
+  | { kind: "header"; section: PeopleSection }
+  | { kind: "row"; section: SectionKey; row: PeopleSection["rows"][number] };
+
+function PeopleList({ query, scroller }: { query: string; scroller: HTMLElement }) {
   const { t } = useTranslation();
   const friends = useFriendsStore((s) => s.friends);
   const isLoading = useFriendsStore((s) => s.isLoading);
@@ -115,6 +121,21 @@ function PeopleList({ query }: { query: string }) {
   const sections = useMemo(
     () => buildPeopleSections({ friends, chats, readUpTo, me: currentUserUuid, query }),
     [friends, chats, readUpTo, currentUserUuid, query],
+  );
+
+  const items = useMemo<ListItem[]>(
+    () =>
+      sections.flatMap((section) =>
+        section.rows.length === 0
+          ? []
+          : [
+              { kind: "header" as const, section },
+              ...(collapsed[section.key]
+                ? []
+                : section.rows.map((row) => ({ kind: "row" as const, section: section.key, row }))),
+            ],
+      ),
+    [sections, collapsed],
   );
 
   if (isLoading) return <ListSkeleton />;
@@ -134,46 +155,58 @@ function PeopleList({ query }: { query: string }) {
   }
 
   return (
-    <>
-      {sections.map((section) =>
-        section.rows.length === 0 ? null : (
-          <section key={section.key}>
-            <button
-              type="button"
-              className="fw-group-toggle"
-              onClick={() => setCollapsed((c) => ({ ...c, [section.key]: !c[section.key] }))}
-              aria-expanded={!collapsed[section.key]}
-            >
-              <Icon
-                icon="solar:alt-arrow-down-linear"
-                className="fw-faint h-3 w-3 transition-transform"
-                style={{ transform: collapsed[section.key] ? "rotate(-90deg)" : undefined }}
-              />
-              <Icon icon={SECTION_META[section.key].icon} className="fw-faint h-3 w-3" />
-              <span className="fw-label">{t(SECTION_META[section.key].labelKey)}</span>
-              <span className="fw-label fw-num">{section.rows.length}</span>
-              {section.key === "friends" && section.online > 0 && (
-                <span className="fw-label fw-num ml-auto flex items-center gap-1.5">
-                  <span className="fw-dot" style={{ backgroundColor: "var(--fw-online)" }} />
-                  {t("friends.online_count", { count: section.online })}
-                </span>
-              )}
-            </button>
-            {!collapsed[section.key] && (
-              <div className="space-y-px">
-                {section.rows.map(({ friend, chat, unread }) =>
-                  section.key === "recent" && chat ? (
-                    <ChatRow key={friend.uuid} chat={chat} friend={friend} unread={unread} />
-                  ) : (
-                    <FriendRow key={friend.uuid} friend={friend} unread={unread} />
-                  ),
-                )}
-              </div>
-            )}
-          </section>
-        ),
+    <Virtuoso
+      customScrollParent={scroller}
+      data={items}
+      computeItemKey={(_, item) => (item.kind === "header" ? `h:${item.section.key}` : `${item.section}:${item.row.friend.uuid}`)}
+      itemContent={(_, item) =>
+        item.kind === "header" ? (
+          <SectionHeader
+            section={item.section}
+            collapsed={!!collapsed[item.section.key]}
+            onToggle={() => setCollapsed((c) => ({ ...c, [item.section.key]: !c[item.section.key] }))}
+          />
+        ) : item.section === "recent" && item.row.chat ? (
+          <div className="pb-px">
+            <ChatRow chat={item.row.chat} friend={item.row.friend} unread={item.row.unread} />
+          </div>
+        ) : (
+          <div className="pb-px">
+            <FriendRow friend={item.row.friend} unread={item.row.unread} />
+          </div>
+        )
+      }
+    />
+  );
+}
+
+function SectionHeader({
+  section,
+  collapsed,
+  onToggle,
+}: {
+  section: PeopleSection;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className="fw-group-toggle" onClick={onToggle} aria-expanded={!collapsed}>
+      <Icon
+        icon="solar:alt-arrow-down-linear"
+        className="fw-faint h-3 w-3 transition-transform"
+        style={{ transform: collapsed ? "rotate(-90deg)" : undefined }}
+      />
+      <Icon icon={SECTION_META[section.key].icon} className="fw-faint h-3 w-3" />
+      <span className="fw-label">{t(SECTION_META[section.key].labelKey)}</span>
+      <span className="fw-label fw-num">{section.rows.length}</span>
+      {section.key === "friends" && section.online > 0 && (
+        <span className="fw-label fw-num ml-auto flex items-center gap-1.5">
+          <span className="fw-dot" style={{ backgroundColor: "var(--fw-online)" }} />
+          {t("friends.online_count", { count: section.online })}
+        </span>
       )}
-    </>
+    </button>
   );
 }
 
