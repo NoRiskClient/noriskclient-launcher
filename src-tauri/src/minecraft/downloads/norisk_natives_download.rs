@@ -205,7 +205,7 @@ impl NoriskNativesDownloadService {
         let filename = format!("{}-{}-{}.jar", artifact.artifact_id, artifact.version, classifier);
         let relative = format!("{}/{}/{}/{}", group_path, artifact.artifact_id, artifact.version, filename);
         let url = format!("{}/{}", repository.trim_end_matches('/'), relative);
-        let target_path = LAUNCHER_DIRECTORY.meta_dir().join("libraries").join(&relative);
+        let target_path = LAUNCHER_DIRECTORY.libraries_dir().join(&relative);
 
         let config = DownloadConfig::new().with_streaming(true).with_retries(3).with_sha256(sha256);
         DownloadUtils::download_file(&url, &target_path, config).await?;
