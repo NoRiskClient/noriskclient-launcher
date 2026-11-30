@@ -85,7 +85,7 @@ export function UserProfileBar({ className }: UserProfileBarProps) {
 
         <span className="relative">
           <IconButton
-            icon={<Icon icon="solar:users-group-rounded-linear" className="w-5 h-5" />}
+            icon={<Icon icon="solar:users-group-rounded-bold" className="w-5 h-5" />}
             onClick={onOpenFriends}
             variant="flat"
             size="sm"
@@ -96,7 +96,7 @@ export function UserProfileBar({ className }: UserProfileBarProps) {
         </span>
 
         <IconButton
-          icon={<Icon icon="solar:link-linear" className="w-5 h-5" />}
+          icon={<Icon icon="solar:link-bold" className="w-5 h-5" />}
           onClick={openSocialsModal}
           variant="flat"
           size="sm"

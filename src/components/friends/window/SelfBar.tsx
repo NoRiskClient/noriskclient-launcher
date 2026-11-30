@@ -43,7 +43,7 @@ export function SelfBar() {
             <span className="fw-meta fw-faint block truncate">{t(statusMeta(currentUser.state, true).labelKey)}</span>
           )}
         </span>
-        <Icon icon="solar:sort-vertical-linear" className="fw-faint h-3.5 w-3.5 shrink-0" />
+        <Icon icon="solar:sort-vertical-bold" className="fw-faint h-3.5 w-3.5 shrink-0" />
       </button>
       <button
         type="button"
@@ -110,7 +110,7 @@ export function StatusOptions({ current, onPicked }: { current: OnlineState; onP
           {pending === state ? (
             <Icon icon="svg-spinners:ring-resize" className="h-3.5 w-3.5" />
           ) : (
-            state === current && <Icon icon="solar:check-circle-linear" className="fw-accent h-3.5 w-3.5" />
+            state === current && <Icon icon="nrc:check" className="fw-accent h-3.5 w-3.5" />
           )}
         </button>
       ))}

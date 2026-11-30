@@ -53,7 +53,7 @@ export function AddFriendForm({ autoFocus = false }: AddFriendFormProps) {
     <form onSubmit={submit} className="space-y-2">
       <div className="flex gap-1.5">
         <label className="fw-field min-w-0 flex-1" data-invalid={!!error}>
-          <Icon icon="solar:user-linear" className="fw-faint h-3.5 w-3.5 shrink-0" />
+          <Icon icon="solar:user-bold" className="fw-faint h-3.5 w-3.5 shrink-0" />
           <input
             ref={inputRef}
             value={name}

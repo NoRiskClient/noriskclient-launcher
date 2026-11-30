@@ -218,7 +218,7 @@ function SectionHeader({
   return (
     <button type="button" className="fw-group-toggle" onClick={onToggle} aria-expanded={!collapsed}>
       <Icon
-        icon="solar:alt-arrow-down-linear"
+        icon="solar:alt-arrow-down-bold"
         className="fw-faint h-3 w-3 transition-transform"
         style={{ transform: collapsed ? "rotate(-90deg)" : undefined }}
       />
