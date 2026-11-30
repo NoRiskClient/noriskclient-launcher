@@ -21,10 +21,9 @@ const SECTION_LABEL_KEY: Record<SectionKey, string> = {
 
 interface MessengerHomeProps {
   incomingRequests: number;
-  onAddFriend: () => void;
 }
 
-export function MessengerHome({ incomingRequests, onAddFriend }: MessengerHomeProps) {
+export function MessengerHome({ incomingRequests }: MessengerHomeProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -72,16 +71,8 @@ export function MessengerHome({ incomingRequests, onAddFriend }: MessengerHomePr
           onClick={() => openView("requests")}
           aria-label={t("friends.view_requests")}
         >
-          <Icon icon="solar:inbox-bold" className="h-6 w-6" />
-          <CountBadge count={incomingRequests} corner />
-        </button>
-        <button
-          type="button"
-          className="fw-icon-btn h-10 w-10"
-          onClick={onAddFriend}
-          aria-label={t("mobile.friends.add")}
-        >
           <Icon icon="solar:user-plus-bold" className="h-6 w-6" />
+          <CountBadge count={incomingRequests} corner />
         </button>
       </header>
 

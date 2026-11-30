@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendRequestWithUsers } from "../../../store/friends-store";
 import { toast } from "../../ui/GlobalToaster";
 import { translateApiError } from "../../../utils/nrc-error-translations";
+import { isMobile } from "../../../lib/platform";
 import { AddFriendForm } from "./AddFriendForm";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { ViewHeader } from "./ViewHeader";
@@ -27,7 +28,7 @@ export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
         <div className="px-6 py-6">
           <div className="max-w-[620px]">
             <div className="fw-label mb-2">{t("friends.add_friend")}</div>
-            <AddFriendForm autoFocus />
+            <AddFriendForm autoFocus={!isMobile} />
             <p className="fw-meta fw-faint mt-2">{t("friends.add_friend_hint")}</p>
           </div>
 
