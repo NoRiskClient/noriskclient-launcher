@@ -39,12 +39,6 @@ export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
 
         <GlassGroup accent={accent}>
           <GlassRow icon="solar:settings-bold" label={t("nav.settings")} accent={accent} onClick={() => openSettings()} />
-          <GlassRow
-            icon="solar:palette-bold"
-            label={t("settings.tabs.appearance")}
-            accent={accent}
-            onClick={() => openSettings("appearance")}
-          />
         </GlassGroup>
 
         {activeAccount && (
