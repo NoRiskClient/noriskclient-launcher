@@ -1,6 +1,7 @@
 use crate::error::{AppError, Result};
 use log::{debug, error};
 use std::path::Path;
+#[cfg(desktop)]
 use sysinfo::Disks;
 
 /// Disk space information
@@ -35,6 +36,7 @@ impl DiskSpaceUtils {
         let path = path.as_ref();
         debug!("Getting disk space for path: {:?}", path);
 
+        #[cfg(desktop)]
         if let Some(info) = Self::try_sysinfo(path) {
             return Ok(info);
         }
@@ -50,6 +52,7 @@ impl DiskSpaceUtils {
         Err(AppError::Other(error_msg))
     }
 
+    #[cfg(desktop)]
     fn try_sysinfo(path: &Path) -> Option<DiskSpaceInfo> {
         let disks = Disks::new_with_refreshed_list();
 

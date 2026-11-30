@@ -30,6 +30,7 @@ pub async fn set_launcher_config(config: LauncherConfig) -> Result<LauncherConfi
     state.config_manager.set_config(config.clone()).await?;
 
     let next_clips = config.clips.resolved_output_dir();
+    #[cfg(desktop)]
     if previous_clips != next_clips {
         tauri::async_runtime::spawn_blocking(move || {
             crate::utils::clip_library::adopt_folder(&next_clips, &previous_clips)

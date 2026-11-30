@@ -186,7 +186,11 @@ async fn report() {
 }
 
 fn presence(app: &AppHandle) -> Presence {
-    let Some(window) = crate::utils::main_window::window(app) else {
+    #[cfg(desktop)]
+    let window = crate::utils::main_window::window(app);
+    #[cfg(mobile)]
+    let window = tauri::Manager::get_window(app, "main");
+    let Some(window) = window else {
         return Presence {
             visible: false,
             focused: false,
