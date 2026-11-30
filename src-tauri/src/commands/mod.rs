@@ -4,6 +4,8 @@ pub mod assets_command;
 #[cfg(desktop)]
 pub mod deep_link_handler;
 pub mod feature_flags_command;
+#[cfg(mobile)]
+pub mod in_app_login;
 #[cfg(desktop)]
 pub mod support_command;
 pub mod cape_command;

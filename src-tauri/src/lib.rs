@@ -469,10 +469,11 @@ pub fn run() {
             #[cfg(mobile)]
             if app.get_webview_window("main").is_none() {
                 tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
+                    .on_navigation(commands::in_app_login::intercept_microsoft_redirect(app_handle.clone()))
                     .build()?;
             }
             #[cfg(target_os = "ios")]
-            ios::extend_webviews_under_safe_area(&app_handle);
+            ios::prepare_webviews_for_app_layout(&app_handle);
             #[cfg(desktop)]
             let updater_window = match updater_utils::create_updater_window(&app_handle) {
                 Ok(win) => {

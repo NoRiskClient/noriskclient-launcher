@@ -29,7 +29,13 @@ pub async fn begin_login<R: Runtime>(
         return begin_webview_login(app).await;
     }
     #[cfg(mobile)]
-    let _ = config;
+    {
+        let _ = config;
+        crate::commands::in_app_login::begin(app).await?;
+        return Ok(None);
+    }
+
+    #[cfg(desktop)]
 
     {
         // Flatpak: Use external browser with local HTTP server
