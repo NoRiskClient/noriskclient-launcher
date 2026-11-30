@@ -3209,5 +3209,18 @@
   "rail_widgets.notes.title": "Notatki",
   "rail_widgets.notes.placeholder": "Koordynaty, seedy, zadania...",
   "rail_widgets.calculator.title": "Kalkulator",
-  "rail_widgets.calculator.stacks": "{{stacks}} stacków + {{rest}} · {{shulkers}} shulkerów"
+  "rail_widgets.calculator.stacks": "{{stacks}} stacków + {{rest}} · {{shulkers}} shulkerów",
+  "mobile.tabs.home": "Start",
+  "mobile.tabs.friends": "Znajomi",
+  "mobile.tabs.me": "Ja",
+  "mobile.friends.title": "Czaty",
+  "mobile.friends.chats": "Czaty",
+  "mobile.friends.all_friends": "Wszyscy znajomi",
+  "mobile.friends.add": "Dodaj znajomego",
+  "mobile.me.accounts": "Konta",
+  "mobile.me.add_short": "Dodaj",
+  "mobile.me.friends": "Znajomi",
+  "mobile.me.status": "Status",
+  "mobile.me.sign_out": "Wyloguj {{name}}",
+  "common.clear": "Wyczyść"
 }

@@ -3180,5 +3180,18 @@
   "rail_widgets.notes.title": "Notlar",
   "rail_widgets.notes.placeholder": "Koordinatlar, seed'ler, yapılacaklar...",
   "rail_widgets.calculator.title": "Hesap makinesi",
-  "rail_widgets.calculator.stacks": "{{stacks}} deste + {{rest}} · {{shulkers}} shulker kutusu"
+  "rail_widgets.calculator.stacks": "{{stacks}} deste + {{rest}} · {{shulkers}} shulker kutusu",
+  "mobile.tabs.home": "Ana Sayfa",
+  "mobile.tabs.friends": "Arkadaşlar",
+  "mobile.tabs.me": "Ben",
+  "mobile.friends.title": "Sohbetler",
+  "mobile.friends.chats": "Sohbetler",
+  "mobile.friends.all_friends": "Tüm arkadaşlar",
+  "mobile.friends.add": "Arkadaş ekle",
+  "mobile.me.accounts": "Hesaplar",
+  "mobile.me.add_short": "Ekle",
+  "mobile.me.friends": "Arkadaşlar",
+  "mobile.me.status": "Durum",
+  "mobile.me.sign_out": "{{name}} oturumunu kapat",
+  "common.clear": "Temizle"
 }

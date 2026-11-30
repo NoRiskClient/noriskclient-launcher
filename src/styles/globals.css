@@ -619,3 +619,17 @@ html.no-backdrop-blur .glass-scrim {
   image-rendering: pixelated;
   @apply rounded-[2px] drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)];
 }
+
+.themed-head.themed-head.themed-head,
+.themed-head.themed-head.themed-head .fw-avatar,
+.themed-head.themed-head.themed-head img {
+  border-radius: var(--border-radius) !important;
+}
+
+.themed-radius-top.themed-radius-top.themed-radius-top {
+  border-radius: var(--border-radius) var(--border-radius) 0 0 !important;
+}
+
+.themed-badge.themed-badge {
+  border-radius: 9999px !important;
+}

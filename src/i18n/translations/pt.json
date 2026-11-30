@@ -3180,5 +3180,18 @@
   "rail_widgets.notes.title": "Notas",
   "rail_widgets.notes.placeholder": "Coordenadas, seeds, tarefas...",
   "rail_widgets.calculator.title": "Calculadora",
-  "rail_widgets.calculator.stacks": "{{stacks}} pacotes + {{rest}} · {{shulkers}} caixas de shulker"
+  "rail_widgets.calculator.stacks": "{{stacks}} pacotes + {{rest}} · {{shulkers}} caixas de shulker",
+  "mobile.tabs.home": "Início",
+  "mobile.tabs.friends": "Amigos",
+  "mobile.tabs.me": "Eu",
+  "mobile.friends.title": "Conversas",
+  "mobile.friends.chats": "Conversas",
+  "mobile.friends.all_friends": "Todos os amigos",
+  "mobile.friends.add": "Adicionar amigo",
+  "mobile.me.accounts": "Contas",
+  "mobile.me.add_short": "Adicionar",
+  "mobile.me.friends": "Amigos",
+  "mobile.me.status": "Status",
+  "mobile.me.sign_out": "Sair de {{name}}",
+  "common.clear": "Limpar"
 }

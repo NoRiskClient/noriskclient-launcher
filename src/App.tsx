@@ -28,6 +28,8 @@ import { GlobalModalPortal } from "./components/ui/GlobalModalPortal";
 import { useCrashModalStore } from "./store/crash-modal-store";
 import { useLegalStore } from "./store/legal-store";
 import { useThemeStore } from "./store/useThemeStore";
+import { useVisibleViewportHeight } from "./hooks/useVisibleViewportHeight";
+import { MobileApp } from "./mobile/MobileApp";
 import { isMobile } from "./lib/platform";
 import { useLaunchStateStore } from "./store/launch-state-store";
 import { useGlobalModal } from "./hooks/useGlobalModal";
@@ -512,9 +514,13 @@ export function App() {
   };
 
   useGlobalDragAndDrop();
+  const visibleViewportHeight = useVisibleViewportHeight(isMobile);
 
   return (
-    <div className={`flex flex-col ${isMobile ? "h-[100dvh]" : "h-screen"} w-screen overflow-hidden`}>
+    <div
+      className={`flex flex-col ${isMobile ? "h-[100dvh]" : "h-screen"} w-screen overflow-hidden`}
+      style={visibleViewportHeight ? { height: visibleViewportHeight } : undefined}
+    >
       <ThemeInitializer />
       <ScrollbarProvider />
       <GlobalToaster />
@@ -528,7 +534,8 @@ export function App() {
       {!isMobile && <MacCapturePermissionMonitor />}
       <ChildProtectionModal />
       <NotificationModal />
-      {ready && (
+      {ready && isMobile && <MobileApp />}
+      {ready && !isMobile && (
         <AppLayout activeTab={activeTab} onNavChange={handleNavChange}>
           <Outlet />
         </AppLayout>

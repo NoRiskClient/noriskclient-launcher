@@ -3192,5 +3192,18 @@
   "rail_widgets.notes.title": "नोट्स",
   "rail_widgets.notes.placeholder": "कोऑर्डिनेट्स, सीड्स, टू-डू...",
   "rail_widgets.calculator.title": "कैलकुलेटर",
-  "rail_widgets.calculator.stacks": "{{stacks}} स्टैक + {{rest}} · {{shulkers}} शल्कर बॉक्स"
+  "rail_widgets.calculator.stacks": "{{stacks}} स्टैक + {{rest}} · {{shulkers}} शल्कर बॉक्स",
+  "mobile.tabs.home": "होम",
+  "mobile.tabs.friends": "दोस्त",
+  "mobile.tabs.me": "मैं",
+  "mobile.friends.title": "चैट",
+  "mobile.friends.chats": "चैट",
+  "mobile.friends.all_friends": "सभी दोस्त",
+  "mobile.friends.add": "दोस्त जोड़ें",
+  "mobile.me.accounts": "अकाउंट",
+  "mobile.me.add_short": "जोड़ें",
+  "mobile.me.friends": "दोस्त",
+  "mobile.me.status": "स्थिति",
+  "mobile.me.sign_out": "{{name}} से साइन आउट करें",
+  "common.clear": "साफ़ करें"
 }

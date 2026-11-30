@@ -3210,5 +3210,18 @@
   "rail_widgets.notes.title": "Заметки",
   "rail_widgets.notes.placeholder": "Координаты, сиды, дела...",
   "rail_widgets.calculator.title": "Калькулятор",
-  "rail_widgets.calculator.stacks": "{{stacks}} стаков + {{rest}} · {{shulkers}} шалкеров"
+  "rail_widgets.calculator.stacks": "{{stacks}} стаков + {{rest}} · {{shulkers}} шалкеров",
+  "mobile.tabs.home": "Главная",
+  "mobile.tabs.friends": "Друзья",
+  "mobile.tabs.me": "Я",
+  "mobile.friends.title": "Чаты",
+  "mobile.friends.chats": "Чаты",
+  "mobile.friends.all_friends": "Все друзья",
+  "mobile.friends.add": "Добавить друга",
+  "mobile.me.accounts": "Аккаунты",
+  "mobile.me.add_short": "Добавить",
+  "mobile.me.friends": "Друзья",
+  "mobile.me.status": "Статус",
+  "mobile.me.sign_out": "Выйти из {{name}}",
+  "common.clear": "Очистить"
 }
