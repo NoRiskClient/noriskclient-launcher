@@ -28,6 +28,7 @@ use tokio::sync::Mutex;
 
 pub const TTL_METADATA_MS: u64 = 30 * 60 * 1000;
 const TTL_IMMUTABLE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+pub const TTL_PLAYER_NAME_MS: u64 = 24 * 60 * 60 * 1000;
 pub const STALE_GRACE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
 const NEVER_EXPIRES_MS: u64 = i64::MAX as u64;
@@ -47,6 +48,7 @@ mod kind {
     pub const CURSEFORGE_DESCRIPTION: &str = "curseforge_description";
     pub const PLAYER_OUTFIT: &str = "player_outfit";
     pub const PLAYER_ICON: &str = "player_icon";
+    pub const PLAYER_NAME: &str = "player_name";
 }
 
 fn player_key(uuid: &Uuid) -> String {
@@ -269,10 +271,45 @@ impl ContentCacheManager {
         .await;
     }
 
+    pub async fn get_player_names(
+        &self,
+        uuids: &[Uuid],
+    ) -> HashMap<Uuid, CacheEntry<Option<String>>> {
+        let keys: Vec<String> = uuids.iter().map(player_key).collect();
+        let found = self.get_entries::<String>(kind::PLAYER_NAME, &keys).await;
+        uuids
+            .iter()
+            .filter_map(|uuid| {
+                found
+                    .get(&player_key(uuid))
+                    .map(|entry| (*uuid, entry.clone()))
+            })
+            .collect()
+    }
+
+    pub async fn put_player_name(&self, uuid: &Uuid, name: &str, ttl_ms: u64) {
+        self.put_player_names(&[(*uuid, name.to_string())], ttl_ms)
+            .await;
+    }
+
+    pub async fn put_player_names(&self, names: &[(Uuid, String)], ttl_ms: u64) {
+        let rows = names
+            .iter()
+            .map(|(uuid, name)| Row2Write {
+                id: player_key(uuid),
+                alias: None,
+                data: Some(name.clone()),
+                ttl_ms,
+            })
+            .collect();
+        self.put_entries(kind::PLAYER_NAME, rows).await;
+    }
+
     pub async fn forget_player(&self, uuid: &Uuid) {
         let ids = vec![player_key(uuid)];
         self.delete_ids(kind::PLAYER_OUTFIT, &ids).await;
         self.delete_ids(kind::PLAYER_ICON, &ids).await;
+        self.delete_ids(kind::PLAYER_NAME, &ids).await;
     }
 
     pub async fn put_entries<T: Serialize>(&self, kind: &str, rows: Vec<Row2Write<T>>) {
