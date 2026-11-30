@@ -93,7 +93,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   const rows = useMemo(() => buildMessageRows(messages, currentUserUuid), [messages, currentUserUuid]);
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ChatHeader friend={friend} />
 
       <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">

@@ -6,6 +6,7 @@ import { PlayerAvatar } from "../PlayerAvatar";
 import { isOnlineState, statusMeta } from "../status";
 import { useFriendActions } from "../useFriendActions";
 import { POPOUT_CHAT_UUID } from "../popout";
+import { isMobile } from "../../../../lib/platform";
 
 export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
@@ -58,7 +59,7 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
         >
           <Icon icon="solar:user-minus-bold" className="h-4 w-4" />
         </button>
-        {!POPOUT_CHAT_UUID && (
+        {!POPOUT_CHAT_UUID && !isMobile && (
           <>
             <span className="mx-1.5 h-4 w-px" style={{ backgroundColor: "var(--fw-line-strong)" }} />
             <button

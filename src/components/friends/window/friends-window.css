@@ -426,3 +426,8 @@
   border-bottom: 2px solid rgba(var(--fw-a), 0.38);
   box-shadow: inset 0 0 10px rgba(var(--fw-a), 0.19);
 }
+
+.fw-root .fw-status-dot,
+.fw-root .fw-dot {
+  border-radius: 50% !important;
+}

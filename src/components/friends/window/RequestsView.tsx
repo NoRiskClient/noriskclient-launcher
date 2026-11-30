@@ -21,7 +21,7 @@ export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ViewHeader icon="solar:inbox-bold" title={t("friends.requests_title")} />
       <div ref={setScroller} className="fw-scroll min-h-0 flex-1">
         <div className="px-6 py-6">
