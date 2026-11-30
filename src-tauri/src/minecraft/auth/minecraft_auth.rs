@@ -744,6 +744,45 @@ impl MinecraftAuthStore {
         Ok(credentials)
     }
 
+    fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
+        let mut maybe_update = false;
+        // Choose token based on experimental mode
+        let token_ref = if experimental_mode {
+            &creds.norisk_credentials.experimental
+        } else {
+            &creds.norisk_credentials.production
+        };
+
+        if let Some(token) = token_ref {
+            let key = DecodingKey::from_secret(&[]);
+            let mut validation = Validation::new(Algorithm::HS256);
+            validation.insecure_disable_signature_validation();
+            match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
+                Ok(data) => {
+                    trace!(
+                        "[Token Refresh] Token expiration check - Expires at: {}",
+                        data.claims.exp
+                    );
+                    if data.claims.username != creds.username {
+                        info!(
+                            "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
+                            data.claims.username, creds.username
+                        );
+                        maybe_update = true;
+                    }
+                }
+                Err(error) => {
+                    maybe_update = true;
+                    info!("[Token Refresh] Error decoding token: {:?}", error);
+                }
+            };
+        } else {
+            debug!("[Token Refresh] No token found for the selected mode");
+            maybe_update = true;
+        }
+        maybe_update
+    }
+
     /// Returns the (possibly refreshed) credentials plus whether they actually changed,
     /// so callers can skip redundant persistence when nothing was updated.
     pub(crate) async fn refresh_norisk_token_if_necessary(
@@ -756,46 +795,18 @@ impl MinecraftAuthStore {
             "[Token Refresh] Starting NoRisk token refresh check for user: {}",
             creds.username
         );
-        let mut maybe_update = false;
-
-        if !force_update {
-            // Choose token based on experimental mode
-            let token_ref = if experimental_mode {
-                &creds.norisk_credentials.experimental
-            } else {
-                &creds.norisk_credentials.production
-            };
-
-            if let Some(token) = token_ref {
-                let key = DecodingKey::from_secret(&[]);
-                let mut validation = Validation::new(Algorithm::HS256);
-                validation.insecure_disable_signature_validation();
-                match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
-                    Ok(data) => {
-                        trace!(
-                            "[Token Refresh] Token expiration check - Expires at: {}",
-                            data.claims.exp
-                        );
-                        if data.claims.username != creds.username {
-                            info!(
-                                "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
-                                data.claims.username, creds.username
-                            );
-                            maybe_update = true;
-                        }
-                    }
-                    Err(error) => {
-                        maybe_update = true;
-                        info!("[Token Refresh] Error decoding token: {:?}", error);
-                    }
-                };
-            } else {
-                debug!("[Token Refresh] No token found for the selected mode");
-                maybe_update = true;
-            }
-        }
+        let maybe_update = !force_update && Self::norisk_token_needs_refresh(creds, experimental_mode);
 
         if force_update || maybe_update {
+            let _refreshing = NORISK_TOKEN_REFRESH.lock().await;
+            if !force_update {
+                if let Some(stored) = self.get_account_by_id(creds.id).await? {
+                    if !Self::norisk_token_needs_refresh(&stored, experimental_mode) {
+                        return Ok((stored, true));
+                    }
+                }
+            }
+
             // Generate privacy-friendly hashed system identifier
             // Hash a salt string with HWID for consistent but anonymous identification
             #[cfg(desktop)]
@@ -1465,6 +1476,7 @@ const AUTH_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 const REFRESH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
 
 static MC_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
+static NORISK_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
 static REFRESH_UNREACHABLE: std::sync::Mutex<Option<(Uuid, std::time::Instant)>> =
     std::sync::Mutex::new(None);
 
