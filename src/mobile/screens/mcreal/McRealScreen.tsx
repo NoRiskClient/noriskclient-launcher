@@ -1,81 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
-import { canSeeOthers, useMcRealStore } from "../../../store/mcreal-store";
-import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
-import { isLivePost } from "../../../lib/mcreal";
-import { MCREAL_FEEDS, MCREAL_SORTS, type McRealComment, type McRealImageSlot, type McRealPost, type McRealReportReason } from "../../../types/mcreal";
+import { MCREAL_FEEDS, MCREAL_SORTS } from "../../../types/mcreal";
 import { McRealReel } from "../../../components/mcreal/reel/McRealReel";
 import { McRealLightbox } from "../../../components/mcreal/McRealLightbox";
 import { McRealComments } from "../../../components/mcreal/McRealComments";
 import { McRealNotice } from "../../../components/mcreal/McRealNotice";
 import { McRealReportForm } from "../../../components/mcreal/McRealReportForm";
-import { toast } from "../../../components/ui/GlobalToaster";
-import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
-import { useMcRealFeedback } from "../../../components/mcreal/useMcRealFeedback";
-import { reportMcReal } from "../../../services/mcreal-service";
+import { useMcRealFeedController } from "../../../components/mcreal/useMcRealFeedController";
 import { MobileSheet } from "../../MobileSheet";
-import { likeHaptic } from "../../../lib/haptics";
 import { MOBILE_TAB_BAR_SPACE } from "../../MobileTabBar";
 import "../../../components/friends/window/friends-window.css";
 
 export function McRealScreen() {
   const { t } = useTranslation();
-  const accountId = useMinecraftAuthStore((s) => s.activeAccount?.id);
-  const { me, feed, sort, posts, hasMore, loading, error, refresh, revisit, reelIndex, rememberReelIndex, loadMore, chooseFeed, chooseSort, votePost, deletePost, countComments } =
-    useMcRealStore();
-  const [openImage, setOpenImage] = useState<{ post: McRealPost; slot: McRealImageSlot } | null>(null);
-  const [commentsFor, setCommentsFor] = useState<McRealPost | null>(null);
-  const [actionsFor, setActionsFor] = useState<McRealPost | null>(null);
-  const [reportFor, setReportFor] = useState<{ post: McRealPost; comment: McRealComment | null } | null>(null);
-  const { confirm, confirmDialog } = useConfirmDialog();
-  const { failed, confirmDelete } = useMcRealFeedback(confirm);
-  const unlocked = canSeeOthers(me);
-  const ownPosts = useMemo(() => (me?.todaysPosts ?? []).filter(isLivePost), [me]);
-
-  useEffect(() => {
-    void revisit();
-    const onVisible = () => document.visibilityState === "visible" && void revisit();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [revisit, accountId]);
-
-  const isOwn = useCallback((post: McRealPost) => ownPosts.some((own) => own.id === post.id), [ownPosts]);
-  const onVote = useCallback((post: McRealPost, pressed: "up" | "down") => void votePost(post.id, pressed).catch(failed), [votePost, failed]);
-  const onLike = useCallback(
-    (post: McRealPost) => {
-      likeHaptic();
-      if (post.myVote !== true) void votePost(post.id, "up").catch(failed);
-    },
-    [votePost, failed],
-  );
-  const onOpenImage = useCallback((post: McRealPost, slot: McRealImageSlot) => setOpenImage({ post, slot }), []);
-  const isLocked = useCallback((post: McRealPost) => !unlocked && !isOwn(post), [unlocked, isOwn]);
-  const reelPosts = useMemo(() => [...ownPosts, ...posts.filter((post) => !isOwn(post))], [ownPosts, posts, isOwn]);
+  const {
+    me, feed, sort, hasMore, loading, error, refresh, reelIndex, rememberReelIndex, loadMore, chooseFeed, chooseSort, countComments,
+    accountId, unlocked, reelPosts, isOwn, isLocked, onVote, onLike, onOpenImage, openImage, setOpenImage, commentsFor, setCommentsFor,
+    actionsFor, setActionsFor, reportFor, setReportFor, confirmDeletePost, sendReport, confirmDelete, failed, confirmDialog,
+  } = useMcRealFeedController();
   const onLoadMore = useCallback(() => void loadMore(), [loadMore]);
-
-  const confirmDeletePost = async (post: McRealPost) => {
-    setActionsFor(null);
-    if (!(await confirmDelete("post"))) return;
-    try {
-      await deletePost(post.id);
-      toast.success(t("mcreal.post.deleted"));
-    } catch {
-      failed();
-    }
-  };
-
-  const sendReport = async (reasons: McRealReportReason[], note: string) => {
-    if (!reportFor) return;
-    const accused = reportFor.comment?.author ?? reportFor.post.author;
-    try {
-      await reportMcReal(accused, reportFor.post.id, reportFor.comment?.id ?? null, reasons, note);
-      toast.success(t("mcreal.report.sent"));
-      setReportFor(null);
-    } catch {
-      failed();
-    }
-  };
 
   const showEmpty = !loading && !error && reelPosts.length === 0;
 
