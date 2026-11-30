@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
 import { score, type Vote } from "../../lib/mcreal-votes";
+import { McRealRollingNumber } from "./reel/McRealRollingNumber";
 
 const ICONS = {
   up: { on: "solar:alt-arrow-up-bold", off: "solar:alt-arrow-up-linear" },
@@ -15,11 +16,20 @@ interface McRealVotePillProps {
   onVote: (pressed: "up" | "down") => void;
   disabled?: boolean;
   compact?: boolean;
+  vertical?: boolean;
 }
 
-export function McRealVotePill({ likes, dislikes, myVote, onVote, disabled = false, compact = false }: McRealVotePillProps) {
+export function McRealVotePill({
+  likes,
+  dislikes,
+  myVote,
+  onVote,
+  disabled = false,
+  compact = false,
+  vertical = false,
+}: McRealVotePillProps) {
   const { t } = useTranslation();
-  const iconSize = compact ? "h-4 w-4" : "h-5 w-5";
+  const iconSize = compact ? "h-4 w-4" : vertical ? "h-6 w-6" : "h-5 w-5";
   const value = score({ likes, dislikes });
 
   const button = (pressed: "up" | "down") => {
@@ -32,7 +42,7 @@ export function McRealVotePill({ likes, dislikes, myVote, onVote, disabled = fal
         onClick={() => onVote(pressed)}
         aria-label={t(`mcreal.vote.${pressed}`)}
         aria-pressed={active}
-        className={cn("flex items-center justify-center bg-transparent", compact ? "h-7 w-7" : "h-9 w-9", active ? tint : "fw-muted")}
+        className={cn("flex items-center justify-center bg-transparent", compact ? "h-7 w-7" : vertical ? "h-11 w-11" : "h-9 w-9", active ? tint : vertical ? "text-white" : "fw-muted")}
       >
         <Icon icon={ICONS[pressed][active ? "on" : "off"]} className={iconSize} />
       </button>
@@ -40,11 +50,22 @@ export function McRealVotePill({ likes, dislikes, myVote, onVote, disabled = fal
   };
 
   return (
-    <div className={cn("themed-radius flex items-center bg-white/5", disabled && "opacity-50")}>
+    <div
+      className={cn(
+        "themed-radius flex items-center",
+        vertical ? "flex-col bg-black/45 py-1" : "bg-white/5",
+        disabled && "opacity-50",
+      )}
+    >
       {button("up")}
-      <span className={cn("fw-num min-w-[1.5rem] text-center", compact ? "fw-meta" : "fw-name", value > 0 ? "text-green-400" : value < 0 ? "text-red-400" : "fw-ink")}>
-        {value}
-      </span>
+      <McRealRollingNumber
+        value={value}
+        className={cn(
+          "min-w-[1.5rem] justify-center",
+          compact ? "fw-meta" : "fw-name",
+          value > 0 ? "text-green-400" : value < 0 ? "text-red-400" : vertical ? "text-white" : "fw-ink",
+        )}
+      />
       {button("down")}
     </div>
   );

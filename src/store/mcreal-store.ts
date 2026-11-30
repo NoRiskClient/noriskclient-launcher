@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { deleteMcRealPost, getMcRealFeed, getMcRealMe, voteMcRealPost } from "../services/mcreal-service";
 import { isLivePost } from "../lib/mcreal";
-import { createLatestRequestGuard, mergeFeedPage, opensOnDiscovery } from "../lib/mcreal-feed";
+import { createLatestRequestGuard, freshenFeed, mergeFeedPage, opensOnDiscovery } from "../lib/mcreal-feed";
 import { nextVote, withVote } from "../lib/mcreal-votes";
 import type { McRealFeed, McRealMe, McRealPost, McRealSort } from "../types/mcreal";
 
@@ -17,9 +17,12 @@ interface McRealState {
   hasMore: boolean;
   loading: boolean;
   error: string | null;
+  reelIndex: number;
 
   refresh: () => Promise<void>;
+  revisit: () => Promise<void>;
   loadMore: () => Promise<void>;
+  rememberReelIndex: (index: number) => void;
   chooseFeed: (feed: McRealFeed) => Promise<void>;
   chooseSort: (sort: McRealSort) => Promise<void>;
   votePost: (postId: string, pressed: "up" | "down") => Promise<void>;
@@ -27,13 +30,15 @@ interface McRealState {
   countComments: (postId: string, delta: number) => void;
 }
 
+export const findMcRealPost = (state: Pick<McRealState, "posts" | "me">, postId: string) =>
+  state.posts.find((post) => post.id === postId) ?? state.me?.todaysPosts.find((post) => post.id === postId);
+
 export const canSeeOthers = (me: McRealMe | null) => !!me?.todaysPosts.some(isLivePost);
 
 export const useMcRealStore = create<McRealState>((set, get) => {
   const requests = createLatestRequestGuard();
 
-  const findPost = (postId: string) =>
-    get().posts.find((post) => post.id === postId) ?? get().me?.todaysPosts.find((post) => post.id === postId);
+  const findPost = (postId: string) => findMcRealPost(get(), postId);
 
   const updatePost = (postId: string, change: (post: McRealPost) => McRealPost) =>
     set((state) => ({
@@ -48,7 +53,7 @@ export const useMcRealStore = create<McRealState>((set, get) => {
     const request = requests.begin();
     const replace = page === 0;
     const { feed, sort, feedChosen } = get();
-    set({ loading: true, error: null, ...(replace ? { posts: [], page: 0, hasMore: true } : {}) });
+    set({ loading: true, error: null, ...(replace ? { posts: [], page: 0, hasMore: true, reelIndex: 0 } : {}) });
     try {
       const posts = await getMcRealFeed(feed, sort, page);
       if (!requests.isCurrent(request)) return;
@@ -77,12 +82,25 @@ export const useMcRealStore = create<McRealState>((set, get) => {
     hasMore: true,
     loading: false,
     error: null,
+    reelIndex: 0,
 
     refresh: async () => {
       const [me] = await Promise.allSettled([getMcRealMe(), fetchPage(0)]);
       if (me.status === "fulfilled") set({ me: me.value });
       else if (!get().error) set({ error: String(me.reason) });
     },
+
+    revisit: async () => {
+      if (get().posts.length === 0) return get().refresh();
+      const { feed, sort } = get();
+      const [me, firstPage] = await Promise.allSettled([getMcRealMe(), getMcRealFeed(feed, sort, 0)]);
+      if (me.status === "fulfilled") set({ me: me.value });
+      if (firstPage.status === "fulfilled" && feed === get().feed && sort === get().sort) {
+        set((state) => ({ posts: freshenFeed(state.posts, firstPage.value) }));
+      }
+    },
+
+    rememberReelIndex: (index) => set({ reelIndex: index }),
 
     loadMore: async () => {
       const { loading, hasMore, page } = get();

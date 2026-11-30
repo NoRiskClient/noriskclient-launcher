@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLatestRequestGuard, mergeFeedPage, opensOnDiscovery } from "../../src/lib/mcreal-feed.ts";
+import { createLatestRequestGuard, freshenFeed, mergeFeedPage, opensOnDiscovery } from "../../src/lib/mcreal-feed.ts";
 
 const post = (id: string) => ({ id });
 
@@ -42,4 +42,14 @@ test("a friends feed with posts stays open", () => {
 
 test("other empty feeds do not jump anywhere", () => {
   assert.equal(opensOnDiscovery({ feed: "partners", chosenByUser: false, firstPageEmpty: true }), false);
+});
+
+test("coming back to the app updates the posts in place without moving them", () => {
+  const shown = [{ id: "a", likes: 1 }, { id: "b", likes: 1 }, { id: "c", likes: 1 }];
+  const fresh = [{ id: "new", likes: 0 }, { id: "a", likes: 5 }, { id: "b", likes: 2 }];
+  assert.deepEqual(freshenFeed(shown, fresh), [{ id: "a", likes: 5 }, { id: "b", likes: 2 }, { id: "c", likes: 1 }]);
+});
+
+test("coming back to an empty feed shows the fresh posts", () => {
+  assert.deepEqual(freshenFeed([], [post("a"), post("b")]), [post("a"), post("b")]);
 });

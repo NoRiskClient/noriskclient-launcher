@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { canSeeOthers, useMcRealStore } from "../../../store/mcreal-store";
 import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
-import { useThemeStore } from "../../../store/useThemeStore";
 import { isLivePost } from "../../../lib/mcreal";
-import { withAlpha } from "../../../lib/color";
 import { MCREAL_FEEDS, MCREAL_SORTS, type McRealComment, type McRealImageSlot, type McRealPost, type McRealReportReason } from "../../../types/mcreal";
-import { McRealPostCard } from "../../../components/mcreal/McRealPostCard";
+import { McRealReel } from "../../../components/mcreal/reel/McRealReel";
 import { McRealLightbox } from "../../../components/mcreal/McRealLightbox";
 import { McRealComments } from "../../../components/mcreal/McRealComments";
 import { McRealNotice } from "../../../components/mcreal/McRealNotice";
@@ -17,15 +15,14 @@ import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
 import { useMcRealFeedback } from "../../../components/mcreal/useMcRealFeedback";
 import { reportMcReal } from "../../../services/mcreal-service";
 import { MobileSheet } from "../../MobileSheet";
+import { likeHaptic } from "../../../lib/haptics";
 import { MOBILE_TAB_BAR_SPACE } from "../../MobileTabBar";
-import { glassSurface } from "../../glass";
 import "../../../components/friends/window/friends-window.css";
 
 export function McRealScreen() {
   const { t } = useTranslation();
-  const accent = useThemeStore((s) => s.accentColor.value);
   const accountId = useMinecraftAuthStore((s) => s.activeAccount?.id);
-  const { me, feed, sort, posts, hasMore, loading, error, refresh, loadMore, chooseFeed, chooseSort, votePost, deletePost, countComments } =
+  const { me, feed, sort, posts, hasMore, loading, error, refresh, revisit, reelIndex, rememberReelIndex, loadMore, chooseFeed, chooseSort, votePost, deletePost, countComments } =
     useMcRealStore();
   const [openImage, setOpenImage] = useState<{ post: McRealPost; slot: McRealImageSlot } | null>(null);
   const [commentsFor, setCommentsFor] = useState<McRealPost | null>(null);
@@ -33,37 +30,29 @@ export function McRealScreen() {
   const [reportFor, setReportFor] = useState<{ post: McRealPost; comment: McRealComment | null } | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
   const { failed, confirmDelete } = useMcRealFeedback(confirm);
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
   const unlocked = canSeeOthers(me);
   const ownPosts = useMemo(() => (me?.todaysPosts ?? []).filter(isLivePost), [me]);
 
   useEffect(() => {
-    void refresh();
-    const onVisible = () => document.visibilityState === "visible" && void refresh();
+    void revisit();
+    const onVisible = () => document.visibilityState === "visible" && void revisit();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refresh, accountId]);
-
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    const root = scrollerRef.current;
-    if (!sentinel || !root) return;
-    const observer = new IntersectionObserver((entries) => entries[0]?.isIntersecting && void loadMore(), {
-      root,
-      rootMargin: "600px 0px",
-    });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [loadMore, posts.length]);
+  }, [revisit, accountId]);
 
   const isOwn = useCallback((post: McRealPost) => ownPosts.some((own) => own.id === post.id), [ownPosts]);
   const onVote = useCallback((post: McRealPost, pressed: "up" | "down") => void votePost(post.id, pressed).catch(failed), [votePost, failed]);
   const onLike = useCallback(
-    (post: McRealPost) => post.myVote !== true && void votePost(post.id, "up").catch(failed),
+    (post: McRealPost) => {
+      likeHaptic();
+      if (post.myVote !== true) void votePost(post.id, "up").catch(failed);
+    },
     [votePost, failed],
   );
   const onOpenImage = useCallback((post: McRealPost, slot: McRealImageSlot) => setOpenImage({ post, slot }), []);
+  const isLocked = useCallback((post: McRealPost) => !unlocked && !isOwn(post), [unlocked, isOwn]);
+  const reelPosts = useMemo(() => [...ownPosts, ...posts.filter((post) => !isOwn(post))], [ownPosts, posts, isOwn]);
+  const onLoadMore = useCallback(() => void loadMore(), [loadMore]);
 
   const confirmDeletePost = async (post: McRealPost) => {
     setActionsFor(null);
@@ -88,118 +77,122 @@ export function McRealScreen() {
     }
   };
 
-  const showEmpty = !loading && !error && posts.length === 0 && ownPosts.length === 0;
+  const showEmpty = !loading && !error && reelPosts.length === 0;
 
   return (
-    <div
-      ref={scrollerRef}
-      className="fw-root h-full overflow-y-auto overflow-x-hidden overscroll-contain !border-0 !bg-transparent !bg-none pt-[env(safe-area-inset-top)]"
-      style={{ paddingBottom: MOBILE_TAB_BAR_SPACE }}
-    >
-      <header className="flex items-center gap-3 px-4 pb-3 pt-3">
-        <h1 className="fw-title min-w-0 flex-1 text-3xl">McReal</h1>
-        {!!me?.streakDays && (
-          <span className="fw-name flex items-center gap-1 text-amber-400">
-            <Icon icon="solar:fire-bold" className="h-5 w-5" />
-            <span className="fw-num">{me.streakDays}</span>
+    <div className="fw-root relative h-full overflow-hidden !border-0 !bg-black !bg-none">
+      <McRealReel
+        posts={reelPosts}
+        isOwn={isOwn}
+        locked={isLocked}
+        hasMore={hasMore}
+        loading={loading}
+        resetKey={`${feed}:${sort}:${accountId ?? ""}`}
+        bottomSpace={MOBILE_TAB_BAR_SPACE}
+        startIndex={reelIndex}
+        onIndexChange={rememberReelIndex}
+        onLoadMore={onLoadMore}
+        onLike={onLike}
+        onOpenImage={onOpenImage}
+        onVote={onVote}
+        onOpenComments={setCommentsFor}
+        onMore={setActionsFor}
+        end={
+          hasMore || loading ? (
+            <p className="fw-meta text-white/60">{t("common.loading")}</p>
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-center">
+              <span className="themed-radius flex h-12 w-12 items-center justify-center bg-white/10 text-white">
+                <Icon icon="solar:check-circle-bold" className="h-7 w-7" />
+              </span>
+              <p className="fw-name-lg text-white">{t("mcreal.end")}</p>
+              <p className="fw-meta text-white/60">{t("mcreal.empty.body")}</p>
+            </div>
+          )
+        }
+      />
+
+      <header
+        className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-4 pb-6"
+        style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex w-12 items-center gap-1 text-amber-400">
+            {!!me?.streakDays && (
+              <>
+                <Icon icon="solar:fire-bold" className="h-5 w-5" />
+                <span className="fw-name fw-num">{me.streakDays}</span>
+              </>
+            )}
           </span>
+          <nav className="pointer-events-auto flex flex-1 justify-center gap-5">
+            {MCREAL_FEEDS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => void chooseFeed(option)}
+                className={`relative bg-transparent pb-1.5 text-[15px] [text-shadow:0_1px_6px_rgba(0,0,0,0.6)] ${
+                  option === feed ? "font-semibold text-white" : "text-white/60"
+                }`}
+              >
+                {t(`mcreal.feed.${option}`)}
+                {option === feed && <span className="themed-radius absolute inset-x-1/4 bottom-0 h-[3px] bg-[var(--fw-accent)]" />}
+              </button>
+            ))}
+          </nav>
+          <label className="pointer-events-auto relative flex h-10 w-12 items-center justify-end text-white">
+            <Icon icon="solar:sort-vertical-bold" className="h-6 w-6 drop-shadow" />
+            <select
+              value={sort}
+              onChange={(e) => void chooseSort(e.target.value as typeof sort)}
+              className="absolute inset-0 opacity-0"
+              aria-label={t("mcreal.sort.label")}
+            >
+              {MCREAL_SORTS.map((option) => (
+                <option key={option} value={option}>
+                  {t(`mcreal.sort.${option}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {me && !unlocked && !me.punishment && (
+          <div className="pointer-events-auto mt-3">
+            <McRealNotice icon="solar:lock-keyhole-bold" title={t("mcreal.locked.title")} body={t("mcreal.locked.body")} />
+          </div>
         )}
       </header>
 
-      <div className="flex items-center gap-2 px-4 pb-3">
-        <div className="themed-radius flex flex-1 gap-1 p-1" style={glassSurface(accent)}>
-          {MCREAL_FEEDS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => void chooseFeed(option)}
-              className="themed-radius fw-name flex-1 py-1.5 text-center"
-              style={option === feed ? { backgroundColor: withAlpha(accent, 0.35), color: "#fff" } : { color: "var(--fw-ink-muted)" }}
-            >
-              {t(`mcreal.feed.${option}`)}
-            </button>
-          ))}
-        </div>
-        <label className="themed-radius relative flex h-[38px] w-[38px] items-center justify-center" style={glassSurface(accent)}>
-          <Icon icon="solar:sort-vertical-bold" className="fw-muted h-5 w-5" />
-          <select
-            value={sort}
-            onChange={(e) => void chooseSort(e.target.value as typeof sort)}
-            className="absolute inset-0 opacity-0"
-            aria-label={t("mcreal.sort.label")}
-          >
-            {MCREAL_SORTS.map((option) => (
-              <option key={option} value={option}>
-                {t(`mcreal.sort.${option}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {me?.punishment && (
-        <div className="mx-4 mb-4">
-          <McRealNotice icon="solar:forbidden-circle-bold" title={t("mcreal.punished.title")} body={me.punishment.reason} />
-        </div>
-      )}
-      {me && !unlocked && !me.punishment && (
-        <div className="mx-4 mb-4">
-          <McRealNotice icon="solar:lock-keyhole-bold" title={t("mcreal.locked.title")} body={t("mcreal.locked.body")} />
+      {(me?.punishment || showEmpty || (error && !loading && reelPosts.length === 0)) && (
+        <div className="absolute inset-0 flex items-center justify-center px-8" style={{ paddingBottom: MOBILE_TAB_BAR_SPACE }}>
+          {me?.punishment ? (
+            <McRealNotice icon="solar:forbidden-circle-bold" title={t("mcreal.punished.title")} body={me.punishment.reason} />
+          ) : error ? (
+            <div className="flex flex-col items-center gap-2 text-center">
+              <p className="fw-name-lg text-white">{t("mcreal.error.title")}</p>
+              <p className="fw-meta text-white/60">{t("mcreal.error.body")}</p>
+              <button type="button" className="fw-btn fw-btn-ghost mt-2" onClick={() => void refresh()}>
+                {t("common.try_again")}
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-1 text-center">
+              <p className="fw-name-lg text-white">{t("mcreal.empty.title")}</p>
+              <p className="fw-meta text-white/60">{t("mcreal.empty.body")}</p>
+            </div>
+          )}
         </div>
       )}
 
-      <div className="space-y-7 px-4">
-        {ownPosts.map((post) => (
-          <McRealPostCard
-            key={post.id}
-            post={post}
-            isOwn
-            locked={false}
-            onOpenImage={onOpenImage}
-            onVote={onVote}
-            onLike={onLike}
-            onOpenComments={setCommentsFor}
-            onMore={setActionsFor}
-          />
-        ))}
-        {posts.map((post) => (
-          <McRealPostCard
-            key={post.id}
-            post={post}
-            isOwn={false}
-            locked={!unlocked}
-            onOpenImage={onOpenImage}
-            onVote={onVote}
-            onLike={onLike}
-            onOpenComments={setCommentsFor}
-            onMore={setActionsFor}
-          />
-        ))}
-      </div>
-
-      <div ref={sentinelRef} className="h-px" />
-
-      {loading && <p className="fw-meta fw-faint py-6 text-center">{t("common.loading")}</p>}
-      {error && !loading && (
-        <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-          <p className="fw-name-lg fw-ink">{t("mcreal.error.title")}</p>
-          <p className="fw-meta fw-faint">{t("mcreal.error.body")}</p>
-          <button type="button" className="fw-btn fw-btn-ghost mt-2" onClick={() => void refresh()}>
-            {t("common.try_again")}
-          </button>
-        </div>
+      {openImage && (
+        <McRealLightbox
+          post={openImage.post}
+          slot={openImage.slot}
+          onClose={() => setOpenImage(null)}
+          onLike={onLike}
+          onToggleLike={(post) => onVote(post, "up")}
+        />
       )}
-      {showEmpty && (
-        <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
-          <p className="fw-name-lg fw-muted">{t("mcreal.empty.title")}</p>
-          <p className="fw-meta fw-faint">{t("mcreal.empty.body")}</p>
-        </div>
-      )}
-      {!hasMore && !loading && !error && posts.length > 0 && (
-        <p className="fw-meta fw-faint py-8 text-center">{t("mcreal.end")}</p>
-      )}
-
-      {openImage && <McRealLightbox post={openImage.post} slot={openImage.slot} onClose={() => setOpenImage(null)} />}
 
       {commentsFor && (
         <MobileSheet tall title={t("mcreal.comments.title")} onClose={() => setCommentsFor(null)}>
