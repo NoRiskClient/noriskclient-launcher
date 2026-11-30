@@ -633,3 +633,22 @@ html.no-backdrop-blur .glass-scrim {
 .themed-badge.themed-badge {
   border-radius: 9999px !important;
 }
+
+@keyframes mcreal-heart {
+  0% { opacity: 0; transform: scale(0.3); }
+  15% { opacity: 1; transform: scale(1.15); }
+  30% { transform: scale(0.95); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1) translateY(-24px); }
+}
+
+.mcreal-heart {
+  animation: mcreal-heart 900ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcreal-heart {
+    animation: none;
+    opacity: 0;
+  }
+}

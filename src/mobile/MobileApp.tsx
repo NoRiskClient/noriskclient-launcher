@@ -9,6 +9,7 @@ import { MobileTabBar, type MobileTab } from "./MobileTabBar";
 import { HomeScreen } from "./screens/HomeScreen";
 import { FriendsScreen } from "./screens/FriendsScreen";
 import { MeScreen } from "./screens/MeScreen";
+import { McRealScreen } from "./screens/mcreal/McRealScreen";
 
 function useUnreadChatCount(): number {
   const me = useFriendsStore((s) => s.currentUser?.uuid);
@@ -45,6 +46,7 @@ function SignedInApp({ tab, setTab }: { tab: MobileTab; setTab: (tab: MobileTab)
     <>
       <main className="relative z-10 min-h-0 flex-1">
         {tab === "home" && <HomeScreen />}
+        {tab === "mcreal" && <McRealScreen />}
         {tab === "friends" && (
           <FriendsScreen
             refreshing={refreshing}

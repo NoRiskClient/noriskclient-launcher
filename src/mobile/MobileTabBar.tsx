@@ -6,12 +6,13 @@ import { tapHaptic } from "../lib/haptics";
 import { cn } from "../lib/utils";
 import { glassSurface } from "./glass";
 
-export type MobileTab = "home" | "friends" | "me";
+export type MobileTab = "home" | "mcreal" | "friends" | "me";
 
 export const MOBILE_TAB_BAR_SPACE = "calc(env(safe-area-inset-bottom) + 88px)";
 
 const TABS: { id: MobileTab; icon: string; activeIcon: string; labelKey: string }[] = [
   { id: "home", icon: "solar:home-2-linear", activeIcon: "solar:home-2-bold", labelKey: "mobile.tabs.home" },
+  { id: "mcreal", icon: "solar:camera-linear", activeIcon: "solar:camera-bold", labelKey: "mobile.tabs.mcreal" },
   { id: "friends", icon: "solar:users-group-rounded-linear", activeIcon: "solar:users-group-rounded-bold", labelKey: "mobile.tabs.friends" },
   { id: "me", icon: "solar:user-circle-linear", activeIcon: "solar:user-circle-bold", labelKey: "mobile.tabs.me" },
 ];
