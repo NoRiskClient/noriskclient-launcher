@@ -1,0 +1,1225 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0E3D88E67935DC44FD990D03 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 12E50FFA654BC3AA4204F9A5 /* MetalKit.framework */; };
+		30A050C8232D34CED3C36482 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = C4F18AEFCD23E90C96F3FF30 /* assets */; };
+		3375FF13352D8C1D021B58AD /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1593FDCAD7B0FB765931831 /* main.mm */; };
+		34E777BAC5CEF72BE87E2B5E /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8F133CCEBCA5072D94A3A62 /* UIKit.framework */; };
+		38770D15BA1778AF8B1B1ABC /* NoRiskLauncher.icon in Resources */ = {isa = PBXBuildFile; fileRef = E6498A5FE72FBCD59EBD8349 /* NoRiskLauncher.icon */; };
+		6CB4EDEEE8D737763318D09C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A33DBBE6BE07679D9A7EDF3 /* Assets.xcassets */; };
+		711A32B9A22A4E165A232B6F /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5C8381A2735F49785E5DB10 /* CoreGraphics.framework */; };
+		A7DD1E4C995544341B278383 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7CF217BC20BB06DFB8B55617 /* LaunchScreen.storyboard */; };
+		AC3856A26153534E3EDDBB53 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92D0E07985B1355470A72050 /* QuartzCore.framework */; };
+		B507A25C68ADC0C281C1C9EF /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEEE018654A78EB325B54E28 /* Security.framework */; };
+		C24AF855A94FFDCFD003BBD3 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 13F82D6DBD5A3F28CE446C03 /* Metal.framework */; };
+		F306F58B1504A969E6930075 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD33F003CFFE112690FA3D12 /* WebKit.framework */; };
+		F614C936991EF193B0F760E2 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A1F5B9E4EF1F965D26C402E /* libapp.a */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0525A93C1739AD61610562C9 /* api_utils.rs */ = {isa = PBXFileReference; path = api_utils.rs; sourceTree = "<group>"; };
+		0776F9F3B6615AEA90399DBB /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		0778FA6EAC4570D26E776271 /* mod_list.rs */ = {isa = PBXFileReference; path = mod_list.rs; sourceTree = "<group>"; };
+		07AAE1CF63F06C4B2BE67CC9 /* support_command.rs */ = {isa = PBXFileReference; path = support_command.rs; sourceTree = "<group>"; };
+		089E87F2CCD32B8D03E967BB /* forge_libraries_download.rs */ = {isa = PBXFileReference; path = forge_libraries_download.rs; sourceTree = "<group>"; };
+		09FDFD6C9862E0CA09B3927C /* resolve.rs */ = {isa = PBXFileReference; path = resolve.rs; sourceTree = "<group>"; };
+		0B5F617269BFBF404D74E7DC /* friends_window.rs */ = {isa = PBXFileReference; path = friends_window.rs; sourceTree = "<group>"; };
+		0BD55D59D280F40DA6B75A61 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		0C2D9B5A421C3970D46F5C8D /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		0C710E14BF874B0246B124C2 /* forge_patcher.rs */ = {isa = PBXFileReference; path = forge_patcher.rs; sourceTree = "<group>"; };
+		0E4243CC785BC16C9D370471 /* profile_mods.rs */ = {isa = PBXFileReference; path = profile_mods.rs; sourceTree = "<group>"; };
+		0E51405F53CDB6B0F731524F /* report.rs */ = {isa = PBXFileReference; path = report.rs; sourceTree = "<group>"; };
+		0E6E13C4E859CA2E28701FDD /* forge_api.rs */ = {isa = PBXFileReference; path = forge_api.rs; sourceTree = "<group>"; };
+		0E7E1F0479E22EDE760854EC /* java_distribution.rs */ = {isa = PBXFileReference; path = java_distribution.rs; sourceTree = "<group>"; };
+		0EE2A03834A9C36BE9E6C608 /* ios.rs */ = {isa = PBXFileReference; path = ios.rs; sourceTree = "<group>"; };
+		0F0E3DD65DA0511D1A8CFE60 /* loader_installer_download.rs */ = {isa = PBXFileReference; path = loader_installer_download.rs; sourceTree = "<group>"; };
+		10760AD218777604920E7BD4 /* cosmetic_command.rs */ = {isa = PBXFileReference; path = cosmetic_command.rs; sourceTree = "<group>"; };
+		118DAF7264F1ED988F6F209B /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		11CB186352B20B8D13A0E648 /* modrinth_commands.rs */ = {isa = PBXFileReference; path = modrinth_commands.rs; sourceTree = "<group>"; };
+		11D102E3EEC68E84084283B7 /* norisk_meta.rs */ = {isa = PBXFileReference; path = norisk_meta.rs; sourceTree = "<group>"; };
+		12C0DF9D0AC7C32DFE649B86 /* string_utils.rs */ = {isa = PBXFileReference; path = string_utils.rs; sourceTree = "<group>"; };
+		12E50FFA654BC3AA4204F9A5 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		13F82D6DBD5A3F28CE446C03 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		140B8F717E5E5774278AC397 /* share_api.rs */ = {isa = PBXFileReference; path = share_api.rs; sourceTree = "<group>"; };
+		14A217B12CFDCBA312576ED4 /* db.rs */ = {isa = PBXFileReference; path = db.rs; sourceTree = "<group>"; };
+		14FD056FA2A016A1E55264A8 /* service.rs */ = {isa = PBXFileReference; path = service.rs; sourceTree = "<group>"; };
+		1526601148D22B338B128868 /* mod_dependencies.rs */ = {isa = PBXFileReference; path = mod_dependencies.rs; sourceTree = "<group>"; };
+		15F347EF57748E23EDF10CE9 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		164E910EBCEAD597DFF00CD9 /* jvm_arguments.rs */ = {isa = PBXFileReference; path = jvm_arguments.rs; sourceTree = "<group>"; };
+		17017ED3B46429388CEADDD7 /* content_command.rs */ = {isa = PBXFileReference; path = content_command.rs; sourceTree = "<group>"; };
+		17AD916B504FAD6AE6A0E7C4 /* norisk_user.rs */ = {isa = PBXFileReference; path = norisk_user.rs; sourceTree = "<group>"; };
+		19033C531C60FB20CB9EC98B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1B2DC50B72ABB12A07F39021 /* oauth_error_html.rs */ = {isa = PBXFileReference; path = oauth_error_html.rs; sourceTree = "<group>"; };
+		1B44123D179CBF8313571531 /* legal_api.rs */ = {isa = PBXFileReference; path = legal_api.rs; sourceTree = "<group>"; };
+		1B8EB4CFC9149870E7062749 /* minecraft_auth.rs */ = {isa = PBXFileReference; path = minecraft_auth.rs; sourceTree = "<group>"; };
+		1EE9D952A14671FDE607A38A /* process_command.rs */ = {isa = PBXFileReference; path = process_command.rs; sourceTree = "<group>"; };
+		1FB8C1FCBA4D001392B11C76 /* cosmetic_pack_state.rs */ = {isa = PBXFileReference; path = cosmetic_pack_state.rs; sourceTree = "<group>"; };
+		20D64BD8E6E987AF55E66B43 /* cosmetic_icons.rs */ = {isa = PBXFileReference; path = cosmetic_icons.rs; sourceTree = "<group>"; };
+		2178854ED62A36F1717F458E /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		2257E2389EEBD03F94ADBCCF /* font_command.rs */ = {isa = PBXFileReference; path = font_command.rs; sourceTree = "<group>"; };
+		242D53E388C5899DD573DE0B /* capture_state.rs */ = {isa = PBXFileReference; path = capture_state.rs; sourceTree = "<group>"; };
+		24A1E499BA9735182CCA9CCD /* analytics_command.rs */ = {isa = PBXFileReference; path = analytics_command.rs; sourceTree = "<group>"; };
+		2642FF6B861FD12E947F403E /* background_updater.rs */ = {isa = PBXFileReference; path = background_updater.rs; sourceTree = "<group>"; };
+		28D981BF5C8129502DFF8E03 /* hotkey_manager_macos.rs */ = {isa = PBXFileReference; path = hotkey_manager_macos.rs; sourceTree = "<group>"; };
+		2992927BAE885D3DC6A4A429 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		2A221D68F5045726AAE06576 /* neo_forge_patcher.rs */ = {isa = PBXFileReference; path = neo_forge_patcher.rs; sourceTree = "<group>"; };
+		2AF58AB60DA6B1432CDFB429 /* modpack_command.rs */ = {isa = PBXFileReference; path = modpack_command.rs; sourceTree = "<group>"; };
+		2B1E5D85E9E4D7AC7AA55E65 /* mmc.rs */ = {isa = PBXFileReference; path = mmc.rs; sourceTree = "<group>"; };
+		2B4F5D87F9F629479B4F9E1E /* log_archive.rs */ = {isa = PBXFileReference; path = log_archive.rs; sourceTree = "<group>"; };
+		2C2C725CFD717D655622E39F /* referral_utils.rs */ = {isa = PBXFileReference; path = referral_utils.rs; sourceTree = "<group>"; };
+		2CFDB0A1EFBE0D11AD3B3885 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		2DBC2D0CB5083A91ED748EB7 /* convert.rs */ = {isa = PBXFileReference; path = convert.rs; sourceTree = "<group>"; };
+		2ECAF7B3650F365498EEF369 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		3081870426B5F9C24150EAB5 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		30CB993B6D1122C1D6738C48 /* mrpack_export.rs */ = {isa = PBXFileReference; path = mrpack_export.rs; sourceTree = "<group>"; };
+		31638BC9DA31C1D2B19BBEE7 /* token_handback.rs */ = {isa = PBXFileReference; path = token_handback.rs; sourceTree = "<group>"; };
+		31D0F5E7F234E48B01E0C0EA /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		31D853098E5B5805855FDD45 /* pack_rollout_commands.rs */ = {isa = PBXFileReference; path = pack_rollout_commands.rs; sourceTree = "<group>"; };
+		321616EFA085D9CBACCD521C /* options_format.rs */ = {isa = PBXFileReference; path = options_format.rs; sourceTree = "<group>"; };
+		333C84B2EEF3627679B79C8E /* mclogs_api.rs */ = {isa = PBXFileReference; path = mclogs_api.rs; sourceTree = "<group>"; };
+		34CDE2628C784D09B4C80F26 /* cosmetic_icon.rs */ = {isa = PBXFileReference; path = cosmetic_icon.rs; sourceTree = "<group>"; };
+		34F979218A065AD75E2A62C0 /* neo_forge_install_profile.rs */ = {isa = PBXFileReference; path = neo_forge_install_profile.rs; sourceTree = "<group>"; };
+		359D2848343D13C2553D6C24 /* mc_api.rs */ = {isa = PBXFileReference; path = mc_api.rs; sourceTree = "<group>"; };
+		3667744E6F6E225B23617C21 /* config_commands.rs */ = {isa = PBXFileReference; path = config_commands.rs; sourceTree = "<group>"; };
+		37E46B7661E0E20D0BBEC897 /* export_utils.rs */ = {isa = PBXFileReference; path = export_utils.rs; sourceTree = "<group>"; };
+		381A6030D0FC1D0C1D0B3807 /* system_info.rs */ = {isa = PBXFileReference; path = system_info.rs; sourceTree = "<group>"; };
+		3A2DB3D863E6F2A285E88C2F /* occlusion.rs */ = {isa = PBXFileReference; path = occlusion.rs; sourceTree = "<group>"; };
+		3ACA734522BA80CA3E38DF65 /* quilt_installer.rs */ = {isa = PBXFileReference; path = quilt_installer.rs; sourceTree = "<group>"; };
+		3AEE0149B60637D37BEF4E63 /* context.rs */ = {isa = PBXFileReference; path = context.rs; sourceTree = "<group>"; };
+		3C04A210997900FBA764830D /* skin_render_command.rs */ = {isa = PBXFileReference; path = skin_render_command.rs; sourceTree = "<group>"; };
+		3C179C46C609D917FF0E2F75 /* clip_library.rs */ = {isa = PBXFileReference; path = clip_library.rs; sourceTree = "<group>"; };
+		3C7A8A7B0EFAB25509E99E8B /* cape_command.rs */ = {isa = PBXFileReference; path = cape_command.rs; sourceTree = "<group>"; };
+		3CEDB314805E7068FCC4233D /* blocked_mods_commands.rs */ = {isa = PBXFileReference; path = blocked_mods_commands.rs; sourceTree = "<group>"; };
+		3EE1AA84F2A69AB1DDA65B6A /* file_names.rs */ = {isa = PBXFileReference; path = file_names.rs; sourceTree = "<group>"; };
+		3F6E43F9EADB5F8A5EF59470 /* metered_network.rs */ = {isa = PBXFileReference; path = metered_network.rs; sourceTree = "<group>"; };
+		421F26223677E35727F485D9 /* launcher_import_command.rs */ = {isa = PBXFileReference; path = launcher_import_command.rs; sourceTree = "<group>"; };
+		42EDA7966FC695DEA4D490C9 /* modrinth_app.rs */ = {isa = PBXFileReference; path = modrinth_app.rs; sourceTree = "<group>"; };
+		43180417BC5F9D5600677165 /* detect.rs */ = {isa = PBXFileReference; path = detect.rs; sourceTree = "<group>"; };
+		432F5A3F939868CBA61D06D3 /* update_loader.rs */ = {isa = PBXFileReference; path = update_loader.rs; sourceTree = "<group>"; };
+		439330060E71099FD5EFD5E9 /* updater_utils.rs */ = {isa = PBXFileReference; path = updater_utils.rs; sourceTree = "<group>"; };
+		454FF944E2FF5F0A2BDF901E /* crash_fix_command.rs */ = {isa = PBXFileReference; path = crash_fix_command.rs; sourceTree = "<group>"; };
+		460E4AF43E8B92C07AD05C3C /* clip_commands.rs */ = {isa = PBXFileReference; path = clip_commands.rs; sourceTree = "<group>"; };
+		4694B9517B2DAFA67E3B2898 /* models.rs */ = {isa = PBXFileReference; path = models.rs; sourceTree = "<group>"; };
+		46E906484948DEC79C88DAA4 /* main_window.rs */ = {isa = PBXFileReference; path = main_window.rs; sourceTree = "<group>"; };
+		47E4488F7525968AF52A35A4 /* provenance.rs */ = {isa = PBXFileReference; path = provenance.rs; sourceTree = "<group>"; };
+		4917167CA2D043B05F4FC40D /* capture_permissions.rs */ = {isa = PBXFileReference; path = capture_permissions.rs; sourceTree = "<group>"; };
+		4B7A4DE6B811ADDFC3704904 /* copy.rs */ = {isa = PBXFileReference; path = copy.rs; sourceTree = "<group>"; };
+		4C76D7ED157147945F89C741 /* modrinth.rs */ = {isa = PBXFileReference; path = modrinth.rs; sourceTree = "<group>"; };
+		4C8E4915D8CD54FA379AC1F0 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		4DC0A6BC25A8CEAA37BB590D /* mods.rs */ = {isa = PBXFileReference; path = mods.rs; sourceTree = "<group>"; };
+		4F6CEEB1E9F8BEBD1E639120 /* active_skin_state.rs */ = {isa = PBXFileReference; path = active_skin_state.rs; sourceTree = "<group>"; };
+		4FDE38EC866C9658EF225816 /* java_detector.rs */ = {isa = PBXFileReference; path = java_detector.rs; sourceTree = "<group>"; };
+		512844715C91FDEB93871A7C /* neo_forge_api.rs */ = {isa = PBXFileReference; path = neo_forge_api.rs; sourceTree = "<group>"; };
+		51CD80BE14EF3BB6493003A2 /* pipeline.rs */ = {isa = PBXFileReference; path = pipeline.rs; sourceTree = "<group>"; };
+		51FD4352863E48F96A649C4F /* neo_forge_arguments.rs */ = {isa = PBXFileReference; path = neo_forge_arguments.rs; sourceTree = "<group>"; };
+		529DC55BA02D325CC5CB2A76 /* forge_install_profile.rs */ = {isa = PBXFileReference; path = forge_install_profile.rs; sourceTree = "<group>"; };
+		54B23C6C0C4D684E697E8AF0 /* curseforge_app.rs */ = {isa = PBXFileReference; path = curseforge_app.rs; sourceTree = "<group>"; };
+		556B2DF8414DEF158D9E8917 /* request_context.rs */ = {isa = PBXFileReference; path = request_context.rs; sourceTree = "<group>"; };
+		55BCC44C5C46D581F2A6381D /* capture_runtime.rs */ = {isa = PBXFileReference; path = capture_runtime.rs; sourceTree = "<group>"; };
+		56F4DEC603BD47F26A3E1D53 /* cape_api.rs */ = {isa = PBXFileReference; path = cape_api.rs; sourceTree = "<group>"; };
+		57C5F64489370383F28A6F68 /* hash_utils.rs */ = {isa = PBXFileReference; path = hash_utils.rs; sourceTree = "<group>"; };
+		57DBF32F1DB2D719353C2296 /* profile_state.rs */ = {isa = PBXFileReference; path = profile_state.rs; sourceTree = "<group>"; };
+		587BF35DAC761514C12F178D /* minecraft_command.rs */ = {isa = PBXFileReference; path = minecraft_command.rs; sourceTree = "<group>"; };
+		594AE4203291402CCC8A0CDC /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		597CD7407A96A909408636AD /* friends_state.rs */ = {isa = PBXFileReference; path = friends_state.rs; sourceTree = "<group>"; };
+		5A33DBBE6BE07679D9A7EDF3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5A66540EB7CE1B1895370E1B /* chat_api.rs */ = {isa = PBXFileReference; path = chat_api.rs; sourceTree = "<group>"; };
+		5A876CF97F9085B7DF74D433 /* backup_utils.rs */ = {isa = PBXFileReference; path = backup_utils.rs; sourceTree = "<group>"; };
+		5A8B3DF1DE409D863760DFEA /* mod_cache_cleanup.rs */ = {isa = PBXFileReference; path = mod_cache_cleanup.rs; sourceTree = "<group>"; };
+		5D25122989AB834204F85D45 /* curseforge_export.rs */ = {isa = PBXFileReference; path = curseforge_export.rs; sourceTree = "<group>"; };
+		5D61641725B31D3E9330666E /* file_command.rs */ = {isa = PBXFileReference; path = file_command.rs; sourceTree = "<group>"; };
+		5F97101E3D4B529B45908DE3 /* game_sessions.rs */ = {isa = PBXFileReference; path = game_sessions.rs; sourceTree = "<group>"; };
+		603C205B74BA334CE949904B /* profile_utils.rs */ = {isa = PBXFileReference; path = profile_utils.rs; sourceTree = "<group>"; };
+		607623E23B1F816C0B558C0F /* model.rs */ = {isa = PBXFileReference; path = model.rs; sourceTree = "<group>"; };
+		60B7CC040754D00CF7F3D92F /* java_command.rs */ = {isa = PBXFileReference; path = java_command.rs; sourceTree = "<group>"; };
+		620061C4B2E2FA5B5D9A65CD /* serde_utils.rs */ = {isa = PBXFileReference; path = serde_utils.rs; sourceTree = "<group>"; };
+		623CC30316598778B6B6BED8 /* datapack_utils.rs */ = {isa = PBXFileReference; path = datapack_utils.rs; sourceTree = "<group>"; };
+		63B57C085655235199C68A2E /* curseforge.rs */ = {isa = PBXFileReference; path = curseforge.rs; sourceTree = "<group>"; };
+		63F59C36DC4BDA77C56895E5 /* minecraft_auth_command.rs */ = {isa = PBXFileReference; path = minecraft_auth_command.rs; sourceTree = "<group>"; };
+		6513BDDD4AC94E5060070635 /* game_watch.rs */ = {isa = PBXFileReference; path = game_watch.rs; sourceTree = "<group>"; };
+		66D5F57C292A9ADC58220027 /* patched_jar.rs */ = {isa = PBXFileReference; path = patched_jar.rs; sourceTree = "<group>"; };
+		66E7BACF89F72890AFDFE848 /* migration_utils.rs */ = {isa = PBXFileReference; path = migration_utils.rs; sourceTree = "<group>"; };
+		67075F520AE6E90E4524CDFD /* nrc_profile.rs */ = {isa = PBXFileReference; path = nrc_profile.rs; sourceTree = "<group>"; };
+		6806A5F3170FECA04067EBCA /* shaderpack_utils.rs */ = {isa = PBXFileReference; path = shaderpack_utils.rs; sourceTree = "<group>"; };
+		6937B1284B08724234920827 /* api.rs */ = {isa = PBXFileReference; path = api.rs; sourceTree = "<group>"; };
+		6952BDBAF10AB07F82D25BF7 /* noriskclient-launcher-v3_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "noriskclient-launcher-v3_iOS.entitlements"; sourceTree = "<group>"; };
+		698B5E01EEB5E2C95BBCF3D0 /* buckets.rs */ = {isa = PBXFileReference; path = buckets.rs; sourceTree = "<group>"; };
+		69CA81021036E0E308FDFBE5 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		6A1F5B9E4EF1F965D26C402E /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		6BC2A4D369BA3990415F5F8E /* pack_preview.rs */ = {isa = PBXFileReference; path = pack_preview.rs; sourceTree = "<group>"; };
+		6CA743C3D832ABD99A99C61E /* neo_forge_meta.rs */ = {isa = PBXFileReference; path = neo_forge_meta.rs; sourceTree = "<group>"; };
+		6D6BD06505F2B4775A062CDE /* fabric_libraries_download.rs */ = {isa = PBXFileReference; path = fabric_libraries_download.rs; sourceTree = "<group>"; };
+		6D7F40E1C2CFDE2F9E302363 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		6E3ECD5CCEA6D2B167FC0634 /* deep_link_utils.rs */ = {isa = PBXFileReference; path = deep_link_utils.rs; sourceTree = "<group>"; };
+		6EDCC89807B0EFEA3FC50156 /* version.rs */ = {isa = PBXFileReference; path = version.rs; sourceTree = "<group>"; };
+		6F56A1D1E7C73F0CF4D88B31 /* pack_fallback_commands.rs */ = {isa = PBXFileReference; path = pack_fallback_commands.rs; sourceTree = "<group>"; };
+		7092210FF2AFFDD6194D41DC /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		72719BC249E5C4AC75A0175C /* norisk_natives_download.rs */ = {isa = PBXFileReference; path = norisk_natives_download.rs; sourceTree = "<group>"; };
+		72CC3DBC60E35D9D16394FF6 /* norisk_assets_download.rs */ = {isa = PBXFileReference; path = norisk_assets_download.rs; sourceTree = "<group>"; };
+		72F7DF09D0968F4AAAA21D87 /* config_state.rs */ = {isa = PBXFileReference; path = config_state.rs; sourceTree = "<group>"; };
+		7334C35959F7D774F9033C19 /* cfg.rs */ = {isa = PBXFileReference; path = cfg.rs; sourceTree = "<group>"; };
+		73484071F6EB58207CD980FD /* rules.rs */ = {isa = PBXFileReference; path = rules.rs; sourceTree = "<group>"; };
+		73FDF1C895926C820BEA992A /* hotkey_hook.rs */ = {isa = PBXFileReference; path = hotkey_hook.rs; sourceTree = "<group>"; };
+		75122E9B2B4F890C7F6B0A58 /* game_arguments.rs */ = {isa = PBXFileReference; path = game_arguments.rs; sourceTree = "<group>"; };
+		755D4E86D69F6FB61B164C1E /* nrc_commands.rs */ = {isa = PBXFileReference; path = nrc_commands.rs; sourceTree = "<group>"; };
+		760BD635D5603645B5AE4FAD /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		760FEB8DDD45E575D16CABBB /* logs.rs */ = {isa = PBXFileReference; path = logs.rs; sourceTree = "<group>"; };
+		76E27836DA913F532995F72F /* quilt_libraries_download.rs */ = {isa = PBXFileReference; path = quilt_libraries_download.rs; sourceTree = "<group>"; };
+		773B431EA8E75CB9AB554988 /* classpath.rs */ = {isa = PBXFileReference; path = classpath.rs; sourceTree = "<group>"; };
+		797E03FA8AE1A633A03E7E5F /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		7C463E1A7FF2455FAF57B6CB /* download_utils.rs */ = {isa = PBXFileReference; path = download_utils.rs; sourceTree = "<group>"; };
+		7C8390E2265983A4C5E50BDD /* mod_lookup.rs */ = {isa = PBXFileReference; path = mod_lookup.rs; sourceTree = "<group>"; };
+		7CF217BC20BB06DFB8B55617 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		7ED739A8227F4ADA49EE7AB4 /* sync_pack_state.rs */ = {isa = PBXFileReference; path = sync_pack_state.rs; sourceTree = "<group>"; };
+		7FC56D1E44D9B10319BDE3DF /* handler.rs */ = {isa = PBXFileReference; path = handler.rs; sourceTree = "<group>"; };
+		80B294C8C70EF3D60CA30E9A /* staging.rs */ = {isa = PBXFileReference; path = staging.rs; sourceTree = "<group>"; };
+		80DA971154BF38AF47EEF7D9 /* file_utils.rs */ = {isa = PBXFileReference; path = file_utils.rs; sourceTree = "<group>"; };
+		8164A51364CAA23142495F7E /* subscribers.rs */ = {isa = PBXFileReference; path = subscribers.rs; sourceTree = "<group>"; };
+		82D074F2C04B3D069E9854C4 /* options_merge.rs */ = {isa = PBXFileReference; path = options_merge.rs; sourceTree = "<group>"; };
+		836FE7C17429857CFA80FF42 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8400569D6B4FB3D0CBB0E55B /* symlink_utils.rs */ = {isa = PBXFileReference; path = symlink_utils.rs; sourceTree = "<group>"; };
+		8450237449A2BAC862E4C03A /* process_state.rs */ = {isa = PBXFileReference; path = process_state.rs; sourceTree = "<group>"; };
+		87DAF48F7CF2E0572B5AFE5E /* ads_command.rs */ = {isa = PBXFileReference; path = ads_command.rs; sourceTree = "<group>"; };
+		899E46016C8670B92A3A3FBD /* lenient.rs */ = {isa = PBXFileReference; path = lenient.rs; sourceTree = "<group>"; };
+		8A09354079ECA9A6B21EC609 /* resourcepack_utils.rs */ = {isa = PBXFileReference; path = resourcepack_utils.rs; sourceTree = "<group>"; };
+		8E78D16B8413B184653AEA7D /* content_cache_state.rs */ = {isa = PBXFileReference; path = content_cache_state.rs; sourceTree = "<group>"; };
+		8E962DC664A7D3C19318870C /* forge_installer.rs */ = {isa = PBXFileReference; path = forge_installer.rs; sourceTree = "<group>"; };
+		8F0D6DDDB956B1A22AFC8A6F /* preview_cache.rs */ = {isa = PBXFileReference; path = preview_cache.rs; sourceTree = "<group>"; };
+		8FFD0EC90F7AB5CD58154EF7 /* norisk_packs.rs */ = {isa = PBXFileReference; path = norisk_packs.rs; sourceTree = "<group>"; };
+		905B221923184C06E5077866 /* version_manifest.rs */ = {isa = PBXFileReference; path = version_manifest.rs; sourceTree = "<group>"; };
+		9090B7493D79AE82A9BB3059 /* temp_profile.rs */ = {isa = PBXFileReference; path = temp_profile.rs; sourceTree = "<group>"; };
+		91E09C09ED8750A6496725D1 /* mc_assets_download.rs */ = {isa = PBXFileReference; path = mc_assets_download.rs; sourceTree = "<group>"; };
+		92D0E07985B1355470A72050 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		9592257F4052712CCFDA2EFC /* vanilla_cape_command.rs */ = {isa = PBXFileReference; path = vanilla_cape_command.rs; sourceTree = "<group>"; };
+		9636B3AC79EAAE8B0C4A5441 /* control.rs */ = {isa = PBXFileReference; path = control.rs; sourceTree = "<group>"; };
+		9688AA3C83F6021154F56A2B /* norisk_versions.rs */ = {isa = PBXFileReference; path = norisk_versions.rs; sourceTree = "<group>"; };
+		96A645B65C2E44E68D3BF922 /* world_utils.rs */ = {isa = PBXFileReference; path = world_utils.rs; sourceTree = "<group>"; };
+		9737918EB67F18D74B1A302E /* skin_state.rs */ = {isa = PBXFileReference; path = skin_state.rs; sourceTree = "<group>"; };
+		99A401D97C414BE64E951D4F /* engine.rs */ = {isa = PBXFileReference; path = engine.rs; sourceTree = "<group>"; };
+		99D32D7370E3D689C4F7DD25 /* ipc_guard.rs */ = {isa = PBXFileReference; path = ipc_guard.rs; sourceTree = "<group>"; };
+		9A4EDCE1A78E9BB6C1EB6744 /* upload.rs */ = {isa = PBXFileReference; path = upload.rs; sourceTree = "<group>"; };
+		9B21C3C4524176056D99390C /* adapter.rs */ = {isa = PBXFileReference; path = adapter.rs; sourceTree = "<group>"; };
+		9BECF997EF9E7F3DCE444ED7 /* piston_meta.rs */ = {isa = PBXFileReference; path = piston_meta.rs; sourceTree = "<group>"; };
+		9DEA8639F44B131A42EB10ED /* norisk_pack_downloader.rs */ = {isa = PBXFileReference; path = norisk_pack_downloader.rs; sourceTree = "<group>"; };
+		9E2B3AB27025ACB5608E397F /* atlauncher.rs */ = {isa = PBXFileReference; path = atlauncher.rs; sourceTree = "<group>"; };
+		9EC902D1833AD3183C330309 /* hotkey_manager.rs */ = {isa = PBXFileReference; path = hotkey_manager.rs; sourceTree = "<group>"; };
+		A011488C0ECEF5CE8120DCB8 /* norisk_versions_state.rs */ = {isa = PBXFileReference; path = norisk_versions_state.rs; sourceTree = "<group>"; };
+		A0A1E6276F4015C1ADDB69D5 /* import_safety.rs */ = {isa = PBXFileReference; path = import_safety.rs; sourceTree = "<group>"; };
+		A136F8147FCB60BD5839220E /* path_commands.rs */ = {isa = PBXFileReference; path = path_commands.rs; sourceTree = "<group>"; };
+		A18ECFA21EDBEE3F3EDE50FA /* screen_time.rs */ = {isa = PBXFileReference; path = screen_time.rs; sourceTree = "<group>"; };
+		A1954E3458BA9ED2DF7FAFE3 /* cosmetic_pack_api.rs */ = {isa = PBXFileReference; path = cosmetic_pack_api.rs; sourceTree = "<group>"; };
+		A59910D422446CA05F615C5C /* file_copy.rs */ = {isa = PBXFileReference; path = file_copy.rs; sourceTree = "<group>"; };
+		A638E72BA1024B2EA9C4F4D4 /* perf_utils.rs */ = {isa = PBXFileReference; path = perf_utils.rs; sourceTree = "<group>"; };
+		A675ADE624C4DD73C44CD054 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		A686C60BD23FBA53D4473386 /* loader_map.rs */ = {isa = PBXFileReference; path = loader_map.rs; sourceTree = "<group>"; };
+		A798738640D52B5D797766C8 /* mc_libraries_download.rs */ = {isa = PBXFileReference; path = mc_libraries_download.rs; sourceTree = "<group>"; };
+		A8E66AD7AB0B0E7717F6EE75 /* files.rs */ = {isa = PBXFileReference; path = files.rs; sourceTree = "<group>"; };
+		A9F0EDB34CF43839D545CECD /* scan.rs */ = {isa = PBXFileReference; path = scan.rs; sourceTree = "<group>"; };
+		ACE2F5D5C36BCF667CBF8EEE /* preview.rs */ = {isa = PBXFileReference; path = preview.rs; sourceTree = "<group>"; };
+		ACF940DEA0674DAE0957F9F6 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		AD363B012AC5FA5416870C11 /* window_finder.rs */ = {isa = PBXFileReference; path = window_finder.rs; sourceTree = "<group>"; };
+		ADA65ED492EB06FA54171974 /* fabric_meta.rs */ = {isa = PBXFileReference; path = fabric_meta.rs; sourceTree = "<group>"; };
+		ADAF65DF8958BC2066EEF5BD /* profile_patch.rs */ = {isa = PBXFileReference; path = profile_patch.rs; sourceTree = "<group>"; };
+		ADDF57D985AB97FB395777A1 /* ingest.rs */ = {isa = PBXFileReference; path = ingest.rs; sourceTree = "<group>"; };
+		AE1EFC2E612B42DCCA976E9F /* profile_command.rs */ = {isa = PBXFileReference; path = profile_command.rs; sourceTree = "<group>"; };
+		AE521DAE0D1CBD89D2ADCB59 /* server_ping.rs */ = {isa = PBXFileReference; path = server_ping.rs; sourceTree = "<group>"; };
+		AEB54A266BB4255421C3CA5C /* quilt_api.rs */ = {isa = PBXFileReference; path = quilt_api.rs; sourceTree = "<group>"; };
+		AECE79539B0BDB430CE61E27 /* trash_utils.rs */ = {isa = PBXFileReference; path = trash_utils.rs; sourceTree = "<group>"; };
+		AF7C25C636D30BEA21AE5FFE /* friends_command.rs */ = {isa = PBXFileReference; path = friends_command.rs; sourceTree = "<group>"; };
+		AFA521FBD49C6485DCB86EBB /* profile_snapshot.rs */ = {isa = PBXFileReference; path = profile_snapshot.rs; sourceTree = "<group>"; };
+		B02B3A7923C8ADE2BC3C546D /* mod_resolver.rs */ = {isa = PBXFileReference; path = mod_resolver.rs; sourceTree = "<group>"; };
+		B03C4BFEACFFEEF5A61F98B7 /* switch_pack.rs */ = {isa = PBXFileReference; path = switch_pack.rs; sourceTree = "<group>"; };
+		B0C3595BA69AE8247378AFB5 /* mc_settings.rs */ = {isa = PBXFileReference; path = mc_settings.rs; sourceTree = "<group>"; };
+		B14A41C13C3CAF1FCC8C4151 /* feature_flags.rs */ = {isa = PBXFileReference; path = feature_flags.rs; sourceTree = "<group>"; };
+		B32C6E82B87DF8EFFE2798AB /* bounded_log_writer.rs */ = {isa = PBXFileReference; path = bounded_log_writer.rs; sourceTree = "<group>"; };
+		B3578A31E834AC6C93DE13B8 /* vanilla_cape_api.rs */ = {isa = PBXFileReference; path = vanilla_cape_api.rs; sourceTree = "<group>"; };
+		B4F3578E36A95FD342EB9B42 /* temp_profile.rs */ = {isa = PBXFileReference; path = temp_profile.rs; sourceTree = "<group>"; };
+		B5C3C1996D622A67A1536D93 /* neo_forge_maven_meta.rs */ = {isa = PBXFileReference; path = neo_forge_maven_meta.rs; sourceTree = "<group>"; };
+		B5C8381A2735F49785E5DB10 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		B88E91F0FBBCB415474322A8 /* profile_store.rs */ = {isa = PBXFileReference; path = profile_store.rs; sourceTree = "<group>"; };
+		B8C6822D34E7F1C1D10F35A7 /* forge_meta.rs */ = {isa = PBXFileReference; path = forge_meta.rs; sourceTree = "<group>"; };
+		B951C32A526C7634FA6A200E /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		B958C5A4E4A8B21EF478BF0E /* forge_maven_meta.rs */ = {isa = PBXFileReference; path = forge_maven_meta.rs; sourceTree = "<group>"; };
+		BA9D4F2C8D3ADF8C20558513 /* registry.rs */ = {isa = PBXFileReference; path = registry.rs; sourceTree = "<group>"; };
+		BBF5373589DCA17F85588A7B /* icon_command.rs */ = {isa = PBXFileReference; path = icon_command.rs; sourceTree = "<group>"; };
+		BC2EFE2572EEC1363C064934 /* clip_overlay.rs */ = {isa = PBXFileReference; path = clip_overlay.rs; sourceTree = "<group>"; };
+		BC5B9F4C8B153261A182A8DD /* mc_utils.rs */ = {isa = PBXFileReference; path = mc_utils.rs; sourceTree = "<group>"; };
+		BD33F003CFFE112690FA3D12 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		BED4DDE782EAA6D9D1D7FA4E /* fabric_api.rs */ = {isa = PBXFileReference; path = fabric_api.rs; sourceTree = "<group>"; };
+		BEEE018654A78EB325B54E28 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		BF0D2BF605A36ED5011B678D /* mc_natives_download.rs */ = {isa = PBXFileReference; path = mc_natives_download.rs; sourceTree = "<group>"; };
+		C3B74AE7CBA8C1C123302E26 /* java_download.rs */ = {isa = PBXFileReference; path = java_download.rs; sourceTree = "<group>"; };
+		C3BB3CC37D2F56CE2ADCE85C /* paths.rs */ = {isa = PBXFileReference; path = paths.rs; sourceTree = "<group>"; };
+		C4CF40289A9B7C0434B35896 /* server_list.rs */ = {isa = PBXFileReference; path = server_list.rs; sourceTree = "<group>"; };
+		C4F18AEFCD23E90C96F3FF30 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		C5CA98B36353D738D51905DE /* dir_link.rs */ = {isa = PBXFileReference; path = dir_link.rs; sourceTree = "<group>"; };
+		C66934729EF0540B7715DE51 /* sync_pack_command.rs */ = {isa = PBXFileReference; path = sync_pack_command.rs; sourceTree = "<group>"; };
+		C6AB04089FA3B6E80529DF72 /* launcher_news_api.rs */ = {isa = PBXFileReference; path = launcher_news_api.rs; sourceTree = "<group>"; };
+		C84875F94C4C5C3713990A90 /* core_api.rs */ = {isa = PBXFileReference; path = core_api.rs; sourceTree = "<group>"; };
+		C85A3EF85E9C0EE193115DB5 /* verified_files.rs */ = {isa = PBXFileReference; path = verified_files.rs; sourceTree = "<group>"; };
+		C85E76F4B480B676D20F1866 /* curseforge_commands.rs */ = {isa = PBXFileReference; path = curseforge_commands.rs; sourceTree = "<group>"; };
+		C8A9B21EB28F58212C824C23 /* permission_commands.rs */ = {isa = PBXFileReference; path = permission_commands.rs; sourceTree = "<group>"; };
+		C92561E6C3DDBBAE713D11FD /* window_focus.rs */ = {isa = PBXFileReference; path = window_focus.rs; sourceTree = "<group>"; };
+		CC199A36512940D8DDBDC617 /* forge_arguments.rs */ = {isa = PBXFileReference; path = forge_arguments.rs; sourceTree = "<group>"; };
+		CD5C35FAFA353BF293E6BB6C /* noriskclient-launcher-v3_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "noriskclient-launcher-v3_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD8EBB64CCDC0D8F9A73691A /* path_utils.rs */ = {isa = PBXFileReference; path = path_utils.rs; sourceTree = "<group>"; };
+		CEFDBDFC2506404BB3E4DCD5 /* resolution.rs */ = {isa = PBXFileReference; path = resolution.rs; sourceTree = "<group>"; };
+		CF3257B6F7B2E330DCF6BB23 /* support_profile_command.rs */ = {isa = PBXFileReference; path = support_profile_command.rs; sourceTree = "<group>"; };
+		D1593FDCAD7B0FB765931831 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		D1BA256BD6C65FE666778C15 /* api.rs */ = {isa = PBXFileReference; path = api.rs; sourceTree = "<group>"; };
+		D2EB493C5FFEE36BDDA4FCDA /* neo_forge_libraries_download.rs */ = {isa = PBXFileReference; path = neo_forge_libraries_download.rs; sourceTree = "<group>"; };
+		D2FAAF853E0060DED79F36D6 /* disk_space_utils.rs */ = {isa = PBXFileReference; path = disk_space_utils.rs; sourceTree = "<group>"; };
+		D358E2E5BFD8DB66C851C6D2 /* quilt_meta.rs */ = {isa = PBXFileReference; path = quilt_meta.rs; sourceTree = "<group>"; };
+		D3A8759EED86ED86866EA0D8 /* cosmetic_outfit.rs */ = {isa = PBXFileReference; path = cosmetic_outfit.rs; sourceTree = "<group>"; };
+		D3C3745B8F23648DCDE640BE /* skin_payloads.rs */ = {isa = PBXFileReference; path = skin_payloads.rs; sourceTree = "<group>"; };
+		D3EC5B002F7F3104A34432AD /* launcher.rs */ = {isa = PBXFileReference; path = launcher.rs; sourceTree = "<group>"; };
+		D47FAE3BA7712FEA8FE01B3A /* state_manager.rs */ = {isa = PBXFileReference; path = state_manager.rs; sourceTree = "<group>"; };
+		D48571BCF78FBDEFE0511EE3 /* deep_link_handler.rs */ = {isa = PBXFileReference; path = deep_link_handler.rs; sourceTree = "<group>"; };
+		D56095A7578177FF771B1E25 /* websocket.rs */ = {isa = PBXFileReference; path = websocket.rs; sourceTree = "<group>"; };
+		D603656DC361B79F5063FB35 /* content_copy.rs */ = {isa = PBXFileReference; path = content_copy.rs; sourceTree = "<group>"; };
+		D642D1EE815F0D4C99E307EB /* logging_config_download.rs */ = {isa = PBXFileReference; path = logging_config_download.rs; sourceTree = "<group>"; };
+		D64E131D5D54645A11803B67 /* unified_mod.rs */ = {isa = PBXFileReference; path = unified_mod.rs; sourceTree = "<group>"; };
+		D67729AFB466E6E612751D6B /* screens.rs */ = {isa = PBXFileReference; path = screens.rs; sourceTree = "<group>"; };
+		D6EB4AD3B7A015C8B922D965 /* repair_utils.rs */ = {isa = PBXFileReference; path = repair_utils.rs; sourceTree = "<group>"; };
+		D71EE3D175E800E90EBA52C9 /* twitch_auth.rs */ = {isa = PBXFileReference; path = twitch_auth.rs; sourceTree = "<group>"; };
+		D8E8FCBF74BEF29D67A0CEF2 /* follow_up.rs */ = {isa = PBXFileReference; path = follow_up.rs; sourceTree = "<group>"; };
+		D952E9E6AA23C17DD8C3D54F /* legal_commands.rs */ = {isa = PBXFileReference; path = legal_commands.rs; sourceTree = "<group>"; };
+		DA10013AB5A73B7C6ED0448A /* fabric_installer.rs */ = {isa = PBXFileReference; path = fabric_installer.rs; sourceTree = "<group>"; };
+		DA3327579FF3507DEE2AA833 /* assets_command.rs */ = {isa = PBXFileReference; path = assets_command.rs; sourceTree = "<group>"; };
+		DAB2870142BBDA7126B67537 /* twitch_command.rs */ = {isa = PBXFileReference; path = twitch_command.rs; sourceTree = "<group>"; };
+		DAD0236D53D345AD9D4A6C76 /* norisk_api.rs */ = {isa = PBXFileReference; path = norisk_api.rs; sourceTree = "<group>"; };
+		DAE90C1BCEC8CA73D1B90391 /* policy.rs */ = {isa = PBXFileReference; path = policy.rs; sourceTree = "<group>"; };
+		DAF1C1B17253C8B77831D04D /* installer.rs */ = {isa = PBXFileReference; path = installer.rs; sourceTree = "<group>"; };
+		DB0EAFEEDCC807BA0D3598AF /* norisk_packs_state.rs */ = {isa = PBXFileReference; path = norisk_packs_state.rs; sourceTree = "<group>"; };
+		E184F6CB483312E24123142F /* logging.rs */ = {isa = PBXFileReference; path = logging.rs; sourceTree = "<group>"; };
+		E1F204686AB3F010EE0DE4F4 /* model.rs */ = {isa = PBXFileReference; path = model.rs; sourceTree = "<group>"; };
+		E1F654294C334083857E1123 /* profile_summary.rs */ = {isa = PBXFileReference; path = profile_summary.rs; sourceTree = "<group>"; };
+		E207756EF965F24EE600DD03 /* icon.rs */ = {isa = PBXFileReference; path = icon.rs; sourceTree = "<group>"; };
+		E3083D22399DC450195D84F1 /* event_state.rs */ = {isa = PBXFileReference; path = event_state.rs; sourceTree = "<group>"; };
+		E373C478A922D87F12A4D70E /* click_bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = click_bridge.js; sourceTree = "<group>"; };
+		E3C59F7DC280E573A40C6CC6 /* feature_flags_command.rs */ = {isa = PBXFileReference; path = feature_flags_command.rs; sourceTree = "<group>"; };
+		E4E62F2E56C3413671253301 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		E60425829F09A2E1D09221EA /* neoforge_installer.rs */ = {isa = PBXFileReference; path = neoforge_installer.rs; sourceTree = "<group>"; };
+		E6498A5FE72FBCD59EBD8349 /* NoRiskLauncher.icon */ = {isa = PBXFileReference; path = NoRiskLauncher.icon; sourceTree = "<group>"; };
+		E6BAA04D582F539F9CAFADBE /* post_init.rs */ = {isa = PBXFileReference; path = post_init.rs; sourceTree = "<group>"; };
+		E8F133CCEBCA5072D94A3A62 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		E9234059BC81A3D3B710FC26 /* error.rs */ = {isa = PBXFileReference; path = error.rs; sourceTree = "<group>"; };
+		E9BE4A74A99DA916EF8955F5 /* webview.rs */ = {isa = PBXFileReference; path = webview.rs; sourceTree = "<group>"; };
+		EAA323EFB5C6507261CC1A49 /* cosmetic_api.rs */ = {isa = PBXFileReference; path = cosmetic_api.rs; sourceTree = "<group>"; };
+		EBB99A306A4C385C7297C103 /* security_utils.rs */ = {isa = PBXFileReference; path = security_utils.rs; sourceTree = "<group>"; };
+		EC275052948DBEE989F2E3AC /* discord_state.rs */ = {isa = PBXFileReference; path = discord_state.rs; sourceTree = "<group>"; };
+		ECB28A42628DC7E6F6F0C559 /* game_detect.rs */ = {isa = PBXFileReference; path = game_detect.rs; sourceTree = "<group>"; };
+		ED93B3F27B949F255CC125F4 /* system_info.rs */ = {isa = PBXFileReference; path = system_info.rs; sourceTree = "<group>"; };
+		EF04057AA70DE97910E4C5AB /* error.rs */ = {isa = PBXFileReference; path = error.rs; sourceTree = "<group>"; };
+		EFF3B1E3E1A214F6D26CEE80 /* oauth_success_html.rs */ = {isa = PBXFileReference; path = oauth_success_html.rs; sourceTree = "<group>"; };
+		F0E57A937C23A79F72A6BB71 /* mc_client_download.rs */ = {isa = PBXFileReference; path = mc_client_download.rs; sourceTree = "<group>"; };
+		F2B212142B22FE7D51CCAD7F /* pack_jvm.rs */ = {isa = PBXFileReference; path = pack_jvm.rs; sourceTree = "<group>"; };
+		F2E9A6CE892A56DE1359C10C /* cli.rs */ = {isa = PBXFileReference; path = cli.rs; sourceTree = "<group>"; };
+		F31B4B96B9A0D1D7A2CADC1F /* types.rs */ = {isa = PBXFileReference; path = types.rs; sourceTree = "<group>"; };
+		F6F1C76FE231389FBCB66CCD /* mod_downloader.rs */ = {isa = PBXFileReference; path = mod_downloader.rs; sourceTree = "<group>"; };
+		F83B099C384832E262AC8A37 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		F95AAAB774C670F3E22D3B4B /* logfile.rs */ = {isa = PBXFileReference; path = logfile.rs; sourceTree = "<group>"; };
+		FB4C3EB94B942E380C4F4415 /* mp4_probe.rs */ = {isa = PBXFileReference; path = mp4_probe.rs; sourceTree = "<group>"; };
+		FC93FBF625546486F5ED547A /* mrpack.rs */ = {isa = PBXFileReference; path = mrpack.rs; sourceTree = "<group>"; };
+		FDA0E2E0A12068806486E22B /* shortcuts.rs */ = {isa = PBXFileReference; path = shortcuts.rs; sourceTree = "<group>"; };
+		FE01C1A73F6E7E402D19FEB7 /* http_client.rs */ = {isa = PBXFileReference; path = http_client.rs; sourceTree = "<group>"; };
+		FEC1FA70C477FCD7E9FE0426 /* config.rs */ = {isa = PBXFileReference; path = config.rs; sourceTree = "<group>"; };
+		FF4635A685C240DB5866953B /* minecraft_profile.rs */ = {isa = PBXFileReference; path = minecraft_profile.rs; sourceTree = "<group>"; };
+		FF6BFCD210328FE06BAC1EC9 /* launch_summary.rs */ = {isa = PBXFileReference; path = launch_summary.rs; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B97D415D8AED90E4057FC186 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F614C936991EF193B0F760E2 /* libapp.a in Frameworks */,
+				711A32B9A22A4E165A232B6F /* CoreGraphics.framework in Frameworks */,
+				C24AF855A94FFDCFD003BBD3 /* Metal.framework in Frameworks */,
+				0E3D88E67935DC44FD990D03 /* MetalKit.framework in Frameworks */,
+				AC3856A26153534E3EDDBB53 /* QuartzCore.framework in Frameworks */,
+				B507A25C68ADC0C281C1C9EF /* Security.framework in Frameworks */,
+				34E777BAC5CEF72BE87E2B5E /* UIKit.framework in Frameworks */,
+				F306F58B1504A969E6930075 /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1648FD186BC5CF1904717CFD /* support */ = {
+			isa = PBXGroup;
+			children = (
+				D1BA256BD6C65FE666778C15 /* api.rs */,
+				E9234059BC81A3D3B710FC26 /* error.rs */,
+				A8E66AD7AB0B0E7717F6EE75 /* files.rs */,
+				D8E8FCBF74BEF29D67A0CEF2 /* follow_up.rs */,
+				7FC56D1E44D9B10319BDE3DF /* handler.rs */,
+				760BD635D5603645B5AE4FAD /* mod.rs */,
+				BA9D4F2C8D3ADF8C20558513 /* registry.rs */,
+				14FD056FA2A016A1E55264A8 /* service.rs */,
+				F31B4B96B9A0D1D7A2CADC1F /* types.rs */,
+				A2B8BB2E2220A6875DE35BC2 /* handlers */,
+			);
+			path = support;
+			sourceTree = "<group>";
+		};
+		1FD3C29297146EEB92C6E31A = {
+			isa = PBXGroup;
+			children = (
+				C4F18AEFCD23E90C96F3FF30 /* assets */,
+				5A33DBBE6BE07679D9A7EDF3 /* Assets.xcassets */,
+				7CF217BC20BB06DFB8B55617 /* LaunchScreen.storyboard */,
+				28F5C428084B809D750B7BBB /* Externals */,
+				C458ED1F9812C89BC1988CAE /* icons */,
+				B514B307200730E0053E6C0B /* noriskclient-launcher-v3_iOS */,
+				C16F524836DC294CB5E6F4E7 /* Sources */,
+				EC6CAB624E0A9B44C8EEBD2A /* src */,
+				972A34CB78EDC2B6CCEB0907 /* Frameworks */,
+				7DDBD475C7EAC245FA49BC69 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		28F5C428084B809D750B7BBB /* Externals */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Externals;
+			sourceTree = "<group>";
+		};
+		3005486F00C813CBD382B4D4 /* auth */ = {
+			isa = PBXGroup;
+			children = (
+				1B8EB4CFC9149870E7062749 /* minecraft_auth.rs */,
+				0BD55D59D280F40DA6B75A61 /* mod.rs */,
+				31638BC9DA31C1D2B19BBEE7 /* token_handback.rs */,
+				D71EE3D175E800E90EBA52C9 /* twitch_auth.rs */,
+			);
+			path = auth;
+			sourceTree = "<group>";
+		};
+		37499B6E2E042F86E8EB4AF9 /* share */ = {
+			isa = PBXGroup;
+			children = (
+				2DBC2D0CB5083A91ED748EB7 /* convert.rs */,
+				F95AAAB774C670F3E22D3B4B /* logfile.rs */,
+				2ECAF7B3650F365498EEF369 /* mod.rs */,
+				9A4EDCE1A78E9BB6C1EB6744 /* upload.rs */,
+			);
+			path = share;
+			sourceTree = "<group>";
+		};
+		3B1A84A5D8D07E33CEC7E810 /* minecraft */ = {
+			isa = PBXGroup;
+			children = (
+				DAF1C1B17253C8B77831D04D /* installer.rs */,
+				594AE4203291402CCC8A0CDC /* mod.rs */,
+				B4F3578E36A95FD342EB9B42 /* temp_profile.rs */,
+				FD45385D089E6E68C44CA2EC /* api */,
+				3005486F00C813CBD382B4D4 /* auth */,
+				B96508B5DE1386457669643F /* downloads */,
+				FD905D1AC7DD43F18308B53C /* dto */,
+				4A0E9AA8A2E4A22FC1EAD9C8 /* launch */,
+				93D1B11F83E5DF27B7B1249B /* modloader */,
+			);
+			path = minecraft;
+			sourceTree = "<group>";
+		};
+		4A0E9AA8A2E4A22FC1EAD9C8 /* launch */ = {
+			isa = PBXGroup;
+			children = (
+				773B431EA8E75CB9AB554988 /* classpath.rs */,
+				CC199A36512940D8DDBDC617 /* forge_arguments.rs */,
+				0C710E14BF874B0246B124C2 /* forge_patcher.rs */,
+				75122E9B2B4F890C7F6B0A58 /* game_arguments.rs */,
+				164E910EBCEAD597DFF00CD9 /* jvm_arguments.rs */,
+				FF6BFCD210328FE06BAC1EC9 /* launch_summary.rs */,
+				D3EC5B002F7F3104A34432AD /* launcher.rs */,
+				0776F9F3B6615AEA90399DBB /* mod.rs */,
+				51FD4352863E48F96A649C4F /* neo_forge_arguments.rs */,
+				2A221D68F5045726AAE06576 /* neo_forge_patcher.rs */,
+				F2B212142B22FE7D51CCAD7F /* pack_jvm.rs */,
+				73484071F6EB58207CD980FD /* rules.rs */,
+				6EDCC89807B0EFEA3FC50156 /* version.rs */,
+			);
+			path = launch;
+			sourceTree = "<group>";
+		};
+		5A682923CAD8FE1B58C01663 /* sync */ = {
+			isa = PBXGroup;
+			children = (
+				3AEE0149B60637D37BEF4E63 /* context.rs */,
+				99A401D97C414BE64E951D4F /* engine.rs */,
+				ADDF57D985AB97FB395777A1 /* ingest.rs */,
+				31D0F5E7F234E48B01E0C0EA /* mod.rs */,
+				607623E23B1F816C0B558C0F /* model.rs */,
+				321616EFA085D9CBACCD521C /* options_format.rs */,
+				C3BB3CC37D2F56CE2ADCE85C /* paths.rs */,
+				0E4243CC785BC16C9D370471 /* profile_mods.rs */,
+				0E51405F53CDB6B0F731524F /* report.rs */,
+				CEFDBDFC2506404BB3E4DCD5 /* resolution.rs */,
+				FDA0E2E0A12068806486E22B /* shortcuts.rs */,
+				8164A51364CAA23142495F7E /* subscribers.rs */,
+				FD562E8286DDF9C9D0F28C5C /* handlers */,
+			);
+			path = sync;
+			sourceTree = "<group>";
+		};
+		63194F3BBCF7D4E935C43FC1 /* adapters */ = {
+			isa = PBXGroup;
+			children = (
+				9E2B3AB27025ACB5608E397F /* atlauncher.rs */,
+				54B23C6C0C4D684E697E8AF0 /* curseforge_app.rs */,
+				2B1E5D85E9E4D7AC7AA55E65 /* mmc.rs */,
+				F83B099C384832E262AC8A37 /* mod.rs */,
+				42EDA7966FC695DEA4D490C9 /* modrinth_app.rs */,
+			);
+			path = adapters;
+			sourceTree = "<group>";
+		};
+		69EB73EEAF946DA87D350444 /* commands */ = {
+			isa = PBXGroup;
+			children = (
+				87DAF48F7CF2E0572B5AFE5E /* ads_command.rs */,
+				24A1E499BA9735182CCA9CCD /* analytics_command.rs */,
+				DA3327579FF3507DEE2AA833 /* assets_command.rs */,
+				3CEDB314805E7068FCC4233D /* blocked_mods_commands.rs */,
+				3C7A8A7B0EFAB25509E99E8B /* cape_command.rs */,
+				4917167CA2D043B05F4FC40D /* capture_permissions.rs */,
+				460E4AF43E8B92C07AD05C3C /* clip_commands.rs */,
+				3667744E6F6E225B23617C21 /* config_commands.rs */,
+				17017ED3B46429388CEADDD7 /* content_command.rs */,
+				10760AD218777604920E7BD4 /* cosmetic_command.rs */,
+				454FF944E2FF5F0A2BDF901E /* crash_fix_command.rs */,
+				C85E76F4B480B676D20F1866 /* curseforge_commands.rs */,
+				D48571BCF78FBDEFE0511EE3 /* deep_link_handler.rs */,
+				E3C59F7DC280E573A40C6CC6 /* feature_flags_command.rs */,
+				5D61641725B31D3E9330666E /* file_command.rs */,
+				2257E2389EEBD03F94ADBCCF /* font_command.rs */,
+				AF7C25C636D30BEA21AE5FFE /* friends_command.rs */,
+				BBF5373589DCA17F85588A7B /* icon_command.rs */,
+				60B7CC040754D00CF7F3D92F /* java_command.rs */,
+				421F26223677E35727F485D9 /* launcher_import_command.rs */,
+				D952E9E6AA23C17DD8C3D54F /* legal_commands.rs */,
+				63F59C36DC4BDA77C56895E5 /* minecraft_auth_command.rs */,
+				587BF35DAC761514C12F178D /* minecraft_command.rs */,
+				ACF940DEA0674DAE0957F9F6 /* mod.rs */,
+				2AF58AB60DA6B1432CDFB429 /* modpack_command.rs */,
+				11CB186352B20B8D13A0E648 /* modrinth_commands.rs */,
+				755D4E86D69F6FB61B164C1E /* nrc_commands.rs */,
+				1B2DC50B72ABB12A07F39021 /* oauth_error_html.rs */,
+				EFF3B1E3E1A214F6D26CEE80 /* oauth_success_html.rs */,
+				6F56A1D1E7C73F0CF4D88B31 /* pack_fallback_commands.rs */,
+				31D853098E5B5805855FDD45 /* pack_rollout_commands.rs */,
+				A136F8147FCB60BD5839220E /* path_commands.rs */,
+				C8A9B21EB28F58212C824C23 /* permission_commands.rs */,
+				1EE9D952A14671FDE607A38A /* process_command.rs */,
+				AE1EFC2E612B42DCCA976E9F /* profile_command.rs */,
+				556B2DF8414DEF158D9E8917 /* request_context.rs */,
+				3C04A210997900FBA764830D /* skin_render_command.rs */,
+				07AAE1CF63F06C4B2BE67CC9 /* support_command.rs */,
+				CF3257B6F7B2E330DCF6BB23 /* support_profile_command.rs */,
+				C66934729EF0540B7715DE51 /* sync_pack_command.rs */,
+				DAB2870142BBDA7126B67537 /* twitch_command.rs */,
+				9592257F4052712CCFDA2EFC /* vanilla_cape_command.rs */,
+				37499B6E2E042F86E8EB4AF9 /* share */,
+			);
+			path = commands;
+			sourceTree = "<group>";
+		};
+		7AE67CE4CD3BE26433378627 /* launcher_import */ = {
+			isa = PBXGroup;
+			children = (
+				9B21C3C4524176056D99390C /* adapter.rs */,
+				698B5E01EEB5E2C95BBCF3D0 /* buckets.rs */,
+				7334C35959F7D774F9033C19 /* cfg.rs */,
+				9636B3AC79EAAE8B0C4A5441 /* control.rs */,
+				4B7A4DE6B811ADDFC3704904 /* copy.rs */,
+				43180417BC5F9D5600677165 /* detect.rs */,
+				E207756EF965F24EE600DD03 /* icon.rs */,
+				A686C60BD23FBA53D4473386 /* loader_map.rs */,
+				4C8E4915D8CD54FA379AC1F0 /* mod.rs */,
+				E1F204686AB3F010EE0DE4F4 /* model.rs */,
+				51CD80BE14EF3BB6493003A2 /* pipeline.rs */,
+				ACE2F5D5C36BCF667CBF8EEE /* preview.rs */,
+				09FDFD6C9862E0CA09B3927C /* resolve.rs */,
+				A9F0EDB34CF43839D545CECD /* scan.rs */,
+				80B294C8C70EF3D60CA30E9A /* staging.rs */,
+				63194F3BBCF7D4E935C43FC1 /* adapters */,
+			);
+			path = launcher_import;
+			sourceTree = "<group>";
+		};
+		7DDBD475C7EAC245FA49BC69 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CD5C35FAFA353BF293E6BB6C /* noriskclient-launcher-v3_iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		901BF43745855DD4EB667012 /* friends */ = {
+			isa = PBXGroup;
+			children = (
+				6937B1284B08724234920827 /* api.rs */,
+				5A66540EB7CE1B1895370E1B /* chat_api.rs */,
+				6D7F40E1C2CFDE2F9E302363 /* mod.rs */,
+				4694B9517B2DAFA67E3B2898 /* models.rs */,
+				D56095A7578177FF771B1E25 /* websocket.rs */,
+			);
+			path = friends;
+			sourceTree = "<group>";
+		};
+		93D1B11F83E5DF27B7B1249B /* modloader */ = {
+			isa = PBXGroup;
+			children = (
+				DA10013AB5A73B7C6ED0448A /* fabric_installer.rs */,
+				8E962DC664A7D3C19318870C /* forge_installer.rs */,
+				3081870426B5F9C24150EAB5 /* mod.rs */,
+				E60425829F09A2E1D09221EA /* neoforge_installer.rs */,
+				66D5F57C292A9ADC58220027 /* patched_jar.rs */,
+				3ACA734522BA80CA3E38DF65 /* quilt_installer.rs */,
+			);
+			path = modloader;
+			sourceTree = "<group>";
+		};
+		972A34CB78EDC2B6CCEB0907 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				B5C8381A2735F49785E5DB10 /* CoreGraphics.framework */,
+				6A1F5B9E4EF1F965D26C402E /* libapp.a */,
+				13F82D6DBD5A3F28CE446C03 /* Metal.framework */,
+				12E50FFA654BC3AA4204F9A5 /* MetalKit.framework */,
+				92D0E07985B1355470A72050 /* QuartzCore.framework */,
+				BEEE018654A78EB325B54E28 /* Security.framework */,
+				E8F133CCEBCA5072D94A3A62 /* UIKit.framework */,
+				BD33F003CFFE112690FA3D12 /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		A2B8BB2E2220A6875DE35BC2 /* handlers */ = {
+			isa = PBXGroup;
+			children = (
+				760FEB8DDD45E575D16CABBB /* logs.rs */,
+				B0C3595BA69AE8247378AFB5 /* mc_settings.rs */,
+				0778FA6EAC4570D26E776271 /* mod_list.rs */,
+				15F347EF57748E23EDF10CE9 /* mod.rs */,
+				67075F520AE6E90E4524CDFD /* nrc_profile.rs */,
+				AFA521FBD49C6485DCB86EBB /* profile_snapshot.rs */,
+				E1F654294C334083857E1123 /* profile_summary.rs */,
+				B03C4BFEACFFEEF5A61F98B7 /* switch_pack.rs */,
+				381A6030D0FC1D0C1D0B3807 /* system_info.rs */,
+				9090B7493D79AE82A9BB3059 /* temp_profile.rs */,
+				432F5A3F939868CBA61D06D3 /* update_loader.rs */,
+			);
+			path = handlers;
+			sourceTree = "<group>";
+		};
+		A842005E716FAA1CA960A3F8 /* integrations */ = {
+			isa = PBXGroup;
+			children = (
+				5D25122989AB834204F85D45 /* curseforge_export.rs */,
+				63B57C085655235199C68A2E /* curseforge.rs */,
+				899E46016C8670B92A3A3FBD /* lenient.rs */,
+				1526601148D22B338B128868 /* mod_dependencies.rs */,
+				7C8390E2265983A4C5E50BDD /* mod_lookup.rs */,
+				E4E62F2E56C3413671253301 /* mod.rs */,
+				4C76D7ED157147945F89C741 /* modrinth.rs */,
+				30CB993B6D1122C1D6738C48 /* mrpack_export.rs */,
+				FC93FBF625546486F5ED547A /* mrpack.rs */,
+				8FFD0EC90F7AB5CD58154EF7 /* norisk_packs.rs */,
+				9688AA3C83F6021154F56A2B /* norisk_versions.rs */,
+				6BC2A4D369BA3990415F5F8E /* pack_preview.rs */,
+				47E4488F7525968AF52A35A4 /* provenance.rs */,
+				D64E131D5D54645A11803B67 /* unified_mod.rs */,
+				7AE67CE4CD3BE26433378627 /* launcher_import */,
+			);
+			path = integrations;
+			sourceTree = "<group>";
+		};
+		AD7CC46AAA60FEFFD96CB3BB /* bindings */ = {
+			isa = PBXGroup;
+			children = (
+				B951C32A526C7634FA6A200E /* bindings.h */,
+			);
+			path = bindings;
+			sourceTree = "<group>";
+		};
+		B179E4E372392A11DB7E7462 /* ads */ = {
+			isa = PBXGroup;
+			children = (
+				E373C478A922D87F12A4D70E /* click_bridge.js */,
+				2992927BAE885D3DC6A4A429 /* mod.rs */,
+				3A2DB3D863E6F2A285E88C2F /* occlusion.rs */,
+				DAE90C1BCEC8CA73D1B90391 /* policy.rs */,
+				E9BE4A74A99DA916EF8955F5 /* webview.rs */,
+			);
+			path = ads;
+			sourceTree = "<group>";
+		};
+		B514B307200730E0053E6C0B /* noriskclient-launcher-v3_iOS */ = {
+			isa = PBXGroup;
+			children = (
+				19033C531C60FB20CB9EC98B /* Info.plist */,
+				6952BDBAF10AB07F82D25BF7 /* noriskclient-launcher-v3_iOS.entitlements */,
+			);
+			path = "noriskclient-launcher-v3_iOS";
+			sourceTree = "<group>";
+		};
+		B96508B5DE1386457669643F /* downloads */ = {
+			isa = PBXGroup;
+			children = (
+				6D6BD06505F2B4775A062CDE /* fabric_libraries_download.rs */,
+				089E87F2CCD32B8D03E967BB /* forge_libraries_download.rs */,
+				C3B74AE7CBA8C1C123302E26 /* java_download.rs */,
+				0F0E3DD65DA0511D1A8CFE60 /* loader_installer_download.rs */,
+				D642D1EE815F0D4C99E307EB /* logging_config_download.rs */,
+				91E09C09ED8750A6496725D1 /* mc_assets_download.rs */,
+				F0E57A937C23A79F72A6BB71 /* mc_client_download.rs */,
+				A798738640D52B5D797766C8 /* mc_libraries_download.rs */,
+				BF0D2BF605A36ED5011B678D /* mc_natives_download.rs */,
+				F6F1C76FE231389FBCB66CCD /* mod_downloader.rs */,
+				B02B3A7923C8ADE2BC3C546D /* mod_resolver.rs */,
+				2CFDB0A1EFBE0D11AD3B3885 /* mod.rs */,
+				D2EB493C5FFEE36BDDA4FCDA /* neo_forge_libraries_download.rs */,
+				72CC3DBC60E35D9D16394FF6 /* norisk_assets_download.rs */,
+				72719BC249E5C4AC75A0175C /* norisk_natives_download.rs */,
+				9DEA8639F44B131A42EB10ED /* norisk_pack_downloader.rs */,
+				76E27836DA913F532995F72F /* quilt_libraries_download.rs */,
+			);
+			path = downloads;
+			sourceTree = "<group>";
+		};
+		C0E9989D1772664B5FA4714B /* state */ = {
+			isa = PBXGroup;
+			children = (
+				4F6CEEB1E9F8BEBD1E639120 /* active_skin_state.rs */,
+				242D53E388C5899DD573DE0B /* capture_state.rs */,
+				72F7DF09D0968F4AAAA21D87 /* config_state.rs */,
+				8E78D16B8413B184653AEA7D /* content_cache_state.rs */,
+				1FB8C1FCBA4D001392B11C76 /* cosmetic_pack_state.rs */,
+				14A217B12CFDCBA312576ED4 /* db.rs */,
+				EC275052948DBEE989F2E3AC /* discord_state.rs */,
+				E3083D22399DC450195D84F1 /* event_state.rs */,
+				597CD7407A96A909408636AD /* friends_state.rs */,
+				7092210FF2AFFDD6194D41DC /* mod.rs */,
+				DB0EAFEEDCC807BA0D3598AF /* norisk_packs_state.rs */,
+				A011488C0ECEF5CE8120DCB8 /* norisk_versions_state.rs */,
+				E6BAA04D582F539F9CAFADBE /* post_init.rs */,
+				8450237449A2BAC862E4C03A /* process_state.rs */,
+				ADAF65DF8958BC2066EEF5BD /* profile_patch.rs */,
+				57DBF32F1DB2D719353C2296 /* profile_state.rs */,
+				B88E91F0FBBCB415474322A8 /* profile_store.rs */,
+				9737918EB67F18D74B1A302E /* skin_state.rs */,
+				D47FAE3BA7712FEA8FE01B3A /* state_manager.rs */,
+				7ED739A8227F4ADA49EE7AB4 /* sync_pack_state.rs */,
+			);
+			path = state;
+			sourceTree = "<group>";
+		};
+		C16F524836DC294CB5E6F4E7 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				F300407D27B7FD19C309361B /* noriskclient-launcher-v3 */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		C458ED1F9812C89BC1988CAE /* icons */ = {
+			isa = PBXGroup;
+			children = (
+				E6498A5FE72FBCD59EBD8349 /* NoRiskLauncher.icon */,
+			);
+			name = icons;
+			path = ../../icons;
+			sourceTree = "<group>";
+		};
+		EC6CAB624E0A9B44C8EEBD2A /* src */ = {
+			isa = PBXGroup;
+			children = (
+				F2E9A6CE892A56DE1359C10C /* cli.rs */,
+				FEC1FA70C477FCD7E9FE0426 /* config.rs */,
+				EF04057AA70DE97910E4C5AB /* error.rs */,
+				B14A41C13C3CAF1FCC8C4151 /* feature_flags.rs */,
+				836FE7C17429857CFA80FF42 /* Info.plist */,
+				0EE2A03834A9C36BE9E6C608 /* ios.rs */,
+				99D32D7370E3D689C4F7DD25 /* ipc_guard.rs */,
+				A675ADE624C4DD73C44CD054 /* lib.rs */,
+				E184F6CB483312E24123142F /* logging.rs */,
+				69CA81021036E0E308FDFBE5 /* main.rs */,
+				B179E4E372392A11DB7E7462 /* ads */,
+				69EB73EEAF946DA87D350444 /* commands */,
+				901BF43745855DD4EB667012 /* friends */,
+				A842005E716FAA1CA960A3F8 /* integrations */,
+				3B1A84A5D8D07E33CEC7E810 /* minecraft */,
+				C0E9989D1772664B5FA4714B /* state */,
+				1648FD186BC5CF1904717CFD /* support */,
+				5A682923CAD8FE1B58C01663 /* sync */,
+				FDF850443250CFB1CB124865 /* utils */,
+			);
+			name = src;
+			path = ../../src;
+			sourceTree = "<group>";
+		};
+		F300407D27B7FD19C309361B /* noriskclient-launcher-v3 */ = {
+			isa = PBXGroup;
+			children = (
+				D1593FDCAD7B0FB765931831 /* main.mm */,
+				AD7CC46AAA60FEFFD96CB3BB /* bindings */,
+			);
+			path = "noriskclient-launcher-v3";
+			sourceTree = "<group>";
+		};
+		FD45385D089E6E68C44CA2EC /* api */ = {
+			isa = PBXGroup;
+			children = (
+				56F4DEC603BD47F26A3E1D53 /* cape_api.rs */,
+				C84875F94C4C5C3713990A90 /* core_api.rs */,
+				EAA323EFB5C6507261CC1A49 /* cosmetic_api.rs */,
+				20D64BD8E6E987AF55E66B43 /* cosmetic_icons.rs */,
+				A1954E3458BA9ED2DF7FAFE3 /* cosmetic_pack_api.rs */,
+				BED4DDE782EAA6D9D1D7FA4E /* fabric_api.rs */,
+				0E6E13C4E859CA2E28701FDD /* forge_api.rs */,
+				C6AB04089FA3B6E80529DF72 /* launcher_news_api.rs */,
+				1B44123D179CBF8313571531 /* legal_api.rs */,
+				359D2848343D13C2553D6C24 /* mc_api.rs */,
+				333C84B2EEF3627679B79C8E /* mclogs_api.rs */,
+				2178854ED62A36F1717F458E /* mod.rs */,
+				512844715C91FDEB93871A7C /* neo_forge_api.rs */,
+				DAD0236D53D345AD9D4A6C76 /* norisk_api.rs */,
+				AEB54A266BB4255421C3CA5C /* quilt_api.rs */,
+				140B8F717E5E5774278AC397 /* share_api.rs */,
+				B3578A31E834AC6C93DE13B8 /* vanilla_cape_api.rs */,
+			);
+			path = api;
+			sourceTree = "<group>";
+		};
+		FD562E8286DDF9C9D0F28C5C /* handlers */ = {
+			isa = PBXGroup;
+			children = (
+				C5CA98B36353D738D51905DE /* dir_link.rs */,
+				A59910D422446CA05F615C5C /* file_copy.rs */,
+				118DAF7264F1ED988F6F209B /* mod.rs */,
+				4DC0A6BC25A8CEAA37BB590D /* mods.rs */,
+				82D074F2C04B3D069E9854C4 /* options_merge.rs */,
+			);
+			path = handlers;
+			sourceTree = "<group>";
+		};
+		FD905D1AC7DD43F18308B53C /* dto */ = {
+			isa = PBXGroup;
+			children = (
+				34CDE2628C784D09B4C80F26 /* cosmetic_icon.rs */,
+				D3A8759EED86ED86866EA0D8 /* cosmetic_outfit.rs */,
+				ADA65ED492EB06FA54171974 /* fabric_meta.rs */,
+				529DC55BA02D325CC5CB2A76 /* forge_install_profile.rs */,
+				B958C5A4E4A8B21EF478BF0E /* forge_maven_meta.rs */,
+				B8C6822D34E7F1C1D10F35A7 /* forge_meta.rs */,
+				0E7E1F0479E22EDE760854EC /* java_distribution.rs */,
+				FF4635A685C240DB5866953B /* minecraft_profile.rs */,
+				0C2D9B5A421C3970D46F5C8D /* mod.rs */,
+				34F979218A065AD75E2A62C0 /* neo_forge_install_profile.rs */,
+				B5C3C1996D622A67A1536D93 /* neo_forge_maven_meta.rs */,
+				6CA743C3D832ABD99A99C61E /* neo_forge_meta.rs */,
+				11D102E3EEC68E84084283B7 /* norisk_meta.rs */,
+				17AD916B504FAD6AE6A0E7C4 /* norisk_user.rs */,
+				9BECF997EF9E7F3DCE444ED7 /* piston_meta.rs */,
+				D358E2E5BFD8DB66C851C6D2 /* quilt_meta.rs */,
+				D3C3745B8F23648DCDE640BE /* skin_payloads.rs */,
+				905B221923184C06E5077866 /* version_manifest.rs */,
+			);
+			path = dto;
+			sourceTree = "<group>";
+		};
+		FDF850443250CFB1CB124865 /* utils */ = {
+			isa = PBXGroup;
+			children = (
+				0525A93C1739AD61610562C9 /* api_utils.rs */,
+				2642FF6B861FD12E947F403E /* background_updater.rs */,
+				5A876CF97F9085B7DF74D433 /* backup_utils.rs */,
+				B32C6E82B87DF8EFFE2798AB /* bounded_log_writer.rs */,
+				55BCC44C5C46D581F2A6381D /* capture_runtime.rs */,
+				3C179C46C609D917FF0E2F75 /* clip_library.rs */,
+				BC2EFE2572EEC1363C064934 /* clip_overlay.rs */,
+				D603656DC361B79F5063FB35 /* content_copy.rs */,
+				623CC30316598778B6B6BED8 /* datapack_utils.rs */,
+				6E3ECD5CCEA6D2B167FC0634 /* deep_link_utils.rs */,
+				D2FAAF853E0060DED79F36D6 /* disk_space_utils.rs */,
+				7C463E1A7FF2455FAF57B6CB /* download_utils.rs */,
+				37E46B7661E0E20D0BBEC897 /* export_utils.rs */,
+				3EE1AA84F2A69AB1DDA65B6A /* file_names.rs */,
+				80DA971154BF38AF47EEF7D9 /* file_utils.rs */,
+				0B5F617269BFBF404D74E7DC /* friends_window.rs */,
+				ECB28A42628DC7E6F6F0C559 /* game_detect.rs */,
+				5F97101E3D4B529B45908DE3 /* game_sessions.rs */,
+				6513BDDD4AC94E5060070635 /* game_watch.rs */,
+				57C5F64489370383F28A6F68 /* hash_utils.rs */,
+				73FDF1C895926C820BEA992A /* hotkey_hook.rs */,
+				28D981BF5C8129502DFF8E03 /* hotkey_manager_macos.rs */,
+				9EC902D1833AD3183C330309 /* hotkey_manager.rs */,
+				FE01C1A73F6E7E402D19FEB7 /* http_client.rs */,
+				A0A1E6276F4015C1ADDB69D5 /* import_safety.rs */,
+				4FDE38EC866C9658EF225816 /* java_detector.rs */,
+				2B4F5D87F9F629479B4F9E1E /* log_archive.rs */,
+				46E906484948DEC79C88DAA4 /* main_window.rs */,
+				BC5B9F4C8B153261A182A8DD /* mc_utils.rs */,
+				3F6E43F9EADB5F8A5EF59470 /* metered_network.rs */,
+				66E7BACF89F72890AFDFE848 /* migration_utils.rs */,
+				5A8B3DF1DE409D863760DFEA /* mod_cache_cleanup.rs */,
+				797E03FA8AE1A633A03E7E5F /* mod.rs */,
+				FB4C3EB94B942E380C4F4415 /* mp4_probe.rs */,
+				CD8EBB64CCDC0D8F9A73691A /* path_utils.rs */,
+				A638E72BA1024B2EA9C4F4D4 /* perf_utils.rs */,
+				8F0D6DDDB956B1A22AFC8A6F /* preview_cache.rs */,
+				603C205B74BA334CE949904B /* profile_utils.rs */,
+				2C2C725CFD717D655622E39F /* referral_utils.rs */,
+				D6EB4AD3B7A015C8B922D965 /* repair_utils.rs */,
+				8A09354079ECA9A6B21EC609 /* resourcepack_utils.rs */,
+				A18ECFA21EDBEE3F3EDE50FA /* screen_time.rs */,
+				D67729AFB466E6E612751D6B /* screens.rs */,
+				EBB99A306A4C385C7297C103 /* security_utils.rs */,
+				620061C4B2E2FA5B5D9A65CD /* serde_utils.rs */,
+				C4CF40289A9B7C0434B35896 /* server_list.rs */,
+				AE521DAE0D1CBD89D2ADCB59 /* server_ping.rs */,
+				6806A5F3170FECA04067EBCA /* shaderpack_utils.rs */,
+				12C0DF9D0AC7C32DFE649B86 /* string_utils.rs */,
+				8400569D6B4FB3D0CBB0E55B /* symlink_utils.rs */,
+				ED93B3F27B949F255CC125F4 /* system_info.rs */,
+				AECE79539B0BDB430CE61E27 /* trash_utils.rs */,
+				439330060E71099FD5EFD5E9 /* updater_utils.rs */,
+				C85A3EF85E9C0EE193115DB5 /* verified_files.rs */,
+				AD363B012AC5FA5416870C11 /* window_finder.rs */,
+				C92561E6C3DDBBAE713D11FD /* window_focus.rs */,
+				96A645B65C2E44E68D3BF922 /* world_utils.rs */,
+			);
+			path = utils;
+			sourceTree = "<group>";
+		};
+		"TEMP_6BD9B3BB-8EBF-47AD-8B4E-631A50F1790E" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
+		"TEMP_ABF8DE67-3123-4E13-BE43-35016CE02F6F" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6185C2814BBE5C5974C1ABE3 /* noriskclient-launcher-v3_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 760F20C4B37D502234CEECA1 /* Build configuration list for PBXNativeTarget "noriskclient-launcher-v3_iOS" */;
+			buildPhases = (
+				38BC1F090922DEE63FDDD366 /* Build Rust Code */,
+				E2321FA15FFB130211D99E42 /* Sources */,
+				A5260E854D3A408423589076 /* Resources */,
+				B97D415D8AED90E4057FC186 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "noriskclient-launcher-v3_iOS";
+			packageProductDependencies = (
+			);
+			productName = "noriskclient-launcher-v3_iOS";
+			productReference = CD5C35FAFA353BF293E6BB6C /* noriskclient-launcher-v3_iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		8CA7F729EFD55F965476677B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+			};
+			buildConfigurationList = 3589919FEBF3ACF1D968B8BF /* Build configuration list for PBXProject "noriskclient-launcher-v3" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 1FD3C29297146EEB92C6E31A;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6185C2814BBE5C5974C1ABE3 /* noriskclient-launcher-v3_iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A5260E854D3A408423589076 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6CB4EDEEE8D737763318D09C /* Assets.xcassets in Resources */,
+				A7DD1E4C995544341B278383 /* LaunchScreen.storyboard in Resources */,
+				38770D15BA1778AF8B1B1ABC /* NoRiskLauncher.icon in Resources */,
+				30A050C8232D34CED3C36482 /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		38BC1F090922DEE63FDDD366 /* Build Rust Code */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust Code";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
+				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "npm run -- tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E2321FA15FFB130211D99E42 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3375FF13352D8C1D021B58AD /* main.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1E29A3CDD533548CD226F5F6 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = debug;
+		};
+		2D4E90230D30A72855BBC41F /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = NoRiskLauncher;
+				CODE_SIGN_ENTITLEMENTS = "noriskclient-launcher-v3_iOS/noriskclient-launcher-v3_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "noriskclient-launcher-v3_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = gg.norisk.NoRiskClientLauncherV3;
+				PRODUCT_NAME = "NoRisk Launcher";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = debug;
+		};
+		43F304C8C3A13EBA09F38B5B /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = NoRiskLauncher;
+				CODE_SIGN_ENTITLEMENTS = "noriskclient-launcher-v3_iOS/noriskclient-launcher-v3_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "noriskclient-launcher-v3_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = gg.norisk.NoRiskClientLauncherV3;
+				PRODUCT_NAME = "NoRisk Launcher";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = release;
+		};
+		7507A15593F9680E4951B669 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3589919FEBF3ACF1D968B8BF /* Build configuration list for PBXProject "noriskclient-launcher-v3" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E29A3CDD533548CD226F5F6 /* debug */,
+				7507A15593F9680E4951B669 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		760F20C4B37D502234CEECA1 /* Build configuration list for PBXNativeTarget "noriskclient-launcher-v3_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D4E90230D30A72855BBC41F /* debug */,
+				43F304C8C3A13EBA09F38B5B /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 8CA7F729EFD55F965476677B /* Project object */;
+}
