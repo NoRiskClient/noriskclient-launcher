@@ -64,6 +64,8 @@ pub mod support;
 #[cfg(all(desktop, not(feature = "test-api")))]
 mod support;
 
+#[cfg(target_os = "ios")]
+mod ios;
 
 use futures::FutureExt;
 use log::{error, info, trace};
@@ -469,6 +471,8 @@ pub fn run() {
                 tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
                     .build()?;
             }
+            #[cfg(target_os = "ios")]
+            ios::extend_webviews_under_safe_area(&app_handle);
             #[cfg(desktop)]
             let updater_window = match updater_utils::create_updater_window(&app_handle) {
                 Ok(win) => {

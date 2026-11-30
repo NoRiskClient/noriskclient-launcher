@@ -233,6 +233,10 @@
         background-color: transparent;
     }
 
+    html.platform-ios {
+        @apply bg-dark;
+    }
+
     body {
         @apply bg-dark text-white;
         background-size: cover;

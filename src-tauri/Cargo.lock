@@ -3968,6 +3968,7 @@ dependencies = [
  "norisk-ipc",
  "norisk-logging",
  "noriskclient-launcher-v3",
+ "objc2 0.6.5",
  "once_cell",
  "p256",
  "quick-xml 0.31.0",
