@@ -42,6 +42,7 @@ import { HeaderInfoCarousel } from "../header/HeaderInfoCarousel";
 import { toast } from 'react-hot-toast';
 import { useTranslation } from "react-i18next";
 import { parseErrorMessage } from "../../utils/error-utils";
+import { isMobile } from "../../lib/platform";
 
 const appConfig = {
   version: "v0.5.22",
@@ -70,7 +71,7 @@ export function AppLayout({
   const refreshClips = useClipsStore((state) => state.refresh);
 
   useEffect(() => {
-    void refreshClips();
+    if (!isMobile) void refreshClips();
   }, [refreshClips]);
 
   const navItems = [
