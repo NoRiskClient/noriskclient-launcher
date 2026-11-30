@@ -64,6 +64,7 @@ pub mod log_archive; // Archives per-session game logs centrally
 pub mod bounded_log_writer;
 pub mod metered_network;
 pub mod mc_utils; // Utilities for Minecraft-related operations
+pub mod mcreal_image_cache;
 pub mod player_names;
 #[cfg(desktop)]
 pub mod migration_utils; // Migration utilities for profile and config updates

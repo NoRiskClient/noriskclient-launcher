@@ -1013,6 +1013,16 @@ pub fn run() {
             commands::deep_link_handler::confirm_auth_bridge,
             #[cfg(desktop)]
             commands::deep_link_handler::take_pending_deep_links,
+            commands::mcreal_commands::mcreal_get_me,
+            commands::mcreal_commands::mcreal_get_feed,
+            commands::mcreal_commands::mcreal_get_post_image,
+            commands::mcreal_commands::mcreal_vote_post,
+            commands::mcreal_commands::mcreal_delete_post,
+            commands::mcreal_commands::mcreal_get_comments,
+            commands::mcreal_commands::mcreal_add_comment,
+            commands::mcreal_commands::mcreal_delete_comment,
+            commands::mcreal_commands::mcreal_vote_comment,
+            commands::mcreal_commands::mcreal_report,
             #[cfg(desktop)]
             commands::support_command::support_request_fetch,
             #[cfg(desktop)]
