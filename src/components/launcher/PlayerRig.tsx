@@ -21,6 +21,8 @@ const NO_ACCOUNT_SKIN_URL = "/skins/steve.png";
 const RIG_SHADOW = 'drop-shadow(5px 10px 5px rgba(0,0,0,0.75))';
 const NO_COSMETICS: SnapshotCosmetic[] = [];
 
+export const PLAY_RIG_OUTLINE = { strength: 4, thickness: 3, sensitivity: 0.1 };
+
 export const PLAYER_RIG_WIDTH = 225;
 export const PLAYER_RIG_HEIGHT = 450;
 

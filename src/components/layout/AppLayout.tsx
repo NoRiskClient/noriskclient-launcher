@@ -8,14 +8,7 @@ import { VerticalNavbar } from ".././navigation/VerticalNavbar";
 import { UserProfileBar } from ".././header/UserProfileBar";
 import { NavigationHistory } from "../ui/NavigationHistory";
 import { useThemeStore } from "../../store/useThemeStore";
-import {
-  useBackgroundEffectStore,
-} from "../../store/background-effect-store";
-import { BackgroundEffect } from "../effects/BackgroundEffect";
-import CustomMediaBackground from "../effects/CustomMediaBackground";
-import { Snowfall } from "../../features/snow-effect/Snowfall";
-import { useSnowEffectStore } from "../../store/snow-effect-store";
-import { useLauncherTheme } from "../../hooks/useLauncherTheme";
+import { LauncherBackdrop, useLauncherSurface } from "./LauncherBackdrop";
 import * as ConfigService from "../../services/launcher-config-service";
 import { SocialsModal } from "../modals/SocialsModal";
 import { AdRailLayout } from "../ads/AdRail";
@@ -63,9 +56,7 @@ export function AppLayout({
   const { t } = useTranslation();
   const launcherRef = useRef<HTMLDivElement>(null);
   const backgroundPatternRef = useRef<HTMLDivElement>(null);
-  const { customMediaUrl, customMediaOnlyOnPlay, customMediaHideEffects } = useBackgroundEffectStore();
-  const isCustomMediaVisible = Boolean(customMediaUrl) && (!customMediaOnlyOnPlay || activeTab === 'play');
-  const shouldShowEffects = !(isCustomMediaVisible && customMediaHideEffects);
+  const { style: surfaceStyle, shouldShowEffects } = useLauncherSurface(activeTab);
 
   const clipsEnabled = useClipsStore((state) => state.enabled);
   const refreshClips = useClipsStore((state) => state.refresh);
@@ -88,8 +79,6 @@ export function AppLayout({
     { id: "settings", icon: "solar:settings-bold", label: t("nav.settings"), isAction: true },
   ];
   const { accentColor: themeAccentColor } = useThemeStore();
-  const { isEnabled: isSnowEnabled } = useSnowEffectStore();
-  const { selectedTheme, isThemeActive } = useLauncherTheme();
   const { loadCurrentUser, loadFriends, loadPendingRequests } = useFriendsStore();
   const { loadChats } = useChatStore();
   const refreshAds = useLauncherAdsStore((state) => state.refresh);
@@ -117,37 +106,6 @@ export function AppLayout({
     initFriends();
   }, []);
 
-  const getComplementaryBackground = () => {
-    const hexToRgb = (hex: string) => {
-      const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-      return result
-        ? {
-            r: Number.parseInt(result[1], 16),
-            g: Number.parseInt(result[2], 16),
-            b: Number.parseInt(result[3], 16),
-          }
-        : { r: 34, g: 34, b: 34 };
-    };
-
-    const rgb = hexToRgb(themeAccentColor.value);
-
-    const darkR = Math.floor(rgb.r * 0.1);
-    const darkG = Math.floor(rgb.g * 0.1);
-    const darkB = Math.floor(rgb.b * 0.1);
-
-    const finalR = Math.min(darkR, 30);
-    const finalG = Math.min(darkG, 30);
-    const finalB = Math.min(darkB, 30);
-
-    return `rgb(${finalR}, ${finalG}, ${finalB})`;
-  };
-
-  const getComplementaryBackgroundWithAlpha = (alpha: number) => {
-    const rgb = getComplementaryBackground();
-    return rgb.replace("rgb(", "rgba(").replace(")", `, ${alpha})`);
-  };
-
-  const backgroundColor = getComplementaryBackground();
 
 
   useEffect(() => {
@@ -180,33 +138,13 @@ export function AppLayout({
     };
   }, []);
 
-  const renderBackgroundEffect = () => {
-    // Show theme background image only on play screen - override all other effects
-    if (isThemeActive && selectedTheme?.backgroundImage && activeTab === "play") {
-      return (
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{
-            backgroundImage: `url(${selectedTheme.backgroundImage})`,
-          }}
-        />
-      );
-    }
-
-    return <BackgroundEffect />;
-  };
 
   return (
     <div
       ref={launcherRef}
       className="h-screen w-full bg-black/50 backdrop-blur-lg border-2 overflow-hidden relative flex shadow-[0_0_25px_rgba(0,0,0,0.4)]"
       style={{
-        backgroundColor: backgroundColor,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundImage: isCustomMediaVisible 
-          ? `linear-gradient(to bottom right, ${getComplementaryBackgroundWithAlpha(0.3)}, rgba(0,0,0,0.5))`
-          : `linear-gradient(to bottom right, ${backgroundColor}, rgba(0,0,0,0.9))`,
+        ...surfaceStyle,
         borderColor: `${themeAccentColor.value}30`,
         boxShadow: `0 0 15px ${themeAccentColor.value}30, inset 0 0 10px ${themeAccentColor.value}20`,
       }}
@@ -225,10 +163,7 @@ export function AppLayout({
         <HeaderBar />
 
         <div className="flex-1 relative overflow-hidden">
-          <CustomMediaBackground activeTab={activeTab} />
-          {shouldShowEffects && renderBackgroundEffect()}
-          {/* Snow overlay - independent of theme/background */}
-          {shouldShowEffects && isSnowEnabled && <Snowfall />}
+          <LauncherBackdrop activeTab={activeTab} showEffects={shouldShowEffects} />
 
           <div className="relative z-10 h-full overflow-hidden custom-scrollbar">
             <AdRailLayout>{children}</AdRailLayout>

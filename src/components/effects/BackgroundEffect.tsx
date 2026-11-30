@@ -1,4 +1,5 @@
 import { BACKGROUND_EFFECTS, useBackgroundEffectStore } from "../../store/background-effect-store";
+import { withAlpha } from "../../lib/color";
 import { useQualitySettingsStore } from "../../store/quality-settings-store";
 import { useThemeStore } from "../../store/useThemeStore";
 import { MatrixRainEffect } from "./MatrixRainEffect";
@@ -98,16 +99,10 @@ export function BackgroundEffect() {
         />
       );
     case BACKGROUND_EFFECTS.RETRO_GRID:
-      const hexToRgbaWithLowOpacity = (hex: string) => {
-        const r = parseInt(hex.slice(1, 3), 16);
-        const g = parseInt(hex.slice(3, 5), 16);
-        const b = parseInt(hex.slice(5, 7), 16);
-        return `rgba(${r}, ${g}, ${b}, 0.05)`;
-      };
       return (
         <div 
           className="absolute inset-0"
-          style={{ backgroundColor: hexToRgbaWithLowOpacity(themeAccentColor.value) }}
+          style={{ backgroundColor: withAlpha(themeAccentColor.value, 0.05) }}
         ></div>
       );
     case BACKGROUND_EFFECTS.PLAIN_BACKGROUND:

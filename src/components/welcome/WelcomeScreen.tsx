@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { WindowControls } from "../ui/WindowControls";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useThemeStore } from "../../store/useThemeStore";
@@ -59,15 +60,6 @@ export function WelcomeScreen() {
       animation: `welcome-rise 550ms cubic-bezier(0.22,1,0.36,1) ${delayMs}ms backwards`,
     }) as React.CSSProperties;
 
-  const handleWindow = async (action: "minimize" | "toggleMaximize" | "close") => {
-    const mod = await import("@tauri-apps/api/window").catch(() => null);
-    if (!mod) return;
-    const win = mod.getCurrentWindow();
-    if (action === "minimize") await win.minimize();
-    else if (action === "toggleMaximize") await win.toggleMaximize();
-    else await win.close();
-  };
-
   return (
     <div
       ref={rootRef}
@@ -109,22 +101,7 @@ export function WelcomeScreen() {
         data-tauri-drag-region
         className="absolute top-0 inset-x-0 h-10 z-30 flex items-center justify-end px-4 gap-3"
       >
-        {([
-          ["minimize", "pixel:minus-solid", "window.minimize"],
-          ["toggleMaximize", "pixel:expand-solid", "window.maximize"],
-          ["close", "pixel:window-close-solid", "window.close"],
-        ] as const).map(([action, icon, labelKey]) => (
-          <button
-            key={action}
-            onClick={() => handleWindow(action)}
-            title={t(labelKey)}
-            className={`w-5 h-5 flex items-center justify-center text-white/50 transition-colors ${
-              action === "close" ? "hover:text-red-500" : "hover:text-white"
-            }`}
-          >
-            <Icon icon={icon} className="w-4 h-4" />
-          </button>
-        ))}
+        <WindowControls />
       </div>
 
       {/* ── Hero half ──────────────────────────────────────────────────── */}
