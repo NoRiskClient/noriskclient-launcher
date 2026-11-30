@@ -1,4 +1,3 @@
-import type React from "react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { Icon } from "@iconify/react";
@@ -36,6 +35,8 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from "react-i18next";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { isMobile } from "../../lib/platform";
+import { McRealOverlay } from "../mcreal/McRealOverlay";
+import { useMcRealOverlayStore } from "../../store/mcreal-overlay-store";
 
 const appConfig = {
   version: "v0.5.22",
@@ -58,6 +59,8 @@ export function AppLayout({
   const backgroundPatternRef = useRef<HTMLDivElement>(null);
   const { style: surfaceStyle, shouldShowEffects } = useLauncherSurface(activeTab);
 
+  const mcRealOpen = useMcRealOverlayStore((state) => state.open);
+  const closeMcReal = useMcRealOverlayStore((state) => state.hide);
   const clipsEnabled = useClipsStore((state) => state.enabled);
   const refreshClips = useClipsStore((state) => state.refresh);
 
@@ -150,6 +153,7 @@ export function AppLayout({
       }}
     >
       <BorderGlowEffects accentColor={themeAccentColor.value} />
+      {mcRealOpen && <McRealOverlay onClose={closeMcReal} />}
 
       <VerticalNavbar
         items={navItems}

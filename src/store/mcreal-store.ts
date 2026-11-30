@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { deleteMcRealPost, getMcRealFeed, getMcRealMe, voteMcRealPost } from "../services/mcreal-service";
 import { isLivePost } from "../lib/mcreal";
+import { useMinecraftAuthStore } from "./minecraft-auth-store";
 import { createLatestRequestGuard, freshenFeed, mergeFeedPage, opensOnDiscovery } from "../lib/mcreal-feed";
 import { nextVote, withVote } from "../lib/mcreal-votes";
 import type { McRealFeed, McRealMe, McRealPost, McRealSort } from "../types/mcreal";
@@ -21,6 +22,7 @@ interface McRealState {
 
   refresh: () => Promise<void>;
   revisit: () => Promise<void>;
+  loadMe: () => Promise<void>;
   loadMore: () => Promise<void>;
   rememberReelIndex: (index: number) => void;
   chooseFeed: (feed: McRealFeed) => Promise<void>;
@@ -37,10 +39,14 @@ export const canSeeOthers = (me: McRealMe | null) => !!me?.todaysPosts.some(isLi
 
 export const useMcRealStore = create<McRealState>((set, get) => {
   const requests = createLatestRequestGuard();
+  const firstPages = new Map<string, { posts: McRealPost[]; hasMore: boolean }>();
 
   const findPost = (postId: string) => findMcRealPost(get(), postId);
 
-  const updatePost = (postId: string, change: (post: McRealPost) => McRealPost) =>
+  const updatePost = (postId: string, change: (post: McRealPost) => McRealPost) => {
+    for (const [key, cached] of firstPages) {
+      firstPages.set(key, { ...cached, posts: cached.posts.map((post) => (post.id === postId ? change(post) : post)) });
+    }
     set((state) => ({
       posts: state.posts.map((post) => (post.id === postId ? change(post) : post)),
       me: state.me && {
@@ -48,12 +54,15 @@ export const useMcRealStore = create<McRealState>((set, get) => {
         todaysPosts: state.me.todaysPosts.map((post) => (post.id === postId ? change(post) : post)),
       },
     }));
+  };
 
   const fetchPage = async (page: number): Promise<void> => {
     const request = requests.begin();
     const replace = page === 0;
     const { feed, sort, feedChosen } = get();
-    set({ loading: true, error: null, ...(replace ? { posts: [], page: 0, hasMore: true, reelIndex: 0 } : {}) });
+    const key = `${useMinecraftAuthStore.getState().activeAccount?.id ?? ""}:${feed}:${sort}`;
+    const cached = replace ? firstPages.get(key) : undefined;
+    set({ loading: true, error: null, ...(replace ? { posts: cached?.posts ?? [], page: 0, hasMore: cached?.hasMore ?? true, reelIndex: 0 } : {}) });
     try {
       const posts = await getMcRealFeed(feed, sort, page);
       if (!requests.isCurrent(request)) return;
@@ -61,6 +70,7 @@ export const useMcRealStore = create<McRealState>((set, get) => {
         set({ feed: "discovery" });
         return fetchPage(0);
       }
+      if (replace) firstPages.set(key, { posts, hasMore: posts.length >= PAGE_SIZE });
       set((state) => ({
         posts: mergeFeedPage(state.posts, posts, replace),
         page,
@@ -98,6 +108,12 @@ export const useMcRealStore = create<McRealState>((set, get) => {
       if (firstPage.status === "fulfilled" && feed === get().feed && sort === get().sort) {
         set((state) => ({ posts: freshenFeed(state.posts, firstPage.value) }));
       }
+    },
+
+    loadMe: async () => {
+      try {
+        set({ me: await getMcRealMe() });
+      } catch {}
     },
 
     rememberReelIndex: (index) => set({ reelIndex: index }),

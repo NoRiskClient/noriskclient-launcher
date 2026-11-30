@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
@@ -14,8 +15,16 @@ interface McRealPictureProps {
 
 export function McRealPicture({ post, slot, locked, enabled = true, className }: McRealPictureProps) {
   const image = useMcRealImage(post.id, slot, !locked, enabled);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   return image.url ? (
-    <img src={image.url} alt="" draggable={false} decoding="async" className={cn("h-full w-full object-cover", className)} />
+    <img
+      src={image.url}
+      alt=""
+      draggable={false}
+      decoding="async"
+      onLoad={() => setLoadedUrl(image.url)}
+      className={cn("h-full w-full object-cover transition-opacity duration-300", loadedUrl === image.url ? "opacity-100" : "opacity-0", className)}
+    />
   ) : (
     <div className={cn("h-full w-full", image.failed ? "bg-black/40" : "animate-pulse bg-white/5", className)} />
   );
