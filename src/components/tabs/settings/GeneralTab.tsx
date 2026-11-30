@@ -1,4 +1,5 @@
 import { Icon } from "@iconify/react";
+import { isMobile } from "../../../lib/platform";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
 import { Select } from "../../ui/Select";
@@ -103,7 +104,7 @@ export function GeneralTab() {
           </>
         }
       >
-        <div className="flex items-center gap-6 py-3">
+        <div className="flex flex-col items-stretch gap-4 py-3 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex-1">
             <ColorPicker shape="square" size="md" showCustomOption={false} disabled={isAccentColorDisabled} />
           </div>
@@ -148,19 +149,21 @@ export function GeneralTab() {
       </SettingsSection>
 
       <SettingsSection id="settings-section-behaviour" title={t("settings.sections.behaviour")} icon="solar:tuning-2-bold" keywords={kw("settings.sections.behaviour", "behaviour", "behavior", "verhalten")}>
-        <SettingRow
-          label={t("settings.auto_updates")}
-          description={t("settings.auto_updates.tooltip")}
-          searchKeywords={kw("settings.auto_updates", "update", "updates", "aktualisierung")}
-          disabled={saving}
-        >
-          <ToggleSwitch
-            checked={tempConfig?.auto_check_updates || false}
-            onChange={handleAutoUpdatesChange}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.auto_updates")}
+            description={t("settings.auto_updates.tooltip")}
+            searchKeywords={kw("settings.auto_updates", "update", "updates", "aktualisierung")}
             disabled={saving}
-            size="md"
-          />
-        </SettingRow>
+          >
+            <ToggleSwitch
+              checked={tempConfig?.auto_check_updates || false}
+              onChange={handleAutoUpdatesChange}
+              disabled={saving}
+              size="md"
+            />
+          </SettingRow>
+        )}
         {supportsClips() && (
           <SettingRow
             label={t("settings.clips.enabled")}
@@ -190,32 +193,36 @@ export function GeneralTab() {
             />
           </SettingRow>
         )}
-        <SettingRow
-          label={t("settings.discord_presence")}
-          description={t("settings.discord_presence.tooltip")}
-          searchKeywords={kw("settings.discord_presence", "discord", "presence", "status", "rich")}
-          disabled={saving}
-        >
-          <ToggleSwitch
-            checked={tempConfig?.enable_discord_presence || false}
-            onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, enable_discord_presence: checked })}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.discord_presence")}
+            description={t("settings.discord_presence.tooltip")}
+            searchKeywords={kw("settings.discord_presence", "discord", "presence", "status", "rich")}
             disabled={saving}
-            size="md"
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("settings.beta_updates")}
-          description={t("settings.beta_updates.tooltip")}
-          searchKeywords={kw("settings.beta_updates", "beta", "update", "channel", "kanal")}
-          disabled={saving}
-        >
-          <ToggleSwitch
-            checked={tempConfig?.check_beta_channel || false}
-            onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, check_beta_channel: checked })}
+          >
+            <ToggleSwitch
+              checked={tempConfig?.enable_discord_presence || false}
+              onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, enable_discord_presence: checked })}
+              disabled={saving}
+              size="md"
+            />
+          </SettingRow>
+        )}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.beta_updates")}
+            description={t("settings.beta_updates.tooltip")}
+            searchKeywords={kw("settings.beta_updates", "beta", "update", "channel", "kanal")}
             disabled={saving}
-            size="md"
-          />
-        </SettingRow>
+          >
+            <ToggleSwitch
+              checked={tempConfig?.check_beta_channel || false}
+              onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, check_beta_channel: checked })}
+              disabled={saving}
+              size="md"
+            />
+          </SettingRow>
+        )}
         {canShowExperimental && (
           <SettingRow
             label={t("settings.experimental_mode")}
@@ -231,45 +238,51 @@ export function GeneralTab() {
             />
           </SettingRow>
         )}
-        <SettingRow
-          label={t("settings.open_logs")}
-          description={t("settings.open_logs.tooltip")}
-          searchKeywords={kw("settings.open_logs", "logs", "log", "protokoll")}
-          disabled={saving}
-        >
-          <ToggleSwitch
-            checked={tempConfig?.open_logs_after_starting || false}
-            onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, open_logs_after_starting: checked })}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.open_logs")}
+            description={t("settings.open_logs.tooltip")}
+            searchKeywords={kw("settings.open_logs", "logs", "log", "protokoll")}
             disabled={saving}
-            size="md"
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("settings.hide_window")}
-          description={t("settings.hide_window.tooltip")}
-          searchKeywords={kw("settings.hide_window", "window", "fenster", "hide", "verstecken", "minimize")}
-          disabled={saving}
-        >
-          <ToggleSwitch
-            checked={tempConfig?.hide_on_process_start || false}
-            onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, hide_on_process_start: checked })}
+          >
+            <ToggleSwitch
+              checked={tempConfig?.open_logs_after_starting || false}
+              onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, open_logs_after_starting: checked })}
+              disabled={saving}
+              size="md"
+            />
+          </SettingRow>
+        )}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.hide_window")}
+            description={t("settings.hide_window.tooltip")}
+            searchKeywords={kw("settings.hide_window", "window", "fenster", "hide", "verstecken", "minimize")}
             disabled={saving}
-            size="md"
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("settings.close_to_tray")}
-          description={t("settings.close_to_tray.tooltip")}
-          searchKeywords={kw("settings.close_to_tray", "tray", "close", "schliessen", "hintergrund", "background")}
-          disabled={saving}
-        >
-          <ToggleSwitch
-            checked={tempConfig?.close_to_tray || false}
-            onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, close_to_tray: checked })}
+          >
+            <ToggleSwitch
+              checked={tempConfig?.hide_on_process_start || false}
+              onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, hide_on_process_start: checked })}
+              disabled={saving}
+              size="md"
+            />
+          </SettingRow>
+        )}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.close_to_tray")}
+            description={t("settings.close_to_tray.tooltip")}
+            searchKeywords={kw("settings.close_to_tray", "tray", "close", "schliessen", "hintergrund", "background")}
             disabled={saving}
-            size="md"
-          />
-        </SettingRow>
+          >
+            <ToggleSwitch
+              checked={tempConfig?.close_to_tray || false}
+              onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, close_to_tray: checked })}
+              disabled={saving}
+              size="md"
+            />
+          </SettingRow>
+        )}
         <SettingRow
           label={t("analytics.settings.label")}
           description={t("analytics.settings.tooltip")}
@@ -295,48 +308,52 @@ export function GeneralTab() {
       </SettingsSection>
 
       <SettingsSection id="settings-section-interface" title={t("settings.sections.interface")} icon="solar:slider-horizontal-bold" keywords={kw("settings.sections.interface", "downloads", "interface", "oberfläche", "performance")}>
-        <SettingRow
-          label={t("settings.concurrent_downloads")}
-          description={t("settings.concurrent_downloads.tooltip")}
-          searchKeywords={kw("settings.concurrent_downloads", "download", "downloads", "herunterladen", "parallel")}
-          disabled={saving}
-          vertical
-        >
-          <RangeSlider
-            value={tempConfig?.concurrent_downloads || 3}
-            onChange={handleConcurrentDownloadsChange}
-            min={1}
-            max={10}
-            step={1}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.concurrent_downloads")}
+            description={t("settings.concurrent_downloads.tooltip")}
+            searchKeywords={kw("settings.concurrent_downloads", "download", "downloads", "herunterladen", "parallel")}
             disabled={saving}
-            variant="flat"
-            size="sm"
-            minLabel="1"
-            maxLabel="10"
-            icon={<Icon icon="solar:multiple-forward-right-bold" className="w-3 h-3" />}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("settings.concurrent_io")}
-          description={t("settings.concurrent_io.tooltip")}
-          searchKeywords={kw("settings.concurrent_io", "io", "disk", "parallel", "festplatte")}
-          disabled={saving}
-          vertical
-        >
-          <RangeSlider
-            value={tempConfig?.concurrent_io_limit || 10}
-            onChange={handleConcurrentIoLimitChange}
-            min={1}
-            max={20}
-            step={1}
+            vertical
+          >
+            <RangeSlider
+              value={tempConfig?.concurrent_downloads || 3}
+              onChange={handleConcurrentDownloadsChange}
+              min={1}
+              max={10}
+              step={1}
+              disabled={saving}
+              variant="flat"
+              size="sm"
+              minLabel="1"
+              maxLabel="10"
+              icon={<Icon icon="solar:multiple-forward-right-bold" className="w-3 h-3" />}
+            />
+          </SettingRow>
+        )}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.concurrent_io")}
+            description={t("settings.concurrent_io.tooltip")}
+            searchKeywords={kw("settings.concurrent_io", "io", "disk", "parallel", "festplatte")}
             disabled={saving}
-            variant="flat"
-            size="sm"
-            minLabel="1"
-            maxLabel="20"
-            icon={<Icon icon="solar:server-bold" className="w-3 h-3" />}
-          />
-        </SettingRow>
+            vertical
+          >
+            <RangeSlider
+              value={tempConfig?.concurrent_io_limit || 10}
+              onChange={handleConcurrentIoLimitChange}
+              min={1}
+              max={20}
+              step={1}
+              disabled={saving}
+              variant="flat"
+              size="sm"
+              minLabel="1"
+              maxLabel="20"
+              icon={<Icon icon="solar:server-bold" className="w-3 h-3" />}
+            />
+          </SettingRow>
+        )}
         <SettingRow
           label={t("settings.border_radius")}
           description={t("settings.border_radius.tooltip")}

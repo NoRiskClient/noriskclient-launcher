@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { isMobile } from "../../../lib/platform";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { SnowEffectToggle } from "../../ui/SnowEffectToggle";
 import { SettingsSection } from "../../ui/settings/SettingsSection";
@@ -95,9 +96,11 @@ export function AppearanceTab() {
             size="md"
           />
         </SettingRow>
-        <SettingRow label={t("settings.nav_labels")} description={t("settings.nav_labels.tooltip")} searchKeywords={kw("settings.nav_labels", "sidebar", "labels", "text", "beschriftung", "navigation", "nav", "icons")}>
-          <ToggleSwitch checked={showNavLabels} onChange={toggleNavLabels} size="md" />
-        </SettingRow>
+        {!isMobile && (
+          <SettingRow label={t("settings.nav_labels")} description={t("settings.nav_labels.tooltip")} searchKeywords={kw("settings.nav_labels", "sidebar", "labels", "text", "beschriftung", "navigation", "nav", "icons")}>
+            <ToggleSwitch checked={showNavLabels} onChange={toggleNavLabels} size="md" />
+          </SettingRow>
+        )}
         <SettingRow label={t("settings.background.snow")} searchKeywords={kw("settings.background.snow", "snow", "schnee", "winter")} disabled={saving}>
           <SnowEffectToggle showLabel={false} size="md" disabled={saving} />
         </SettingRow>

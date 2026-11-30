@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { isMobile } from "../../lib/platform";
 import { Icon } from "@iconify/react";
 import { Button } from ".././ui/buttons/Button";
 import type { LauncherConfig } from "../../types/launcherConfig";
@@ -46,6 +47,8 @@ const applyChangedClips = async (before: LauncherConfig | null, saved: LauncherC
     await applyClipSettings();
   }
 };
+
+const MOBILE_SETTINGS_TABS: SettingsTabId[] = ["general", "appearance"];
 
 export function SettingsTab({ onClose }: SettingsTabProps) {
   const { t } = useTranslation();
@@ -129,7 +132,11 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
     { id: "debug", label: t("settings.tabs.debug"), icon: "solar:bug-bold", children: sectionDefs.debug },
   ];
 
-  const tabConfig = onlyTab ? allTabs.filter((tab) => tab.id === onlyTab) : allTabs;
+  const tabConfig = onlyTab
+    ? allTabs.filter((tab) => tab.id === onlyTab)
+    : isMobile
+      ? allTabs.filter((tab) => MOBILE_SETTINGS_TABS.includes(tab.id))
+      : allTabs;
 
   const contentRef = useRef<HTMLDivElement>(null);
   const sidebarListRef = useRef<HTMLDivElement>(null);
