@@ -27,6 +27,7 @@ export function useKeyboardMotion(enabled: boolean) {
       const motion = `transform ${ms}ms ${KEYBOARD_EASE}`;
       if (settleTimer !== null) window.clearTimeout(settleTimer);
       settleTimer = null;
+      setVars({ "--keyboard-inset": `${inset}px`, "--keyboard-duration": `${ms}ms`, "--keyboard-ease": KEYBOARD_EASE });
 
       const delta = inset - settled;
       if (delta === 0) return;
