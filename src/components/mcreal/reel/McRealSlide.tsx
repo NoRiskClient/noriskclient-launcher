@@ -94,11 +94,11 @@ export const McRealSlide = memo(function McRealSlide({
           <PlayerAvatar uuid={post.author} name={post.authorName ?? undefined} size={36} />
           <div className="min-w-0">
             <p className={`fw-name-lg truncate ${isOwn ? "fw-accent" : "text-white"} ${shadowText}`}>{name}</p>
-            <p className={`fw-meta flex items-center gap-1.5 truncate text-white/75 ${shadowText}`}>
+            <p className={`flex items-center gap-1.5 truncate fw-meta text-white/70 ${shadowText}`}>
               {late > 0 ? (
                 <span className="text-amber-300">{t("mcreal.late", { time: formatLateness(late) })}</span>
               ) : (
-                <span className="fw-num">{uploadClock(post)}</span>
+                <span className="tabular-nums">{uploadClock(post)}</span>
               )}
               {post.serverIp && (
                 <>
@@ -112,7 +112,7 @@ export const McRealSlide = memo(function McRealSlide({
             </p>
           </div>
         </div>
-        {post.title && !locked && <p className={`fw-name line-clamp-2 break-words text-white ${shadowText}`}>{post.title}</p>}
+        {post.title && !locked && <p className={`line-clamp-2 break-words fw-body text-white ${shadowText}`}>{post.title}</p>}
       </div>
 
       <div className="absolute right-3 flex flex-col items-center gap-3" style={{ bottom: `calc(${bottomSpace} + 12px)` }}>

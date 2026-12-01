@@ -36,6 +36,7 @@
   --fw-text-2xs: 10px;
   --fw-text-xs: 11px;
   --fw-text-sm: 13px;
+  --fw-text-md: 15px;
   --fw-text-lg: 17px;
   --fw-text-xl: 22px;
 
@@ -68,6 +69,8 @@
 .fw-name-lg { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-lg); letter-spacing: 0.03em; line-height: 1.2; }
 .fw-title { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-xl); letter-spacing: 0.02em; line-height: 1.15; }
 .fw-meta { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-xs); letter-spacing: 0.03em; line-height: 1.4; }
+.fw-micro { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-2xs); letter-spacing: 0.04em; line-height: 1.3; }
+.fw-body { font-family: var(--font-minecraft), sans-serif; font-size: var(--fw-text-md); letter-spacing: 0.03em; line-height: 1.35; }
 .fw-label {
   font-family: var(--font-minecraft), sans-serif;
   font-size: var(--fw-text-xs);

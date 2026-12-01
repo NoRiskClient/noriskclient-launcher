@@ -12,6 +12,7 @@ import { SheetAction } from "../../mobile/SheetAction";
 import { McRealCommentRow } from "./McRealCommentRow";
 import { McRealNotice } from "./McRealNotice";
 import { useMcRealComments } from "./useMcRealComments";
+import { useDelayedTrue } from "../../hooks/useDelayedTrue";
 
 interface McRealCommentsProps {
   postId: string;
@@ -23,11 +24,13 @@ interface McRealCommentsProps {
   onReport: (comment: McRealComment) => void;
 }
 
+const LOADING_DELAY_MS = 300;
 const QUICK_EMOJI = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"];
 
 export function McRealComments({ postId, locked, me, onCountChange, confirmDelete, onFailure, onReport }: McRealCommentsProps) {
   const { t } = useTranslation();
   const comments = useMcRealComments(postId, onCountChange);
+  const showLoading = useDelayedTrue(comments.threads.loading, LOADING_DELAY_MS, LOADING_DELAY_MS);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<McRealComment | null>(null);
   const [sending, setSending] = useState(false);
@@ -80,7 +83,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
         {threads.length === 0 && !comments.threads.loading && !comments.error && (
           <div className="flex flex-col items-center gap-1 py-12 text-center">
             <p className="fw-name-lg text-white">{t("mcreal.comments.empty_title")}</p>
-            <p className="fw-meta fw-faint">{t("mcreal.comments.empty")}</p>
+            <p className="fw-meta text-white/50">{t("mcreal.comments.empty")}</p>
           </div>
         )}
         {comments.error && threads.length === 0 && (
@@ -107,7 +110,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
                     {thread.replies > 0 && (
                       <button
                         type="button"
-                        className="fw-meta fw-faint flex items-center gap-3 bg-transparent"
+                        className="flex items-center gap-3 bg-transparent fw-meta text-white/50"
                         onClick={() =>
                           replies?.open && replies.hasMore
                             ? void comments.loadMoreReplies(thread.id)
@@ -127,9 +130,9 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
           })}
         </div>
 
-        {comments.threads.loading && <p className="fw-meta fw-faint py-4 text-center">{t("common.loading")}</p>}
+        {showLoading && <p className="fw-meta fw-faint py-4 text-center">{t("common.loading")}</p>}
         {comments.threads.hasMore && !comments.threads.loading && threads.length > 0 && (
-          <button type="button" className="fw-meta fw-faint mx-auto mt-5 flex bg-transparent" onClick={() => void comments.loadMoreThreads()}>
+          <button type="button" className="mx-auto mt-5 flex bg-transparent fw-meta text-white/50" onClick={() => void comments.loadMoreThreads()}>
             {t("mcreal.comments.load_more")}
           </button>
         )}
@@ -137,7 +140,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
 
       <div className="shrink-0 border-t border-white/10 px-4 pt-2">
         {replyTo && (
-          <div className="fw-meta fw-faint -mx-4 mb-2 flex items-center gap-2 bg-white/[0.04] px-4 py-2">
+          <div className="-mx-4 mb-2 flex items-center gap-2 bg-white/[0.04] px-4 py-2 fw-meta text-white/55">
             <span className="min-w-0 flex-1 truncate">{t("mcreal.comments.replying_to", { name: nameOf(replyTo) })}</span>
             <button type="button" className="bg-transparent" onClick={() => setReplyTo(null)} aria-label={t("common.cancel")}>
               <Icon icon="solar:close-circle-linear" className="h-5 w-5" />
@@ -158,7 +161,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
         </div>
         <div className="flex items-center gap-3">
           {me && <PlayerAvatar uuid={me} size={34} />}
-          <div className="fw-field flex min-w-0 flex-1 items-center rounded-full pl-4 pr-1.5">
+          <div className="flex min-w-0 flex-1 items-center rounded-full border border-white/15 bg-white/[0.07] pl-4 pr-1.5 focus-within:border-white/30 focus-within:bg-white/[0.1]">
             <input
               ref={inputRef}
               value={text}
@@ -167,14 +170,14 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
               placeholder={replyTo ? t("mcreal.comments.reply_placeholder", { name: nameOf(replyTo) }) : t("mcreal.comments.placeholder")}
               maxLength={COMMENT_MAX_LENGTH + 20}
               enterKeyHint="send"
-              className="fw-name min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none"
+              className="min-w-0 flex-1 bg-transparent py-2.5 fw-body !text-base text-white outline-none placeholder:text-white/40"
             />
             {canSendComment(text) && (
               <button
                 type="button"
                 disabled={sending}
                 onClick={() => void send()}
-                className="fw-name shrink-0 bg-transparent px-2 text-[var(--fw-accent)] disabled:opacity-50"
+                className="shrink-0 bg-transparent px-2 fw-name text-[var(--fw-accent)] disabled:opacity-50"
               >
                 {t("mcreal.comments.send")}
               </button>

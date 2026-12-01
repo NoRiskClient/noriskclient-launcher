@@ -50,12 +50,12 @@ export function McRealCommentRow({ comment, name, small = false, onReply, onLike
     >
       <PlayerAvatar uuid={comment.author} name={comment.authorName ?? undefined} size={small ? 26 : 34} />
       <div className="min-w-0 flex-1">
-        <p className="fw-meta flex items-baseline gap-2">
+        <p className="flex items-baseline gap-2">
           <span className="fw-name truncate text-white">{name}</span>
-          <span className="fw-faint fw-num shrink-0">{comment.time}</span>
+          <span className="shrink-0 fw-micro tabular-nums text-white/40">{comment.time}</span>
         </p>
-        <p className="fw-name mt-0.5 whitespace-pre-wrap break-words text-white/90">{comment.text}</p>
-        <button type="button" className="fw-meta fw-faint mt-1.5 bg-transparent" onClick={() => onReply(comment)}>
+        <p className="mt-1 whitespace-pre-wrap break-words fw-body text-white">{comment.text}</p>
+        <button type="button" className="mt-1.5 bg-transparent fw-meta text-white/50" onClick={() => onReply(comment)}>
           {t("mcreal.comments.reply")}
         </button>
       </div>
@@ -71,9 +71,9 @@ export function McRealCommentRow({ comment, name, small = false, onReply, onLike
         <Icon
           key={liked ? "on" : "off"}
           icon={liked ? "solar:heart-bold" : "solar:heart-linear"}
-          className={cn("h-4 w-4", liked ? "mcreal-heart-pop text-red-500" : "fw-faint")}
+          className={cn("h-4 w-4", liked ? "mcreal-heart-pop text-red-500" : "text-white/45")}
         />
-        {comment.likes > 0 && <span className="fw-meta fw-num fw-faint">{comment.likes}</span>}
+        {comment.likes > 0 && <span className="fw-micro tabular-nums text-white/45">{comment.likes}</span>}
       </button>
     </div>
   );
