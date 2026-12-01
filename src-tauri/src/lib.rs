@@ -751,6 +751,9 @@ pub fn run() {
             get_legal_status,
             acknowledge_legal_documents,
             acknowledge_legal_notice,
+            commands::ads_choice_command::get_ads_choice,
+            commands::ads_choice_command::set_ads_choice,
+            commands::ads_choice_command::reset_ads_choice,
             set_launcher_config,
             get_launcher_directory,
             #[cfg(desktop)]

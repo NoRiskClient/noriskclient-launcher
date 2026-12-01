@@ -6,7 +6,7 @@ import { AdSlot } from "./AdSlot";
 import { AdFallback } from "./AdFallback";
 import { useOpenAdPause } from "./AdPauseDialog";
 
-export const MAIN_AD_SLOT = "play-news";
+export { MAIN_AD_SLOT } from "../../services/ads-service";
 export const FRIENDS_AD_SLOT = "friends-rail";
 const FALLBACK_DELAY_MS = 5000;
 
@@ -14,7 +14,8 @@ export function useAdSize(slot: string): AdSize | null {
   const active = useLauncherAdsStore((state) => state.active);
   const size = useLauncherAdsStore((state) => state.slots[slot]);
   const paused = useLauncherAdsStore((state) => state.pausedUntil !== null);
-  return active && size && !paused ? size : null;
+  const optedIn = useLauncherAdsStore((state) => state.record?.choice === "on");
+  return active && size && optedIn && !paused ? size : null;
 }
 
 export function AdCaption() {

@@ -65,7 +65,7 @@ function useSteve(variant: number) {
   });
 }
 
-function Cta({ children }: { children: ReactNode }) {
+export function Cta({ children, className }: { children: ReactNode; className?: string }) {
   const accentColor = useThemeStore((state) => state.accentColor);
   const borderRadius = useThemeStore((state) => state.borderRadius);
   const colors = getVariantColors("flat", accentColor);
@@ -75,6 +75,7 @@ function Cta({ children }: { children: ReactNode }) {
         "flex h-[36px] w-fit items-center justify-center whitespace-nowrap border border-b-2 px-5 py-2 text-xs backdrop-blur-md",
         getBorderRadiusClass(borderRadius),
         PLAIN_TEXT,
+        className,
       )}
       style={{
         backgroundColor: `${colors.main}30`,
@@ -89,7 +90,7 @@ function Cta({ children }: { children: ReactNode }) {
   );
 }
 
-function Grid({ accent, size = 22 }: { accent: string; size?: number }) {
+export function Grid({ accent, size = 22 }: { accent: string; size?: number }) {
   return (
     <div
       className="absolute inset-0 opacity-25"

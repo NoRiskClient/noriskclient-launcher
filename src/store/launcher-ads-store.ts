@@ -1,15 +1,28 @@
 import { create } from "zustand";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   onAdConsentMode,
   getAdStatus,
+  getAdsChoice,
+  onAdsChoiceChanged,
+  setAdsChoice,
+  resetAdsChoice,
   refreshAds,
   showAdConsent,
+  MAIN_AD_SLOT,
+  answerAdConsent,
+  type AdConsentAnswer,
   type AdConsentMode,
   type AdSize,
 } from "../services/ads-service";
 import { onFeatureFlagsUpdated } from "../services/feature-flags-service";
 import { log } from "../utils/logging-utils";
 import { readStored, writeStored } from "../utils/local-storage";
+import { acceptAds, declineAds, reminderIgnored, seeReminder, shouldRemindAboutAds, type AdsChoice, type AdsChoiceRecord } from "../lib/ads-optin";
+
+const isMainWindow = getCurrentWindow().label === "main";
+
+export type AdOptInStep = "ask" | "consent";
 
 const PAUSE_KEY = "nrc.ads.pausedUntil";
 const SLOTS_KEY = "nrc.ads.lastSlots";
@@ -42,11 +55,22 @@ const writePausedUntil = (value: number | null) => writeStored(PAUSE_KEY, value 
 const lastSlots = readLastSlots();
 
 let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingConsentTimer: ReturnType<typeof setTimeout> | undefined;
+const PENDING_CONSENT_MS = 60_000;
 
 interface LauncherAdsState {
   active: boolean;
   synced: boolean;
   pausedUntil: number | null;
+  record: AdsChoiceRecord | null;
+  choiceLoaded: boolean;
+  choose: (choice: AdsChoice) => void;
+  noteVisit: () => void;
+  resetChoice: () => Promise<void>;
+  pendingConsent: AdConsentAnswer | null;
+  optInStep: AdOptInStep | null;
+  setOptInStep: (step: AdOptInStep | null) => void;
+  answerConsentWhenAsked: (answer: AdConsentAnswer) => void;
   pause: (until: number) => void;
   resume: () => void;
   slots: Record<string, AdSize>;
@@ -55,10 +79,53 @@ interface LauncherAdsState {
   openConsent: () => void;
 }
 
-export const useLauncherAdsStore = create<LauncherAdsState>((set) => ({
+export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
   active: Object.keys(lastSlots).length > 0,
   synced: false,
   pausedUntil: readPausedUntil(),
+  record: null,
+  choiceLoaded: false,
+  choose: (choice) => {
+    const now = Date.now();
+    saveRecord(choice === "on" ? acceptAds(now) : declineAds(get().record, now));
+    if (choice === "on") get().resume();
+    set({ optInStep: choice === "on" ? "consent" : null });
+  },
+  noteVisit: () => {
+    const { record, active, slots } = get();
+    if (!active || !slots[MAIN_AD_SLOT]) return;
+    const now = Date.now();
+    if (reminderIgnored(record, now)) {
+      saveRecord(declineAds(record, now));
+      return;
+    }
+    if (!shouldRemindAboutAds(record, now)) return;
+    const seen = seeReminder(record!, now);
+    if (seen !== record) saveRecord(seen);
+  },
+  resetChoice: async () => {
+    await resetAdsChoice();
+    get().resume();
+    set({ record: null, choiceLoaded: true });
+  },
+  pendingConsent: null,
+  optInStep: null,
+  setOptInStep: (optInStep) => set({ optInStep }),
+  answerConsentWhenAsked: (answer) => {
+    clearTimeout(pendingConsentTimer);
+    if (answer === "customize") {
+      set({ pendingConsent: null });
+      get().openConsent();
+      return;
+    }
+    if (get().consent === "prompt") {
+      set({ pendingConsent: null });
+      answerAdConsent(answer).catch((error) => log("error", `Failed to answer the ad privacy prompt: ${error}`));
+      return;
+    }
+    set({ pendingConsent: answer });
+    pendingConsentTimer = setTimeout(() => set({ pendingConsent: null }), PENDING_CONSENT_MS);
+  },
   pause: (until) => {
     writePausedUntil(until);
     set({ pausedUntil: until });
@@ -97,6 +164,26 @@ function scheduleResume(until: number) {
 const initialPause = useLauncherAdsStore.getState().pausedUntil;
 if (initialPause) scheduleResume(initialPause);
 
+function applyRecord(record: AdsChoiceRecord | null) {
+  useLauncherAdsStore.setState({ record, choiceLoaded: true });
+}
+
+function saveRecord(record: AdsChoiceRecord) {
+  applyRecord(record);
+  setAdsChoice(record).catch((error) => log("error", `Failed to save the ads choice: ${error}`));
+}
+
+getAdsChoice()
+  .then((record) => {
+    if (useLauncherAdsStore.getState().choiceLoaded) return;
+    applyRecord(record);
+    useLauncherAdsStore.getState().noteVisit();
+  })
+  .catch((error) => {
+    log("error", `Failed to load the ads choice: ${error}`);
+    useLauncherAdsStore.setState({ choiceLoaded: true });
+  });
+
 void onFeatureFlagsUpdated(() => useLauncherAdsStore.getState().refresh());
 
 window.addEventListener("storage", (event) => {
@@ -110,4 +197,24 @@ window.addEventListener("storage", (event) => {
     useLauncherAdsStore.setState({ pausedUntil: null });
   }
 });
-void onAdConsentMode((consent) => useLauncherAdsStore.setState({ consent }));
+void onAdConsentMode((consent) => {
+  const pending = useLauncherAdsStore.getState().pendingConsent;
+  if (consent === "prompt" && pending) {
+    clearTimeout(pendingConsentTimer);
+    useLauncherAdsStore.setState({ consent, pendingConsent: null });
+    answerAdConsent(pending).catch((error) => log("error", `Failed to answer the ad privacy prompt: ${error}`));
+    return;
+  }
+  useLauncherAdsStore.setState(
+    consent === "prompt" && isMainWindow ? { consent, optInStep: "consent" } : { consent },
+  );
+});
+void onAdsChoiceChanged(applyRecord);
+
+if (isMainWindow) {
+  const noteVisitWhenShown = () => {
+    if (document.visibilityState === "visible") useLauncherAdsStore.getState().noteVisit();
+  };
+  window.addEventListener("focus", noteVisitWhenShown);
+  document.addEventListener("visibilitychange", noteVisitWhenShown);
+}

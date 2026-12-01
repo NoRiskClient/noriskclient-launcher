@@ -1,4 +1,5 @@
 mod harness;
+mod ads_choice_store;
 mod config_state;
 mod content_cache_state;
 mod db;

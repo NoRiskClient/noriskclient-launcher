@@ -1,5 +1,6 @@
 #[cfg(desktop)]
 pub mod ads_command;
+pub mod ads_choice_command;
 pub mod assets_command;
 #[cfg(desktop)]
 pub mod deep_link_handler;

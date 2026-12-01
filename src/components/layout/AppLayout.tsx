@@ -12,6 +12,7 @@ import * as ConfigService from "../../services/launcher-config-service";
 import { SocialsModal } from "../modals/SocialsModal";
 import { AdRailLayout } from "../ads/AdRail";
 import { AdConsentOverlay } from "../ads/AdConsentOverlay";
+import { AdOptInDialog } from "../ads/AdOptInDialog";
 import { useLauncherAdsStore } from "../../store/launcher-ads-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 // TODO: Re-enable when WebSocket is stable
@@ -178,6 +179,7 @@ export function AppLayout({
       <SettingsModal />
       <ProfileDuplicateModal />
       <AdConsentOverlay />
+      <AdOptInDialog />
     </div>
   );
 }
