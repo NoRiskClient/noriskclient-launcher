@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { MCREAL_FEEDS, MCREAL_SORTS } from "../../../types/mcreal";
@@ -8,13 +8,18 @@ import { McRealComments } from "../../../components/mcreal/McRealComments";
 import { McRealNotice } from "../../../components/mcreal/McRealNotice";
 import { McRealReportForm } from "../../../components/mcreal/McRealReportForm";
 import { useMcRealFeedController } from "../../../components/mcreal/useMcRealFeedController";
+import type { ProfileTarget } from "../../../components/friends/window/profile/PlayerProfileFor";
+import { useFriendsStore } from "../../../store/friends-store";
 import { MobileSheet } from "../../MobileSheet";
+import { MobileStack } from "../../MobileStack";
+import { MobileProfilePage } from "../../MobileProfilePage";
 import { SheetAction } from "../../SheetAction";
 import { MOBILE_TAB_BAR_SPACE } from "../../MobileTabBar";
 import "../../../components/friends/window/friends-window.css";
 
-export function McRealScreen() {
+export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
   const { t } = useTranslation();
+  const [profile, setProfile] = useState<ProfileTarget | null>(null);
   const {
     me, feed, sort, hasMore, loading, error, refresh, reelIndex, rememberReelIndex, loadMore, chooseFeed, chooseSort, countComments,
     accountId, unlocked, reelPosts, isOwn, isLocked, onVote, onLike, onOpenImage, openImage, setOpenImage, commentsFor, setCommentsFor,
@@ -23,8 +28,15 @@ export function McRealScreen() {
   const onLoadMore = useCallback(() => void loadMore(), [loadMore]);
 
   const showEmpty = !loading && !error && reelPosts.length === 0;
+  const openProfile = useCallback(
+    ({ author, authorName }: { author: string; authorName?: string | null }) => {
+      setCommentsFor(null);
+      setProfile({ uuid: author, username: authorName ?? author.slice(0, 8) });
+    },
+    [setCommentsFor],
+  );
 
-  return (
+  const feedPage = (
     <div className="fw-root relative h-full overflow-hidden !border-0 !bg-black !bg-none">
       <McRealReel
         posts={reelPosts}
@@ -42,6 +54,7 @@ export function McRealScreen() {
         onVote={onVote}
         onOpenComments={setCommentsFor}
         onMore={setActionsFor}
+        onOpenProfile={openProfile}
         end={
           hasMore || loading ? (
             <p className="fw-meta text-white/60">{t("common.loading")}</p>
@@ -149,6 +162,7 @@ export function McRealScreen() {
             confirmDelete={() => confirmDelete("comments")}
             onFailure={failed}
             onReport={(comment) => setReportFor({ post: commentsFor, comment })}
+            onOpenProfile={openProfile}
           />
         </MobileSheet>
       )}
@@ -187,5 +201,21 @@ export function McRealScreen() {
 
       {confirmDialog}
     </div>
+  );
+
+  return (
+    <MobileStack open={!!profile} base={feedPage} onClose={() => setProfile(null)}>
+      {profile && (
+        <MobileProfilePage
+          target={profile}
+          onBack={() => setProfile(null)}
+          onMessage={(friend) => {
+            useFriendsStore.getState().openChat(friend);
+            setProfile(null);
+            onOpenChat();
+          }}
+        />
+      )}
+    </MobileStack>
   );
 }

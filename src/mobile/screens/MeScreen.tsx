@@ -17,7 +17,7 @@ import { accountDisplayName } from "../../lib/account";
 import { MOBILE_TAB_BAR_SPACE } from "../MobileTabBar";
 import { MobileSheet } from "../MobileSheet";
 import { glassSurface } from "../glass";
-import { PlayerProfile } from "../../components/friends/window/profile/PlayerProfile";
+import { MobileProfilePage } from "../MobileProfilePage";
 import { MobileStack } from "../MobileStack";
 import "../../components/friends/window/friends-window.css";
 
@@ -29,7 +29,6 @@ export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
   const openSettings = useSettingsModalStore((s) => s.open);
   const [choosingStatus, setChoosingStatus] = useState(false);
   const [showingProfile, setShowingProfile] = useState(false);
-  const me = useFriendsStore((s) => s.currentUser);
 
   const page = (
     <div
@@ -70,21 +69,10 @@ export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
   return (
     <MobileStack open={showingProfile && !!activeAccount} base={page} onClose={() => setShowingProfile(false)}>
       {activeAccount && (
-        <div
-          className="fw-root h-full overflow-y-auto overflow-x-hidden overscroll-contain !border-0 !bg-transparent !bg-none"
-          style={{ paddingBottom: MOBILE_TAB_BAR_SPACE }}
-        >
-          <PlayerProfile
-            player={{
-              uuid: activeAccount.id,
-              username: accountDisplayName(activeAccount),
-              state: me?.state ?? "OFFLINE",
-              server: me?.server ?? null,
-            }}
-            onBack={() => setShowingProfile(false)}
-            heroTop="env(safe-area-inset-top)"
-          />
-        </div>
+        <MobileProfilePage
+          target={{ uuid: activeAccount.id, username: accountDisplayName(activeAccount) }}
+          onBack={() => setShowingProfile(false)}
+        />
       )}
     </MobileStack>
   );

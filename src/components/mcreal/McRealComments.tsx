@@ -22,12 +22,13 @@ interface McRealCommentsProps {
   confirmDelete: () => Promise<boolean>;
   onFailure: () => void;
   onReport: (comment: McRealComment) => void;
+  onOpenProfile?: (comment: McRealComment) => void;
 }
 
 const LOADING_DELAY_MS = 300;
 const QUICK_EMOJI = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"];
 
-export function McRealComments({ postId, locked, me, onCountChange, confirmDelete, onFailure, onReport }: McRealCommentsProps) {
+export function McRealComments({ postId, locked, me, onCountChange, confirmDelete, onFailure, onReport, onOpenProfile }: McRealCommentsProps) {
   const { t } = useTranslation();
   const comments = useMcRealComments(postId, onCountChange);
   const showLoading = useDelayedTrue(comments.threads.loading, LOADING_DELAY_MS, LOADING_DELAY_MS);
@@ -100,12 +101,12 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
             const replies = comments.replies[thread.id];
             return (
               <div key={thread.id}>
-                <McRealCommentRow comment={thread} name={nameOf(thread)} onReply={reply} onLike={like} onVote={vote} onHold={setActionsFor} />
+                <McRealCommentRow comment={thread} name={nameOf(thread)} onReply={reply} onLike={like} onVote={vote} onHold={setActionsFor} onOpenProfile={onOpenProfile} />
                 {(thread.replies > 0 || replies?.open) && (
                   <div className="ml-11 mt-3 space-y-4">
                     {replies?.open &&
                       replies.comments.map((item) => (
-                        <McRealCommentRow key={item.id} comment={item} name={nameOf(item)} small onReply={reply} onLike={like} onVote={vote} onHold={setActionsFor} />
+                        <McRealCommentRow key={item.id} comment={item} name={nameOf(item)} small onReply={reply} onLike={like} onVote={vote} onHold={setActionsFor} onOpenProfile={onOpenProfile} />
                       ))}
                     {thread.replies > 0 && (
                       <button

@@ -18,7 +18,7 @@ import { ShopCard } from "./ShopCard";
 export interface ProfilePlayer {
   uuid: string;
   username: string;
-  state: OnlineState;
+  state: OnlineState | null;
   server: string | null;
   rank?: string | null;
   noriskPlus?: boolean;
@@ -48,8 +48,8 @@ const TABS: { id: Tab; icon: string; labelKey: string }[] = [
 
 export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: PlayerProfileProps) {
   const { t, i18n } = useTranslation();
-  const online = isOnlineState(player.state);
-  const status = statusMeta(player.state);
+  const online = !!player.state && isOnlineState(player.state);
+  const status = player.state ? statusMeta(player.state) : null;
   const server = online ? player.server : null;
   const ping = useServerPing(server);
   const [tab, setTab] = useState<Tab>("mcreals");
@@ -101,10 +101,12 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
       <div className="flex flex-col items-center px-5 pt-3 text-center">
         <h2 className="sr-only">{player.username}</h2>
         <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
-          <Pill className="fw-muted flex max-w-full items-center gap-1.5">
-            <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
-            <span className="truncate">{server ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
-          </Pill>
+          {status && (
+            <Pill className="fw-muted flex max-w-full items-center gap-1.5">
+              <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
+              <span className="truncate">{server ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
+            </Pill>
+          )}
           {memberSince && <Pill className="fw-faint">{t("friends.profile_member_since", { date: memberSince })}</Pill>}
           {player.noriskPlus && <Pill className="text-amber-300">NoRisk+</Pill>}
           {rank && <Pill>{rank}</Pill>}

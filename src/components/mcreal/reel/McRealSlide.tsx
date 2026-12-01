@@ -14,6 +14,7 @@ export interface McRealSlideActions {
   onVote: (post: McRealPost, pressed: "up" | "down") => void;
   onOpenComments: (post: McRealPost) => void;
   onMore: (post: McRealPost) => void;
+  onOpenProfile: (post: McRealPost) => void;
 }
 
 interface McRealSlideProps extends McRealSlideActions {
@@ -41,6 +42,7 @@ export const McRealSlide = memo(function McRealSlide({
   onVote,
   onOpenComments,
   onMore,
+  onOpenProfile,
 }: McRealSlideProps) {
   const { t } = useTranslation();
   const [swapped, setSwapped] = useState(false);
@@ -90,7 +92,7 @@ export const McRealSlide = memo(function McRealSlide({
       {locked && <McRealLockOverlay />}
 
       <div className="absolute left-4 right-20 flex flex-col gap-2" style={{ bottom: `calc(${bottomSpace} + 12px)` }}>
-        <div className="flex items-center gap-2.5">
+        <button type="button" className="flex items-center gap-2.5 bg-transparent text-left" onClick={() => onOpenProfile(post)}>
           <PlayerAvatar uuid={post.author} name={post.authorName ?? undefined} size={36} />
           <div className="min-w-0">
             <p className={`fw-name-lg truncate ${isOwn ? "fw-accent" : "text-white"} ${shadowText}`}>{name}</p>
@@ -111,7 +113,7 @@ export const McRealSlide = memo(function McRealSlide({
               )}
             </p>
           </div>
-        </div>
+        </button>
         {post.title && !locked && <p className={`line-clamp-2 break-words fw-body text-white ${shadowText}`}>{post.title}</p>}
       </div>
 

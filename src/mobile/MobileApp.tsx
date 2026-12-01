@@ -48,7 +48,7 @@ function SignedInApp({ tab, setTab }: { tab: MobileTab; setTab: (tab: MobileTab)
     <>
       <main className="relative z-10 min-h-0 flex-1">
         {tab === "home" && <HomeScreen />}
-        {tab === "mcreal" && <McRealScreen />}
+        {tab === "mcreal" && <McRealScreen onOpenChat={() => setTab("friends")} />}
         {tab === "friends" && (
           <FriendsScreen refreshing={refreshing} onRetry={() => void refreshAll({ manual: true })} />
         )}

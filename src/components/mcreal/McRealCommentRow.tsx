@@ -16,9 +16,10 @@ interface McRealCommentRowProps {
   onLike: (comment: McRealComment) => void;
   onVote: (comment: McRealComment, pressed: "up" | "down") => void;
   onHold: (comment: McRealComment) => void;
+  onOpenProfile?: (comment: McRealComment) => void;
 }
 
-export function McRealCommentRow({ comment, name, small = false, onReply, onLike, onVote, onHold }: McRealCommentRowProps) {
+export function McRealCommentRow({ comment, name, small = false, onReply, onLike, onVote, onHold, onOpenProfile }: McRealCommentRowProps) {
   const { t } = useTranslation();
   const [taps] = useState(createDoubleTapTracker);
   const hold = useRef<number | null>(null);
@@ -39,6 +40,12 @@ export function McRealCommentRow({ comment, name, small = false, onReply, onLike
     if (taps.tap(event.timeStamp, event.clientX, event.clientY) === "double") onLike(comment);
   };
 
+  const profileTap = {
+    onClick: () => onOpenProfile?.(comment),
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => event.stopPropagation(),
+    onPointerUp: (event: PointerEvent<HTMLButtonElement>) => event.stopPropagation(),
+  };
+
   return (
     <div
       className="flex select-none gap-3"
@@ -48,10 +55,12 @@ export function McRealCommentRow({ comment, name, small = false, onReply, onLike
       onPointerCancel={cancelHold}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <PlayerAvatar uuid={comment.author} name={comment.authorName ?? undefined} size={small ? 26 : 34} />
+      <button type="button" className="h-fit shrink-0 bg-transparent" {...profileTap} aria-label={name}>
+        <PlayerAvatar uuid={comment.author} name={comment.authorName ?? undefined} size={small ? 26 : 34} />
+      </button>
       <div className="min-w-0 flex-1">
         <p className="flex items-baseline gap-2">
-          <span className="fw-name truncate text-white">{name}</span>
+          <button type="button" className="fw-name truncate bg-transparent text-white" {...profileTap}>{name}</button>
           <span className="shrink-0 fw-micro tabular-nums text-white/40">{comment.time}</span>
         </p>
         <p className="mt-1 whitespace-pre-wrap break-words fw-body text-white">{comment.text}</p>
