@@ -4,6 +4,8 @@ import { useSkinPreview } from "../../../../hooks/useSkinPreview";
 import { toRendererCosmetic } from "../../../../lib/cosmetics/cosmeticRendererAssets";
 import { MANNEQUIN_SKIN, rarityColor, showcaseFor } from "../../../../lib/cosmetics/shop-showcase";
 import type { WishlistCard } from "../../../../types/player-profile";
+import { useThemeStore } from "../../../../store/useThemeStore";
+import { glassSurface } from "../../../../mobile/glass";
 
 const SHOT_SIZE = 480;
 
@@ -37,16 +39,16 @@ export function ShopCard({ item }: { item: WishlistCard }) {
   const color = rarityColor(rarity);
   const price = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "EUR" }).format(item.priceCents / 100);
   const shot = useShowcaseShot(item);
+  const accent = useThemeStore((state) => state.accentColor.value);
   const { originX, originY, zoom } = shot.showcase;
 
   return (
-    <article
-      className="themed-radius flex min-w-0 flex-col overflow-hidden border"
-      style={{ borderColor: `color-mix(in srgb, ${color} 35%, rgba(255,255,255,0.08))` }}
-    >
+    <article className="themed-radius flex min-w-0 flex-col overflow-hidden" style={glassSurface(accent)}>
       <div
         className="relative aspect-square overflow-hidden"
-        style={{ background: `radial-gradient(circle at 50% 60%, color-mix(in srgb, ${color} 22%, transparent), transparent 70%)` }}
+        style={{
+          background: `radial-gradient(ellipse 55% 14% at 50% 90%, rgba(0,0,0,0.45), transparent 70%), radial-gradient(circle at 50% 55%, color-mix(in srgb, ${color} 18%, transparent), transparent 65%)`,
+        }}
       >
         {shot.src ? (
           <img
@@ -67,13 +69,17 @@ export function ShopCard({ item }: { item: WishlistCard }) {
           <span className="themed-radius absolute inset-3 animate-pulse bg-white/5" />
         )}
       </div>
-      <div className="flex flex-col gap-1 px-3 pb-3 pt-2">
-        <span className="fw-name fw-ink truncate">{item.name}</span>
-        <span className="fw-meta flex items-center gap-1.5 truncate" style={{ color: `color-mix(in srgb, ${color} 80%, white)` }}>
-          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-          {t(`friends.rarity.${rarity.toLowerCase()}`, { defaultValue: rarity })}
-        </span>
-        <span className="fw-name fw-num fw-muted">{price}</span>
+      <div className="flex flex-col gap-1.5 px-3 pb-3 pt-1">
+        <span className="fw-name truncate text-white">{item.name}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="fw-meta truncate rounded-full px-2 py-0.5"
+            style={{ backgroundColor: `color-mix(in srgb, ${color} 18%, transparent)`, color: `color-mix(in srgb, ${color} 75%, white)` }}
+          >
+            {t(`friends.rarity.${rarity.toLowerCase()}`, { defaultValue: rarity })}
+          </span>
+          <span className="fw-meta fw-num shrink-0 text-white/60">{price}</span>
+        </div>
       </div>
     </article>
   );
