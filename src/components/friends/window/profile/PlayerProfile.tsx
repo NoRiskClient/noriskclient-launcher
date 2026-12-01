@@ -36,7 +36,7 @@ type Tab = "mcreals" | "pinned" | "wishlist";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-const RIG_ZOOM = 0.6;
+const RIG_ZOOM = 0.56;
 
 const playTime = (ms: number) => (ms < HOUR ? `${Math.floor(ms / MINUTE)} min` : `${Math.floor(ms / HOUR)} h`);
 
@@ -75,13 +75,14 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
   return (
     <div className="flex flex-col">
       <div
-        className="relative flex h-[320px] shrink-0 items-end justify-center overflow-hidden"
+        className="relative flex shrink-0 items-end justify-center overflow-hidden"
         style={{
+          height: `calc(${heroTop} + 320px)`,
           paddingTop: heroTop,
           background: "radial-gradient(ellipse 45% 16% at 50% 94%, rgba(0, 0, 0, 0.45), transparent 70%)",
         }}
       >
-        <div className="mb-1" style={{ zoom: RIG_ZOOM }}>
+        <div className="mb-4" style={{ zoom: RIG_ZOOM }}>
           <PlayerRig playerName={player.username} playerId={player.uuid} />
         </div>
         {onBack && (
