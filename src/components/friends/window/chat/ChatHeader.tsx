@@ -8,7 +8,7 @@ import { useFriendActions } from "../useFriendActions";
 import { POPOUT_CHAT_UUID } from "../popout";
 import { isMobile } from "../../../../lib/platform";
 
-export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
+export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUser; onOpenProfile: () => void }) {
   const { t } = useTranslation();
   const { busy, togglePing, remove, popOut, confirmDialog } = useFriendActions();
   const online = isOnlineState(friend.state);
@@ -17,25 +17,32 @@ export function ChatHeader({ friend }: { friend: FriendsFriendUser }) {
   return (
     <header className="fw-line-b flex h-14 shrink-0 items-center gap-3 px-5">
       <BackButton />
-      <PlayerAvatar
-        uuid={friend.uuid}
-        name={friend.username}
-        size={32}
-        status={friend.state}
-        ringColor="var(--fw-bg)"
-      />
-      <div className="min-w-0 flex-1">
-        <h2 className="fw-name-lg fw-ink truncate">{friend.username}</h2>
-        <p className="fw-meta fw-faint flex items-center gap-1.5 truncate">
-          <span>{t(status.labelKey)}</span>
-          {online && friend.server && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="fw-muted truncate">{t("friends.playing_on", { server: friend.server })}</span>
-            </>
-          )}
-        </p>
-      </div>
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 items-center gap-3 bg-transparent text-left"
+        onClick={onOpenProfile}
+        aria-label={t("friends.profile_open", { name: friend.username })}
+      >
+        <PlayerAvatar
+          uuid={friend.uuid}
+          name={friend.username}
+          size={32}
+          status={friend.state}
+          ringColor="var(--fw-bg)"
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className="fw-name-lg fw-ink truncate">{friend.username}</h2>
+          <p className="fw-meta fw-faint flex items-center gap-1.5 truncate">
+            <span>{t(status.labelKey)}</span>
+            {online && friend.server && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="fw-muted truncate">{t("friends.playing_on", { server: friend.server })}</span>
+              </>
+            )}
+          </p>
+        </div>
+      </button>
       <div className="flex items-center gap-0.5">
         <button
           type="button"

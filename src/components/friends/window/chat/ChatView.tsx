@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../../store/friends-store";
@@ -10,6 +10,9 @@ import { ConversationStart, MessageRow, MessagesSkeleton } from "./MessageRow";
 import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { buildMessageRows } from "./message-rows";
 import { useChatMessages } from "./useChatMessages";
+import { isMobile } from "../../../../lib/platform";
+import { FriendProfileOverlay } from "../profile/FriendProfileOverlay";
+import { FriendProfilePage } from "../profile/FriendProfilePage";
 
 const NEAR_BOTTOM_PX = 120;
 const SKELETON_DELAY_MS = 300;
@@ -17,6 +20,8 @@ const SKELETON_DELAY_MS = 300;
 export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
   const currentUserUuid = useFriendsStore((s) => s.currentUser?.uuid);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const closeProfile = useCallback(() => setProfileOpen(false), []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
@@ -92,9 +97,11 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
 
   const rows = useMemo(() => buildMessageRows(messages, currentUserUuid), [messages, currentUserUuid]);
 
+  if (profileOpen && isMobile) return <FriendProfilePage friend={friend} onBack={closeProfile} />;
+
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ChatHeader friend={friend} />
+    <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <ChatHeader friend={friend} onOpenProfile={() => setProfileOpen(true)} />
 
       <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">
         {loading ? (
@@ -145,6 +152,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
       </div>
 
       <Composer friendName={friend.username} disabled={!chat} onSend={onSend} />
+      {profileOpen && <FriendProfileOverlay friend={friend} onClose={closeProfile} />}
     </section>
   );
 }

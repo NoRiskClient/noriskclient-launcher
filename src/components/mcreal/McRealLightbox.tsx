@@ -24,8 +24,8 @@ interface McRealLightboxProps {
   post: McRealPost;
   slot: McRealImageSlot;
   onClose: () => void;
-  onLike: (post: McRealPost) => void;
-  onToggleLike: (post: McRealPost) => void;
+  onLike?: (post: McRealPost) => void;
+  onToggleLike?: (post: McRealPost) => void;
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -62,6 +62,7 @@ export function McRealLightbox({ post: initial, slot, onClose, onLike, onToggleL
   };
 
   const like = (point: Point) => {
+    if (!onLike) return;
     burst(point.x, point.y);
     onLike(post);
   };
@@ -162,21 +163,23 @@ export function McRealLightbox({ post: initial, slot, onClose, onLike, onToggleL
         </button>
       </div>
 
-      <div
-        className={cn("pointer-events-none absolute inset-x-0 bottom-0 flex justify-center transition-opacity", pull > 0 && "opacity-0")}
-        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}
-      >
-        <button
-          type="button"
-          onClick={() => onToggleLike(post)}
-          aria-pressed={liked}
-          aria-label={t("mcreal.vote.up")}
-          className="themed-radius pointer-events-auto flex items-center gap-2 bg-white/10 px-5 py-2.5 text-white backdrop-blur-md"
+      {onToggleLike && (
+        <div
+          className={cn("pointer-events-none absolute inset-x-0 bottom-0 flex justify-center transition-opacity", pull > 0 && "opacity-0")}
+          style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}
         >
-          <Icon icon={liked ? "solar:heart-bold" : "solar:heart-linear"} className={cn("h-7 w-7", liked && "text-red-500")} />
-          <McRealRollingNumber value={post.likes} className="fw-name-lg" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => onToggleLike(post)}
+            aria-pressed={liked}
+            aria-label={t("mcreal.vote.up")}
+            className="themed-radius pointer-events-auto flex items-center gap-2 bg-white/10 px-5 py-2.5 text-white backdrop-blur-md"
+          >
+            <Icon icon={liked ? "solar:heart-bold" : "solar:heart-linear"} className={cn("h-7 w-7", liked && "text-red-500")} />
+            <McRealRollingNumber value={post.likes} className="fw-name-lg" />
+          </button>
+        </div>
+      )}
     </div>,
     document.body,
   );

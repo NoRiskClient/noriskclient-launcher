@@ -17,6 +17,7 @@ import { accountDisplayName } from "../../lib/account";
 import { MOBILE_TAB_BAR_SPACE } from "../MobileTabBar";
 import { MobileSheet } from "../MobileSheet";
 import { glassSurface } from "../glass";
+import { PlayerProfile } from "../../components/friends/window/profile/PlayerProfile";
 import "../../components/friends/window/friends-window.css";
 
 export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
@@ -26,13 +27,40 @@ export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
   const removeAccount = useMinecraftAuthStore((s) => s.removeAccount);
   const openSettings = useSettingsModalStore((s) => s.open);
   const [choosingStatus, setChoosingStatus] = useState(false);
+  const [showingProfile, setShowingProfile] = useState(false);
+  const me = useFriendsStore((s) => s.currentUser);
+
+  if (showingProfile && activeAccount) {
+    return (
+      <div
+        className="fw-root h-full overflow-y-auto overflow-x-hidden overscroll-contain !border-0 !bg-transparent !bg-none"
+        style={{ paddingBottom: MOBILE_TAB_BAR_SPACE }}
+      >
+        <PlayerProfile
+          player={{
+            uuid: activeAccount.id,
+            username: accountDisplayName(activeAccount),
+            state: me?.state ?? "OFFLINE",
+            server: me?.server ?? null,
+          }}
+          onBack={() => setShowingProfile(false)}
+          heroTop="env(safe-area-inset-top)"
+        />
+      </div>
+    );
+  }
 
   return (
     <div
       className="fw-root h-full overflow-y-auto overflow-x-hidden overscroll-contain !border-0 !bg-transparent !bg-none pt-[env(safe-area-inset-top)]"
       style={{ paddingBottom: MOBILE_TAB_BAR_SPACE }}
     >
-      <ProfileHero accent={accent} onChooseStatus={() => setChoosingStatus(true)} onOpenFriends={onOpenFriends} />
+      <ProfileHero
+        accent={accent}
+        onChooseStatus={() => setChoosingStatus(true)}
+        onOpenFriends={onOpenFriends}
+        onOpenProfile={() => setShowingProfile(true)}
+      />
 
       <div className="space-y-5 px-4 pt-2">
         <AccountSwitcher accent={accent} />
@@ -63,10 +91,12 @@ function ProfileHero({
   accent,
   onChooseStatus,
   onOpenFriends,
+  onOpenProfile,
 }: {
   accent: string;
   onChooseStatus: () => void;
   onOpenFriends: () => void;
+  onOpenProfile: () => void;
 }) {
   const { t } = useTranslation();
   const activeAccount = useMinecraftAuthStore((s) => s.activeAccount);
@@ -84,9 +114,14 @@ function ProfileHero({
         className="pointer-events-none absolute left-1/2 top-2 h-56 w-56 -translate-x-1/2 blur-3xl"
         style={{ background: `radial-gradient(circle, ${withAlpha(accent, 0.55)}, transparent 70%)` }}
       />
-      <div className="themed-head relative overflow-hidden">
+      <button
+        type="button"
+        className="themed-head relative overflow-hidden"
+        onClick={onOpenProfile}
+        aria-label={t("mobile.me.open_profile")}
+      >
         <PlayerAvatar uuid={activeAccount.id} name={accountDisplayName(activeAccount)} size={104} />
-      </div>
+      </button>
       <h1 className="relative mt-4 font-minecraft text-3xl normal-case text-white">{accountDisplayName(activeAccount)}</h1>
 
       {status && (
