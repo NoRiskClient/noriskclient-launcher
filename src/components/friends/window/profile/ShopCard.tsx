@@ -8,6 +8,7 @@ import { useThemeStore } from "../../../../store/useThemeStore";
 import { glassSurface } from "../../../../mobile/glass";
 
 const SHOT_SIZE = 480;
+const REST_POSE = {};
 
 function useShowcaseShot(item: WishlistCard) {
   const showcase = showcaseFor(item.cosmeticType, item.pieces.length > 1);
@@ -23,6 +24,7 @@ function useShowcaseShot(item: WishlistCard) {
     textureUrl: MANNEQUIN_SKIN,
     cosmetics: worn,
     emote: null,
+    bones: REST_POSE,
     rotation: showcase.turn,
     fit: false,
     crop: false,
