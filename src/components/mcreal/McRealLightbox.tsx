@@ -45,7 +45,7 @@ export function McRealLightbox({ post: initial, slot, onClose, onLike, onToggleL
   const [pull, setPull] = useState(0);
   const [settling, setSettling] = useState(false);
   const [closing, setClosing] = useState(false);
-  const { bursts, burst } = useHeartBursts();
+  const { burstsRef, burst } = useHeartBursts();
   const height = window.innerHeight;
   const look = dismissLook(pull, height);
   const liked = post.myVote === true;
@@ -153,7 +153,7 @@ export function McRealLightbox({ post: initial, slot, onClose, onLike, onToggleL
         </div>
       </div>
 
-      <McRealHeartBursts bursts={bursts} />
+      <McRealHeartBursts ref={burstsRef} />
 
       <div
         className={cn("pointer-events-none absolute inset-x-0 top-0 flex justify-end px-4 transition-opacity", pull > 0 && "opacity-0")}

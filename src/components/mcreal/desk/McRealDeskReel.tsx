@@ -42,7 +42,7 @@ export function McRealDeskReel({ posts, index, onIndexChange, isOwn, locked, onL
   const pendingOpen = useRef<number | null>(null);
   const [taps] = useState(createDoubleTapTracker);
   const shownSlots = useRef(new Map<string, McRealImageSlot>());
-  const { bursts, burst } = useHeartBursts();
+  const { burstsRef, burst } = useHeartBursts();
   const last = posts.length - 1;
 
   const paint = useCallback(() => {
@@ -296,7 +296,7 @@ export function McRealDeskReel({ posts, index, onIndexChange, isOwn, locked, onL
           </div>
 
           <div className="pointer-events-none absolute inset-0 z-[1001]">
-            <McRealHeartBursts bursts={bursts} />
+            <McRealHeartBursts ref={burstsRef} />
           </div>
         </div>
 

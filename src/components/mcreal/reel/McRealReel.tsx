@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createDoubleTapTracker, DOUBLE_TAP_MS, isNearSlide, nearestSlide, shouldLoadMore, slidesInMotion, stackLook } from "../../../lib/mcreal-reel";
 import type { McRealImageSlot, McRealPost } from "../../../types/mcreal";
 import { McRealHeartBursts, useHeartBursts } from "./McRealHeartBursts";
 import { McRealSlide, type McRealSlideActions } from "./McRealSlide";
+
+const TAP_MOVE_PX = 10;
+const TAP_HOLD_MS = 350;
 
 interface McRealReelProps extends McRealSlideActions {
   posts: McRealPost[];
@@ -42,7 +45,7 @@ export function McRealReel({
   const pendingOpen = useRef<number | null>(null);
   const [taps] = useState(createDoubleTapTracker);
   const [index, setIndex] = useState(0);
-  const { bursts, burst } = useHeartBursts();
+  const { burstsRef, burst } = useHeartBursts();
   const shownSlots = useRef(new Map<string, McRealImageSlot>());
   const slideCount = posts.length + 1;
 
@@ -118,7 +121,22 @@ export function McRealReel({
     [],
   );
 
-  const onTap = (post: McRealPost, event: MouseEvent<HTMLDivElement>) => {
+  const pressStart = useRef<{ x: number; y: number; at: number } | null>(null);
+
+  const onPress = (event: PointerEvent<HTMLDivElement>) => {
+    pressStart.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+  };
+
+  const onRelease = (post: McRealPost, event: PointerEvent<HTMLDivElement>) => {
+    const start = pressStart.current;
+    pressStart.current = null;
+    if (!start || (event.target as HTMLElement).closest("button")) return;
+    const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+    if (moved > TAP_MOVE_PX || event.timeStamp - start.at > TAP_HOLD_MS) return;
+    onTap(post, event);
+  };
+
+  const onTap = (post: McRealPost, event: PointerEvent<HTMLDivElement>) => {
     if (locked(post)) return;
     const scroller = scrollerRef.current;
     if (!scroller) return;
@@ -160,7 +178,8 @@ export function McRealReel({
               slidesRef.current[slideIndex] = node;
             }}
             className="mcreal-slide sticky top-0 h-full w-full overflow-hidden"
-            onClick={(event) => onTap(post, event)}
+            onPointerDown={onPress}
+            onPointerUp={(event) => onRelease(post, event)}
           >
             <div className="mcreal-slide-body absolute inset-0">
               {isNearSlide(slideIndex, index) ? (
@@ -194,7 +213,7 @@ export function McRealReel({
         </div>
       </div>
 
-      <McRealHeartBursts bursts={bursts} />
+      <McRealHeartBursts ref={burstsRef} />
     </div>
   );
 }

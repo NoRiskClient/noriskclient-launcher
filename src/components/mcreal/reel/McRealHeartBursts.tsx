@@ -1,28 +1,38 @@
-import { useCallback, useState, type CSSProperties } from "react";
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@iconify/react";
 import { heartSparks } from "../../../lib/mcreal-reel";
 
-export interface McRealBurst {
+interface McRealBurst {
   id: number;
   x: number;
   y: number;
+}
+
+export interface HeartBurstsHandle {
+  burst: (x: number, y: number) => void;
 }
 
 const SPARKS = heartSparks(8, 70);
 const BURST_MS = 900;
 
 export function useHeartBursts() {
-  const [bursts, setBursts] = useState<McRealBurst[]>([]);
-  const burst = useCallback((x: number, y: number) => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const next = { id: performance.now(), x, y };
-    setBursts((all) => [...all, next]);
-    window.setTimeout(() => setBursts((all) => all.filter((b) => b.id !== next.id)), BURST_MS);
-  }, []);
-  return { bursts, burst };
+  const burstsRef = useRef<HeartBurstsHandle>(null);
+  const burst = useCallback((x: number, y: number) => burstsRef.current?.burst(x, y), []);
+  return { burstsRef, burst };
 }
 
-export function McRealHeartBursts({ bursts }: { bursts: McRealBurst[] }) {
+export const McRealHeartBursts = forwardRef<HeartBurstsHandle>(function McRealHeartBursts(_, ref) {
+  const [bursts, setBursts] = useState<McRealBurst[]>([]);
+
+  useImperativeHandle(ref, () => ({
+    burst: (x, y) => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const next = { id: performance.now(), x, y };
+      setBursts((all) => [...all, next]);
+      window.setTimeout(() => setBursts((all) => all.filter((b) => b.id !== next.id)), BURST_MS);
+    },
+  }));
+
   return (
     <>
       {bursts.map((burst) => (
@@ -37,10 +47,10 @@ export function McRealHeartBursts({ bursts }: { bursts: McRealBurst[] }) {
             </span>
           ))}
           <span className="mcreal-burst-heart absolute">
-            <Icon icon="solar:heart-bold" className="h-24 w-24 text-red-500 drop-shadow-[0_6px_18px_rgba(0,0,0,0.35)]" />
+            <Icon icon="solar:heart-bold" className="h-24 w-24 text-red-500" />
           </span>
         </span>
       ))}
     </>
   );
-}
+});
