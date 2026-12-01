@@ -156,6 +156,31 @@ fn resolve_profile_banner_path(
     }
 }
 
+fn game_executable(java_path: &Path) -> PathBuf {
+    let is_bundled_javaw = cfg!(windows)
+        && java_path.starts_with(crate::config::standard_meta_dir().join("java"))
+        && java_path
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("javaw.exe"));
+    if !is_bundled_javaw {
+        return java_path.to_path_buf();
+    }
+    let branded = java_path.with_file_name("NoRiskClient.exe");
+    let up_to_date = matches!(
+        (std::fs::metadata(java_path), std::fs::metadata(&branded)),
+        (Ok(source), Ok(copy)) if source.len() == copy.len()
+    );
+    if up_to_date || std::fs::copy(java_path, &branded).is_ok() {
+        return branded;
+    }
+    warn!(
+        "Could not create {}, launching with {}",
+        branded.display(),
+        java_path.display()
+    );
+    java_path.to_path_buf()
+}
+
 pub struct MinecraftLauncher {
     java_path: PathBuf,
     game_directory: PathBuf,
@@ -263,16 +288,17 @@ impl MinecraftLauncher {
 
         // 2. Java-Befehl initialisieren (mit wrapper support)
         let launcher_config = state.config_manager.get_config().await;
+        let java_executable = game_executable(&self.java_path);
         let mut command = match launcher_config.hooks.wrapper {
             Some(wrapper) => {
                 info!("Using wrapper command: {}", wrapper);
                 {
                     let mut it = Command::new(wrapper);
-                    it.arg(&self.java_path);
+                    it.arg(&java_executable);
                     it
                 }
             }
-            None => Command::new(&self.java_path),
+            None => Command::new(&java_executable),
         };
         command.current_dir(&self.game_directory);
 
