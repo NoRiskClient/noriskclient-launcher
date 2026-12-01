@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { Modal } from "../ui/Modal";
 import { SearchStyleInput } from "../ui/Input";
+import { useStreamerMode } from "../../store/streamer-mode-store";
 import { FieldLabel } from "../ui/SegmentedControl";
 import { Button } from "../ui/buttons/Button";
 import { PLAIN_TEXT } from "../ui/typography";
@@ -25,6 +26,7 @@ export function ServerDialog({
   onSave,
 }: ServerDialogProps) {
   const { t } = useTranslation();
+  const streamerMode = useStreamerMode();
   const [name, setName] = useState(initialName);
   const [address, setAddress] = useState(initialAddress);
   const [saving, setSaving] = useState(false);
@@ -107,6 +109,7 @@ export function ServerDialog({
           <SearchStyleInput
             icon="solar:server-bold"
             value={address}
+            type={streamerMode ? "password" : "text"}
             placeholder="play.example.com"
             onChange={(e) => setAddress(e.target.value)}
             autoFocus

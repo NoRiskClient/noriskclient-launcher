@@ -81,6 +81,7 @@ pub mod repair_utils; // Repair utilities for fixing profile issues
 pub mod resourcepack_utils; // ResourcePack-Utils für das Scannen und Verwalten von ResourcePacks
 pub mod security_utils; // Security utilities for masking sensitive data
 pub mod server_list;
+pub mod streaming_detect;
 pub mod server_ping; // Server-Ping-Modul für die Kommunikation mit Minecraft-Servern
 #[cfg(desktop)]
 pub mod shaderpack_utils; // ShaderPack-Utils für das Scannen und Verwalten von ShaderPacks

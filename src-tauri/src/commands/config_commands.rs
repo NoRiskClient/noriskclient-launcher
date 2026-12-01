@@ -52,6 +52,11 @@ pub async fn set_launcher_config(app: AppHandle, config: LauncherConfig) -> Resu
 }
 
 #[command]
+pub fn is_streaming_detected() -> bool {
+    crate::utils::streaming_detect::streaming_detected()
+}
+
+#[command]
 pub fn get_app_version(app_handle: AppHandle) -> Result<String> {
     Ok(app_handle.package_info().version.to_string())
 }

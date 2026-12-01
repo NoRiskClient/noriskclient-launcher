@@ -3290,5 +3290,12 @@
   "friends.rarity.exclusive": "विशेष",
   "settings.custom_background.import_failed": "यह तस्वीर पृष्ठभूमि के रूप में नहीं लगाई जा सकी।",
   "mcreal.comments.empty_title": "अभी कोई टिप्पणी नहीं",
-  "mcreal.comments.reply_placeholder": "{{name}} को जवाब…"
+  "mcreal.comments.reply_placeholder": "{{name}} को जवाब…",
+  "settings.streamer_mode": "स्ट्रीमर मोड",
+  "settings.streamer_mode.tooltip": "सर्वर पते और निजी फ़ोल्डर पथ छिपाता है। ऑटो इसे तब चालू करता है जब OBS या कोई अन्य स्ट्रीमिंग सॉफ़्टवेयर चल रहा हो।",
+  "settings.streamer_mode.detected": "स्ट्रीमिंग सॉफ़्टवेयर मिला।",
+  "settings.streamer_mode.off": "बंद",
+  "settings.streamer_mode.auto": "ऑटो",
+  "settings.streamer_mode.always": "हमेशा चालू",
+  "profiles.toast.joining_hidden_server": "🌐 सर्वर से जुड़ रहे हैं"
 }

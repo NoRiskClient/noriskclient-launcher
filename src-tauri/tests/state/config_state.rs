@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::state::config_state::LauncherConfig;
+use noriskclient_launcher_v3_lib::state::config_state::{LauncherConfig, StreamerMode};
 
 #[test]
 fn closing_quits_the_launcher_unless_someone_chose_the_tray() {
@@ -13,6 +13,28 @@ fn a_config_saved_before_the_tray_option_still_closes_for_real() {
     let loaded: LauncherConfig = serde_json::from_value(saved).unwrap();
 
     assert!(!loaded.close_to_tray);
+}
+
+#[test]
+fn streamer_mode_starts_on_auto_also_for_configs_saved_before_it_existed() {
+    assert_eq!(LauncherConfig::default().streamer_mode, StreamerMode::Auto);
+
+    let mut saved = serde_json::to_value(LauncherConfig::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("streamer_mode");
+    let loaded: LauncherConfig = serde_json::from_value(saved).unwrap();
+
+    assert_eq!(loaded.streamer_mode, StreamerMode::Auto);
+}
+
+#[test]
+fn streamer_mode_round_trips_as_the_names_the_frontend_uses() {
+    for (mode, name) in [(StreamerMode::Off, "off"), (StreamerMode::Auto, "auto"), (StreamerMode::Always, "always")] {
+        let mut config = LauncherConfig::default();
+        config.streamer_mode = mode;
+        let saved = serde_json::to_value(&config).unwrap();
+        assert_eq!(saved["streamer_mode"], name);
+        assert_eq!(serde_json::from_value::<LauncherConfig>(saved).unwrap().streamer_mode, mode);
+    }
 }
 
 fn migrated_config(legacy_args: serde_json::Value) -> LauncherConfig {

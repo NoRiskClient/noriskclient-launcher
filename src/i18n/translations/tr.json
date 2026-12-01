@@ -3278,5 +3278,12 @@
   "friends.rarity.exclusive": "Özel",
   "settings.custom_background.import_failed": "Bu görsel arka plan olarak kullanılamadı.",
   "mcreal.comments.empty_title": "Henüz yorum yok",
-  "mcreal.comments.reply_placeholder": "{{name}} adlı kişiye yanıt…"
+  "mcreal.comments.reply_placeholder": "{{name}} adlı kişiye yanıt…",
+  "settings.streamer_mode": "Yayıncı modu",
+  "settings.streamer_mode.tooltip": "Sunucu adreslerini ve kişisel klasör yollarını gizler. Otomatik, OBS veya başka bir yayın yazılımı çalışırken açar.",
+  "settings.streamer_mode.detected": "Yayın yazılımı algılandı.",
+  "settings.streamer_mode.off": "Kapalı",
+  "settings.streamer_mode.auto": "Otomatik",
+  "settings.streamer_mode.always": "Her zaman açık",
+  "profiles.toast.joining_hidden_server": "🌐 Sunucuya bağlanılıyor"
 }

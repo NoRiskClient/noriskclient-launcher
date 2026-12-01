@@ -23,4 +23,5 @@ mod preview_cache;
 mod screen_time;
 mod security_utils;
 mod server_list;
+mod streaming_detect;
 mod world_utils;

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
 import { Select } from "../../ui/Select";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
+import { SegmentedControl } from "../../ui/SegmentedControl";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { ColorPicker } from "../../ColorPicker";
 import { ColorPickerModal } from "../../modals/ColorPickerModal";
@@ -20,6 +21,8 @@ import { LANGUAGE_OPTIONS, type SupportedLanguage } from "../../../i18n";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { supportsClips } from "../../../utils/platform";
 import { useCapturePermissionsReady } from "../../../store/capture-permissions-store";
+import { useStreamerModeStore } from "../../../store/streamer-mode-store";
+import { STREAMER_MODE_SETTINGS, type StreamerModeSetting } from "../../../lib/streamer-mode";
 
 export function GeneralTab() {
   const { t } = useTranslation();
@@ -32,6 +35,12 @@ export function GeneralTab() {
   const clipPermissionsReady = useCapturePermissionsReady();
   const { isThemeActive } = useLauncherTheme();
   const isAccentColorDisabled = isThemeActive;
+  const streamingDetected = useStreamerModeStore((s) => s.detected);
+
+  const handleStreamerModeChange = (value: StreamerModeSetting) => {
+    if (!tempConfig) return;
+    setTempConfig({ ...tempConfig, streamer_mode: value });
+  };
 
   const canShowExperimental =
     usePermission(PERMISSION.EXPERIMENTAL_MODE) ||
@@ -208,6 +217,24 @@ export function GeneralTab() {
             />
           </SettingRow>
         )}
+        <SettingRow
+          label={t("settings.streamer_mode")}
+          description={
+            streamingDetected
+              ? `${t("settings.streamer_mode.tooltip")} ${t("settings.streamer_mode.detected")}`
+              : t("settings.streamer_mode.tooltip")
+          }
+          searchKeywords={kw("settings.streamer_mode", "streamer", "stream", "obs", "privacy", "datenschutz", "hide", "verstecken")}
+          disabled={saving}
+        >
+          <SegmentedControl
+            options={STREAMER_MODE_SETTINGS.map((value) => ({ value, label: t(`settings.streamer_mode.${value}`) }))}
+            value={tempConfig?.streamer_mode ?? "auto"}
+            onChange={handleStreamerModeChange}
+            disabled={saving}
+            ariaLabel={t("settings.streamer_mode")}
+          />
+        </SettingRow>
         {!isMobile && (
           <SettingRow
             label={t("settings.beta_updates")}

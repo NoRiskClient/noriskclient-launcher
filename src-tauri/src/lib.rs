@@ -150,7 +150,7 @@ use commands::file_command::{get_icons_for_archives, list_launcher_logs, open_fi
 use commands::file_command::{delete_file, list_all_mc_logs, list_crash_reports, list_process_logs};
 
 // Import config commands
-use commands::config_commands::{get_app_version, get_launcher_config, set_launcher_config};
+use commands::config_commands::{get_app_version, get_launcher_config, is_streaming_detected, set_launcher_config};
 use commands::legal_commands::{acknowledge_legal_documents, acknowledge_legal_notice, get_legal_status};
 #[cfg(desktop)]
 use tauri::{
@@ -376,6 +376,16 @@ pub fn run() {
 
                 #[cfg(desktop)]
                 tauri::async_runtime::spawn_blocking(utils::game_sessions::remove_stale);
+
+                #[cfg(desktop)]
+                {
+                    if let Ok(state) = state::state_manager::State::get().await {
+                        utils::streaming_detect::set_watching(
+                            state.config_manager.get_config().await.streamer_mode == state::config_state::StreamerMode::Auto,
+                        );
+                    }
+                    utils::streaming_detect::spawn(state_init_app_handle.clone());
+                }
 
                 tauri::async_runtime::spawn(async {
                     if let Err(e) =
@@ -737,6 +747,7 @@ pub fn run() {
             #[cfg(desktop)]
             export_profile,
             get_launcher_config,
+            is_streaming_detected,
             get_legal_status,
             acknowledge_legal_documents,
             acknowledge_legal_notice,

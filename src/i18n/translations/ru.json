@@ -3308,5 +3308,12 @@
   "friends.rarity.exclusive": "Эксклюзивный",
   "settings.custom_background.import_failed": "Не удалось использовать изображение как фон.",
   "mcreal.comments.empty_title": "Комментариев пока нет",
-  "mcreal.comments.reply_placeholder": "Ответ для {{name}}…"
+  "mcreal.comments.reply_placeholder": "Ответ для {{name}}…",
+  "settings.streamer_mode": "Режим стримера",
+  "settings.streamer_mode.tooltip": "Скрывает адреса серверов и пути к личным папкам. «Авто» включает его, пока запущен OBS или другая программа для стриминга.",
+  "settings.streamer_mode.detected": "Обнаружена программа для стриминга.",
+  "settings.streamer_mode.off": "Выкл.",
+  "settings.streamer_mode.auto": "Авто",
+  "settings.streamer_mode.always": "Всегда вкл.",
+  "profiles.toast.joining_hidden_server": "🌐 Подключение к серверу"
 }

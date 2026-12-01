@@ -391,6 +391,17 @@ pub struct LauncherConfig {
     pub clips: ClipConfig,
     #[serde(default)]
     pub log_level: LogLevel,
+    #[serde(default)]
+    pub streamer_mode: StreamerMode,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum StreamerMode {
+    Off,
+    #[default]
+    Auto,
+    Always,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -525,6 +536,7 @@ impl Default for LauncherConfig {
             pack_rollout_override: default_pack_rollout_override(),
             clips: ClipConfig::default(),
             log_level: LogLevel::default(),
+            streamer_mode: StreamerMode::default(),
         }
     }
 }
@@ -752,6 +764,7 @@ impl ConfigManager {
 
     #[allow(deprecated)]
     pub async fn set_config(&self, new_config: LauncherConfig) -> Result<()> {
+        crate::utils::streaming_detect::set_watching(new_config.streamer_mode == StreamerMode::Auto);
         let should_save = {
             let mut config = self.config.write().await;
             let current = &*config;
@@ -916,6 +929,7 @@ impl ConfigManager {
                         clips
                     },
                     log_level: new_config.log_level,
+                    streamer_mode: new_config.streamer_mode,
                 };
 
                 true

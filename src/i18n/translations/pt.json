@@ -3278,5 +3278,12 @@
   "friends.rarity.exclusive": "Exclusivo",
   "settings.custom_background.import_failed": "Não foi possível usar essa imagem como fundo.",
   "mcreal.comments.empty_title": "Ainda sem comentários",
-  "mcreal.comments.reply_placeholder": "Responder a {{name}}…"
+  "mcreal.comments.reply_placeholder": "Responder a {{name}}…",
+  "settings.streamer_mode": "Modo streamer",
+  "settings.streamer_mode.tooltip": "Oculta endereços de servidores e caminhos de pastas pessoais. Auto ativa-o enquanto o OBS ou outro software de streaming estiver aberto.",
+  "settings.streamer_mode.detected": "Software de streaming detetado.",
+  "settings.streamer_mode.off": "Desligado",
+  "settings.streamer_mode.auto": "Auto",
+  "settings.streamer_mode.always": "Sempre ligado",
+  "profiles.toast.joining_hidden_server": "🌐 Conectando ao servidor"
 }

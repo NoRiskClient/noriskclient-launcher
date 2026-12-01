@@ -3307,5 +3307,12 @@
   "friends.rarity.exclusive": "Ekskluzywny",
   "settings.custom_background.import_failed": "Nie udało się użyć tego obrazu jako tła.",
   "mcreal.comments.empty_title": "Brak komentarzy",
-  "mcreal.comments.reply_placeholder": "Odpowiedz {{name}}…"
+  "mcreal.comments.reply_placeholder": "Odpowiedz {{name}}…",
+  "settings.streamer_mode": "Tryb streamera",
+  "settings.streamer_mode.tooltip": "Ukrywa adresy serwerów i ścieżki do prywatnych folderów. Auto włącza go, gdy działa OBS lub inny program do streamowania.",
+  "settings.streamer_mode.detected": "Wykryto program do streamowania.",
+  "settings.streamer_mode.off": "Wyłączony",
+  "settings.streamer_mode.auto": "Auto",
+  "settings.streamer_mode.always": "Zawsze włączony",
+  "profiles.toast.joining_hidden_server": "🌐 Łączenie z serwerem"
 }
