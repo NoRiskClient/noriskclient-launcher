@@ -1,33 +1,44 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSkinPreview } from "../../../../hooks/useSkinPreview";
 import { toRendererCosmetic } from "../../../../lib/cosmetics/cosmeticRendererAssets";
-import { MANNEQUIN_SKIN, rarityColor, showcaseFor, WHOLE_SHOWCASE } from "../../../../lib/cosmetics/shop-showcase";
+import { MANNEQUIN_SKIN, rarityColor, showcaseFor } from "../../../../lib/cosmetics/shop-showcase";
 import type { WishlistCard } from "../../../../types/player-profile";
 
-function useShowcaseImage(item: WishlistCard) {
-  const showcase = showcaseFor(item.cosmeticType);
-  const cosmetic = item.cosmetic ? toRendererCosmetic(item.cosmetic) : null;
-  const { url } = useSkinPreview(!item.image && !!cosmetic, {
+const SHOT_SIZE = 480;
+
+function useShowcaseShot(item: WishlistCard) {
+  const showcase = showcaseFor(item.cosmeticType, item.pieces.length > 1);
+  const worn = useMemo(
+    () =>
+      item.cosmetics.map((dto) => {
+        const cosmetic = toRendererCosmetic(dto);
+        return { id: cosmetic.cosmeticId, type: cosmetic.type, urls: cosmetic.urls };
+      }),
+    [item.cosmetics],
+  );
+  const { url } = useSkinPreview(!item.image && worn.length > 0, {
     textureUrl: MANNEQUIN_SKIN,
-    cosmetics: cosmetic ? [{ id: cosmetic.cosmeticId, type: cosmetic.type, urls: cosmetic.urls }] : [],
+    cosmetics: worn,
     emote: null,
     rotation: showcase.turn,
-    fit: true,
-    crop: true,
-    width: 320,
-    height: 420,
+    fit: false,
+    crop: false,
+    width: SHOT_SIZE,
+    height: SHOT_SIZE,
     fallbackUrl: null,
   });
-  return { src: item.image ?? (url || null), showcase: item.image ? WHOLE_SHOWCASE : showcase };
+  return { src: item.image ?? (url || null), framed: !item.image, showcase };
 }
-
 
 export function ShopCard({ item }: { item: WishlistCard }) {
   const { t, i18n } = useTranslation();
   const rarity = item.rarity.toUpperCase();
   const color = rarityColor(rarity);
   const price = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "EUR" }).format(item.priceCents / 100);
-  const shot = useShowcaseImage(item);
+  const shot = useShowcaseShot(item);
+  const { originX, originY, zoom } = shot.showcase;
+
   return (
     <article
       className="themed-radius flex min-w-0 flex-col overflow-hidden border"
@@ -43,10 +54,17 @@ export function ShopCard({ item }: { item: WishlistCard }) {
             alt=""
             draggable={false}
             className="absolute inset-0 h-full w-full object-contain"
-            style={{ transform: `scale(${shot.showcase.zoom})`, transformOrigin: `50% ${shot.showcase.focusY}%` }}
+            style={
+              shot.framed
+                ? {
+                    transformOrigin: `${originX * 100}% ${originY * 100}%`,
+                    transform: `translate(${(0.5 - originX) * 100}%, ${(0.5 - originY) * 100}%) scale(${zoom})`,
+                  }
+                : undefined
+            }
           />
         ) : (
-          <span className="absolute inset-3 themed-radius animate-pulse bg-white/5" />
+          <span className="themed-radius absolute inset-3 animate-pulse bg-white/5" />
         )}
       </div>
       <div className="flex flex-col gap-1 px-3 pb-3 pt-2">

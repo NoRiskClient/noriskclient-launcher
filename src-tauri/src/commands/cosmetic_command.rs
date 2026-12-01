@@ -184,8 +184,13 @@ pub async fn get_wishlist(player_id: String) -> Result<Vec<WishlistEntry>, Comma
     let pack = state.cosmetic_pack_manager.get_or_load(PACK_ID).await.map_err(CommandError::from)?;
     let mut entries = Vec::with_capacity(cards.len());
     for card in cards {
-        let cosmetic = api_resolve_pack_cosmetic(PACK_ID, &pack, &card.id.to_string(), None).await;
-        entries.push(WishlistEntry { card, cosmetic });
+        let mut cosmetics = Vec::with_capacity(card.pieces.len());
+        for piece in &card.pieces {
+            if let Some(cosmetic) = api_resolve_pack_cosmetic(PACK_ID, &pack, &piece.to_string(), None).await {
+                cosmetics.push(cosmetic);
+            }
+        }
+        entries.push(WishlistEntry { card, cosmetics });
     }
     Ok(entries)
 }
@@ -194,6 +199,6 @@ pub async fn get_wishlist(player_id: String) -> Result<Vec<WishlistEntry>, Comma
 pub struct WishlistEntry {
     #[serde(flatten)]
     card: WishlistCard,
-    cosmetic: Option<ResolvedCosmeticDto>,
+    cosmetics: Vec<ResolvedCosmeticDto>,
 }
 

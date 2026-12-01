@@ -62,3 +62,20 @@ fn a_wished_item_the_shop_no_longer_sells_is_left_out() {
     let cards = WishlistCard::from_shop_page(&shop_page(), &[gone, wished()[1]], "https://api.norisk.gg").unwrap();
     assert_eq!(cards.len(), 1);
 }
+
+#[test]
+fn a_wished_bundle_is_shown_with_all_its_pieces() {
+    let bundle = "dcadb6af-4e08-4225-b38b-074e0b681e60";
+    let json = format!(
+        r#"{{"docs":[{{"id":"{bundle}","name":"Splash","category":"bundle","type":null,"rarity":"LEGENDARY","price":4200,"thumbnailUrl":null,"bundle":{{"items":["{HAT}","{WINGS}"]}}}}]}}"#
+    );
+    let wished = vec![Uuid::parse_str(bundle).unwrap()];
+    let cards = WishlistCard::from_shop_page(&json, &wished, "https://api.norisk.gg").unwrap();
+    assert_eq!(cards[0].pieces, vec![Uuid::parse_str(HAT).unwrap(), Uuid::parse_str(WINGS).unwrap()]);
+}
+
+#[test]
+fn a_wished_cosmetic_is_its_own_single_piece() {
+    let cards = WishlistCard::from_shop_page(&shop_page(), &wished(), "https://api.norisk.gg").unwrap();
+    assert_eq!(cards[1].pieces, vec![Uuid::parse_str(HAT).unwrap()]);
+}

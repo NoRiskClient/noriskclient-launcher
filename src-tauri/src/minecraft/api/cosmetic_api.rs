@@ -28,6 +28,14 @@ struct ShopProduct {
     price: i64,
     #[serde(default)]
     thumbnail_url: Option<String>,
+    #[serde(default)]
+    bundle: Option<ShopBundle>,
+}
+
+#[derive(Deserialize)]
+struct ShopBundle {
+    #[serde(default)]
+    items: Vec<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +52,7 @@ pub struct WishlistCard {
     pub rarity: String,
     pub price_cents: i64,
     pub image: Option<String>,
+    pub pieces: Vec<Uuid>,
 }
 
 impl WishlistCard {
@@ -55,6 +64,10 @@ impl WishlistCard {
             .iter()
             .filter_map(|id| products.remove(id))
             .map(|product| Self {
+                pieces: match product.bundle {
+                    Some(bundle) if !bundle.items.is_empty() => bundle.items,
+                    _ => vec![product.id],
+                },
                 id: product.id,
                 name: product.name,
                 cosmetic_type: product.cosmetic_type,

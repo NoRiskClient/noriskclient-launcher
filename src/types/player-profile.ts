@@ -17,5 +17,6 @@ export interface WishlistCard {
   rarity: string;
   priceCents: number;
   image: string | null;
-  cosmetic: ResolvedCosmeticDto | null;
+  pieces: string[];
+  cosmetics: ResolvedCosmeticDto[];
 }
