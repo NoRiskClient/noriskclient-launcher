@@ -101,6 +101,8 @@
   "settings.border_radius.tooltip": "Ajuste o arredondamento dos cantos de todos os elementos da interface. 0px é quadrado (estilo Minecraft), valores maiores tornam os cantos mais arredondados.",
   "settings.theme.title": "Tema",
   "settings.theme.description": "Selecione um tema para personalizar a aparência do seu launcher",
+  "settings.theme.locked": "Bloqueado",
+  "settings.theme.locked_tooltip": "Desbloqueie este tema em um evento, como o calendário do Advento",
   "settings.background.title": "Efeito de Fundo",
   "settings.background.description": "Escolha um efeito de fundo para o launcher",
   "settings.background.animations": "Animações",

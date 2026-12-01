@@ -8,10 +8,9 @@ export function useLauncherTheme() {
   
   const {
     selectedThemeId,
-    openedAdventDoors,
     originalAccentColor,
     selectTheme,
-    markAdventDoorOpened,
+    refreshOwnedThemes,
     isThemeUnlocked,
     setOriginalAccentColor,
     getSelectedTheme,
@@ -70,11 +69,10 @@ export function useLauncherTheme() {
   return {
     selectedThemeId,
     selectedTheme: getSelectedTheme(),
-    openedAdventDoors,
     isThemeActive: selectedThemeId !== null,
     themes: LAUNCHER_THEMES,
     toggleTheme,
-    markAdventDoorOpened,
+    refreshOwnedThemes,
     isThemeUnlocked,
   };
 }

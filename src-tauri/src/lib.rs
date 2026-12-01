@@ -717,6 +717,7 @@ pub async fn run() {
             commands::nrc_commands::reset_mobile_app_token,
             commands::nrc_commands::get_advent_calendar_command,
             commands::nrc_commands::claim_advent_calendar_day_command,
+            commands::nrc_commands::get_owned_themes_command,
             commands::nrc_commands::get_unique_players_24h_command,
             commands::nrc_commands::get_referral_info,
             commands::nrc_commands::get_notifications,

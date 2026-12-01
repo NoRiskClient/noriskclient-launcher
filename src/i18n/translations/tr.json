@@ -101,6 +101,8 @@
   "settings.border_radius.tooltip": "Tüm arayüz öğelerinin köşe yuvarlaklığını ayarlayın. 0px kare (Minecraft tarzı), daha yüksek değerler köşeleri daha yuvarlak yapar.",
   "settings.theme.title": "Tema",
   "settings.theme.description": "Başlatıcınızın görünümünü özelleştirmek için bir tema seçin",
+  "settings.theme.locked": "Kilitli",
+  "settings.theme.locked_tooltip": "Bu temanın kilidini bir etkinlikte açın, örneğin advent takviminde",
   "settings.background.title": "Arka Plan Efekti",
   "settings.background.description": "Başlatıcı için bir arka plan efekti seçin",
   "settings.background.animations": "Animasyonlar",

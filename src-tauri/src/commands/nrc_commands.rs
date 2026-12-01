@@ -536,6 +536,20 @@ pub async fn claim_advent_calendar_day_command(tag: u32) -> Result<AdventCalenda
     Ok(NoRiskApi::claim_advent_calendar_day(&token, tag, &account_id_str, is_experimental).await?)
 }
 
+/// The launcher themes the active account owns. No account, no themes.
+#[tauri::command]
+pub async fn get_owned_themes_command() -> Result<Vec<String>, CommandError> {
+    let state = State::get().await?;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
+
+    let Some(account) = state.minecraft_account_manager_v2.get_active_account().await? else {
+        return Ok(Vec::new());
+    };
+    let token = account.norisk_credentials.get_token_for_mode(is_experimental)?;
+
+    Ok(NoRiskApi::get_owned_themes(&token, is_experimental).await?)
+}
+
 /// Get information about a referral code.
 /// This is a public endpoint that doesn't require authentication.
 /// Used to display referrer info in the UI before login.

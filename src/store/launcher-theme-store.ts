@@ -1,16 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AccentColor } from "./useThemeStore";
+import { getOwnedThemes } from "../services/nrc-service";
 
 export interface LauncherTheme {
   id: string;
   name: string;
   accentColor: AccentColor;
   backgroundImage?: string; // Path to background image (only for play screen)
-  unlockRequirement?: {
-    type: "advent-door";
-    day: number;
-  };
 }
 
 export const LAUNCHER_THEMES: Record<string, LauncherTheme> = {
@@ -27,23 +24,19 @@ export const LAUNCHER_THEMES: Record<string, LauncherTheme> = {
       isCustom: true,
     },
     backgroundImage: "/themes/christmas_theme.png",
-    unlockRequirement: {
-      type: "advent-door",
-      day: 2,
-    },
   },
 };
 
 interface LauncherThemeState {
   // Currently selected theme (null means no theme, use custom accent color)
   selectedThemeId: string | null;
-  // Track which advent calendar doors have been opened (persisted)
-  openedAdventDoors: number[];
+  // Themes the active account owns, as the backend last said (kept for offline starts)
+  ownedThemeIds: string[];
   // Original accent color before theme was applied (to restore when deselecting)
   originalAccentColor: AccentColor | null;
   // Actions
   selectTheme: (themeId: string | null) => void;
-  markAdventDoorOpened: (day: number) => void;
+  refreshOwnedThemes: () => Promise<void>;
   isThemeUnlocked: (themeId: string) => boolean;
   setOriginalAccentColor: (color: AccentColor | null) => void;
   getSelectedTheme: () => LauncherTheme | null;
@@ -53,39 +46,23 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
   persist(
     (set, get) => ({
       selectedThemeId: null,
-      openedAdventDoors: [],
+      ownedThemeIds: [],
       originalAccentColor: null,
 
       selectTheme: (themeId: string | null) => {
         set({ selectedThemeId: themeId });
       },
 
-      markAdventDoorOpened: (day: number) => {
-        set((state) => {
-          if (state.openedAdventDoors.includes(day)) {
-            return state;
-          }
-          return {
-            openedAdventDoors: [...state.openedAdventDoors, day].sort((a, b) => a - b),
-          };
-        });
-      },
-
-      isThemeUnlocked: (themeId: string) => {
-        const theme = LAUNCHER_THEMES[themeId];
-        if (!theme) return false;
-
-        // No unlock requirement means it's always unlocked
-        if (!theme.unlockRequirement) return true;
-
-        const { openedAdventDoors } = get();
-
-        if (theme.unlockRequirement.type === "advent-door") {
-          return openedAdventDoors.includes(theme.unlockRequirement.day);
+      refreshOwnedThemes: async () => {
+        try {
+          set({ ownedThemeIds: await getOwnedThemes() });
+        } catch (error) {
+          console.error("[LauncherTheme] Could not load owned themes:", error);
         }
-
-        return false;
       },
+
+      isThemeUnlocked: (themeId: string) =>
+        themeId in LAUNCHER_THEMES && get().ownedThemeIds.includes(themeId),
 
       setOriginalAccentColor: (color: AccentColor | null) => {
         set({ originalAccentColor: color });
@@ -99,7 +76,11 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
     }),
     {
       name: "launcher-theme-storage",
+      partialize: ({ selectedThemeId, ownedThemeIds, originalAccentColor }) => ({
+        selectedThemeId,
+        ownedThemeIds,
+        originalAccentColor,
+      }),
     }
   )
 );
-

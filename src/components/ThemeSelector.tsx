@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { cn } from "../lib/utils";
 import { useLauncherTheme } from "../hooks/useLauncherTheme";
@@ -11,6 +12,7 @@ interface ThemeSelectorProps {
 }
 
 export function ThemeSelector({ disabled }: ThemeSelectorProps) {
+  const { t } = useTranslation();
   const [debugFlag, setDebugFlag] = useState(false);
   const { selectedThemeId, toggleTheme, isThemeUnlocked } = useLauncherTheme();
   const themes = Object.values(LAUNCHER_THEMES);
@@ -78,11 +80,9 @@ export function ThemeSelector({ disabled }: ThemeSelectorProps) {
               >
                 {theme.name}
               </span>
-              {(!debugFlag && !isThemeUnlocked(theme.id)) && theme.unlockRequirement && (
+              {(!debugFlag && !isThemeUnlocked(theme.id)) && (
                 <span className="text-xs text-white/40 font-minecraft">
-                  {theme.unlockRequirement.type === "advent-door" && (
-                    <>Unlock: Open door {theme.unlockRequirement.day}</>
-                  )}
+                  {t("settings.theme.locked")}
                 </span>
               )}
             </div>
@@ -105,7 +105,7 @@ export function ThemeSelector({ disabled }: ThemeSelectorProps) {
           return (
             <SimpleTooltip
               key={theme.id}
-              content={`Open advent calendar door ${theme.unlockRequirement?.day} to unlock this theme`}
+              content={t("settings.theme.locked_tooltip")}
             >
               {button}
             </SimpleTooltip>

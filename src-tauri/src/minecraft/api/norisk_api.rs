@@ -532,6 +532,17 @@ impl NoRiskApi {
             .await
     }
 
+    /// The launcher themes the account owns, by id. The backend decides; the launcher only unlocks these.
+    pub async fn get_owned_themes(norisk_token: &str, is_experimental: bool) -> Result<Vec<String>> {
+        let url = format!("{}/core/user/themes", Self::get_api_base(is_experimental));
+        trace!("[NoRisk API] Full URL: {}", url);
+
+        nrc_get(url)
+            .bearer(norisk_token)
+            .json::<Vec<String>>("NoRisk owned themes")
+            .await
+    }
+
     /// Fetches the advent calendar data from the NoRisk API.
     pub async fn get_advent_calendar(
         norisk_token: &str,

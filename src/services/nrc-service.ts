@@ -249,6 +249,13 @@ export const claimAdventCalendarDay = (tag: number): Promise<AdventCalendarDay> 
 };
 
 /**
+ * The launcher themes the active account owns, by id. Empty without an account.
+ */
+export const getOwnedThemes = (): Promise<string[]> => {
+  return invoke('get_owned_themes_command');
+};
+
+/**
  * Fetches all notifications for the current user.
  *
  * @returns A promise that resolves to an array of UserNotification objects.
