@@ -3276,5 +3276,7 @@
   "friends.rarity.epic": "Épique",
   "friends.rarity.legendary": "Légendaire",
   "friends.rarity.exclusive": "Exclusif",
-  "settings.custom_background.import_failed": "Impossible d'utiliser cette image comme arrière-plan."
+  "settings.custom_background.import_failed": "Impossible d'utiliser cette image comme arrière-plan.",
+  "mcreal.comments.empty_title": "Pas encore de commentaires",
+  "mcreal.comments.reply_placeholder": "Répondre à {{name}}…"
 }

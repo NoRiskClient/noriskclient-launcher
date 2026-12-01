@@ -3305,5 +3305,7 @@
   "friends.rarity.epic": "Epicki",
   "friends.rarity.legendary": "Legendarny",
   "friends.rarity.exclusive": "Ekskluzywny",
-  "settings.custom_background.import_failed": "Nie udało się użyć tego obrazu jako tła."
+  "settings.custom_background.import_failed": "Nie udało się użyć tego obrazu jako tła.",
+  "mcreal.comments.empty_title": "Brak komentarzy",
+  "mcreal.comments.reply_placeholder": "Odpowiedz {{name}}…"
 }

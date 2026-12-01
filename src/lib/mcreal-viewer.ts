@@ -1,8 +1,4 @@
 const MAX_ZOOM = 4;
-const DISMISS_DISTANCE = 0.22;
-const DISMISS_FLICK = 0.6;
-const FADE_DISTANCE = 0.5;
-const SHRINK = 0.15;
 
 interface Point {
   x: number;
@@ -25,13 +21,6 @@ export function clampPan(pan: Point, scale: number, box: Size): Point {
   return { x: clamp(pan.x, -maxX, maxX) + 0, y: clamp(pan.y, -maxY, maxY) + 0 };
 }
 
-export function dismissLook(pull: number, height: number): { backdrop: number; scale: number } {
-  const progress = height > 0 ? clamp(pull / (height * FADE_DISTANCE), 0, 1) : 0;
-  return { backdrop: 1 - progress, scale: 1 - SHRINK * progress };
-}
-
-export const shouldDismiss = (pull: number, velocity: number, height: number) =>
-  pull > 0 && (pull > height * DISMISS_DISTANCE || velocity > DISMISS_FLICK);
 
 const SNAP_BACK_BELOW = 1.15;
 

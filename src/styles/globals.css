@@ -762,6 +762,22 @@ html.no-backdrop-blur .glass-scrim {
   }
 }
 
+@keyframes mcreal-heart-pop {
+  0% { transform: scale(0.6); }
+  45% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+.mcreal-heart-pop {
+  animation: mcreal-heart-pop 320ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcreal-heart-pop {
+    animation: none;
+  }
+}
+
 .keyboard-lift {
   transform: translate3d(0, var(--keyboard-lift, 0px), 0);
   transition: var(--keyboard-motion, none);

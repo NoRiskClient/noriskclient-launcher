@@ -3276,5 +3276,7 @@
   "friends.rarity.epic": "Épico",
   "friends.rarity.legendary": "Legendario",
   "friends.rarity.exclusive": "Exclusivo",
-  "settings.custom_background.import_failed": "No se pudo usar esa imagen como fondo."
+  "settings.custom_background.import_failed": "No se pudo usar esa imagen como fondo.",
+  "mcreal.comments.empty_title": "Aún no hay comentarios",
+  "mcreal.comments.reply_placeholder": "Responder a {{name}}…"
 }

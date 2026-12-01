@@ -3288,5 +3288,7 @@
   "friends.rarity.epic": "महाकाव्य",
   "friends.rarity.legendary": "पौराणिक",
   "friends.rarity.exclusive": "विशेष",
-  "settings.custom_background.import_failed": "यह तस्वीर पृष्ठभूमि के रूप में नहीं लगाई जा सकी।"
+  "settings.custom_background.import_failed": "यह तस्वीर पृष्ठभूमि के रूप में नहीं लगाई जा सकी।",
+  "mcreal.comments.empty_title": "अभी कोई टिप्पणी नहीं",
+  "mcreal.comments.reply_placeholder": "{{name}} को जवाब…"
 }

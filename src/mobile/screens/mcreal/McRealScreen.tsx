@@ -9,6 +9,7 @@ import { McRealNotice } from "../../../components/mcreal/McRealNotice";
 import { McRealReportForm } from "../../../components/mcreal/McRealReportForm";
 import { useMcRealFeedController } from "../../../components/mcreal/useMcRealFeedController";
 import { MobileSheet } from "../../MobileSheet";
+import { SheetAction } from "../../SheetAction";
 import { MOBILE_TAB_BAR_SPACE } from "../../MobileTabBar";
 import "../../../components/friends/window/friends-window.css";
 
@@ -155,22 +156,22 @@ export function McRealScreen() {
       {actionsFor && (
         <MobileSheet title={t("mcreal.post.more")} onClose={() => setActionsFor(null)}>
           {isOwn(actionsFor) ? (
-            <button type="button" className="fw-btn w-full justify-center !text-red-400" onClick={() => void confirmDeletePost(actionsFor)}>
-              <Icon icon="solar:trash-bin-trash-bold" className="h-5 w-5" />
-              {t("mcreal.post.delete")}
-            </button>
+            <SheetAction
+              icon="solar:trash-bin-trash-bold"
+              label={t("mcreal.post.delete")}
+              danger
+              onClick={() => void confirmDeletePost(actionsFor)}
+            />
           ) : (
-            <button
-              type="button"
-              className="fw-btn w-full justify-center"
+            <SheetAction
+              icon="solar:flag-bold"
+              label={t("mcreal.report.action")}
+              danger
               onClick={() => {
                 setReportFor({ post: actionsFor, comment: null });
                 setActionsFor(null);
               }}
-            >
-              <Icon icon="solar:flag-bold" className="h-5 w-5" />
-              {t("mcreal.report.action")}
-            </button>
+            />
           )}
         </MobileSheet>
       )}

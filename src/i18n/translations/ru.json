@@ -3306,5 +3306,7 @@
   "friends.rarity.epic": "Эпический",
   "friends.rarity.legendary": "Легендарный",
   "friends.rarity.exclusive": "Эксклюзивный",
-  "settings.custom_background.import_failed": "Не удалось использовать изображение как фон."
+  "settings.custom_background.import_failed": "Не удалось использовать изображение как фон.",
+  "mcreal.comments.empty_title": "Комментариев пока нет",
+  "mcreal.comments.reply_placeholder": "Ответ для {{name}}…"
 }

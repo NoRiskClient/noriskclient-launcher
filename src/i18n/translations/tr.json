@@ -3276,5 +3276,7 @@
   "friends.rarity.epic": "Destansı",
   "friends.rarity.legendary": "Efsanevi",
   "friends.rarity.exclusive": "Özel",
-  "settings.custom_background.import_failed": "Bu görsel arka plan olarak kullanılamadı."
+  "settings.custom_background.import_failed": "Bu görsel arka plan olarak kullanılamadı.",
+  "mcreal.comments.empty_title": "Henüz yorum yok",
+  "mcreal.comments.reply_placeholder": "{{name}} adlı kişiye yanıt…"
 }
