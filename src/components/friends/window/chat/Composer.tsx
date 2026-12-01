@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@iconify/react";
+import { isMobile } from "../../../../lib/platform";
 import { useTranslation } from "react-i18next";
 
 const COMPOSER_MAX_PX = 140;
@@ -26,7 +27,7 @@ export function Composer({
   }, [value]);
 
   useEffect(() => {
-    if (!disabled) ref.current?.focus();
+    if (!disabled && !isMobile) ref.current?.focus();
   }, [disabled, friendName]);
 
   const submit = async () => {

@@ -50,9 +50,14 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const markChatRead = useChatStore((s) => s.markChatRead);
   const setLatestMessage = useChatStore((s) => s.setLatestMessage);
 
-  const [chat, setChat] = useState<ChatInfo | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [seed] = useState(() => {
+    const known = findPrivateChat(useChatStore.getState().chats, friendUuid);
+    const cached = known ? loadedMessages.get(known._id) : undefined;
+    return cached && known ? { chat: known, messages: cached } : null;
+  });
+  const [chat, setChat] = useState<ChatInfo | null>(seed?.chat ?? null);
+  const [messages, setMessages] = useState<ChatMessage[]>(seed?.messages ?? []);
+  const [loading, setLoading] = useState(!seed);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
