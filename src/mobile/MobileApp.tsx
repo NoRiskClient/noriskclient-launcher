@@ -48,15 +48,11 @@ function SignedInApp({ tab, setTab }: { tab: MobileTab; setTab: (tab: MobileTab)
         {tab === "home" && <HomeScreen />}
         {tab === "mcreal" && <McRealScreen />}
         {tab === "friends" && (
-          <FriendsScreen
-            refreshing={refreshing}
-            onRetry={() => void refreshAll({ manual: true })}
-            bottomInset={hideTabBar ? "env(safe-area-inset-bottom)" : "0px"}
-          />
+          <FriendsScreen refreshing={refreshing} onRetry={() => void refreshAll({ manual: true })} />
         )}
         {tab === "me" && <MeScreen onOpenFriends={() => setTab("friends")} />}
       </main>
-      {!hideTabBar && <MobileTabBar active={tab} onSelect={setTab} badges={{ friends: unreadChats + pendingRequests }} />}
+      <MobileTabBar active={tab} onSelect={setTab} badges={{ friends: unreadChats + pendingRequests }} pushedAway={hideTabBar} />
       <SettingsModal />
     </>
   );

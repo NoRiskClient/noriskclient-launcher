@@ -21,9 +21,10 @@ interface MobileTabBarProps {
   active: MobileTab;
   onSelect: (tab: MobileTab) => void;
   badges?: Partial<Record<MobileTab, number>>;
+  pushedAway?: boolean;
 }
 
-export function MobileTabBar({ active, onSelect, badges = {} }: MobileTabBarProps) {
+export function MobileTabBar({ active, onSelect, badges = {}, pushedAway = false }: MobileTabBarProps) {
   const { t } = useTranslation();
   const accent = useThemeStore((s) => s.accentColor.value);
 
@@ -35,7 +36,13 @@ export function MobileTabBar({ active, onSelect, badges = {} }: MobileTabBarProp
   return (
     <nav
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-6"
-      style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 6px)" }}
+      style={{
+        paddingBottom: "calc(env(safe-area-inset-bottom) + 6px)",
+        transform: pushedAway ? "translate3d(-28%, 0, 0)" : "none",
+        opacity: pushedAway ? 0 : 1,
+        visibility: pushedAway ? "hidden" : "visible",
+        transition: `transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 240ms ease, visibility 0s linear ${pushedAway ? "320ms" : "0s"}`,
+      }}
     >
       <div
         className="themed-radius pointer-events-auto flex w-full max-w-xs items-center gap-1 p-1.5 backdrop-blur-2xl backdrop-saturate-150"
