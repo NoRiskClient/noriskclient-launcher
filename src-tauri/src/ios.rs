@@ -12,11 +12,26 @@ pub fn prepare_webviews_for_app_layout<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.with_webview(|webview| unsafe {
             let view = &*webview.inner().cast::<AnyObject>();
             let scroll: &AnyObject = msg_send![view, scrollView];
+            paint_behind_page_dark(view, scroll);
             let _: () = msg_send![scroll, setContentInsetAdjustmentBehavior: INSET_ADJUSTMENT_NEVER];
             let _: () = msg_send![scroll, setScrollEnabled: false];
             let _: () = msg_send![scroll, setBounces: false];
             let _: () = msg_send![view, setAllowsBackForwardNavigationGestures: true];
         });
+    }
+}
+
+unsafe fn paint_behind_page_dark(view: &AnyObject, scroll: &AnyObject) {
+    let Some(ui_color) = AnyClass::get(c"UIColor") else {
+        return;
+    };
+    let black: *mut AnyObject = msg_send![ui_color, blackColor];
+    let _: () = msg_send![view, setOpaque: false];
+    let _: () = msg_send![view, setBackgroundColor: black];
+    let _: () = msg_send![scroll, setBackgroundColor: black];
+    let responds: bool = msg_send![view, respondsToSelector: sel!(setUnderPageBackgroundColor:)];
+    if responds {
+        let _: () = msg_send![view, setUnderPageBackgroundColor: black];
     }
 }
 
