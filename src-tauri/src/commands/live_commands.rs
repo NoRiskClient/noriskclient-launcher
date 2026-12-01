@@ -16,7 +16,7 @@ pub async fn disconnect_live() -> Result<(), CommandError> {
 
 #[tauri::command]
 pub async fn is_live_connected() -> Result<bool, CommandError> {
-    Ok(State::get().await?.live.is_connected())
+    Ok(State::get().await?.live.is_connected().await)
 }
 
 #[tauri::command(rename_all = "camelCase")]

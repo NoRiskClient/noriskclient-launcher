@@ -45,6 +45,10 @@ interface FriendRequestPayload {
   }>;
 }
 
+let liveCalls: Promise<unknown> = Promise.resolve();
+const inOrder = (command: "connect_live" | "disconnect_live") =>
+  (liveCalls = liveCalls.then(() => invoke(command)).catch((e) => console.warn(`[Live] ${command} failed`, e)));
+
 export function useLiveConnection(accountId: string | null | undefined) {
   useEffect(() => {
     if (!accountId) return;
@@ -147,12 +151,12 @@ export function useLiveConnection(accountId: string | null | undefined) {
       }
     );
 
-    invoke("connect_live").catch((e) => console.warn("[Live] connect failed", e));
+    void inOrder("connect_live");
 
     return () => {
       stopped = true;
       unlisteners.forEach((unlisten) => unlisten());
-      void invoke("disconnect_live").catch(() => {});
+      void inOrder("disconnect_live");
       useFriendsStore.getState().setLiveConnected(false);
     };
   }, [accountId]);

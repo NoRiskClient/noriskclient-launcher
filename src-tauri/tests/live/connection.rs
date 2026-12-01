@@ -119,7 +119,7 @@ async fn the_token_travels_as_a_bearer_header_and_events_reach_the_app() {
         _ => panic!("expected a connection"),
     }
     eventually(|| recorded.has("live:connected") && recorded.has("chat:message_received")).await;
-    assert!(live.is_connected());
+    assert!(live.is_connected().await);
 }
 
 #[tokio::test]
@@ -161,23 +161,88 @@ async fn an_expired_token_reconnects_right_away_with_a_fresh_one() {
 }
 
 #[tokio::test]
-async fn disconnecting_closes_the_socket_and_tells_the_app() {
+async fn disconnecting_closes_the_socket() {
     let (address, mut gateway) = fake_gateway(|_| vec![]).await;
-    let recorded = Recorded::default();
     let live = LiveConnection::default();
-    live.connect(recorded.clone(), access(Some(address))).await.unwrap();
+    live.connect(Recorded::default(), access(Some(address))).await.unwrap();
     let _ = next(&mut gateway).await;
 
     live.disconnect().await;
 
     assert!(matches!(next(&mut gateway).await, Seen::Closed));
-    eventually(|| recorded.has("live:disconnected")).await;
-    assert!(!live.is_connected());
+    assert!(!live.is_connected().await);
 }
 
 #[tokio::test]
 async fn without_a_target_nothing_connects() {
     let live = LiveConnection::default();
     assert!(!live.connect(Recorded::default(), access(None)).await.unwrap());
-    assert!(!live.is_connected());
+    assert!(!live.is_connected().await);
+}
+
+#[tokio::test]
+async fn switching_accounts_moves_the_connection_to_the_new_account() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let live = LiveConnection::default();
+    live.connect(Recorded::default(), access(Some(format!("{address}&account=a")))).await.unwrap();
+    assert!(matches!(next(&mut gateway).await, Seen::Connected(_)));
+
+    let second = Arc::new(Access { address: Some(format!("{address}&account=b")), asked: AtomicUsize::new(7) });
+    live.connect(Recorded::default(), second).await.unwrap();
+
+    let mut saw_old_closed = false;
+    let mut saw_new = false;
+    while !(saw_old_closed && saw_new) {
+        match next(&mut gateway).await {
+            Seen::Closed => saw_old_closed = true,
+            Seen::Connected(header) => {
+                assert_eq!(header, "Bearer token-7");
+                saw_new = true;
+            }
+            Seen::Frame(_) => {}
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_old_account_no_longer_reaches_the_app_after_a_switch() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let old = Recorded::default();
+    let live = LiveConnection::default();
+    live.connect(old.clone(), access(Some(format!("{address}&account=a")))).await.unwrap();
+    let _ = next(&mut gateway).await;
+    eventually(|| old.has("live:connected")).await;
+
+    live.connect(Recorded::default(), access(Some(format!("{address}&account=b")))).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    assert!(!old.has("live:disconnected"));
+}
+
+#[tokio::test]
+async fn connecting_again_with_the_same_account_keeps_the_socket() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let live = LiveConnection::default();
+    let same = access(Some(address));
+    live.connect(Recorded::default(), same.clone()).await.unwrap();
+    let _ = next(&mut gateway).await;
+
+    live.connect(Recorded::default(), same).await.unwrap();
+
+    assert!(tokio::time::timeout(Duration::from_millis(300), gateway.recv()).await.is_err());
+}
+
+#[tokio::test]
+async fn leaving_experimental_mode_drops_the_connection_and_tells_the_app() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let live = LiveConnection::default();
+    live.connect(Recorded::default(), access(Some(address))).await.unwrap();
+    let _ = next(&mut gateway).await;
+
+    let app = Recorded::default();
+    assert!(!live.connect(app.clone(), access(None)).await.unwrap());
+
+    assert!(matches!(next(&mut gateway).await, Seen::Closed));
+    assert!(app.has("live:disconnected"));
+    assert!(!live.is_connected().await);
 }

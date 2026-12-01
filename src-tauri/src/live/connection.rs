@@ -4,7 +4,7 @@ use futures_util::{SinkExt, StreamExt};
 use log::{info, warn};
 use serde_json::Value;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
@@ -40,40 +40,72 @@ enum Ended {
     Dropped,
 }
 
+struct Session {
+    url: String,
+    commands: mpsc::Sender<Command>,
+    connected: Arc<AtomicBool>,
+}
+
+struct Current<E> {
+    events: E,
+    generation: Arc<AtomicU64>,
+    mine: u64,
+}
+
+impl<E: LiveEvents> Current<E> {
+    fn emit(&self, event: &str, payload: Value) {
+        if self.generation.load(Ordering::SeqCst) == self.mine {
+            self.events.emit(event, payload);
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct LiveConnection {
-    connected: Arc<AtomicBool>,
-    commands: Mutex<Option<mpsc::Sender<Command>>>,
+    generation: Arc<AtomicU64>,
+    session: Mutex<Option<Session>>,
 }
 
 impl LiveConnection {
-    pub fn is_connected(&self) -> bool {
-        self.connected.load(Ordering::Relaxed)
+    pub async fn is_connected(&self) -> bool {
+        self.session.lock().await.as_ref().is_some_and(|session| session.connected.load(Ordering::Relaxed))
     }
 
     pub async fn connect(&self, events: impl LiveEvents, access: Arc<impl LiveAccess>) -> Result<bool> {
-        let mut commands = self.commands.lock().await;
-        if commands.as_ref().is_some_and(|sender| !sender.is_closed()) {
-            return Ok(true);
+        let mut session = self.session.lock().await;
+        let target = access.target(false).await?;
+        if let (Some(running), Some(target)) = (session.as_ref(), target.as_ref()) {
+            if running.url == target.url && !running.commands.is_closed() {
+                return Ok(true);
+            }
         }
-        let Some(target) = access.target(false).await? else {
+        if let Some(old) = session.take() {
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            let _ = old.commands.send(Command::Disconnect).await;
+            events.emit("live:disconnected", Value::Null);
+        }
+        let Some(target) = target else {
             return Ok(false);
         };
-        let (sender, receiver) = mpsc::channel(32);
-        *commands = Some(sender);
-        tokio::spawn(run(events, access, target, self.connected.clone(), receiver));
+        let (commands, receiver) = mpsc::channel(32);
+        let connected = Arc::new(AtomicBool::new(false));
+        let current = Current { events, generation: self.generation.clone(), mine: self.generation.load(Ordering::SeqCst) };
+        *session = Some(Session { url: target.url.clone(), commands, connected: connected.clone() });
+        tokio::spawn(run(current, access, target, connected, receiver));
         Ok(true)
     }
 
     pub async fn disconnect(&self) {
-        if let Some(sender) = self.commands.lock().await.take() {
-            let _ = sender.send(Command::Disconnect).await;
+        if let Some(old) = self.session.lock().await.take() {
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            let _ = old.commands.send(Command::Disconnect).await;
         }
     }
 
     pub async fn send_typing(&self, chat_id: String) -> Result<()> {
-        if let Some(sender) = self.commands.lock().await.as_ref() {
-            sender
+        if let Some(session) = self.session.lock().await.as_ref() {
+            session
+                .commands
                 .send(Command::Typing(chat_id))
                 .await
                 .map_err(|e| AppError::Other(format!("Live connection is gone: {e}")))?;
@@ -82,8 +114,8 @@ impl LiveConnection {
     }
 }
 
-async fn run(
-    events: impl LiveEvents,
+async fn run<E: LiveEvents>(
+    events: Current<E>,
     access: Arc<impl LiveAccess>,
     first: LiveTarget,
     connected: Arc<AtomicBool>,
@@ -121,8 +153,8 @@ async fn run(
     }
 }
 
-async fn connect_once(
-    events: &impl LiveEvents,
+async fn connect_once<E: LiveEvents>(
+    events: &Current<E>,
     target: &LiveTarget,
     connected: &AtomicBool,
     commands: &mut mpsc::Receiver<Command>,

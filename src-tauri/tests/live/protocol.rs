@@ -72,11 +72,8 @@ fn unknown_channels_are_dropped() {
 }
 
 #[test]
-fn typing_is_sent_in_the_gateway_frame_format() {
-    let frame = typing_frame("c1");
-    let (channel, payload) = parse_frame(&frame).unwrap();
-    assert_eq!(channel, "nrc_chat:typing");
-    assert_eq!(payload["chatId"], "c1");
+fn typing_is_sent_as_channel_and_plain_json_because_the_chat_server_reads_the_body_as_json() {
+    assert_eq!(typing_frame("c1"), r#"nrc_chat:typing {"chatId":"c1"}"#);
 }
 
 #[test]

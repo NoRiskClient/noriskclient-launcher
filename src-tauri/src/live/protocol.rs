@@ -40,8 +40,7 @@ pub fn parse_frame(text: &str) -> Option<(&str, Value)> {
 }
 
 pub fn typing_frame(chat_id: &str) -> String {
-    let payload = serde_json::json!({ "chatId": chat_id }).to_string();
-    format!("nrc_chat:typing {} {payload}", payload.len())
+    format!("nrc_chat:typing {}", serde_json::json!({ "chatId": chat_id }))
 }
 
 pub fn app_event(channel: &str, payload: Value) -> Option<(&'static str, Value)> {
