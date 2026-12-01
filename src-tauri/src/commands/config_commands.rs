@@ -52,7 +52,7 @@ pub async fn set_launcher_config(app: AppHandle, config: LauncherConfig) -> Resu
 }
 
 #[command]
-pub fn is_streaming_detected() -> bool {
+pub fn is_streaming_detected() -> Option<bool> {
     crate::utils::streaming_detect::streaming_detected()
 }
 

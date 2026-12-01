@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 pub const STREAMING_DETECTED_EVENT: &str = "streaming-detected";
 
@@ -17,7 +17,11 @@ const STREAMING_APPS: &[&str] = &[
     "prismlivestudio",
 ];
 
-static DETECTED: AtomicBool = AtomicBool::new(false);
+const UNKNOWN: u8 = 0;
+const NOT_STREAMING: u8 = 1;
+const STREAMING: u8 = 2;
+
+static DETECTED: AtomicU8 = AtomicU8::new(UNKNOWN);
 static WATCHING: AtomicBool = AtomicBool::new(false);
 
 pub fn set_watching(watching: bool) {
@@ -34,8 +38,11 @@ pub fn any_streaming_app<'a>(process_names: impl IntoIterator<Item = &'a str>) -
     process_names.into_iter().any(is_streaming_app)
 }
 
-pub fn streaming_detected() -> bool {
-    DETECTED.load(Ordering::Relaxed)
+pub fn streaming_detected() -> Option<bool> {
+    match DETECTED.load(Ordering::Relaxed) {
+        UNKNOWN => None,
+        value => Some(value == STREAMING),
+    }
 }
 
 #[cfg(desktop)]
@@ -71,7 +78,8 @@ pub fn spawn(app: tauri::AppHandle) {
             } else {
                 false
             };
-            if DETECTED.swap(detected, Ordering::Relaxed) != detected {
+            let value = if detected { STREAMING } else { NOT_STREAMING };
+            if DETECTED.swap(value, Ordering::Relaxed) != value {
                 log::info!("[StreamerMode] Streaming software running: {detected}");
                 if let Err(e) = app.emit(STREAMING_DETECTED_EVENT, detected) {
                     log::warn!("[StreamerMode] Could not emit detection change: {e}");

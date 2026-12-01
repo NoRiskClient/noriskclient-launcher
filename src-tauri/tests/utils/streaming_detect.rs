@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::utils::streaming_detect::{any_streaming_app, is_streaming_app};
+use noriskclient_launcher_v3_lib::utils::streaming_detect::{any_streaming_app, is_streaming_app, streaming_detected};
 
 #[test]
 fn common_streaming_apps_are_recognised() {
@@ -31,4 +31,9 @@ fn one_streaming_app_among_many_is_enough() {
     assert!(any_streaming_app(["explorer.exe", "javaw.exe", "obs64.exe"]));
     assert!(!any_streaming_app(["explorer.exe", "javaw.exe"]));
     assert!(!any_streaming_app(Vec::<&str>::new()));
+}
+
+#[test]
+fn nothing_is_known_before_the_first_scan() {
+    assert_eq!(streaming_detected(), None);
 }

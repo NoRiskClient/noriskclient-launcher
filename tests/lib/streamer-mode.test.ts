@@ -17,9 +17,17 @@ test("always hides regardless of detection", () => {
   assert.equal(isStreamerModeActive("always", true), true);
 });
 
-test("an unknown setting falls back to auto", () => {
-  assert.equal(isStreamerModeActive(undefined, true), true);
-  assert.equal(isStreamerModeActive(undefined, false), false);
+test("before the setting is loaded everything stays hidden", () => {
+  assert.equal(isStreamerModeActive(null, false), true);
+  assert.equal(isStreamerModeActive(null, null), true);
+});
+
+test("auto stays hidden until the first scan has answered", () => {
+  assert.equal(isStreamerModeActive("auto", null), true);
+});
+
+test("off shows addresses even before the first scan", () => {
+  assert.equal(isStreamerModeActive("off", null), false);
 });
 
 test("sensitive text is replaced by a placeholder only while active", () => {

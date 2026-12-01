@@ -8,10 +8,10 @@ export const HIDDEN_USER = "…";
 
 const USER_FOLDER = /^([a-z]:[\\/]users[\\/]|\/(?:users|home)\/)[^\\/]+/i;
 
-export function isStreamerModeActive(setting: StreamerModeSetting | undefined, detected: boolean): boolean {
-  if (setting === "always") return true;
+export function isStreamerModeActive(setting: StreamerModeSetting | null, detected: boolean | null): boolean {
   if (setting === "off") return false;
-  return detected;
+  if (setting === "always" || setting === null) return true;
+  return detected ?? true;
 }
 
 export function maskSensitive(value: string, active: boolean): string {

@@ -7,13 +7,13 @@ import type { LauncherConfig } from "../types/launcherConfig";
 import { log } from "../utils/logging-utils";
 
 interface StreamerModeState {
-  setting: StreamerModeSetting;
-  detected: boolean;
+  setting: StreamerModeSetting | null;
+  detected: boolean | null;
 }
 
 export const useStreamerModeStore = create<StreamerModeState>(() => ({
-  setting: "auto",
-  detected: false,
+  setting: null,
+  detected: null,
 }));
 
 export const useStreamerMode = () =>
@@ -27,8 +27,10 @@ listen<boolean>("streaming-detected", (event) => {
   useStreamerModeStore.setState({ detected: event.payload });
 }).catch((error) => log("error", `[StreamerMode] Failed to listen for streaming detection: ${error}`));
 
-invoke<boolean>("is_streaming_detected")
-  .then((detected) => useStreamerModeStore.setState({ detected }))
+invoke<boolean | null>("is_streaming_detected")
+  .then((detected) => {
+    if (detected !== null) useStreamerModeStore.setState({ detected });
+  })
   .catch((error) => log("error", `[StreamerMode] Failed to read streaming detection: ${error}`));
 
 getLauncherConfig()
