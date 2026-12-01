@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../../../../lib/utils";
 import type { LoginStreak, OnlineState } from "../../../../store/friends-store";
 import { useAsyncResource } from "../../../../hooks/useAsyncResource";
-import { useSelectedIcon } from "../../../../hooks/useSelectedIcon";
 import { getPlayerMcRealProfile, getWishlist } from "../../../../services/player-profile-service";
 import type { PlayerMcRealProfile, WishlistCard } from "../../../../types/player-profile";
 import type { McRealPost } from "../../../../types/mcreal";
@@ -49,7 +48,6 @@ const TABS: { id: Tab; icon: string; labelKey: string }[] = [
 
 export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: PlayerProfileProps) {
   const { t, i18n } = useTranslation();
-  const icon = useSelectedIcon(player.uuid);
   const online = isOnlineState(player.state);
   const status = statusMeta(player.state);
   const server = online ? player.server : null;
@@ -84,7 +82,7 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
         }}
       >
         <div className="mb-1" style={{ zoom: RIG_ZOOM }}>
-          <PlayerRig playerName={null} playerId={player.uuid} />
+          <PlayerRig playerName={player.username} playerId={player.uuid} />
         </div>
         {onBack && (
           <button
@@ -100,20 +98,8 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
       </div>
 
       <div className="flex flex-col items-center px-5 pt-3 text-center">
-        <div className="flex items-center gap-2">
-          <h2 className="fw-title text-3xl">{player.username}</h2>
-          {icon.url && (
-            <span className="relative h-6 w-6 shrink-0 overflow-hidden">
-              <img
-                src={icon.url}
-                alt=""
-                className="absolute left-0 h-12 w-6 max-w-none [image-rendering:pixelated]"
-                style={{ top: icon.plus ? "-100%" : 0 }}
-              />
-            </span>
-          )}
-        </div>
-        <p className="fw-meta fw-muted mt-1 flex max-w-full items-center gap-1.5 truncate">
+        <h2 className="sr-only">{player.username}</h2>
+        <p className="fw-meta fw-muted flex max-w-full items-center gap-1.5 truncate">
           <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
           <span className="truncate">{server ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
         </p>
