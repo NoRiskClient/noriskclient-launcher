@@ -56,13 +56,6 @@ pub struct LegalStatus {
     notice: Option<PendingLegalDocument>,
 }
 
-async fn pool() -> Result<SqlitePool> {
-    let state = State::get().await?;
-    crate::state::db::pool_of(&state.db).await.ok_or_else(|| {
-        AppError::Other("The launcher database is not available".to_string()).into()
-    })
-}
-
 async fn fetch_updates() -> Result<Vec<LegalDocumentUpdate>> {
     let is_experimental = State::get().await?.config_manager.is_experimental_mode().await;
     Ok(LegalApi::get_updates(is_experimental).await?)
@@ -143,7 +136,7 @@ async fn acknowledge_where(keep: impl Fn(LegalDocumentKind) -> bool) -> Result<(
         .filter(|doc| kind_of(doc).is_some_and(&keep))
         .map(|doc| (doc.slug.as_str(), doc.locale.as_str(), accepted_version(doc)))
         .collect();
-    store_versions(&pool().await?, &versions).await
+    store_versions(&crate::state::db::launcher_pool().await?, &versions).await
 }
 
 fn document_for<'a>(
@@ -198,7 +191,7 @@ pub async fn get_legal_status(locale: String, accepted_legacy_terms: bool) -> Re
     };
     *SHOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(updates.clone());
 
-    let pool = pool().await?;
+    let pool = crate::state::db::launcher_pool().await?;
     let mut acknowledged = acknowledged_versions(&pool).await?;
 
     if acknowledged.is_empty() && accepted_legacy_terms {
