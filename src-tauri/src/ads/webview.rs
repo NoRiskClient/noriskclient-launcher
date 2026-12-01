@@ -131,6 +131,7 @@ const FORGET_CONSENT_JS: &str = r#"(() => {
     }
   }
   try { localStorage.clear(); sessionStorage.clear(); } catch {}
+  location.reload();
 })();"#;
 
 pub(super) fn apply_consent<R: Runtime>(app: &AppHandle<R>, action: super::ConsentAction) {

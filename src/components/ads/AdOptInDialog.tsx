@@ -32,7 +32,9 @@ export function AdOptInDialog() {
 
   useEffect(() => {
     if (!due) return;
-    const timer = window.setTimeout(() => setStep("ask"), SHOW_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      if (!useLauncherAdsStore.getState().optInStep) setStep("ask");
+    }, SHOW_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [due, setStep]);
 

@@ -116,10 +116,11 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
     if (seen !== record) saveRecord(seen);
   },
   resetChoice: async () => {
-    await forgetAdConsent().catch((error) => log("warn", `Failed to clear the stored ad consent: ${error}`));
     await resetAdsChoice();
     get().resume();
-    set({ record: null, choiceLoaded: true });
+    clearTimeout(pendingConsentTimer);
+    set({ record: null, choiceLoaded: true, optInStep: null, pendingConsent: null });
+    await forgetAdConsent().catch((error) => log("warn", `Failed to clear the stored ad consent: ${error}`));
   },
   pendingConsent: null,
   optInStep: null,
@@ -240,7 +241,9 @@ void onAdConsentMode((consent) => {
     return;
   }
   useLauncherAdsStore.setState(
-    consent === "prompt" && isMainWindow ? { consent, optInStep: "consent" } : { consent },
+    consent === "prompt" && isMainWindow && useLauncherAdsStore.getState().record?.choice === "on"
+      ? { consent, optInStep: "consent" }
+      : { consent },
   );
 });
 void onAdsChoiceChanged(applyRecord);
