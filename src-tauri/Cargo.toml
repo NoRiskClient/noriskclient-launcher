@@ -197,6 +197,7 @@ tauri-plugin-haptics = "2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
+block2 = "0.6"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.58"

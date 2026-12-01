@@ -11,6 +11,7 @@ import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { buildMessageRows } from "./message-rows";
 import { useChatMessages } from "./useChatMessages";
 import { isMobile } from "../../../../lib/platform";
+import { cn } from "../../../../lib/utils";
 import { FriendProfileOverlay } from "../profile/FriendProfileOverlay";
 import { FriendProfilePage } from "../profile/FriendProfilePage";
 import { MobileStack } from "../../../../mobile/MobileStack";
@@ -68,6 +69,25 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   }, [messages, loading, hasMore, loadingMore, olderFailed, scrollToBottom]);
 
   useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let atBottom = true;
+    const remember = () => {
+      atBottom = isNearBottom();
+    };
+    const observer = new ResizeObserver(() => {
+      if (atBottom) el.scrollTop = el.scrollHeight;
+    });
+    el.addEventListener("scroll", remember, { passive: true });
+    observer.observe(el);
+    for (const child of Array.from(el.children)) observer.observe(child);
+    return () => {
+      el.removeEventListener("scroll", remember);
+      observer.disconnect();
+    };
+  }, [loading]);
+
+  useEffect(() => {
     const sentinel = topSentinelRef.current;
     const root = scrollRef.current;
     if (!sentinel || !root || !hasMore || loading) return;
@@ -102,55 +122,57 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
     <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <ChatHeader friend={friend} onOpenProfile={() => setProfileOpen(true)} />
 
-      <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">
-        {loading ? (
-          showSkeleton && <MessagesSkeleton />
-        ) : loadError ? (
-          <div className="m-auto flex max-w-xs flex-col items-center px-6 text-center">
-            <span className="fw-icon-tile mb-3">
-              <Icon icon="solar:cloud-cross-bold" className="h-6 w-6" />
-            </span>
-            <p className="fw-name fw-muted">{t("chat.load_failed")}</p>
-            <p className="fw-meta fw-faint mt-1 break-words">{loadError}</p>
-            <button type="button" className="fw-btn fw-btn-ghost mt-4" onClick={onRetryLoad}>
-              {t("common.try_again")}
-            </button>
-          </div>
-        ) : (
-          <div className="mt-auto pb-4">
-            <div ref={topSentinelRef} className="h-px" />
-            {loadingMore && (
-              <div className="flex justify-center py-3">
-                <Icon icon="svg-spinners:ring-resize" className="fw-faint h-4 w-4" />
-              </div>
-            )}
-            {olderFailed && (
-              <div className="flex flex-col items-center gap-2 py-3">
-                <p className="fw-meta fw-faint">{t("chat.load_older_failed")}</p>
-                <button type="button" className="fw-btn fw-btn-ghost" onClick={retryOlder}>
-                  {t("common.try_again")}
-                </button>
-              </div>
-            )}
-            {!hasMore && <ConversationStart friend={friend} />}
-            {rows.map((row) => (
-              <MessageRow
-                key={row.message._id}
-                message={row.message}
-                ts={row.ts}
-                newDay={row.newDay}
-                first={row.first}
-                last={row.last}
-                own={row.own}
-                friendUuid={friend.uuid}
-                friendName={friend.username}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+      <div className={cn("flex min-h-0 flex-1 flex-col", isMobile && "keyboard-lift")}>
+        <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">
+          {loading ? (
+            showSkeleton && <MessagesSkeleton />
+          ) : loadError ? (
+            <div className="m-auto flex max-w-xs flex-col items-center px-6 text-center">
+              <span className="fw-icon-tile mb-3">
+                <Icon icon="solar:cloud-cross-bold" className="h-6 w-6" />
+              </span>
+              <p className="fw-name fw-muted">{t("chat.load_failed")}</p>
+              <p className="fw-meta fw-faint mt-1 break-words">{loadError}</p>
+              <button type="button" className="fw-btn fw-btn-ghost mt-4" onClick={onRetryLoad}>
+                {t("common.try_again")}
+              </button>
+            </div>
+          ) : (
+            <div className="mt-auto pb-4">
+              <div ref={topSentinelRef} className="h-px" />
+              {loadingMore && (
+                <div className="flex justify-center py-3">
+                  <Icon icon="svg-spinners:ring-resize" className="fw-faint h-4 w-4" />
+                </div>
+              )}
+              {olderFailed && (
+                <div className="flex flex-col items-center gap-2 py-3">
+                  <p className="fw-meta fw-faint">{t("chat.load_older_failed")}</p>
+                  <button type="button" className="fw-btn fw-btn-ghost" onClick={retryOlder}>
+                    {t("common.try_again")}
+                  </button>
+                </div>
+              )}
+              {!hasMore && <ConversationStart friend={friend} />}
+              {rows.map((row) => (
+                <MessageRow
+                  key={row.message._id}
+                  message={row.message}
+                  ts={row.ts}
+                  newDay={row.newDay}
+                  first={row.first}
+                  last={row.last}
+                  own={row.own}
+                  friendUuid={friend.uuid}
+                  friendName={friend.username}
+                />
+              ))}
+            </div>
+          )}
+        </div>
 
-      <Composer friendName={friend.username} disabled={!chat} onSend={onSend} />
+        <Composer friendName={friend.username} disabled={!chat} onSend={onSend} />
+      </div>
       {profileOpen && !isMobile && <FriendProfileOverlay friend={friend} onClose={closeProfile} />}
     </section>
   );

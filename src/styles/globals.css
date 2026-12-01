@@ -761,3 +761,8 @@ html.no-backdrop-blur .glass-scrim {
     animation: none;
   }
 }
+
+.keyboard-lift {
+  transform: translate3d(0, var(--keyboard-lift, 0px), 0);
+  transition: var(--keyboard-motion, none);
+}

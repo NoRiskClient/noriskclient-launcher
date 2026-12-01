@@ -15,7 +15,7 @@ export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUse
   const status = statusMeta(friend.state);
 
   return (
-    <header className="fw-line-b flex h-14 shrink-0 items-center gap-3 px-5">
+    <header className="fw-line-b relative z-10 flex h-14 shrink-0 items-center gap-3 px-5" style={{ backgroundColor: "var(--fw-bg)" }}>
       <BackButton />
       <button
         type="button"

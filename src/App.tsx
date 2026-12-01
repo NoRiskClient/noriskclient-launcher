@@ -28,7 +28,7 @@ import { GlobalModalPortal } from "./components/ui/GlobalModalPortal";
 import { useCrashModalStore } from "./store/crash-modal-store";
 import { useLegalStore } from "./store/legal-store";
 import { useThemeStore } from "./store/useThemeStore";
-import { useVisibleViewportHeight } from "./hooks/useVisibleViewportHeight";
+import { useKeyboardMotion } from "./hooks/useKeyboardMotion";
 import { MobileApp } from "./mobile/MobileApp";
 import { isMobile } from "./lib/platform";
 import { useLaunchStateStore } from "./store/launch-state-store";
@@ -514,12 +514,12 @@ export function App() {
   };
 
   useGlobalDragAndDrop();
-  const visibleViewportHeight = useVisibleViewportHeight(isMobile);
+  useKeyboardMotion(isMobile);
 
   return (
     <div
       className={`flex flex-col ${isMobile ? "h-[100dvh]" : "h-screen"} w-screen overflow-hidden`}
-      style={visibleViewportHeight ? { height: visibleViewportHeight } : undefined}
+      style={isMobile ? { paddingBottom: "var(--keyboard-settled, 0px)" } : undefined}
     >
       <ThemeInitializer />
       <ScrollbarProvider />
