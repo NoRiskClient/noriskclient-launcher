@@ -68,6 +68,7 @@ export function Composer({
           type="button"
           className="fw-icon-btn h-7 w-7"
           data-active={canSend}
+          onPointerDown={(event) => event.preventDefault()}
           onClick={submit}
           disabled={!canSend}
           title={t("chat.send")}

@@ -176,6 +176,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
               <button
                 type="button"
                 disabled={sending}
+                onPointerDown={(event) => event.preventDefault()}
                 onClick={() => void send()}
                 className="shrink-0 bg-transparent px-2 fw-name text-[var(--fw-accent)] disabled:opacity-50"
               >
