@@ -756,6 +756,7 @@ pub fn run() {
             commands::ads_choice_command::get_ads_choice,
             commands::ads_choice_command::set_ads_choice,
             commands::ads_choice_command::reset_ads_choice,
+            commands::ads_choice_command::launcher_used_since,
             set_launcher_config,
             get_launcher_directory,
             #[cfg(desktop)]

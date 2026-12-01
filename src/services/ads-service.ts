@@ -51,6 +51,8 @@ export const setAdsChoice = (record: AdsChoiceRecord) => invoke<AdsChoiceRecord>
 
 export const resetAdsChoice = () => invoke<void>("reset_ads_choice");
 
+export const getLauncherUsedSince = () => invoke<number | null>("launcher_used_since");
+
 export const forgetAdConsent = () => invoke<void>("ads_forget_consent");
 
 export const onAdsChoiceChanged = (handler: (record: AdsChoiceRecord) => void) =>

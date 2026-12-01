@@ -9,6 +9,7 @@ import {
   setAdsChoice,
   resetAdsChoice,
   forgetAdConsent,
+  getLauncherUsedSince,
   refreshAds,
   showAdConsent,
   MAIN_AD_SLOT,
@@ -23,6 +24,8 @@ import { readStored, writeStored } from "../utils/local-storage";
 import {
   acceptAds,
   declineAds,
+  DIALOG_MIN_LAUNCHER_STARTS,
+  launcherStartsFor,
   reminderIgnored,
   seeReminder,
   shouldRemindAboutAds,
@@ -34,6 +37,22 @@ import {
 const isMainWindow = getCurrentWindow().label === "main";
 
 export type AdOptInStep = "ask" | "consent";
+
+const LAUNCHER_STARTS_KEY = "nrc.launcherStarts";
+const COUNTED_SESSION_KEY = "nrc.launcherStartCounted";
+
+function countLauncherStart(): number {
+  const starts = readStored(LAUNCHER_STARTS_KEY, (raw) => Math.max(0, Number(raw) || 0), 0);
+  if (!isMainWindow) return starts;
+  try {
+    if (sessionStorage.getItem(COUNTED_SESSION_KEY)) return starts;
+    sessionStorage.setItem(COUNTED_SESSION_KEY, "1");
+  } catch {
+    return starts;
+  }
+  writeStored(LAUNCHER_STARTS_KEY, String(starts + 1));
+  return starts + 1;
+}
 
 const PAUSE_KEY = "nrc.ads.pausedUntil";
 const SLOTS_KEY = "nrc.ads.lastSlots";
@@ -75,6 +94,8 @@ interface LauncherAdsState {
   synced: boolean;
   pausedUntil: number | null;
   record: AdsChoiceRecord | null;
+  launcherStarts: number;
+  startsChecked: boolean;
   choiceLoaded: boolean;
   choose: (choice: AdsChoice) => void;
   noteVisit: () => void;
@@ -96,6 +117,8 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
   synced: false,
   pausedUntil: readPausedUntil(),
   record: null,
+  launcherStarts: countLauncherStart(),
+  startsChecked: false,
   choiceLoaded: false,
   choose: (choice) => {
     const now = Date.now();
@@ -119,7 +142,8 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
     await resetAdsChoice();
     get().resume();
     clearTimeout(pendingConsentTimer);
-    set({ record: null, choiceLoaded: true, optInStep: null, pendingConsent: null });
+    writeStored(LAUNCHER_STARTS_KEY, String(DIALOG_MIN_LAUNCHER_STARTS));
+    set({ record: null, choiceLoaded: true, optInStep: null, pendingConsent: null, launcherStarts: DIALOG_MIN_LAUNCHER_STARTS });
     await forgetAdConsent().catch((error) => log("warn", `Failed to clear the stored ad consent: ${error}`));
   },
   pendingConsent: null,
@@ -197,6 +221,18 @@ getAdsChoice()
   .catch((error) => {
     log("error", `Failed to load the ads choice: ${error}`);
     useLauncherAdsStore.setState({ choiceLoaded: true });
+  });
+
+getLauncherUsedSince()
+  .then((usedSince) => {
+    const counted = useLauncherAdsStore.getState().launcherStarts;
+    const launcherStarts = launcherStartsFor(counted, usedSince, Date.now());
+    if (launcherStarts !== counted) writeStored(LAUNCHER_STARTS_KEY, String(launcherStarts));
+    useLauncherAdsStore.setState({ launcherStarts, startsChecked: true });
+  })
+  .catch((error) => {
+    log("warn", `Failed to read since when the launcher is used: ${error}`);
+    useLauncherAdsStore.setState({ startsChecked: true });
   });
 
 void onFeatureFlagsUpdated(() => useLauncherAdsStore.getState().refresh());

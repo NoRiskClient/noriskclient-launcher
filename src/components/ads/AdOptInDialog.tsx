@@ -7,6 +7,7 @@ import { Button } from "../ui/buttons/Button";
 import { PLAIN_TEXT } from "../ui/typography";
 import { WebGLBoundary } from "../WebGLBoundary";
 import { useLauncherAdsStore, type AdOptInStep } from "../../store/launcher-ads-store";
+import { useLauncherPrompt } from "../../store/launcher-prompts-store";
 import { useActiveSkinTexture } from "../../hooks/useActiveSkinTexture";
 import { trackEvent } from "../../services/analytics-service";
 import { shouldShowAdDialog } from "../../lib/ads-optin";
@@ -14,39 +15,37 @@ import type { AdConsentAnswer } from "../../services/ads-service";
 import { CUDDLE_EMOTE } from "./AdPauseDialog";
 import { MAIN_AD_SLOT } from "./AdCard";
 
-const SHOW_DELAY_MS = 4000;
 const POINTS = [
   { icon: "solar:hand-heart-bold", key: "ads.dialog.point.optional" },
   { icon: "solar:pause-circle-bold", key: "ads.dialog.point.pause" },
   { icon: "solar:gift-bold", key: "ads.dialog.point.rewards" },
 ];
 
-
 export function AdOptInDialog() {
+  const settled = useLauncherAdsStore((state) => state.synced && state.choiceLoaded && state.startsChecked);
   const due = useLauncherAdsStore(
     (state) =>
-      state.synced && state.choiceLoaded && state.active && !!state.slots[MAIN_AD_SLOT] && shouldShowAdDialog(state.record),
+      state.active && !!state.slots[MAIN_AD_SLOT] && shouldShowAdDialog(state.record, state.launcherStarts),
   );
   const step = useLauncherAdsStore((state) => state.optInStep);
   const setStep = useLauncherAdsStore((state) => state.setOptInStep);
+  const skin = useActiveSkinTexture();
+  const visible = useLauncherPrompt("ads-optin", step !== null ? true : settled ? due : undefined);
 
-  useEffect(() => {
-    if (!due) return;
-    const timer = window.setTimeout(() => {
-      if (!useLauncherAdsStore.getState().optInStep) setStep("ask");
-    }, SHOW_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [due, setStep]);
-
-  if (!step) return null;
-  return <AdOptInModal step={step} onStep={setStep} />;
+  if (!visible) return null;
+  return <AdOptInModal step={step ?? "ask"} onStep={setStep} skin={skin} />;
 }
 
-function AdOptInModal({ step, onStep }: { step: AdOptInStep; onStep: (step: AdOptInStep | null) => void }) {
+interface AdOptInModalProps {
+  step: AdOptInStep;
+  onStep: (step: AdOptInStep | null) => void;
+  skin: ReturnType<typeof useActiveSkinTexture>;
+}
+
+function AdOptInModal({ step, onStep, skin }: AdOptInModalProps) {
   const { t } = useTranslation();
   const choose = useLauncherAdsStore((state) => state.choose);
   const answerConsent = useLauncherAdsStore((state) => state.answerConsentWhenAsked);
-  const skin = useActiveSkinTexture();
 
   useEffect(() => {
     void trackEvent(step === "ask" ? "ads_optin_shown" : "ads_consent_shown", { source: "dialog" });
@@ -82,6 +81,7 @@ function AdOptInModal({ step, onStep }: { step: AdOptInStep; onStep: (step: AdOp
       closeOnClickOutside={false}
       hideCloseButton
       width="lg"
+      className="animate-in fade-in zoom-in-95 duration-300"
       footer={
         step === "ask" ? (
           <div className="grid grid-cols-2 gap-3">
@@ -115,7 +115,7 @@ function AdOptInModal({ step, onStep }: { step: AdOptInStep; onStep: (step: AdOp
     >
       <div className="p-6 flex flex-col gap-5 font-minecraft normal-case select-none">
         <div className="flex gap-7">
-          <div className="w-56 h-72 shrink-0">
+          <div className="w-56 h-72 shrink-0 animate-in fade-in duration-700">
             {skin.textureUrl && (
               <WebGLBoundary label="ad-optin preview" fallback={null}>
                 <SkinRenderer

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   acceptAds,
   declineAds,
+  DIALOG_MIN_LAUNCHER_STARTS,
+  ESTABLISHED_USER_MS,
+  launcherStartsFor,
   storedConsentFollowUp,
   REMINDER_MAX_VIEWS,
   REMINDER_STEPS_DAYS,
@@ -17,13 +20,18 @@ const DAY = 24 * 60 * 60 * 1000;
 const now = 1_800_000_000_000;
 const middle = () => 0.5;
 
-test("a user who never decided gets the dialog", () => {
-  assert.equal(shouldShowAdDialog(null), true);
+test("a new user is left alone for the first launcher starts", () => {
+  for (let start = 1; start < DIALOG_MIN_LAUNCHER_STARTS; start++) assert.equal(shouldShowAdDialog(null, start), false);
+});
+
+test("a user who never decided gets the dialog from the third launcher start", () => {
+  assert.equal(shouldShowAdDialog(null, DIALOG_MIN_LAUNCHER_STARTS), true);
+  assert.equal(shouldShowAdDialog(null, DIALOG_MIN_LAUNCHER_STARTS + 5), true);
 });
 
 test("a user who already decided never gets the dialog again", () => {
-  assert.equal(shouldShowAdDialog(acceptAds(now)), false);
-  assert.equal(shouldShowAdDialog(declineAds(null, now, middle)), false);
+  assert.equal(shouldShowAdDialog(acceptAds(now), 99), false);
+  assert.equal(shouldShowAdDialog(declineAds(null, now, middle), 99), false);
 });
 
 test("a user who never decided gets no reminder", () => {
@@ -116,4 +124,17 @@ test("an answer that differs from the stored consent is applied", () => {
 
 test("without a known consent the answer waits for the ad page to ask", () => {
   assert.equal(storedConsentFollowUp("accept", null), "wait");
+});
+
+test("someone who used the launcher for a while is not treated as new", () => {
+  assert.equal(launcherStartsFor(1, now - ESTABLISHED_USER_MS, now), DIALOG_MIN_LAUNCHER_STARTS);
+});
+
+test("a fresh install keeps counting its own starts", () => {
+  assert.equal(launcherStartsFor(1, now - 60_000, now), 1);
+  assert.equal(launcherStartsFor(1, null, now), 1);
+});
+
+test("an established user never loses starts they already have", () => {
+  assert.equal(launcherStartsFor(7, now - ESTABLISHED_USER_MS * 10, now), 7);
 });

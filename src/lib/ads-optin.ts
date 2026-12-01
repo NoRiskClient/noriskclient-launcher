@@ -16,8 +16,16 @@ export const REMINDER_VISIT_GAP_MS = 3 * 60 * 60 * 1000;
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export function shouldShowAdDialog(record: AdsChoiceRecord | null): boolean {
-  return record === null;
+export const DIALOG_MIN_LAUNCHER_STARTS = 3;
+export const ESTABLISHED_USER_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function launcherStartsFor(counted: number, usedSince: number | null, now: number): number {
+  const established = usedSince !== null && now - usedSince >= ESTABLISHED_USER_MS;
+  return established ? Math.max(counted, DIALOG_MIN_LAUNCHER_STARTS) : counted;
+}
+
+export function shouldShowAdDialog(record: AdsChoiceRecord | null, launcherStarts: number): boolean {
+  return record === null && launcherStarts >= DIALOG_MIN_LAUNCHER_STARTS;
 }
 
 export function acceptAds(now: number): AdsChoiceRecord {

@@ -63,6 +63,13 @@ fn nanos_into(raw: i64) -> DateTime<Utc> {
     DateTime::from_timestamp_nanos(raw)
 }
 
+pub async fn oldest_profile_created(pool: &SqlitePool) -> Result<Option<DateTime<Utc>>> {
+    let oldest: Option<i64> = sqlx::query_scalar("SELECT MIN(created) FROM profiles")
+        .fetch_one(pool)
+        .await?;
+    Ok(oldest.map(nanos_into))
+}
+
 pub fn canonical_value(profile: &Profile) -> Result<serde_json::Value> {
     let mut value = serde_json::to_value(profile)?;
     if let Some(set) = value

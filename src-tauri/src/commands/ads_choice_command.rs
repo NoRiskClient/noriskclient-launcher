@@ -23,3 +23,9 @@ pub async fn set_ads_choice(app: AppHandle, record: AdsChoiceRecord) -> Result<A
 pub async fn reset_ads_choice() -> Result<(), CommandError> {
     Ok(ads_choice_store::clear(&launcher_pool().await?).await?)
 }
+
+#[command]
+pub async fn launcher_used_since() -> Result<Option<i64>, CommandError> {
+    let oldest = crate::state::profile_store::oldest_profile_created(&launcher_pool().await?).await?;
+    Ok(oldest.map(|created| created.timestamp_millis()))
+}
