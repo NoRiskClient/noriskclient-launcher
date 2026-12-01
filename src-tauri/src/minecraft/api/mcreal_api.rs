@@ -2,7 +2,7 @@ use crate::error::{AppError, Result};
 use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::minecraft::dto::mcreal::{
     McRealComment, McRealCommentPage, McRealCommentText, McRealFeed, McRealId, McRealImage,
-    McRealImageSlot, McRealMe, McRealPost, McRealReport, McRealSort,
+    McRealImageSlot, McRealMe, McRealPost, McRealProfile, McRealReport, McRealSort,
 };
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post};
 use uuid::Uuid;
@@ -16,6 +16,20 @@ impl McRealApi {
             NoRiskApi::get_api_base(is_experimental),
             path
         )
+    }
+
+    pub async fn profile(
+        token: &str,
+        account: &Uuid,
+        is_experimental: bool,
+        player: &Uuid,
+    ) -> Result<McRealProfile> {
+        let json = nrc_get(Self::url(is_experimental, &format!("/user/profile/{player}")))
+            .bearer(token)
+            .query(&[("uuid", account.to_string())])
+            .text("McReal profile")
+            .await?;
+        Ok(McRealProfile::from_json(&json, chrono::Local::now().date_naive())?)
     }
 
     pub async fn me(

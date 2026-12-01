@@ -274,6 +274,59 @@ fn current_streak(streak: &WireStreak, today: NaiveDate) -> i64 {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireProfile {
+    #[serde(default)]
+    pinned_posts: Vec<Option<WirePostWithRating>>,
+    #[serde(default)]
+    last_posts: Vec<Option<WirePostWithRating>>,
+    #[serde(default)]
+    first_join_time_stamp: i64,
+    #[serde(default)]
+    play_time: i64,
+    #[serde(default)]
+    login_streak: Option<WireStreak>,
+    #[serde(default)]
+    mc_real_streak: Option<WireStreak>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McRealProfile {
+    pub pinned: Vec<Option<McRealPost>>,
+    pub recent: Vec<McRealPost>,
+    pub member_since: Option<i64>,
+    pub play_time_ms: i64,
+    pub login_streak_days: i64,
+    pub mcreal_streak_days: i64,
+}
+
+impl McRealProfile {
+    pub fn from_json(json: &str, today: NaiveDate) -> serde_json::Result<Self> {
+        let wire: WireProfile = serde_json::from_str(json)?;
+        let streak = |streak: Option<WireStreak>| streak.map(|s| current_streak(&s, today)).unwrap_or(0);
+        Ok(Self {
+            pinned: wire.pinned_posts.into_iter().map(|slot| slot.map(McRealPost::from)).collect(),
+            recent: wire
+                .last_posts
+                .into_iter()
+                .flatten()
+                .map(McRealPost::from)
+                .filter(|post| !post.removed && !post.deleted)
+                .collect(),
+            member_since: Some(wire.first_join_time_stamp).filter(|stamp| *stamp > 0),
+            play_time_ms: wire.play_time,
+            login_streak_days: streak(wire.login_streak),
+            mcreal_streak_days: streak(wire.mc_real_streak),
+        })
+    }
+
+    pub fn posts_mut(&mut self) -> impl Iterator<Item = &mut McRealPost> {
+        self.pinned.iter_mut().flatten().chain(self.recent.iter_mut())
+    }
+}
+
 pub struct McRealImage {
     pub bytes: Vec<u8>,
     pub blurred: bool,

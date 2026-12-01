@@ -1,6 +1,6 @@
 use crate::commands::request_context::account_ctx;
 use crate::error::CommandError;
-use crate::minecraft::api::cosmetic_api::CosmeticApi;
+use crate::minecraft::api::cosmetic_api::{CosmeticApi, WishlistCard};
 use crate::minecraft::api::cosmetic_pack_api::{
     local_emote_slugs, resolve_pack_cosmetic as api_resolve_pack_cosmetic,
     resolve_pack_emote as api_resolve_pack_emote, CosmeticAssetUrlsDto, EmoteAssetUrlsDto,
@@ -168,3 +168,32 @@ async fn resolve_custom_skin_url(settings: Option<&CosmeticSettings>) -> Option<
         )),
     }
 }
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_wishlist(player_id: String) -> Result<Vec<WishlistEntry>, CommandError> {
+    let ctx = account_ctx(None).await?;
+    let uuid = MinecraftApiService::new().resolve_uuid(&player_id).await?;
+    let api = CosmeticApi::new();
+    let wished = api.get_wishlist(&ctx.token, &uuid, ctx.is_experimental).await?;
+    let cards = api.get_wishlist_cards(&ctx.token, &wished, ctx.is_experimental).await?;
+    if cards.is_empty() {
+        return Ok(vec![]);
+    }
+
+    let state = State::get().await?;
+    let pack = state.cosmetic_pack_manager.get_or_load(PACK_ID).await.map_err(CommandError::from)?;
+    let mut entries = Vec::with_capacity(cards.len());
+    for card in cards {
+        let cosmetic = api_resolve_pack_cosmetic(PACK_ID, &pack, &card.id.to_string(), None).await;
+        entries.push(WishlistEntry { card, cosmetic });
+    }
+    Ok(entries)
+}
+
+#[derive(Serialize)]
+pub struct WishlistEntry {
+    #[serde(flatten)]
+    card: WishlistCard,
+    cosmetic: Option<ResolvedCosmeticDto>,
+}
+

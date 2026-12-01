@@ -1,9 +1,10 @@
 use crate::commands::request_context::{account_ctx, AccountCtx};
 use crate::error::CommandError;
+use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::mcreal_api::McRealApi;
 use crate::minecraft::dto::mcreal::{
     McRealAuthored, McRealComment, McRealCommentPage, McRealCommentText, McRealFeed, McRealId,
-    McRealImageSlot, McRealMe, McRealPost, McRealReport, McRealReportReason, McRealSort,
+    McRealImageSlot, McRealMe, McRealPost, McRealProfile, McRealReport, McRealReportReason, McRealSort,
 };
 use crate::state::state_manager::State;
 use crate::utils::mcreal_image_cache::McRealImageCache;
@@ -11,12 +12,13 @@ use crate::utils::player_names::{resolve_player_names, NoRiskPlayerNames};
 use serde::Serialize;
 use uuid::Uuid;
 
-async fn with_author_names<T: McRealAuthored>(
+async fn name_authors<'a, T: McRealAuthored + 'a>(
     ctx: &AccountCtx,
     requester: Uuid,
-    mut items: Vec<T>,
-) -> Result<Vec<T>, CommandError> {
-    let authors: Vec<Uuid> = items.iter().map(T::author).collect();
+    items: impl IntoIterator<Item = &'a mut T>,
+) -> Result<(), CommandError> {
+    let mut items: Vec<&mut T> = items.into_iter().collect();
+    let authors: Vec<Uuid> = items.iter().map(|item| item.author()).collect();
     let state = State::get().await?;
     let names = resolve_player_names(
         &state.content_cache,
@@ -25,8 +27,18 @@ async fn with_author_names<T: McRealAuthored>(
     )
     .await;
     for item in &mut items {
-        item.set_author_name(names.get(&item.author()).cloned());
+        let name = names.get(&item.author()).cloned();
+        item.set_author_name(name);
     }
+    Ok(())
+}
+
+async fn with_author_names<T: McRealAuthored>(
+    ctx: &AccountCtx,
+    requester: Uuid,
+    mut items: Vec<T>,
+) -> Result<Vec<T>, CommandError> {
+    name_authors(ctx, requester, items.iter_mut()).await?;
     Ok(items)
 }
 
@@ -201,4 +213,14 @@ pub async fn mcreal_report(
     )?;
     let ctx = account_ctx(None).await?;
     Ok(McRealApi::report(&ctx.token, &ctx.account()?, ctx.is_experimental, &report).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn mcreal_get_profile(player_id: String) -> Result<McRealProfile, CommandError> {
+    let ctx = account_ctx(None).await?;
+    let account = ctx.account()?;
+    let player = MinecraftApiService::new().resolve_uuid(&player_id).await?;
+    let mut profile = McRealApi::profile(&ctx.token, &account, ctx.is_experimental, &player).await?;
+    name_authors(&ctx, account, profile.posts_mut()).await?;
+    Ok(profile)
 }

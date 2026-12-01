@@ -756,6 +756,7 @@ pub fn run() {
             get_selected_player_icon,
             get_selected_player_icon_cached,
             get_equipped_cosmetics,
+            commands::cosmetic_command::get_wishlist,
             get_equipped_cosmetics_cached,
             get_random_local_emote,
             get_owned_capes_list,
@@ -856,6 +857,7 @@ pub fn run() {
             #[cfg(desktop)]
             switch_content_version,
             commands::minecraft_command::get_face_avatar,
+            commands::minecraft_command::get_player_skin,
             commands::skin_render_command::get_cached_skin_render,
             commands::skin_render_command::store_skin_render,
             #[cfg(desktop)]
@@ -1023,6 +1025,7 @@ pub fn run() {
             commands::mcreal_commands::mcreal_delete_comment,
             commands::mcreal_commands::mcreal_vote_comment,
             commands::mcreal_commands::mcreal_report,
+            commands::mcreal_commands::mcreal_get_profile,
             #[cfg(desktop)]
             commands::support_command::support_request_fetch,
             #[cfg(desktop)]
