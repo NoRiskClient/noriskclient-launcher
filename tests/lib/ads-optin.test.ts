@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   acceptAds,
   declineAds,
+  storedConsentFollowUp,
   REMINDER_MAX_VIEWS,
   REMINDER_STEPS_DAYS,
   REMINDER_VISIT_GAP_MS,
@@ -101,4 +102,18 @@ test("turning ads on starts the reminder cycle over", () => {
   assert.equal(accepted.declines, 0);
   assert.equal(declineAds(accepted, now, middle).nextAskAt, now + 7 * DAY);
   assert.equal(declined.declines, 2);
+});
+
+test("an answer that matches the stored consent needs nothing more", () => {
+  assert.equal(storedConsentFollowUp("accept", true), "done");
+  assert.equal(storedConsentFollowUp("reject", false), "done");
+});
+
+test("an answer that differs from the stored consent opens the privacy settings", () => {
+  assert.equal(storedConsentFollowUp("accept", false), "open-settings");
+  assert.equal(storedConsentFollowUp("reject", true), "open-settings");
+});
+
+test("without a known consent the answer waits for the ad page to ask", () => {
+  assert.equal(storedConsentFollowUp("accept", null), "wait");
 });

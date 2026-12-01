@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   onAdConsentMode,
+  onAdStatusChanged,
   getAdStatus,
   getAdsChoice,
   onAdsChoiceChanged,
@@ -18,7 +19,16 @@ import {
 import { onFeatureFlagsUpdated } from "../services/feature-flags-service";
 import { log } from "../utils/logging-utils";
 import { readStored, writeStored } from "../utils/local-storage";
-import { acceptAds, declineAds, reminderIgnored, seeReminder, shouldRemindAboutAds, type AdsChoice, type AdsChoiceRecord } from "../lib/ads-optin";
+import {
+  acceptAds,
+  declineAds,
+  reminderIgnored,
+  seeReminder,
+  shouldRemindAboutAds,
+  storedConsentFollowUp,
+  type AdsChoice,
+  type AdsChoiceRecord,
+} from "../lib/ads-optin";
 
 const isMainWindow = getCurrentWindow().label === "main";
 
@@ -57,6 +67,7 @@ const lastSlots = readLastSlots();
 let resumeTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingConsentTimer: ReturnType<typeof setTimeout> | undefined;
 const PENDING_CONSENT_MS = 60_000;
+const PROMPT_GRACE_MS = 3_000;
 
 interface LauncherAdsState {
   active: boolean;
@@ -125,6 +136,7 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
     }
     set({ pendingConsent: answer });
     pendingConsentTimer = setTimeout(() => set({ pendingConsent: null }), PENDING_CONSENT_MS);
+    void settleStoredConsent();
   },
   pause: (until) => {
     writePausedUntil(until);
@@ -197,6 +209,24 @@ window.addEventListener("storage", (event) => {
     useLauncherAdsStore.setState({ pausedUntil: null });
   }
 });
+async function settleStoredConsent() {
+  const { pendingConsent, consent } = useLauncherAdsStore.getState();
+  if (!pendingConsent || pendingConsent === "customize" || consent === "prompt") return;
+  try {
+    const { personalized } = await getAdStatus();
+    if (useLauncherAdsStore.getState().pendingConsent !== pendingConsent) return;
+    const followUp = storedConsentFollowUp(pendingConsent, personalized);
+    if (followUp === "wait") return;
+    clearTimeout(pendingConsentTimer);
+    useLauncherAdsStore.setState({ pendingConsent: null });
+    if (followUp === "open-settings") useLauncherAdsStore.getState().openConsent();
+  } catch (error) {
+    log("error", `Failed to check the stored ad consent: ${error}`);
+  }
+}
+
+void onAdStatusChanged(() => setTimeout(() => void settleStoredConsent(), PROMPT_GRACE_MS));
+
 void onAdConsentMode((consent) => {
   const pending = useLauncherAdsStore.getState().pendingConsent;
   if (consent === "prompt" && pending) {
