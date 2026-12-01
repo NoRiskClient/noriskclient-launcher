@@ -156,29 +156,19 @@ fn resolve_profile_banner_path(
     }
 }
 
+const DISCORD_MINECRAFT_MARKER: &str = "net.minecraft.client.main.Main";
+
 fn game_executable(java_path: &Path) -> PathBuf {
-    let is_bundled_javaw = cfg!(windows)
-        && java_path.starts_with(crate::config::standard_meta_dir().join("java"))
+    let is_console_java = cfg!(windows)
         && java_path
             .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("javaw.exe"));
-    if !is_bundled_javaw {
-        return java_path.to_path_buf();
+            .is_some_and(|name| name.eq_ignore_ascii_case("java.exe"));
+    let javaw = java_path.with_file_name("javaw.exe");
+    if is_console_java && javaw.is_file() {
+        javaw
+    } else {
+        java_path.to_path_buf()
     }
-    let branded = java_path.with_file_name("NoRiskClient.exe");
-    let up_to_date = matches!(
-        (std::fs::metadata(java_path), std::fs::metadata(&branded)),
-        (Ok(source), Ok(copy)) if source.len() == copy.len()
-    );
-    if up_to_date || std::fs::copy(java_path, &branded).is_ok() {
-        return branded;
-    }
-    warn!(
-        "Could not create {}, launching with {}",
-        branded.display(),
-        java_path.display()
-    );
-    java_path.to_path_buf()
 }
 
 pub struct MinecraftLauncher {
@@ -390,6 +380,7 @@ impl MinecraftLauncher {
 
         // Pass meta dir to game client for shared Discord state file
         command.arg(format!("-Dnorisk.meta.dir={}", crate::config::LAUNCHER_DIRECTORY.meta_dir().display()));
+        command.arg(format!("-Dnorisk.discord.detect={}", DISCORD_MINECRAFT_MARKER));
 
         // Hand off asset management to the in-game client only for packs whose
         // client owns asset management (see `client_managed_assets`). Every
