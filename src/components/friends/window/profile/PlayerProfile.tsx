@@ -99,17 +99,15 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
 
       <div className="flex flex-col items-center px-5 pt-3 text-center">
         <h2 className="sr-only">{player.username}</h2>
-        <p className="fw-meta fw-muted flex max-w-full items-center gap-1.5 truncate">
-          <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
-          <span className="truncate">{server ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
-        </p>
-        {(memberSince || player.noriskPlus || rank) && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-            {player.noriskPlus && <Pill className="text-amber-300">NoRisk+</Pill>}
-            {rank && <Pill>{rank}</Pill>}
-            {memberSince && <Pill className="fw-faint">{t("friends.profile_member_since", { date: memberSince })}</Pill>}
-          </div>
-        )}
+        <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
+          <Pill className="fw-muted flex max-w-full items-center gap-1.5">
+            <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
+            <span className="truncate">{server ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
+          </Pill>
+          {memberSince && <Pill className="fw-faint">{t("friends.profile_member_since", { date: memberSince })}</Pill>}
+          {player.noriskPlus && <Pill className="text-amber-300">NoRisk+</Pill>}
+          {rank && <Pill>{rank}</Pill>}
+        </div>
       </div>
 
       {actions && <div className="mt-5 flex gap-2 px-4">{actions}</div>}
