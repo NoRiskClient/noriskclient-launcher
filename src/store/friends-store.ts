@@ -62,7 +62,7 @@ interface FriendsState {
   isLoading: boolean;
   hasLoadedFriends: boolean;
   activeView: FriendsView;
-  wsConnected: boolean;
+  liveConnected: boolean;
   error: string | null;
   activeChatFriend: FriendsFriendUser | null;
   lastFetchedAt: number | null;
@@ -79,8 +79,6 @@ interface FriendsState {
   setStatus: (state: OnlineState) => Promise<void>;
   togglePing: (uuid: string) => Promise<boolean>;
 
-  connectWebSocket: () => Promise<void>;
-  disconnectWebSocket: () => Promise<void>;
 
   updateFriendStatus: (uuid: string, state: OnlineState) => void;
   updateFriendServer: (uuid: string, server: string | null) => void;
@@ -88,7 +86,7 @@ interface FriendsState {
   addFriend: (friend: FriendsFriendUser) => void;
   removeFriendFromList: (uuid: string) => void;
   removeFriendByUuid: (uuid: string) => void;
-  setWsConnected: (connected: boolean) => void;
+  setLiveConnected: (connected: boolean) => void;
   addPendingRequest: (request: FriendRequestWithUsers) => void;
   removePendingRequest: (id: string) => void;
   openChat: (friend: FriendsFriendUser) => void;
@@ -103,7 +101,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   isLoading: false,
   hasLoadedFriends: false,
   activeView: null,
-  wsConnected: false,
+  liveConnected: false,
   error: null,
   activeChatFriend: null,
   lastFetchedAt: null,
@@ -246,23 +244,6 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }
   },
 
-  connectWebSocket: async () => {
-    try {
-      await invoke('connect_friends_websocket');
-    } catch (e) {
-      set({ error: translateApiError(e) });
-    }
-  },
-
-  disconnectWebSocket: async () => {
-    try {
-      await invoke('disconnect_friends_websocket');
-      set({ wsConnected: false });
-    } catch (e) {
-      set({ error: translateApiError(e) });
-    }
-  },
-
   updateFriendStatus: (uuid: string, state: OnlineState) => {
     set((s) => ({
       friends: s.friends.map((f) =>
@@ -305,8 +286,8 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }));
   },
 
-  setWsConnected: (connected: boolean) => {
-    set({ wsConnected: connected });
+  setLiveConnected: (connected: boolean) => {
+    set({ liveConnected: connected });
   },
 
   addPendingRequest: (request: FriendRequestWithUsers) => {

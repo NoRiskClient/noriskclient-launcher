@@ -36,6 +36,10 @@ pub mod friends;
 #[cfg(not(feature = "test-api"))]
 mod friends;
 #[cfg(feature = "test-api")]
+pub mod live;
+#[cfg(not(feature = "test-api"))]
+mod live;
+#[cfg(feature = "test-api")]
 pub mod integrations;
 #[cfg(not(feature = "test-api"))]
 mod integrations;
@@ -207,10 +211,9 @@ use commands::java_command::{
 use commands::friends_command::{
     get_friends, get_pending_requests, get_friends_user, send_friend_request,
     accept_friend_request, deny_friend_request, remove_friend, set_online_status,
-    toggle_friend_ping, update_privacy_setting, connect_friends_websocket,
-    disconnect_friends_websocket, is_friends_websocket_connected, get_or_create_chat,
+    toggle_friend_ping, update_privacy_setting, get_or_create_chat,
     get_private_chats, get_chat_messages, send_chat_message, edit_chat_message,
-    delete_chat_message, send_typing_indicator, add_message_reaction,
+    delete_chat_message, add_message_reaction,
     remove_message_reaction,
 };
 #[cfg(desktop)]
@@ -996,16 +999,16 @@ pub fn run() {
             set_online_status,
             toggle_friend_ping,
             update_privacy_setting,
-            connect_friends_websocket,
-            disconnect_friends_websocket,
-            is_friends_websocket_connected,
+            commands::live_commands::connect_live,
+            commands::live_commands::disconnect_live,
+            commands::live_commands::is_live_connected,
             get_or_create_chat,
             get_private_chats,
             get_chat_messages,
             send_chat_message,
             edit_chat_message,
             delete_chat_message,
-            send_typing_indicator,
+            commands::live_commands::send_typing_indicator,
             add_message_reaction,
             remove_message_reaction,
             #[cfg(desktop)]

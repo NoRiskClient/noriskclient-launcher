@@ -14,6 +14,7 @@ pub mod icon_command;
 #[cfg(desktop)]
 pub mod launcher_import_command;
 pub mod legal_commands;
+pub mod live_commands;
 pub mod mcreal_commands;
 pub mod request_context;
 #[cfg(desktop)]

@@ -15,7 +15,7 @@ import { AdConsentOverlay } from "../ads/AdConsentOverlay";
 import { useLauncherAdsStore } from "../../store/launcher-ads-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 // TODO: Re-enable when WebSocket is stable
-// import { useFriendsWebSocket } from "../../hooks/useFriendsWebSocket";
+import { useLiveConnection } from "../../hooks/useLiveConnection";
 import { useFriendsStore } from "../../store/friends-store";
 import { useClipsStore } from "../../store/clips-store";
 import { closeClipEditorThen } from "../../services/clip-service";
@@ -91,8 +91,7 @@ export function AppLayout({
     void refreshAds();
   }, [refreshAds, activeAccountId]);
 
-  // TODO: Re-enable when WebSocket is stable
-  // useFriendsWebSocket();
+  useLiveConnection(activeAccountId);
 
   useEffect(() => {
     const initFriends = async () => {
@@ -100,8 +99,6 @@ export function AppLayout({
         await loadCurrentUser();
         await loadFriends();
         await Promise.all([loadChats(), loadPendingRequests()]);
-        // TODO: Re-enable when WebSocket is stable
-        // await connectWebSocket();
       } catch (e) {
         // Silently fail - user might not be logged in yet
       }

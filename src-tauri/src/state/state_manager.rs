@@ -8,7 +8,7 @@ use crate::state::cosmetic_pack_state::CosmeticPackManager;
 #[cfg(desktop)]
 use crate::state::discord_state::DiscordManager;
 use crate::state::event_state::{EventPayload, EventState};
-use crate::state::friends_state::FriendsState;
+use crate::live::connection::LiveConnection;
 #[cfg(desktop)]
 use crate::state::norisk_packs_state::{default_norisk_packs_path, NoriskPackManager};
 #[cfg(desktop)]
@@ -46,7 +46,7 @@ pub struct State {
     #[cfg(desktop)]
     pub discord_manager: DiscordManager,
     pub cosmetic_pack_manager: CosmeticPackManager,
-    pub friends_state: FriendsState,
+    pub live: LiveConnection,
     pub content_cache: ContentCacheManager,
     #[cfg(desktop)]
     pub capture_supervisor: Arc<crate::state::capture_state::CaptureSupervisor>,
@@ -96,7 +96,6 @@ impl State {
                 let process_manager = ProcessManager::new(default_processes_path(), app.clone()).await?;
 
                 log::trace!("State::init - Primary initialization of managers complete (Phase 1). Constructing State struct.");
-                let friends_state = FriendsState::new();
                 let cosmetic_pack_manager = CosmeticPackManager::new();
                 let content_cache = ContentCacheManager::new(db.clone())?;
                 #[cfg(desktop)]
@@ -118,7 +117,7 @@ impl State {
                     #[cfg(desktop)]
                     discord_manager,
                     cosmetic_pack_manager,
-                    friends_state,
+                    live: LiveConnection::default(),
                     content_cache,
                     #[cfg(desktop)]
                     capture_supervisor: Arc::new(

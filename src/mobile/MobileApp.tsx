@@ -5,6 +5,7 @@ import { useMinecraftAuthStore } from "../store/minecraft-auth-store";
 import { useFriendsRefresh } from "../components/friends/window/FriendsPanel";
 import { SettingsModal } from "../components/modals/SettingsModal";
 import { LauncherBackdrop, useLauncherSurface } from "../components/layout/LauncherBackdrop";
+import { useLiveConnection } from "../hooks/useLiveConnection";
 import { MobileTabBar, type MobileTab } from "./MobileTabBar";
 import { HomeScreen } from "./screens/HomeScreen";
 import { FriendsScreen } from "./screens/FriendsScreen";
@@ -36,6 +37,7 @@ export function MobileApp() {
 }
 
 function SignedInApp({ tab, setTab }: { tab: MobileTab; setTab: (tab: MobileTab) => void }) {
+  useLiveConnection(useMinecraftAuthStore((s) => s.activeAccount?.id));
   const friendsViewOpen = useFriendsStore((s) => s.activeView !== null);
   const pendingRequests = useFriendsStore((s) => s.pendingRequests.length);
   const unreadChats = useUnreadChatCount();

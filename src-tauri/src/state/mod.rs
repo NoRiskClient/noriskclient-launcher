@@ -8,7 +8,6 @@ pub mod db;
 #[cfg(desktop)]
 pub mod discord_state;
 pub mod event_state;
-pub mod friends_state;
 #[cfg(desktop)]
 pub mod norisk_packs_state;
 #[cfg(desktop)]

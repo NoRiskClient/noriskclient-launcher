@@ -46,7 +46,7 @@ export interface ChatScrollHooks {
 }
 
 export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
-  const wsConnected = useFriendsStore((s) => s.wsConnected);
+  const liveConnected = useFriendsStore((s) => s.liveConnected);
   const markChatRead = useChatStore((s) => s.markChatRead);
   const setLatestMessage = useChatStore((s) => s.setLatestMessage);
 
@@ -119,7 +119,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   }, [chat]);
 
   useEffect(() => {
-    if (!chat || wsConnected) return;
+    if (!chat || liveConnected) return;
     let busy = false;
     const id = window.setInterval(async () => {
       if (busy || document.visibilityState !== "visible") return;
@@ -134,7 +134,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
       }
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [chat, wsConnected]);
+  }, [chat, liveConnected]);
 
   const newest = messages[messages.length - 1];
   useEffect(() => {
