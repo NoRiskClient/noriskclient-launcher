@@ -130,6 +130,25 @@ pub struct UniquePlayersResponse {
     pub computed_at_ms: i64,
 }
 
+/// A launcher theme the account owns, from the backend's catalog.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LauncherTheme {
+    pub id: String,
+    pub name: String,
+    /// Base accent colour, `#RRGGBB`.
+    pub accent: String,
+    pub background: LauncherThemeBackground,
+    /// Effect by name, e.g. `snow`.
+    pub effect: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LauncherThemeBackground {
+    /// `image` or `video`.
+    pub kind: String,
+    pub url: String,
+}
+
 pub struct NoRiskApi;
 
 impl NoRiskApi {
@@ -532,14 +551,14 @@ impl NoRiskApi {
             .await
     }
 
-    /// The launcher themes the account owns, by id. The backend decides; the launcher only unlocks these.
-    pub async fn get_owned_themes(norisk_token: &str, is_experimental: bool) -> Result<Vec<String>> {
-        let url = format!("{}/core/user/themes", Self::get_api_base(is_experimental));
+    /// The launcher themes the account owns, with their look. The launcher shows only these.
+    pub async fn get_owned_themes(norisk_token: &str, is_experimental: bool) -> Result<Vec<LauncherTheme>> {
+        let url = format!("{}/launcher/themes/owned", Self::get_api_base(is_experimental));
         trace!("[NoRisk API] Full URL: {}", url);
 
         nrc_get(url)
             .bearer(norisk_token)
-            .json::<Vec<String>>("NoRisk owned themes")
+            .json::<Vec<LauncherTheme>>("NoRisk owned themes")
             .await
     }
 

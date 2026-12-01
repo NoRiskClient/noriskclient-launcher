@@ -1,11 +1,7 @@
-import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { cn } from "../lib/utils";
 import { useLauncherTheme } from "../hooks/useLauncherTheme";
-import { LAUNCHER_THEMES } from "../store/launcher-theme-store";
-import { SimpleTooltip } from "./ui/Tooltip";
-import { getLauncherConfig } from "../services/launcher-config-service";
 
 interface ThemeSelectorProps {
   disabled?: boolean;
@@ -13,85 +9,54 @@ interface ThemeSelectorProps {
 
 export function ThemeSelector({ disabled }: ThemeSelectorProps) {
   const { t } = useTranslation();
-  const [debugFlag, setDebugFlag] = useState(false);
-  const { selectedThemeId, toggleTheme, isThemeUnlocked } = useLauncherTheme();
-  const themes = Object.values(LAUNCHER_THEMES);
+  const { selectedThemeId, toggleTheme, themes } = useLauncherTheme();
 
-  // Load launcher config to check experimental mode
-  useEffect(() => {
-    const loadConfig = async () => {
-      try {
-        const config = await getLauncherConfig();
-        setDebugFlag(config.is_experimental);
-      } catch (err) {
-        console.error("Failed to load launcher config:", err);
-        // Default to false if config can't be loaded
-        setDebugFlag(false);
-      }
-    };
-
-    loadConfig();
-  }, []);
+  if (themes.length === 0) {
+    return <p className="text-sm text-white/50 font-minecraft">{t("settings.theme.none")}</p>;
+  }
 
   return (
     <div className="flex flex-wrap gap-3">
       {themes.map((theme) => {
-        const isUnlocked = debugFlag || isThemeUnlocked(theme.id);
         const isSelected = selectedThemeId === theme.id;
 
-        const button = (
+        return (
           <button
             key={theme.id}
             onClick={() => {
-              if (!disabled && isUnlocked) {
+              if (!disabled) {
                 toggleTheme(theme.id);
               }
             }}
-            disabled={disabled || (!debugFlag && !isThemeUnlocked(theme.id))}
+            disabled={disabled}
             className={cn(
               "relative flex items-center gap-3 px-4 py-3 rounded-lg border-2 transition-all duration-200",
               isSelected
                 ? "border-white/60 bg-white/10"
                 : "border-[#ffffff20] bg-black/20",
-              (!debugFlag && !isThemeUnlocked(theme.id))
-                ? "opacity-40 cursor-not-allowed grayscale"
-                : disabled
-                  ? "opacity-40 cursor-not-allowed"
-                  : "hover:border-[#ffffff40] hover:bg-white/5 cursor-pointer"
+              disabled
+                ? "opacity-40 cursor-not-allowed"
+                : "hover:border-[#ffffff40] hover:bg-white/5 cursor-pointer"
             )}
           >
             <div
               className={cn(
-                "w-8 h-8 rounded-md border-2 shadow-lg transition-transform",
-                (!debugFlag && !isThemeUnlocked(theme.id)) ? "border-white/10" : "border-white/20",
+                "w-8 h-8 rounded-md border-2 border-white/20 shadow-lg transition-transform",
                 isSelected && "scale-105"
               )}
               style={{
-                backgroundColor: theme.accentColor.value,
-                boxShadow: isSelected ? `0 0 12px ${theme.accentColor.value}50` : undefined,
+                backgroundColor: theme.accent,
+                boxShadow: isSelected ? `0 0 12px ${theme.accent}50` : undefined,
               }}
             />
-            <div className="flex flex-col items-start">
-              <span
-                className={cn(
-                  "font-minecraft text-base transition-colors",
-                  isSelected ? "text-white" : "text-white/80"
-                )}
-              >
-                {theme.name}
-              </span>
-              {(!debugFlag && !isThemeUnlocked(theme.id)) && (
-                <span className="text-xs text-white/40 font-minecraft">
-                  {t("settings.theme.locked")}
-                </span>
+            <span
+              className={cn(
+                "font-minecraft text-base transition-colors",
+                isSelected ? "text-white" : "text-white/80"
               )}
-            </div>
-            {(!debugFlag && !isThemeUnlocked(theme.id)) && (
-              <Icon
-                icon="solar:lock-keyhole-bold"
-                className="w-4 h-4 text-white/40 absolute top-2 right-2"
-              />
-            )}
+            >
+              {theme.name}
+            </span>
             {isSelected && (
               <Icon
                 icon="solar:check-circle-bold"
@@ -100,21 +65,7 @@ export function ThemeSelector({ disabled }: ThemeSelectorProps) {
             )}
           </button>
         );
-
-        if (!debugFlag && !isThemeUnlocked(theme.id)) {
-          return (
-            <SimpleTooltip
-              key={theme.id}
-              content={t("settings.theme.locked_tooltip")}
-            >
-              {button}
-            </SimpleTooltip>
-          );
-        }
-
-        return button;
       })}
     </div>
   );
 }
-

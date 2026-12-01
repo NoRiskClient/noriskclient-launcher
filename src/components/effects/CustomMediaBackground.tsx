@@ -5,10 +5,20 @@ import { logError } from "../../utils/logging-utils";
 
 interface Props {
   activeTab: string;
+  // A theme's background instead of the user's own: full opacity, no blur, play screen only
+  media?: { url: string; type: "image" | "video" } | null;
 }
 
-export default function CustomMediaBackground({ activeTab }: Props) {
-  const { customMediaUrl, customMediaType, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay } = useBackgroundEffectStore();
+export default function CustomMediaBackground({ activeTab, media }: Props) {
+  const custom = useBackgroundEffectStore();
+  const customMediaUrl = media ? media.url : custom.customMediaUrl;
+  const customMediaType = media ? media.type : custom.customMediaType;
+  const customMediaOpacity = media ? 1 : custom.customMediaOpacity;
+  const customMediaBlur = media ? 0 : custom.customMediaBlur;
+  const customMediaQuality = media ? "high" : custom.customMediaQuality;
+  const customMediaOnlyOnPlay = media ? true : custom.customMediaOnlyOnPlay;
+  // Local files go through the asset protocol, theme media is a web URL
+  const mediaSrc = !customMediaUrl ? "" : /^https?:\/\//i.test(customMediaUrl) ? customMediaUrl : convertFileSrc(customMediaUrl);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [mediaError, setMediaError] = useState(false);
 
@@ -95,7 +105,7 @@ export default function CustomMediaBackground({ activeTab }: Props) {
       {customMediaType === "video" ? (
         <video
           ref={videoRef}
-          src={convertFileSrc(customMediaUrl)}
+          src={mediaSrc}
           autoPlay
           loop
           muted
@@ -106,7 +116,7 @@ export default function CustomMediaBackground({ activeTab }: Props) {
         />
       ) : (
         <img
-          src={convertFileSrc(customMediaUrl)}
+          src={mediaSrc}
           alt="Custom Background"
           onError={handleMediaError}
           className="object-cover"

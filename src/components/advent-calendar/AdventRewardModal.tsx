@@ -7,7 +7,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import type { Reward } from "../../types/advent";
 import { CosmeticPreview } from "./CosmeticPreview";
 import { getOrDownloadAssetModel } from "../../services/assets-service";
-import { LAUNCHER_THEMES } from "../../store/launcher-theme-store";
+import { useLauncherThemeStore } from "../../store/launcher-theme-store";
 import { logInfo, logError } from "../../utils/logging-utils";
 
 interface AdventRewardModalProps {
@@ -23,6 +23,7 @@ interface AdventRewardModalProps {
 function RewardDisplay({ reward, shopItemName, shopItemModelUrl }: { reward: Reward; shopItemName?: string | null; shopItemModelUrl?: string | null }) {
   const { t } = useTranslation();
   const accentColor = useThemeStore((state) => state.accentColor);
+  const ownedThemes = useLauncherThemeStore((state) => state.ownedThemes);
   const [modelUrl, setModelUrl] = useState<string | null>(null);
   const [isLoadingModel, setIsLoadingModel] = useState(false);
   const [themeImageError, setThemeImageError] = useState(false);
@@ -200,8 +201,8 @@ function RewardDisplay({ reward, shopItemName, shopItemModelUrl }: { reward: Rew
         );
 
       case "Theme":
-        const theme = LAUNCHER_THEMES[reward.themeId];
-        const themeImage = theme?.backgroundImage;
+        const theme = ownedThemes.find((owned) => owned.id === reward.themeId);
+        const themeImage = theme?.background.kind === "image" ? theme.background.url : undefined;
         console.log("[AdventRewardModal] Theme reward:", { themeId: reward.themeId, theme, themeImage, themeImageError });
         
         return (

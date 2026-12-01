@@ -1,5 +1,5 @@
 use crate::error::{AppError, CommandError};
-use crate::minecraft::api::norisk_api::{AdventCalendarDay, CrashlogDto, NoRiskApi, ReferralInfo, UniquePlayersResponse, UserNotification};
+use crate::minecraft::api::norisk_api::{AdventCalendarDay, CrashlogDto, LauncherTheme, NoRiskApi, ReferralInfo, UniquePlayersResponse, UserNotification};
 use crate::minecraft::api::launcher_news_api::{LauncherNewsApi, LauncherNewsPage};
 use crate::state::state_manager::State;
 use chrono::{Duration as ChronoDuration, Utc};
@@ -538,7 +538,7 @@ pub async fn claim_advent_calendar_day_command(tag: u32) -> Result<AdventCalenda
 
 /// The launcher themes the active account owns. No account, no themes.
 #[tauri::command]
-pub async fn get_owned_themes_command() -> Result<Vec<String>, CommandError> {
+pub async fn get_owned_themes_command() -> Result<Vec<LauncherTheme>, CommandError> {
     let state = State::get().await?;
     let is_experimental = state.config_manager.is_experimental_mode().await;
 

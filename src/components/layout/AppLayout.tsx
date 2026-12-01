@@ -13,6 +13,7 @@ import {
 } from "../../store/background-effect-store";
 import { BackgroundEffect } from "../effects/BackgroundEffect";
 import CustomMediaBackground from "../effects/CustomMediaBackground";
+import { ThemeEffect } from "../effects/ThemeEffect";
 import { Snowfall } from "../../features/snow-effect/Snowfall";
 import { useSnowEffectStore } from "../../store/snow-effect-store";
 import { useLauncherTheme } from "../../hooks/useLauncherTheme";
@@ -88,7 +89,7 @@ export function AppLayout({
   ];
   const { accentColor: themeAccentColor } = useThemeStore();
   const { isEnabled: isSnowEnabled } = useSnowEffectStore();
-  const { selectedTheme, isThemeActive } = useLauncherTheme();
+  const { selectedTheme, selectedThemeBackground } = useLauncherTheme();
   const { loadCurrentUser, loadFriends, loadPendingRequests } = useFriendsStore();
   const { loadChats } = useChatStore();
   const refreshAds = useLauncherAdsStore((state) => state.refresh);
@@ -180,16 +181,9 @@ export function AppLayout({
   }, []);
 
   const renderBackgroundEffect = () => {
-    // Show theme background image only on play screen - override all other effects
-    if (isThemeActive && selectedTheme?.backgroundImage && activeTab === "play") {
-      return (
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{
-            backgroundImage: `url(${selectedTheme.backgroundImage})`,
-          }}
-        />
-      );
+    // Show theme background only on play screen - override all other effects
+    if (selectedThemeBackground && activeTab === "play") {
+      return <CustomMediaBackground activeTab={activeTab} media={selectedThemeBackground} />;
     }
 
     return <BackgroundEffect />;
@@ -228,6 +222,10 @@ export function AppLayout({
           {shouldShowEffects && renderBackgroundEffect()}
           {/* Snow overlay - independent of theme/background */}
           {shouldShowEffects && isSnowEnabled && <Snowfall />}
+          {/* The theme's own effect, unless the same one is already on */}
+          {shouldShowEffects && !(isSnowEnabled && selectedTheme?.effect === "snow") && (
+            <ThemeEffect name={selectedTheme?.effect} />
+          )}
 
           <div className="relative z-10 h-full overflow-hidden custom-scrollbar">
             <AdRailLayout>{children}</AdRailLayout>

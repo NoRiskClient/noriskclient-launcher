@@ -1,44 +1,34 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AccentColor } from "./useThemeStore";
+import { calculateColorVariants, type AccentColor } from "./useThemeStore";
 import { getOwnedThemes } from "../services/nrc-service";
+import type { LauncherTheme } from "../types/launcherTheme";
 
-export interface LauncherTheme {
-  id: string;
-  name: string;
-  accentColor: AccentColor;
-  backgroundImage?: string; // Path to background image (only for play screen)
-}
+export type ThemeBackground = { url: string; type: "image" | "video" };
 
-export const LAUNCHER_THEMES: Record<string, LauncherTheme> = {
-  christmas_theme: {
-    id: "christmas_theme",
-    name: "Christmas Theme",
-    accentColor: {
-      name: "Christmas Blue",
-      value: "#4A90D9",
-      hoverValue: "#3A7BC8",
-      light: "#6BA3E3",
-      dark: "#2E5A8A",
-      shadowValue: "rgba(74, 144, 217, 0.5)",
-      isCustom: true,
-    },
-    backgroundImage: "/themes/christmas_theme.png",
-  },
+/** The theme's accent, with the shades derived from its one base colour. */
+export const themeAccentColor = (theme: LauncherTheme): AccentColor =>
+  ({ name: theme.name, ...calculateColorVariants(theme.accent) }) as AccentColor;
+
+/** The theme's background, or null for a kind the launcher doesn't know. */
+export const themeBackground = (theme: LauncherTheme | null): ThemeBackground | null => {
+  const kind = theme?.background.kind;
+  if (!theme || (kind !== "image" && kind !== "video")) return null;
+  return { url: theme.background.url, type: kind };
 };
 
 interface LauncherThemeState {
   // Currently selected theme (null means no theme, use custom accent color)
   selectedThemeId: string | null;
   // Themes the active account owns, as the backend last said (kept for offline starts)
-  ownedThemeIds: string[];
+  ownedThemes: LauncherTheme[];
   // Original accent color before theme was applied (to restore when deselecting)
   originalAccentColor: AccentColor | null;
   // Actions
   selectTheme: (themeId: string | null) => void;
   refreshOwnedThemes: () => Promise<void>;
-  isThemeUnlocked: (themeId: string) => boolean;
   setOriginalAccentColor: (color: AccentColor | null) => void;
+  // The selected theme, if the account owns it
   getSelectedTheme: () => LauncherTheme | null;
 }
 
@@ -46,7 +36,7 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
   persist(
     (set, get) => ({
       selectedThemeId: null,
-      ownedThemeIds: [],
+      ownedThemes: [],
       originalAccentColor: null,
 
       selectTheme: (themeId: string | null) => {
@@ -55,30 +45,27 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
 
       refreshOwnedThemes: async () => {
         try {
-          set({ ownedThemeIds: await getOwnedThemes() });
+          set({ ownedThemes: await getOwnedThemes() });
         } catch (error) {
           console.error("[LauncherTheme] Could not load owned themes:", error);
         }
       },
-
-      isThemeUnlocked: (themeId: string) =>
-        themeId in LAUNCHER_THEMES && get().ownedThemeIds.includes(themeId),
 
       setOriginalAccentColor: (color: AccentColor | null) => {
         set({ originalAccentColor: color });
       },
 
       getSelectedTheme: () => {
-        const { selectedThemeId } = get();
+        const { selectedThemeId, ownedThemes } = get();
         if (!selectedThemeId) return null;
-        return LAUNCHER_THEMES[selectedThemeId] || null;
+        return ownedThemes.find((theme) => theme.id === selectedThemeId) ?? null;
       },
     }),
     {
       name: "launcher-theme-storage",
-      partialize: ({ selectedThemeId, ownedThemeIds, originalAccentColor }) => ({
+      partialize: ({ selectedThemeId, ownedThemes, originalAccentColor }) => ({
         selectedThemeId,
-        ownedThemeIds,
+        ownedThemes,
         originalAccentColor,
       }),
     }

@@ -14,6 +14,8 @@ interface SnowflakeProps {
 
 interface SnowfallProps {
   className?: string;
+  // Shown whatever the snow setting says (a theme's own effect)
+  alwaysOn?: boolean;
 }
 
 const IceSnowflake = () => (
@@ -73,7 +75,7 @@ function Snowflake({ delay, duration, x, size, opacity, rotation }: SnowflakePro
   );
 }
 
-export function Snowfall({ className = "" }: SnowfallProps) {
+export function Snowfall({ className = "", alwaysOn = false }: SnowfallProps) {
   const { isEnabled } = useSnowEffectStore();
   const { qualityLevel } = useQualitySettingsStore();
 
@@ -92,7 +94,7 @@ export function Snowfall({ className = "" }: SnowfallProps) {
     }));
   }, [qualityLevel]);
 
-  if (!isEnabled) {
+  if (!isEnabled && !alwaysOn) {
     return null;
   }
 

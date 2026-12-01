@@ -284,7 +284,8 @@
           "asset:",
           "http://asset.localhost",
           "blob:",
-          "data:"
+          "data:",
+          "https://*.norisk.gg"
         ]
       },
       "assetProtocol": {

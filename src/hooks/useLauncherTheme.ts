@@ -1,39 +1,37 @@
 import { useEffect, useRef } from "react";
-import { useLauncherThemeStore, LAUNCHER_THEMES } from "../store/launcher-theme-store";
+import { useLauncherThemeStore, themeAccentColor, themeBackground } from "../store/launcher-theme-store";
 import { useThemeStore, ACCENT_COLORS } from "../store/useThemeStore";
 
 export function useLauncherTheme() {
-  // Debug flag to allow opening themes without unlock
-  const debugFlag = true;
-  
   const {
     selectedThemeId,
+    ownedThemes,
     originalAccentColor,
     selectTheme,
     refreshOwnedThemes,
-    isThemeUnlocked,
     setOriginalAccentColor,
     getSelectedTheme,
   } = useLauncherThemeStore();
 
   const { accentColor, setAccentColor } = useThemeStore();
   const isApplyingTheme = useRef(false);
+  // Only a theme the account owns counts as selected
+  const selectedTheme = getSelectedTheme();
+  const themeAccent = selectedTheme ? themeAccentColor(selectedTheme) : null;
 
   useEffect(() => {
     if (isApplyingTheme.current) return;
 
-    const selectedTheme = getSelectedTheme();
-
-    if (selectedTheme) {
+    if (themeAccent) {
       // Save original accent color if not already saved
       if (!originalAccentColor) {
         setOriginalAccentColor(accentColor);
       }
 
       // Apply theme accent color if different
-      if (accentColor.value !== selectedTheme.accentColor.value) {
+      if (accentColor.value !== themeAccent.value) {
         isApplyingTheme.current = true;
-        setAccentColor(selectedTheme.accentColor);
+        setAccentColor(themeAccent);
         setTimeout(() => {
           isApplyingTheme.current = false;
         }, 100);
@@ -54,26 +52,19 @@ export function useLauncherTheme() {
         setOriginalAccentColor(null);
       }
     }
-  }, [selectedThemeId, originalAccentColor, accentColor.value, setAccentColor, setOriginalAccentColor, getSelectedTheme]);
+  }, [themeAccent?.value, originalAccentColor, accentColor.value, setAccentColor, setOriginalAccentColor]);
 
   const toggleTheme = (themeId: string) => {
-    if (selectedThemeId === themeId) {
-      selectTheme(null);
-    } else {
-      if (debugFlag || isThemeUnlocked(themeId)) {
-        selectTheme(themeId);
-      }
-    }
+    selectTheme(selectedThemeId === themeId ? null : themeId);
   };
 
   return {
-    selectedThemeId,
-    selectedTheme: getSelectedTheme(),
-    isThemeActive: selectedThemeId !== null,
-    themes: LAUNCHER_THEMES,
+    selectedThemeId: selectedTheme?.id ?? null,
+    selectedTheme,
+    selectedThemeBackground: themeBackground(selectedTheme),
+    isThemeActive: selectedTheme !== null,
+    themes: ownedThemes,
     toggleTheme,
     refreshOwnedThemes,
-    isThemeUnlocked,
   };
 }
-
