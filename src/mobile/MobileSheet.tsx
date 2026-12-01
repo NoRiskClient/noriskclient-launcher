@@ -70,7 +70,7 @@ export function MobileSheet({ title, onClose, children, tall = false }: MobileSh
         ref={sheetRef}
         className="themed-radius-top flex max-h-[88%] flex-col px-5"
         style={{
-          ...glassSurface(accent, "solid"),
+          ...glassSurface(accent, "opaque"),
           borderBottom: "none",
           paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
           transform: shown ? `translate3d(0, ${pull}px, 0)` : "translate3d(0, 100%, 0)",
