@@ -1,6 +1,5 @@
 use crate::commands::request_context::{account_ctx, AccountCtx};
 use crate::error::CommandError;
-use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::mcreal_api::McRealApi;
 use crate::minecraft::dto::mcreal::{
     McRealAuthored, McRealComment, McRealCommentPage, McRealCommentText, McRealFeed, McRealId,
@@ -216,10 +215,10 @@ pub async fn mcreal_report(
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn mcreal_get_profile(player_id: String) -> Result<McRealProfile, CommandError> {
+pub async fn mcreal_get_profile(player_id: Uuid) -> Result<McRealProfile, CommandError> {
     let ctx = account_ctx(None).await?;
     let account = ctx.account()?;
-    let player = MinecraftApiService::new().resolve_uuid(&player_id).await?;
+    let player = player_id;
     let mut profile = McRealApi::profile(&ctx.token, &account, ctx.is_experimental, &player).await?;
     name_authors(&ctx, account, profile.posts_mut()).await?;
     Ok(profile)

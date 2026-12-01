@@ -14,6 +14,7 @@ use crate::state::state_manager::State;
 use log::warn;
 use rand::seq::SliceRandom;
 use serde::Serialize;
+use uuid::Uuid;
 use serde_json::Value;
 
 const PACK_ID: &str = "norisk-prod";
@@ -170,9 +171,9 @@ async fn resolve_custom_skin_url(settings: Option<&CosmeticSettings>) -> Option<
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn get_wishlist(player_id: String) -> Result<Vec<WishlistEntry>, CommandError> {
+pub async fn get_wishlist(player_id: Uuid) -> Result<Vec<WishlistEntry>, CommandError> {
     let ctx = account_ctx(None).await?;
-    let uuid = MinecraftApiService::new().resolve_uuid(&player_id).await?;
+    let uuid = player_id;
     let api = CosmeticApi::new();
     let wished = api.get_wishlist(&ctx.token, &uuid, ctx.is_experimental).await?;
     let cards = api.get_wishlist_cards(&ctx.token, &wished, ctx.is_experimental).await?;

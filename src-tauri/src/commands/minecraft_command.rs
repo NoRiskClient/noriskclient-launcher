@@ -563,10 +563,10 @@ fn store_player_skin(path: &std::path::Path, skin: &PlayerSkin) {
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn get_player_skin(player_id: String) -> Result<PlayerSkin, CommandError> {
+pub async fn get_player_skin(player_id: Uuid) -> Result<PlayerSkin, CommandError> {
     use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 
-    let uuid = MinecraftApiService::new().resolve_uuid(&player_id).await?;
+    let uuid = player_id;
     let norm = normalize_uuid(&uuid.to_string());
     let state = State::get().await?;
 
