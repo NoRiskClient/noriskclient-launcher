@@ -1,3 +1,4 @@
+mod background_media;
 mod background_updater;
 mod clip_library;
 mod content_copy;

@@ -3308,5 +3308,6 @@
   "friends.rarity.rare": "Rare",
   "friends.rarity.epic": "Epic",
   "friends.rarity.legendary": "Legendary",
-  "friends.rarity.exclusive": "Exclusive"
+  "friends.rarity.exclusive": "Exclusive",
+  "settings.custom_background.import_failed": "That picture couldn't be used as a background."
 }

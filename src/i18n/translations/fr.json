@@ -3275,5 +3275,6 @@
   "friends.rarity.rare": "Rare",
   "friends.rarity.epic": "Épique",
   "friends.rarity.legendary": "Légendaire",
-  "friends.rarity.exclusive": "Exclusif"
+  "friends.rarity.exclusive": "Exclusif",
+  "settings.custom_background.import_failed": "Impossible d'utiliser cette image comme arrière-plan."
 }

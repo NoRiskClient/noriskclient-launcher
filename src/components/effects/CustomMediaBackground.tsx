@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useBackgroundEffectStore } from "../../store/background-effect-store";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { backgroundMediaSrc } from "../../services/background-media-service";
 import { logError } from "../../utils/logging-utils";
 
 interface Props {
@@ -95,7 +95,7 @@ export default function CustomMediaBackground({ activeTab }: Props) {
       {customMediaType === "video" ? (
         <video
           ref={videoRef}
-          src={convertFileSrc(customMediaUrl)}
+          src={backgroundMediaSrc(customMediaUrl)}
           autoPlay
           loop
           muted
@@ -106,7 +106,7 @@ export default function CustomMediaBackground({ activeTab }: Props) {
         />
       ) : (
         <img
-          src={convertFileSrc(customMediaUrl)}
+          src={backgroundMediaSrc(customMediaUrl)}
           alt="Custom Background"
           onError={handleMediaError}
           className="object-cover"

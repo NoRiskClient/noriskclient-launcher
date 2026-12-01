@@ -3304,5 +3304,6 @@
   "friends.rarity.rare": "Rzadki",
   "friends.rarity.epic": "Epicki",
   "friends.rarity.legendary": "Legendarny",
-  "friends.rarity.exclusive": "Ekskluzywny"
+  "friends.rarity.exclusive": "Ekskluzywny",
+  "settings.custom_background.import_failed": "Nie udało się użyć tego obrazu jako tła."
 }

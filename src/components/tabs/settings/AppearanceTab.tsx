@@ -13,6 +13,8 @@ import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { isWebGLAvailable } from "@noriskclient/nrc-skin-renderer";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { open } from "@tauri-apps/plugin-dialog";
+import { toast } from "../../ui/GlobalToaster";
+import { backgroundMediaType, keepBackgroundMedia } from "../../../services/background-media-service";
 import { Button } from "../../ui/buttons/Button";
 import { Icon } from "@iconify/react";
 
@@ -170,9 +172,12 @@ export function AppearanceTab() {
                   }]
                 });
                 if (selected && typeof selected === 'string') {
-                  const ext = selected.split('.').pop()?.toLowerCase();
-                  const type = ext === 'mp4' || ext === 'webm' ? 'video' : 'image';
-                  setCustomMedia(selected, type);
+                  try {
+                    const kept = await keepBackgroundMedia(selected);
+                    setCustomMedia(kept, backgroundMediaType(kept));
+                  } catch {
+                    toast.error(t("settings.custom_background.import_failed"));
+                  }
                 }
               }}
               icon={<Icon icon="solar:folder-open-bold" />}

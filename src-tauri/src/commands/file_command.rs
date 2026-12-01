@@ -562,3 +562,11 @@ pub async fn list_process_logs() -> Result<Vec<FileInfo>, CommandError> {
     info!("Found {} archived process logs", all_files.len());
     Ok(all_files)
 }
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn import_background_media(picked: String) -> Result<String, CommandError> {
+    use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+    let library = LAUNCHER_DIRECTORY.meta_dir().join("backgrounds");
+    let kept = crate::utils::background_media::import_background(&picked, &library).await?;
+    Ok(kept.to_string_lossy().into_owned())
+}

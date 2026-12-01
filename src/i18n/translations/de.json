@@ -3313,5 +3313,6 @@
   "friends.rarity.rare": "Selten",
   "friends.rarity.epic": "Episch",
   "friends.rarity.legendary": "Legendär",
-  "friends.rarity.exclusive": "Exklusiv"
+  "friends.rarity.exclusive": "Exklusiv",
+  "settings.custom_background.import_failed": "Das Bild konnte nicht als Hintergrund übernommen werden."
 }
