@@ -104,12 +104,42 @@ pub(super) fn rescue<R: Runtime>(app: &AppHandle<R>, closing: &str) -> bool {
 }
 
 pub(super) fn eval_consent<R: Runtime>(app: &AppHandle<R>, action: Option<super::ConsentAction>) {
-    let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
-        return;
-    };
     let call = match action {
         Some(action) => format!("perform(\"{}\")", action.page_name()),
         None => "reopen()".to_string(),
+    };
+    call_consent(app, call);
+}
+
+pub(super) fn forget_consent<R: Runtime>(app: &AppHandle<R>) {
+    let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
+        return;
+    };
+    if let Err(e) = webview.eval(FORGET_CONSENT_JS) {
+        log::warn!("[Ads] Could not clear the stored ad consent: {}", e);
+    }
+}
+
+const FORGET_CONSENT_JS: &str = r#"(() => {
+  const host = location.hostname;
+  const domains = ["", host, "." + host.split(".").slice(-2).join(".")];
+  for (const cookie of document.cookie.split(";")) {
+    const name = cookie.split("=")[0].trim();
+    if (!name) continue;
+    for (const domain of domains) {
+      document.cookie = `${name}=; Max-Age=0; path=/` + (domain ? `; domain=${domain}` : "");
+    }
+  }
+  try { localStorage.clear(); sessionStorage.clear(); } catch {}
+})();"#;
+
+pub(super) fn apply_consent<R: Runtime>(app: &AppHandle<R>, action: super::ConsentAction) {
+    call_consent(app, format!("apply(\"{}\")", action.page_name()));
+}
+
+fn call_consent<R: Runtime>(app: &AppHandle<R>, call: String) {
+    let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
+        return;
     };
     if let Err(e) = webview.eval(format!("window.__nrcConsent && window.__nrcConsent.{call};")) {
         log::warn!("[Ads] Could not reach the ad privacy dialog: {}", e);

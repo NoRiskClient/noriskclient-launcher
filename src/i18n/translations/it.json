@@ -3305,5 +3305,9 @@
   "ads.dialog.accept": "Attiva la pubblicità",
   "profiles.toast.joining_hidden_server": "🌐 Connessione al server",
   "ads.consent.headline": "La pubblicità può adattarsi a te?",
-  "ads.dialog.soon": "Presto"
+  "ads.dialog.soon": "Presto",
+  "debug.testing.reset_ads_title": "Reimposta scelta pubblicità",
+  "debug.testing.reset_ads_desc": "Cancella la scelta sì/no in app.db, la pausa e il consenso salvato da RevIQ. Poi la finestra torna come al primo avvio.",
+  "debug.testing.reset_ads": "Reimposta",
+  "debug.testing.reset_ads_done": "Scelta pubblicità reimpostata"
 }

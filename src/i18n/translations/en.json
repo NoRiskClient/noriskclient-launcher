@@ -3338,5 +3338,9 @@
   "ads.dialog.accept": "Turn on ads",
   "profiles.toast.joining_hidden_server": "🌐 Joining server",
   "ads.consent.headline": "Can the ads match your interests?",
-  "ads.dialog.soon": "Soon"
+  "ads.dialog.soon": "Soon",
+  "debug.testing.reset_ads_title": "Reset ads decision",
+  "debug.testing.reset_ads_desc": "Clears the yes/no decision in app.db, the pause and RevIQ's stored consent. The dialog then comes back like on first start.",
+  "debug.testing.reset_ads": "Reset",
+  "debug.testing.reset_ads_done": "Ads decision reset"
 }

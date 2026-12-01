@@ -624,6 +624,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::ads_command::ads_consent_action,
             #[cfg(desktop)]
+            commands::ads_command::ads_forget_consent,
+            #[cfg(desktop)]
             utils::mod_cache_cleanup::debug_list_expected_cache_filenames,
             #[cfg(desktop)]
             utils::mod_cache_cleanup::clean_mod_cache_command,

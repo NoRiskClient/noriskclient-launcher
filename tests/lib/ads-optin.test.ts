@@ -109,9 +109,9 @@ test("an answer that matches the stored consent needs nothing more", () => {
   assert.equal(storedConsentFollowUp("reject", false), "done");
 });
 
-test("an answer that differs from the stored consent opens the privacy settings", () => {
-  assert.equal(storedConsentFollowUp("accept", false), "open-settings");
-  assert.equal(storedConsentFollowUp("reject", true), "open-settings");
+test("an answer that differs from the stored consent is applied", () => {
+  assert.equal(storedConsentFollowUp("accept", false), "apply");
+  assert.equal(storedConsentFollowUp("reject", true), "apply");
 });
 
 test("without a known consent the answer waits for the ad page to ask", () => {

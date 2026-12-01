@@ -3335,5 +3335,9 @@
   "ads.dialog.accept": "Включить рекламу",
   "profiles.toast.joining_hidden_server": "🌐 Подключение к серверу",
   "ads.consent.headline": "Можно подбирать рекламу под тебя?",
-  "ads.dialog.soon": "Скоро"
+  "ads.dialog.soon": "Скоро",
+  "debug.testing.reset_ads_title": "Сбросить решение о рекламе",
+  "debug.testing.reset_ads_desc": "Удаляет решение да/нет в app.db, паузу и сохранённое согласие RevIQ. Потом окно появится как при первом запуске.",
+  "debug.testing.reset_ads": "Сбросить",
+  "debug.testing.reset_ads_done": "Решение о рекламе сброшено"
 }

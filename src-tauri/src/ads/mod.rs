@@ -438,6 +438,8 @@ pub fn consent_action<R: Runtime>(app: &AppHandle<R>, action: ConsentAction) {
     };
     if answer {
         eval_consent(app, Some(action));
+    } else if action != ConsentAction::Customize {
+        apply_consent(app, action);
     }
 }
 
@@ -485,6 +487,12 @@ pub fn record_privacy<R: Runtime>(app: &AppHandle<R>, consented_purposes: &[u32]
     if changed {
         notify_launcher(app, "ads_status_changed");
     }
+}
+
+pub fn forget_consent<R: Runtime>(app: &AppHandle<R>) {
+    ads().personalized = None;
+    forget_page_consent(app);
+    notify_launcher(app, "ads_status_changed");
 }
 
 pub fn status() -> AdsStatus {
@@ -572,10 +580,16 @@ fn watch_window<R: Runtime>(app: AppHandle<R>) {
 }
 
 #[cfg(target_os = "windows")]
-use webview::{eval_consent, execute};
+use webview::{apply_consent, eval_consent, execute, forget_consent as forget_page_consent};
 
 #[cfg(not(target_os = "windows"))]
 fn execute<R: Runtime>(_app: &AppHandle<R>, _plan: Plan) {}
 
 #[cfg(not(target_os = "windows"))]
 fn eval_consent<R: Runtime>(_app: &AppHandle<R>, _action: Option<ConsentAction>) {}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_consent<R: Runtime>(_app: &AppHandle<R>, _action: ConsentAction) {}
+
+#[cfg(not(target_os = "windows"))]
+fn forget_page_consent<R: Runtime>(_app: &AppHandle<R>) {}

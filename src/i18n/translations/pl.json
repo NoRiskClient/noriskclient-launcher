@@ -3334,5 +3334,9 @@
   "ads.dialog.accept": "Włącz reklamy",
   "profiles.toast.joining_hidden_server": "🌐 Łączenie z serwerem",
   "ads.consent.headline": "Czy reklamy mogą być dopasowane do ciebie?",
-  "ads.dialog.soon": "Wkrótce"
+  "ads.dialog.soon": "Wkrótce",
+  "debug.testing.reset_ads_title": "Zresetuj decyzję o reklamach",
+  "debug.testing.reset_ads_desc": "Usuwa decyzję tak/nie w app.db, pauzę i zgodę zapisaną przez RevIQ. Potem okno wraca jak przy pierwszym uruchomieniu.",
+  "debug.testing.reset_ads": "Zresetuj",
+  "debug.testing.reset_ads_done": "Decyzja o reklamach zresetowana"
 }

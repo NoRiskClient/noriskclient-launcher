@@ -3305,5 +3305,9 @@
   "ads.dialog.accept": "Ativar anúncios",
   "profiles.toast.joining_hidden_server": "🌐 Conectando ao servidor",
   "ads.consent.headline": "Os anúncios podem combinar com você?",
-  "ads.dialog.soon": "Em breve"
+  "ads.dialog.soon": "Em breve",
+  "debug.testing.reset_ads_title": "Redefinir decisão de anúncios",
+  "debug.testing.reset_ads_desc": "Apaga a decisão sim/não no app.db, a pausa e o consentimento salvo do RevIQ. Depois a janela volta como no primeiro início.",
+  "debug.testing.reset_ads": "Redefinir",
+  "debug.testing.reset_ads_done": "Decisão de anúncios redefinida"
 }

@@ -3305,5 +3305,9 @@
   "ads.dialog.accept": "Activer les pubs",
   "profiles.toast.joining_hidden_server": "Connexion au serveur",
   "ads.consent.headline": "Les pubs peuvent-elles te correspondre ?",
-  "ads.dialog.soon": "Bientôt"
+  "ads.dialog.soon": "Bientôt",
+  "debug.testing.reset_ads_title": "Réinitialiser le choix des pubs",
+  "debug.testing.reset_ads_desc": "Efface le choix oui/non dans app.db, la pause et le consentement enregistré par RevIQ. La fenêtre revient ensuite comme au premier lancement.",
+  "debug.testing.reset_ads": "Réinitialiser",
+  "debug.testing.reset_ads_done": "Choix des pubs réinitialisé"
 }

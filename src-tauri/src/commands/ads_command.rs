@@ -94,3 +94,8 @@ pub fn open_ad_link(app: AppHandle, url: String) -> Result<(), CommandError> {
         .open_url(url.as_str(), None::<&str>)
         .map_err(|e| CommandError::from(AppError::Other(format!("Failed to open ad link: {}", e))))
 }
+
+#[tauri::command]
+pub fn ads_forget_consent(app: AppHandle) {
+    ads::forget_consent(&app);
+}

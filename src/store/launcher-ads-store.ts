@@ -8,6 +8,7 @@ import {
   onAdsChoiceChanged,
   setAdsChoice,
   resetAdsChoice,
+  forgetAdConsent,
   refreshAds,
   showAdConsent,
   MAIN_AD_SLOT,
@@ -115,6 +116,7 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
     if (seen !== record) saveRecord(seen);
   },
   resetChoice: async () => {
+    await forgetAdConsent().catch((error) => log("warn", `Failed to clear the stored ad consent: ${error}`));
     await resetAdsChoice();
     get().resume();
     set({ record: null, choiceLoaded: true });
@@ -219,7 +221,9 @@ async function settleStoredConsent() {
     if (followUp === "wait") return;
     clearTimeout(pendingConsentTimer);
     useLauncherAdsStore.setState({ pendingConsent: null });
-    if (followUp === "open-settings") useLauncherAdsStore.getState().openConsent();
+    if (followUp === "apply") {
+      answerAdConsent(pendingConsent).catch((error) => log("error", `Failed to apply the ad privacy answer: ${error}`));
+    }
   } catch (error) {
     log("error", `Failed to check the stored ad consent: ${error}`);
   }

@@ -49,7 +49,6 @@ export function AdsTab() {
   const openPause = useOpenAdPause("settings");
   const enabled = useLauncherAdsStore((state) => state.record?.choice === "on");
   const choose = useLauncherAdsStore((state) => state.choose);
-  const resetChoice = useLauncherAdsStore((state) => state.resetChoice);
   const personalized = usePersonalizedAds(available && enabled);
   const personalizedLabel =
     personalized === null
@@ -116,13 +115,6 @@ export function AdsTab() {
               <span className="font-minecraft text-sm text-white/70">{personalizedLabel}</span>
             </SettingRow>
           </>
-        )}
-        {import.meta.env.DEV && (
-          <SettingRow label="Debug: Werbe-Entscheidung zurücksetzen" description="Löscht die Entscheidung in app.db und die Pause. Der Dialog kommt danach erneut.">
-            <AccentButton className="w-auto" onClick={() => void resetChoice()}>
-              Reset
-            </AccentButton>
-          </SettingRow>
         )}
       </SettingsSection>
     </div>

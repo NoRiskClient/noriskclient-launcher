@@ -3305,5 +3305,9 @@
   "ads.dialog.accept": "Reklamları aç",
   "profiles.toast.joining_hidden_server": "🌐 Sunucuya bağlanılıyor",
   "ads.consent.headline": "Reklamlar sana göre olabilir mi?",
-  "ads.dialog.soon": "Yakında"
+  "ads.dialog.soon": "Yakında",
+  "debug.testing.reset_ads_title": "Reklam kararını sıfırla",
+  "debug.testing.reset_ads_desc": "app.db'deki evet/hayır kararını, duraklatmayı ve RevIQ'nun kayıtlı onayını siler. Sonra pencere ilk açılıştaki gibi tekrar gelir.",
+  "debug.testing.reset_ads": "Sıfırla",
+  "debug.testing.reset_ads_done": "Reklam kararı sıfırlandı"
 }

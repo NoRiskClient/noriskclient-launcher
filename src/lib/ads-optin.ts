@@ -52,7 +52,7 @@ export function seeReminder(record: AdsChoiceRecord, now: number): AdsChoiceReco
   return { ...record, reminderViews: record.reminderViews + 1, lastViewAt: now };
 }
 
-export function storedConsentFollowUp(answer: "accept" | "reject", personalized: boolean | null): "done" | "open-settings" | "wait" {
+export function storedConsentFollowUp(answer: "accept" | "reject", personalized: boolean | null): "done" | "apply" | "wait" {
   if (personalized === null) return "wait";
-  return (answer === "accept") === personalized ? "done" : "open-settings";
+  return (answer === "accept") === personalized ? "done" : "apply";
 }

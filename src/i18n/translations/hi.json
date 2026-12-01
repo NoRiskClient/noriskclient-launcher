@@ -3317,5 +3317,9 @@
   "ads.dialog.accept": "विज्ञापन चालू करें",
   "profiles.toast.joining_hidden_server": "🌐 सर्वर से जुड़ रहे हैं",
   "ads.consent.headline": "क्या विज्ञापन आपकी पसंद के हिसाब से हो सकते हैं?",
-  "ads.dialog.soon": "जल्द"
+  "ads.dialog.soon": "जल्द",
+  "debug.testing.reset_ads_title": "विज्ञापन का फ़ैसला रीसेट करें",
+  "debug.testing.reset_ads_desc": "app.db में हाँ/ना का फ़ैसला, विराम और RevIQ की सहमति हटाता है। फिर डायलॉग पहली शुरुआत जैसा दोबारा आता है।",
+  "debug.testing.reset_ads": "रीसेट",
+  "debug.testing.reset_ads_done": "विज्ञापन का फ़ैसला रीसेट हुआ"
 }

@@ -3343,5 +3343,9 @@
   "profiles.toast.joining_hidden_server": "🌐 Verbinde mit Server",
   "ads.consent.headline": "Darf die Werbung zu dir passen?",
   "ads.dialog.soon": "Bald",
-  "ads.dialog.point.rewards": "Tägliche Belohnungen"
+  "ads.dialog.point.rewards": "Tägliche Belohnungen",
+  "debug.testing.reset_ads_title": "Werbe-Entscheidung zurücksetzen",
+  "debug.testing.reset_ads_desc": "Löscht die Ja/Nein-Entscheidung in app.db, die Pause und die Zustimmung von RevIQ. Danach kommt der Dialog wie beim ersten Start.",
+  "debug.testing.reset_ads": "Zurücksetzen",
+  "debug.testing.reset_ads_done": "Werbe-Entscheidung zurückgesetzt"
 }

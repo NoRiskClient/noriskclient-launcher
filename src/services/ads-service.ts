@@ -51,5 +51,7 @@ export const setAdsChoice = (record: AdsChoiceRecord) => invoke<AdsChoiceRecord>
 
 export const resetAdsChoice = () => invoke<void>("reset_ads_choice");
 
+export const forgetAdConsent = () => invoke<void>("ads_forget_consent");
+
 export const onAdsChoiceChanged = (handler: (record: AdsChoiceRecord) => void) =>
   listen<AdsChoiceRecord>("ads-choice-changed", (event) => handler(event.payload));
