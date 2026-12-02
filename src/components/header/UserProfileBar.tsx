@@ -17,6 +17,7 @@ import { NotificationBadge } from "../ui/NotificationBadge";
 import { toast } from "../ui/GlobalToaster";
 import { translateApiError } from "../../utils/nrc-error-translations";
 import { NotificationBell } from "./NotificationBell";
+import { McRealButton } from "./McRealButton";
 import { openFriendsWindow } from "../../services/friends-window-service";
 
 interface UserProfileBarProps {
@@ -73,6 +74,7 @@ export function UserProfileBar({ className }: UserProfileBarProps) {
   return (
     <div className={cn("relative flex items-center gap-3", className)}>
       <div className="profile-bar-container flex items-center gap-2">
+        <McRealButton />
         <NotificationBell />
         <RunningInstancesIndicator />
 

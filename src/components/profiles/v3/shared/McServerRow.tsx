@@ -1,4 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { isMasked } from "../../../../lib/streamer-mode";
+import { Redacted } from "../../../ui/Redacted";
 import { parseMotdToHtml } from "../../../../utils/motd-utils";
 import type { ServerPingInfo } from "../../../../types/minecraft";
 import { McIcon } from "./McIcon";
@@ -83,7 +85,13 @@ export function McServerRow({ name, pingState, savedIcon, className = "", onPlay
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-start gap-2">
-          <span className="flex-1 truncate text-[16px] text-white" dangerouslySetInnerHTML={{ __html: parseMotdToHtml(name) }} />
+          {isMasked(name) ? (
+            <span className="flex-1 truncate text-[16px]">
+              <Redacted />
+            </span>
+          ) : (
+            <span className="flex-1 truncate text-[16px] text-white" dangerouslySetInnerHTML={{ __html: parseMotdToHtml(name) }} />
+          )}
           <ServerStatus ping={ping} failed={failed || pending} className="text-[16px] text-[#aaaaaa]" />
         </div>
         {failed ? (

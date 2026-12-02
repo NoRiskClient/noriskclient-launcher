@@ -1,0 +1,35 @@
+.snowfall-lane {
+  position: absolute;
+  top: 0;
+  animation-name: snowfall-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  will-change: transform;
+}
+
+.snowfall-flake {
+  display: block;
+  background-size: contain;
+  background-repeat: no-repeat;
+  animation-name: snowfall-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes snowfall-fall {
+  from { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+  to { transform: translate3d(0, 110vh, 0) rotate(360deg); }
+}
+
+@keyframes snowfall-sway {
+  from { transform: translate3d(-12px, 0, 0); }
+  to { transform: translate3d(12px, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall {
+    display: none;
+  }
+}

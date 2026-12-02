@@ -8,6 +8,13 @@ pub struct AccountCtx {
     pub account_uuid: Option<Uuid>,
 }
 
+impl AccountCtx {
+    pub fn account(&self) -> Result<Uuid, CommandError> {
+        self.account_uuid
+            .ok_or_else(|| CommandError::from(AppError::NoCredentialsError))
+    }
+}
+
 pub async fn account_ctx(norisk_token: Option<String>) -> Result<AccountCtx, CommandError> {
     account_ctx_mode(norisk_token, None, false).await
 }

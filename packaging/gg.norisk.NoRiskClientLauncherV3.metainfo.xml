@@ -42,6 +42,12 @@
   </content_rating>
 
   <releases>  
+    <release version="0.6.32~beta.16" date="2026-12-01">
+      <url type="details">https://github.com/NoRiskClient/noriskclient-launcher/releases/tag/v0.6.32-beta.16</url>
+    </release>
+    <release version="0.6.32~beta.15" date="2026-11-30">
+      <url type="details">https://github.com/NoRiskClient/noriskclient-launcher/releases/tag/v0.6.32-beta.15</url>
+    </release>
     <release version="0.6.32~beta.14" date="2026-11-29">
       <url type="details">https://github.com/NoRiskClient/noriskclient-launcher/releases/tag/v0.6.32-beta.14</url>
     </release>

@@ -1,8 +1,9 @@
 import type React from "react";
 import { useEffect, useRef } from "react";
-import { toast as hotToast, Toaster as HotToaster, ToastBar } from "react-hot-toast";
+import { toast as hotToast, Toaster as HotToaster, ToastBar, useToasterStore } from "react-hot-toast";
 import { gsap } from "gsap";
 import { useThemeStore } from "../../store/useThemeStore";
+import { isMobile } from "../../lib/platform";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
 import {
   getBorderRadiusClass,
@@ -77,6 +78,7 @@ export const toast = {
 };
 
 function animateToast(id: string) {
+  if (isMobile) return;
   setTimeout(() => {
     const toastElement = document.getElementById(`toast-${id}`);
     if (toastElement) {
@@ -102,6 +104,18 @@ function animateToast(id: string) {
 const REDUCED_MOTION =
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const ENTER = isMobile ? "toast-drop-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) forwards" : "toast-slide-in 0.4s cubic-bezier(0.22, 1.2, 0.36, 1) forwards";
+const LEAVE = isMobile ? "toast-lift-out 0.25s ease-in forwards" : "toast-slide-out 0.25s ease-in forwards";
+
+function useOneToastAtATime(enabled: boolean) {
+  const { toasts } = useToasterStore();
+  useEffect(() => {
+    if (!enabled) return;
+    const shown = toasts.filter((item) => item.visible).sort((a, b) => b.createdAt - a.createdAt);
+    for (const older of shown.slice(1)) hotToast.dismiss(older.id);
+  }, [enabled, toasts]);
+}
+
 export function GlobalToaster() {
   const accentColor = useThemeStore((state) => state.accentColor);
   const borderRadius = useThemeStore((state) => state.borderRadius);
@@ -109,6 +123,7 @@ export function GlobalToaster() {
     (state) => state.isBackgroundAnimationEnabled,
   );
   const toasterRef = useRef<HTMLDivElement>(null);
+  useOneToastAtATime(isMobile);
 
   const borderRadiusStyle = createRadiusStyle(borderRadius);
   const borderRadiusClass = getBorderRadiusClass(borderRadius);
@@ -132,8 +147,8 @@ export function GlobalToaster() {
   return (
     <div ref={toasterRef}>
       <HotToaster
-        position="top-right"
-        containerStyle={{ top: 96, right: 24 }}
+        position={isMobile ? "top-center" : "top-right"}
+        containerStyle={isMobile ? { top: "calc(env(safe-area-inset-top) + 6px)", left: 16, right: 16 } : { top: 96, right: 24 }}
         toastOptions={{
           className: `${TOAST_BASE_CLASSES} ${borderRadiusClass}`,
           style: baseStyles,
@@ -175,17 +190,16 @@ export function GlobalToaster() {
         }}
       >
         {(item) => (
-          <ToastBar
-            toast={item}
-            style={{
-              ...item.style,
-              animation: REDUCED_MOTION
-                ? undefined
-                : item.visible
-                  ? "toast-slide-in 0.4s cubic-bezier(0.22, 1.2, 0.36, 1) forwards"
-                  : "toast-slide-out 0.25s ease-in forwards",
-            }}
-          />
+          <div className={isMobile ? "w-full" : undefined} onClick={isMobile ? () => hotToast.dismiss(item.id) : undefined}>
+            <ToastBar
+              toast={item}
+              style={{
+                ...item.style,
+                ...(isMobile ? { width: "100%", maxWidth: "none", justifyContent: "flex-start" } : {}),
+                animation: REDUCED_MOTION ? undefined : item.visible ? ENTER : LEAVE,
+              }}
+            />
+          </div>
         )}
       </HotToaster>
     </div>

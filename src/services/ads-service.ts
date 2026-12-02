@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { AdsChoiceRecord } from "../lib/ads-optin";
+
+export const MAIN_AD_SLOT = "play-news";
 
 export interface AdRect {
   x: number;
@@ -42,3 +45,15 @@ export const onAdConsentMode = (handler: (mode: AdConsentMode) => void) =>
 
 export const answerAdConsent = (action: AdConsentAnswer) => invoke<void>("ads_consent_action", { action });
 
+export const getAdsChoice = () => invoke<AdsChoiceRecord | null>("get_ads_choice");
+
+export const setAdsChoice = (record: AdsChoiceRecord) => invoke<AdsChoiceRecord>("set_ads_choice", { record });
+
+export const resetAdsChoice = () => invoke<void>("reset_ads_choice");
+
+export const getLauncherUsedSince = () => invoke<number | null>("launcher_used_since");
+
+export const forgetAdConsent = () => invoke<void>("ads_forget_consent");
+
+export const onAdsChoiceChanged = (handler: (record: AdsChoiceRecord) => void) =>
+  listen<AdsChoiceRecord>("ads-choice-changed", (event) => handler(event.payload));

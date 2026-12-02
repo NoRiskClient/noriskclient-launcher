@@ -8413,6 +8413,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/tauri-plugin-haptics/tauri-plugin-haptics-2.4.2.crate",
+        "sha256": "f4ab6c843ce8255031547e6332c348ad8f2fbcb703f17b52a1a0dfacc5ad0e00",
+        "dest": "cargo/vendor/tauri-plugin-haptics-2.4.2"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"f4ab6c843ce8255031547e6332c348ad8f2fbcb703f17b52a1a0dfacc5ad0e00\", \"files\": {}}",
+        "dest": "cargo/vendor/tauri-plugin-haptics-2.4.2",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/tauri-plugin-opener/tauri-plugin-opener-2.5.3.crate",
         "sha256": "fc624469b06f59f5a29f874bbc61a2ed737c0f9c23ef09855a292c389c42e83f",
         "dest": "cargo/vendor/tauri-plugin-opener-2.5.3"

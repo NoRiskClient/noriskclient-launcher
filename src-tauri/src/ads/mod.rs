@@ -438,6 +438,8 @@ pub fn consent_action<R: Runtime>(app: &AppHandle<R>, action: ConsentAction) {
     };
     if answer {
         eval_consent(app, Some(action));
+    } else if action != ConsentAction::Customize {
+        apply_consent(app, action);
     }
 }
 
@@ -487,6 +489,12 @@ pub fn record_privacy<R: Runtime>(app: &AppHandle<R>, consented_purposes: &[u32]
     }
 }
 
+pub fn forget_consent<R: Runtime>(app: &AppHandle<R>) {
+    ads().personalized = None;
+    forget_page_consent(app);
+    notify_launcher(app, "ads_status_changed");
+}
+
 pub fn status() -> AdsStatus {
     let state = ads();
     AdsStatus {
@@ -495,16 +503,34 @@ pub fn status() -> AdsStatus {
     }
 }
 
-pub fn record_click() {
-    ads().clicks.record_click(Instant::now());
+pub fn record_click<R: Runtime>(app: &AppHandle<R>) {
+    let waiting = ads().clicks.record_click(Instant::now());
+    if let Some(url) = waiting {
+        open_admitted(app, url);
+    }
 }
 
-pub fn admit_link<R: Runtime>(app: &AppHandle<R>, url: &str) -> Option<Url> {
-    let host = ads().host();
-    let focused = app
-        .get_window(host)
-        .is_some_and(|w| w.is_focused().unwrap_or(false));
-    ads().clicks.admit(url, Instant::now(), focused)
+pub fn open_ad_link<R: Runtime>(app: &AppHandle<R>, url: &str) {
+    let admitted = ads().clicks.admit(url, Instant::now());
+    let url = match admitted {
+        Ok(url) => url,
+        Err(reason) => {
+            log::debug!("[Ads] Ad link held back: {:?}", reason);
+            return;
+        }
+    };
+    open_admitted(app, url);
+}
+
+fn open_admitted<R: Runtime>(app: &AppHandle<R>, url: Url) {
+    log::info!("[Ads] Opening ad link in the browser");
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_opener::OpenerExt;
+        if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
+            log::warn!("[Ads] Failed to open ad link: {}", e);
+        }
+    });
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -572,10 +598,16 @@ fn watch_window<R: Runtime>(app: AppHandle<R>) {
 }
 
 #[cfg(target_os = "windows")]
-use webview::{eval_consent, execute};
+use webview::{apply_consent, eval_consent, execute, forget_consent as forget_page_consent};
 
 #[cfg(not(target_os = "windows"))]
 fn execute<R: Runtime>(_app: &AppHandle<R>, _plan: Plan) {}
 
 #[cfg(not(target_os = "windows"))]
 fn eval_consent<R: Runtime>(_app: &AppHandle<R>, _action: Option<ConsentAction>) {}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_consent<R: Runtime>(_app: &AppHandle<R>, _action: ConsentAction) {}
+
+#[cfg(not(target_os = "windows"))]
+fn forget_page_consent<R: Runtime>(_app: &AppHandle<R>) {}

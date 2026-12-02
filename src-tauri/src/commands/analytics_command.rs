@@ -155,7 +155,10 @@ pub fn get_system_os_info() -> SystemOsInfo {
         "linux" => "linux".to_string(),
         other => other.to_string(),
     };
+    #[cfg(desktop)]
     let os_version = sysinfo::System::os_version().unwrap_or_else(|| "unknown".to_string());
+    #[cfg(mobile)]
+    let os_version = "unknown".to_string();
     let arch = std::env::consts::ARCH.to_string();
     SystemOsInfo { os, os_version, arch }
 }

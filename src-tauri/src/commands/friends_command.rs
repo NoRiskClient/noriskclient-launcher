@@ -148,49 +148,6 @@ pub async fn update_privacy_setting(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn connect_friends_websocket(
-    _app: tauri::AppHandle,
-) -> Result<(), CommandError> {
-    // TODO: Re-enable when WebSocket is stable
-    // let (token, uuid, username, is_experimental) = get_auth_info().await?;
-    // let state = State::get().await.map_err(|e| CommandError {
-    //     message: e.to_string(),
-    //     kind: "StateError".to_string(),
-    // })?;
-    //
-    // state
-    //     .friends_state
-    //     .connect_websocket(Arc::new(app), uuid, username, token, is_experimental)
-    //     .await
-    //     .map_err(|e| CommandError {
-    //         message: e.to_string(),
-    //         kind: "WebSocketError".to_string(),
-    //     })?;
-
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn disconnect_friends_websocket() -> Result<(), CommandError> {
-    let state = State::get().await.map_err(|e| CommandError::from(e))?;
-
-    state
-        .friends_state
-        .disconnect_websocket()
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn is_friends_websocket_connected() -> Result<bool, CommandError> {
-    let state = State::get().await.map_err(|e| CommandError::from(e))?;
-
-    Ok(state.friends_state.is_websocket_connected().await)
-}
-
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_or_create_chat(friend_uuid: String) -> Result<Chat, CommandError> {
     let (token, _, _, is_experimental) = get_auth_info().await?;
@@ -269,19 +226,6 @@ pub async fn delete_chat_message(message_id: String) -> Result<(), CommandError>
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn send_typing_indicator(chat_id: String) -> Result<(), CommandError> {
-    let state = State::get().await.map_err(|e| CommandError::from(e))?;
-
-    state
-        .friends_state
-        .send_typing(chat_id)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(())
-}
-
-#[tauri::command(rename_all = "camelCase")]
 pub async fn add_message_reaction(
     message_id: String,
     emoji: String,
@@ -309,11 +253,13 @@ pub async fn remove_message_reaction(
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn open_friends_window(app: tauri::AppHandle) -> Result<(), CommandError> {
     crate::utils::friends_window::open(&app).await.map_err(CommandError::from)
 }
 
+#[cfg(desktop)]
 #[tauri::command(rename_all = "camelCase")]
 pub async fn open_chat_window(app: tauri::AppHandle, friend_uuid: Uuid) -> Result<(), CommandError> {
     crate::utils::friends_window::open_chat(&app, friend_uuid).await.map_err(CommandError::from)

@@ -1568,3 +1568,18 @@ async fn mod_loaders_survive_migration_import_and_reload() {
     assert!(mods[1].mod_loaders.is_empty());
     assert_eq!(mods[1].supports_loader(ModLoader::NeoForge), Some(true));
 }
+
+#[tokio::test]
+async fn a_fresh_launcher_has_no_oldest_profile() {
+    let store = store().await;
+    assert_eq!(oldest_profile_created(&store.pool().await.unwrap()).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn the_oldest_profile_tells_since_when_the_launcher_is_used() {
+    let store = store().await;
+    let profiles = corpus();
+    store.upsert_many(&profiles).await.unwrap();
+    let oldest = profiles.iter().map(|p| p.created).min();
+    assert_eq!(oldest_profile_created(&store.pool().await.unwrap()).await.unwrap(), oldest);
+}

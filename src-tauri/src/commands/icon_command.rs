@@ -1,5 +1,5 @@
 use crate::commands::request_context::account_ctx;
-use crate::error::{AppError, CommandError};
+use crate::error::CommandError;
 use crate::minecraft::api::core_api::CoreApi;
 use crate::minecraft::api::cosmetic_icons::{
     creator_code_icon_url, icon_url_for_uuid, CREATOR_CODE_ICON_UUID,
@@ -12,9 +12,7 @@ use uuid::Uuid;
 
 pub(crate) async fn minimal_user(target: &Uuid) -> Result<NoRiskUserMinimal, CommandError> {
     let ctx = account_ctx(None).await?;
-    let requester = ctx
-        .account_uuid
-        .ok_or_else(|| CommandError::from(AppError::NoCredentialsError))?;
+    let requester = ctx.account()?;
     CoreApi::new()
         .get_minimal_user_info(&ctx.token, target, &requester, ctx.is_experimental)
         .await

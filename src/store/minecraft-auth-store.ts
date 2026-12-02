@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isMobile } from "../lib/platform";
 import { MinecraftAuthService } from "../services/minecraft-auth-service";
 import type { MinecraftAccount } from "../types/minecraft";
 import { toast } from "react-hot-toast";
@@ -87,6 +88,11 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
 
   addAccount: async () => {
     set({ isLoading: true, error: null });
+
+    if (isMobile) {
+      await MinecraftAuthService.beginLogin().catch((err) => set({ isLoading: false, error: String(err) }));
+      return;
+    }
 
     // Check if browser-based login is enabled
     const [config, isFlatpak] = await Promise.all([

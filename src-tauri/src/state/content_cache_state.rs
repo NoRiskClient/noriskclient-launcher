@@ -1,14 +1,18 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+#[cfg(desktop)]
 use crate::integrations::curseforge::{self, CurseForgeMod, CurseForgeModsResponse};
+#[cfg(desktop)]
 use crate::integrations::modrinth::{
     self, ModrinthProject, ModrinthTags, ModrinthTeamMember, ModrinthVersion,
 };
+#[cfg(desktop)]
 use crate::integrations::unified_mod::{
     self, ModPlatform, UnifiedModpackVersionsResponse, UnifiedUpdateCheckRequest,
     UnifiedUpdateCheckResponse, UnifiedVersion,
 };
 use crate::state::post_init::PostInitializationHandler;
+#[cfg(desktop)]
 use crate::state::profile_state::ModPackSource;
 use async_trait::async_trait;
 use log::{debug, info, warn};
@@ -24,6 +28,7 @@ use tokio::sync::Mutex;
 
 pub const TTL_METADATA_MS: u64 = 30 * 60 * 1000;
 const TTL_IMMUTABLE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+pub const TTL_PLAYER_NAME_MS: u64 = 24 * 60 * 60 * 1000;
 pub const STALE_GRACE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
 const NEVER_EXPIRES_MS: u64 = i64::MAX as u64;
@@ -43,6 +48,7 @@ mod kind {
     pub const CURSEFORGE_DESCRIPTION: &str = "curseforge_description";
     pub const PLAYER_OUTFIT: &str = "player_outfit";
     pub const PLAYER_ICON: &str = "player_icon";
+    pub const PLAYER_NAME: &str = "player_name";
 }
 
 fn player_key(uuid: &Uuid) -> String {
@@ -265,10 +271,45 @@ impl ContentCacheManager {
         .await;
     }
 
+    pub async fn get_player_names(
+        &self,
+        uuids: &[Uuid],
+    ) -> HashMap<Uuid, CacheEntry<Option<String>>> {
+        let keys: Vec<String> = uuids.iter().map(player_key).collect();
+        let found = self.get_entries::<String>(kind::PLAYER_NAME, &keys).await;
+        uuids
+            .iter()
+            .filter_map(|uuid| {
+                found
+                    .get(&player_key(uuid))
+                    .map(|entry| (*uuid, entry.clone()))
+            })
+            .collect()
+    }
+
+    pub async fn put_player_name(&self, uuid: &Uuid, name: &str, ttl_ms: u64) {
+        self.put_player_names(&[(*uuid, name.to_string())], ttl_ms)
+            .await;
+    }
+
+    pub async fn put_player_names(&self, names: &[(Uuid, String)], ttl_ms: u64) {
+        let rows = names
+            .iter()
+            .map(|(uuid, name)| Row2Write {
+                id: player_key(uuid),
+                alias: None,
+                data: Some(name.clone()),
+                ttl_ms,
+            })
+            .collect();
+        self.put_entries(kind::PLAYER_NAME, rows).await;
+    }
+
     pub async fn forget_player(&self, uuid: &Uuid) {
         let ids = vec![player_key(uuid)];
         self.delete_ids(kind::PLAYER_OUTFIT, &ids).await;
         self.delete_ids(kind::PLAYER_ICON, &ids).await;
+        self.delete_ids(kind::PLAYER_NAME, &ids).await;
     }
 
     pub async fn put_entries<T: Serialize>(&self, kind: &str, rows: Vec<Row2Write<T>>) {
@@ -482,6 +523,7 @@ impl ContentCacheManager {
         self.put_entries(kind::FILE_HASH, rows).await;
     }
 
+    #[cfg(desktop)]
     pub async fn get_modrinth_versions_by_hashes(
         &self,
         hashes: Vec<String>,
@@ -552,6 +594,7 @@ impl ContentCacheManager {
         Ok(result)
     }
 
+    #[cfg(desktop)]
     async fn put_modrinth_versions(
         &self,
         requested: &[String],
@@ -577,6 +620,7 @@ impl ContentCacheManager {
         self.put_entries(kind::MODRINTH_VERSION, rows).await;
     }
 
+    #[cfg(desktop)]
     pub async fn cache_modrinth_version(&self, version: &ModrinthVersion) {
         let sha1 = version
             .files
@@ -596,6 +640,7 @@ impl ContentCacheManager {
         .await;
     }
 
+    #[cfg(desktop)]
     pub async fn get_modrinth_projects(
         &self,
         ids: Vec<String>,
@@ -664,6 +709,7 @@ impl ContentCacheManager {
         Ok(result)
     }
 
+    #[cfg(desktop)]
     async fn put_modrinth_projects(&self, fetched: &[ModrinthProject]) {
         let rows = fetched
             .iter()
@@ -677,6 +723,7 @@ impl ContentCacheManager {
         self.put_entries(kind::MODRINTH_PROJECT, rows).await;
     }
 
+    #[cfg(desktop)]
     pub async fn get_curseforge_mods(
         &self,
         mod_ids: Vec<u32>,
@@ -748,6 +795,7 @@ impl ContentCacheManager {
         Ok(CurseForgeModsResponse { data: result })
     }
 
+    #[cfg(desktop)]
     pub async fn put_curseforge_mods(&self, fetched: &[CurseForgeMod]) {
         let rows = fetched
             .iter()
@@ -761,6 +809,7 @@ impl ContentCacheManager {
         self.put_entries(kind::CURSEFORGE_MOD, rows).await;
     }
 
+    #[cfg(desktop)]
     pub async fn check_mod_updates_unified(
         &self,
         request: UnifiedUpdateCheckRequest,
@@ -851,6 +900,7 @@ impl ContentCacheManager {
         })
     }
 
+    #[cfg(desktop)]
     async fn put_unified_updates(
         &self,
         request: &UnifiedUpdateCheckRequest,
@@ -886,6 +936,7 @@ impl ContentCacheManager {
         self.put_entries(kind::UNIFIED_UPDATE, rows).await;
     }
 
+    #[cfg(desktop)]
     pub async fn get_modpack_versions(
         &self,
         source: &ModPackSource,
@@ -919,6 +970,7 @@ impl ContentCacheManager {
         self.fetch_modpack_versions(source).await
     }
 
+    #[cfg(desktop)]
     async fn fetch_modpack_versions(
         &self,
         source: &ModPackSource,
@@ -954,6 +1006,7 @@ impl ContentCacheManager {
         Ok(fetched)
     }
 
+    #[cfg(desktop)]
     pub async fn get_modrinth_tags(&self, behaviour: CacheBehaviour) -> Result<ModrinthTags> {
         if behaviour != CacheBehaviour::Bypass {
             if let Some(entry) = self
@@ -980,6 +1033,7 @@ impl ContentCacheManager {
         self.fetch_modrinth_tags().await
     }
 
+    #[cfg(desktop)]
     async fn fetch_modrinth_tags(&self) -> Result<ModrinthTags> {
         let _guard = self.inner.tags_fetch_lock.lock().await;
 
@@ -1006,6 +1060,7 @@ impl ContentCacheManager {
         Ok(fetched)
     }
 
+    #[cfg(desktop)]
     pub async fn get_modrinth_project_members(
         &self,
         project_id_or_slug: &str,
@@ -1039,6 +1094,7 @@ impl ContentCacheManager {
         self.fetch_project_members(&key).await
     }
 
+    #[cfg(desktop)]
     async fn fetch_project_members(&self, key: &str) -> Result<Vec<ModrinthTeamMember>> {
         let _guard = self.project_fetch_lock(&format!("members:{}", key)).await;
 
@@ -1065,6 +1121,7 @@ impl ContentCacheManager {
         Ok(fetched)
     }
 
+    #[cfg(desktop)]
     pub async fn get_modrinth_project_versions(
         &self,
         project_id_or_slug: &str,
@@ -1105,6 +1162,7 @@ impl ContentCacheManager {
             .await
     }
 
+    #[cfg(desktop)]
     async fn fetch_project_versions(
         &self,
         project_id_or_slug: &str,
@@ -1139,6 +1197,7 @@ impl ContentCacheManager {
         Ok(fetched)
     }
 
+    #[cfg(desktop)]
     pub async fn get_curseforge_description(
         &self,
         mod_id: u32,
@@ -1171,6 +1230,7 @@ impl ContentCacheManager {
         self.fetch_curseforge_description(mod_id).await
     }
 
+    #[cfg(desktop)]
     async fn fetch_curseforge_description(&self, mod_id: u32) -> Result<String> {
         let key = mod_id.to_string();
         let _guard = self
@@ -1232,6 +1292,7 @@ pub fn project_versions_cache_key(
     )
 }
 
+#[cfg(desktop)]
 pub fn modpack_cache_key(source: &ModPackSource) -> String {
     match source {
         ModPackSource::Modrinth {
@@ -1245,6 +1306,7 @@ pub fn modpack_cache_key(source: &ModPackSource) -> String {
     }
 }
 
+#[cfg(desktop)]
 fn identifier_platform(request: &UnifiedUpdateCheckRequest, identifier: &str) -> ModPlatform {
     request
         .hash_platforms
@@ -1254,6 +1316,7 @@ fn identifier_platform(request: &UnifiedUpdateCheckRequest, identifier: &str) ->
         .unwrap_or(ModPlatform::Modrinth)
 }
 
+#[cfg(desktop)]
 fn update_cache_key(request: &UnifiedUpdateCheckRequest, identifier: &str) -> String {
     let platform = identifier_platform(request, identifier);
 
@@ -1283,6 +1346,7 @@ fn subset_map<T: Clone>(
     })
 }
 
+#[cfg(desktop)]
 fn subset_request(
     request: &UnifiedUpdateCheckRequest,
     identifiers: &[String],

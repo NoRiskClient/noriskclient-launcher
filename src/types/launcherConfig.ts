@@ -1,6 +1,8 @@
 // This file is auto-generated from the Rust sources. Do not edit manually.
 // Corresponding Rust file: src-tauri/src/state/config_state.rs
 
+import type { StreamerModeSetting } from "../lib/streamer-mode";
+
 export interface Hooks {
   pre_launch: string | null; // Option<String>
   wrapper: string | null; // Option<String>
@@ -171,6 +173,7 @@ export interface LauncherConfig {
   pack_rollout_override: "auto" | "off" | "on";
   clips: ClipConfig;
   log_level: LogLevel;
+  streamer_mode: StreamerModeSetting;
 }
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";

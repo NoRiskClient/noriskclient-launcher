@@ -22,6 +22,8 @@ export interface SkinPreviewInput {
   emoteTime?: number;
   bones?: SkinSnapshotRequest["bones"];
   rotation?: number;
+  body?: boolean;
+  view?: SkinSnapshotRequest["view"];
   fit?: boolean | number;
   crop?: boolean | number;
   width?: number;
@@ -49,6 +51,8 @@ export function useSkinPreview(
     emoteTime,
     bones,
     rotation,
+    body,
+    view,
     fit,
     crop,
     width,
@@ -70,7 +74,7 @@ export function useSkinPreview(
     active
       ? () =>
           getSkinPreview(
-            { textureUrl, variant, cosmetics, nametag, emote, emoteTime, bones, rotation, fit, crop },
+            { textureUrl, variant, cosmetics, nametag, emote, emoteTime, bones, rotation, body, view, fit, crop },
             width && height
               ? { width: Math.round(width * dpr), height: Math.round(height * dpr) }
               : undefined,
@@ -86,6 +90,8 @@ export function useSkinPreview(
       emoteTime,
       bones ? JSON.stringify(bones) : "",
       rotation,
+      body,
+      view,
       fit,
       crop,
       width,

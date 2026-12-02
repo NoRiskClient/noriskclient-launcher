@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useBackgroundEffectStore } from "../../store/background-effect-store";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { backgroundMediaSrc } from "../../services/background-media-service";
 import { logError } from "../../utils/logging-utils";
 import type { ThemeBackground } from "../../store/launcher-theme-store";
 
@@ -25,7 +25,7 @@ export default function CustomMediaBackground({ activeTab, media }: Props) {
   const { customMediaUrl, customMediaType, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay } =
     media ? themeMediaSettings(media) : custom;
   // Local files go through the asset protocol, theme media is a web URL
-  const mediaSrc = !customMediaUrl ? "" : /^https?:\/\//i.test(customMediaUrl) ? customMediaUrl : convertFileSrc(customMediaUrl);
+  const mediaSrc = !customMediaUrl ? "" : /^https?:\/\//i.test(customMediaUrl) ? customMediaUrl : backgroundMediaSrc(customMediaUrl);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [mediaError, setMediaError] = useState(false);
 

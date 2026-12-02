@@ -2626,6 +2626,13 @@
     },
     {
         "type": "file",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/plugin-haptics/-/plugin-haptics-2.4.2.tgz#b063e457ab8bb1e43f7a075fac1cc6c8c885ddf2",
+        "sha512": "75da0466e516c4939171913a0337915041f1e1696357d5f881753eaf4f294df5f9613c0631322825c2f3315f561d92162555ad864b4a02894b55a79d6d9e1d84",
+        "dest-filename": "@tauri-apps-plugin-haptics-2.4.2.tgz",
+        "dest": "flatpak-node/yarn-mirror"
+    },
+    {
+        "type": "file",
         "url": "https://registry.yarnpkg.com/@types/trusted-types/-/trusted-types-2.0.7.tgz#baccb07a970b91707df3a3e8ba6896c57ead2d11",
         "sha512": "49c68f767d5d41cce06e5d101537933a65471542eddfde17260390368c95859eabdaf2e730b25f04f779dd2079d93ff71b7e95235fe0d8c65a5f47300ee5ec7f",
         "dest-filename": "@types-trusted-types-2.0.7.tgz",
