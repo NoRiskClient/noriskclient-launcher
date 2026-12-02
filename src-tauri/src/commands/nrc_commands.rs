@@ -545,7 +545,6 @@ pub async fn claim_advent_calendar_day_command(tag: u32) -> Result<AdventCalenda
     Ok(NoRiskApi::claim_advent_calendar_day(&token, tag, &account_id_str, is_experimental).await?)
 }
 
-/// The launcher themes the active account owns. No account, no themes.
 #[tauri::command]
 pub async fn get_owned_themes_command() -> Result<Vec<LauncherTheme>, CommandError> {
     let state = State::get().await?;

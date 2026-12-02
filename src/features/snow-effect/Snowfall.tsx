@@ -7,7 +7,6 @@ import "./snowfall.css";
 
 interface SnowfallProps {
   className?: string;
-  // Ignores the snow setting (a theme's effect)
   alwaysOn?: boolean;
 }
 

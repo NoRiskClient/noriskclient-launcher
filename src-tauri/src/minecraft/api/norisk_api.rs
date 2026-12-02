@@ -134,21 +134,17 @@ pub struct UniquePlayersResponse {
     pub computed_at_ms: i64,
 }
 
-/// A theme the account owns, from the backend catalog.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct LauncherTheme {
     pub id: String,
     pub name: String,
-    /// `#RRGGBB`
     pub accent: String,
     pub background: LauncherThemeBackground,
-    /// e.g. `snow`
     pub effect: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct LauncherThemeBackground {
-    /// `image` or `video`
     pub kind: String,
     pub url: String,
 }
@@ -558,7 +554,6 @@ impl NoRiskApi {
             .await
     }
 
-    /// Themes the account owns, with their look.
     pub async fn get_owned_themes(norisk_token: &str, is_experimental: bool) -> Result<Vec<LauncherTheme>> {
         let url = format!("{}/launcher/themes/owned", Self::get_api_base(is_experimental));
         trace!("[NoRisk API] Full URL: {}", url);

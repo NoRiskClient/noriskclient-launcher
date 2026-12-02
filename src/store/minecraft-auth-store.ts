@@ -9,7 +9,6 @@ import { useLauncherThemeStore } from "./launcher-theme-store";
 import i18n from '../i18n/i18n';
 import { parseErrorMessage } from "../utils/error-utils";
 
-// What the backend holds per account: permissions and owned launcher themes
 const refreshAccountData = () => {
   refreshPermissions().catch((error) => {
     console.error("[AuthStore] Error refreshing permissions:", error);

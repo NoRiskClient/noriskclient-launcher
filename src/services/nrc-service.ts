@@ -249,9 +249,6 @@ export const claimAdventCalendarDay = (tag: number): Promise<AdventCalendarDay> 
   return invoke('claim_advent_calendar_day_command', { tag });
 };
 
-/**
- * Themes the active account owns, with their look. Empty without an account.
- */
 export const getOwnedThemes = (): Promise<LauncherTheme[]> => {
   return invoke('get_owned_themes_command');
 };

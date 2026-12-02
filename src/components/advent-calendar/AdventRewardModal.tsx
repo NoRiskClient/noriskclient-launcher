@@ -7,7 +7,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import type { Reward } from "../../types/advent";
 import { CosmeticPreview } from "./CosmeticPreview";
 import { getOrDownloadAssetModel } from "../../services/assets-service";
-import { useLauncherThemeStore } from "../../store/launcher-theme-store";
+import { themeBackground, useLauncherThemeStore } from "../../store/launcher-theme-store";
 import { logInfo, logError } from "../../utils/logging-utils";
 
 interface AdventRewardModalProps {
@@ -202,8 +202,8 @@ function RewardDisplay({ reward, shopItemName, shopItemModelUrl }: { reward: Rew
 
       case "Theme":
         const theme = ownedThemes.find((owned) => owned.id === reward.themeId);
-        const themeImage = theme?.background.kind === "image" ? theme.background.url : undefined;
-        console.log("[AdventRewardModal] Theme reward:", { themeId: reward.themeId, theme, themeImage, themeImageError });
+        const background = themeBackground(theme ?? null);
+        const themeImage = background?.type === "image" ? background.url : undefined;
         
         return (
           <div className="flex flex-col items-center gap-4">

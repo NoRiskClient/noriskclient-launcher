@@ -2,40 +2,35 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { calculateColorVariants, type AccentColor } from "./useThemeStore";
 import { getOwnedThemes } from "../services/nrc-service";
+import { MinecraftAuthService } from "../services/minecraft-auth-service";
+import { usableThemes } from "../lib/launcher-themes";
 import type { LauncherTheme } from "../types/launcherTheme";
+import { log } from "../utils/logging-utils";
 
-export type ThemeBackground = { url: string; type: "image" | "video" };
+export { themeBackground, type ThemeBackground } from "../lib/launcher-themes";
 
-// Shades derived from the one base colour
 export const themeAccentColor = (theme: LauncherTheme): AccentColor =>
   ({ name: theme.name, ...calculateColorVariants(theme.accent) }) as AccentColor;
 
-// Null for a kind the launcher doesn't know
-export const themeBackground = (theme: LauncherTheme | null): ThemeBackground | null => {
-  const kind = theme?.background.kind;
-  if (!theme || (kind !== "image" && kind !== "video")) return null;
-  return { url: theme.background.url, type: kind };
-};
-
 interface LauncherThemeState {
-  // null: no theme, the user's own accent
   selectedThemeId: string | null;
-  // As the backend last said, kept for offline starts
   ownedThemes: LauncherTheme[];
-  // Restored when the theme is deselected
+  ownerId: string | null;
   originalAccentColor: AccentColor | null;
   selectTheme: (themeId: string | null) => void;
   refreshOwnedThemes: () => Promise<void>;
   setOriginalAccentColor: (color: AccentColor | null) => void;
-  // Only one the account owns
   getSelectedTheme: () => LauncherTheme | null;
 }
+
+let refreshRequest = 0;
 
 export const useLauncherThemeStore = create<LauncherThemeState>()(
   persist(
     (set, get) => ({
       selectedThemeId: null,
       ownedThemes: [],
+      ownerId: null,
       originalAccentColor: null,
 
       selectTheme: (themeId: string | null) => {
@@ -43,10 +38,17 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
       },
 
       refreshOwnedThemes: async () => {
+        const request = ++refreshRequest;
         try {
-          set({ ownedThemes: await getOwnedThemes() });
+          const ownerId = (await MinecraftAuthService.getActiveAccount())?.id ?? null;
+          if (request !== refreshRequest) return;
+          if (ownerId !== get().ownerId) set({ ownerId, ownedThemes: [] });
+          if (!ownerId) return;
+          const ownedThemes = usableThemes(await getOwnedThemes());
+          if (request !== refreshRequest) return;
+          set({ ownedThemes });
         } catch (error) {
-          console.error("[LauncherTheme] Could not load owned themes:", error);
+          log("error", `[LauncherTheme] Could not load owned themes: ${error}`);
         }
       },
 
@@ -62,9 +64,10 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
     }),
     {
       name: "launcher-theme-storage",
-      partialize: ({ selectedThemeId, ownedThemes, originalAccentColor }) => ({
+      partialize: ({ selectedThemeId, ownedThemes, ownerId, originalAccentColor }) => ({
         selectedThemeId,
         ownedThemes,
+        ownerId,
         originalAccentColor,
       }),
     }

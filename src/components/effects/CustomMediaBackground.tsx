@@ -2,15 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { useBackgroundEffectStore } from "../../store/background-effect-store";
 import { backgroundMediaSrc } from "../../services/background-media-service";
 import { logError } from "../../utils/logging-utils";
-import type { ThemeBackground } from "../../store/launcher-theme-store";
+import type { ThemeBackground } from "../../lib/launcher-themes";
 
 interface Props {
   activeTab: string;
-  // A theme's background instead of the user's own
   media?: ThemeBackground | null;
 }
 
-// Themes show full, sharp and on the play screen only
 const themeMediaSettings = (media: ThemeBackground) => ({
   customMediaUrl: media.url,
   customMediaType: media.type,
@@ -24,7 +22,6 @@ export default function CustomMediaBackground({ activeTab, media }: Props) {
   const custom = useBackgroundEffectStore();
   const { customMediaUrl, customMediaType, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay } =
     media ? themeMediaSettings(media) : custom;
-  // Local files go through the asset protocol, theme media is a web URL
   const mediaSrc = !customMediaUrl ? "" : /^https?:\/\//i.test(customMediaUrl) ? customMediaUrl : backgroundMediaSrc(customMediaUrl);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [mediaError, setMediaError] = useState(false);

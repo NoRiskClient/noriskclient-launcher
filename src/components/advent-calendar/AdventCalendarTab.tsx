@@ -269,7 +269,6 @@ export function AdventCalendarTab() {
     try {
       const claimedDay = await claimAdventCalendarDay(day);
       
-      // The door may have granted a theme
       refreshOwnedThemes();
       
       // Refresh calendar data after claiming
