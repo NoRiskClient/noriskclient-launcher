@@ -54,7 +54,7 @@ pub const ALLOWED_AD_HOSTS: &[&str] = &["ads.norisk.gg"];
 pub const CLICK_WINDOW: Duration = Duration::from_millis(3000);
 pub const OPEN_INTERVAL: Duration = Duration::from_secs(2);
 pub const RELOAD_INTERVAL: Duration = Duration::from_secs(30);
-pub const MAX_AD_URL_LEN: usize = 2048;
+pub const MAX_AD_URL_LEN: usize = 16384;
 pub const ADS_USER_AGENT: &str = concat!(
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ",
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 NoRiskClient/",

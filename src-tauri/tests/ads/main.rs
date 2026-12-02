@@ -436,3 +436,12 @@ fn only_the_ad_webview_label_counts_as_the_ad_webview() {
         assert!(!is_ad_webview(label), "{label}");
     }
 }
+
+#[test]
+fn a_long_google_click_link_still_opens() {
+    let now = Instant::now();
+    let mut gate = ClickGate::default();
+    gate.record_click(now);
+    let link = format!("https://www.googleadservices.com/pagead/aclk?sa=L&ai={}&adurl=https://shop.example/", "x".repeat(3000));
+    assert!(gate.admit(&link, now).is_ok());
+}
