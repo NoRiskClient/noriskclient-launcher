@@ -3310,5 +3310,16 @@
   "debug.testing.reset_ads_title": "Réinitialiser le choix des pubs",
   "debug.testing.reset_ads_desc": "Efface le choix oui/non dans app.db, la pause et le consentement enregistré par RevIQ. La fenêtre revient ensuite comme au premier lancement.",
   "debug.testing.reset_ads": "Réinitialiser",
-  "debug.testing.reset_ads_done": "Choix des pubs réinitialisé"
+  "debug.testing.reset_ads_done": "Choix des pubs réinitialisé",
+  "profiles.cardBackground.menu": "Changer l'arrière-plan",
+  "profiles.cardBackground.title": "Arrière-plan de la tuile",
+  "profiles.cardBackground.auto": "Automatique",
+  "profiles.cardBackground.patterns": "Motifs",
+  "profiles.cardBackground.pattern": "Motif",
+  "profiles.cardBackground.screenshot": "Dernière capture",
+  "profiles.cardBackground.blocks": "Blocs",
+  "profiles.cardBackground.custom": "Image perso",
+  "profiles.cardBackground.upload": "Importer une image",
+  "profiles.cardBackground.failed": "Impossible d'enregistrer l'arrière-plan",
+  "profiles.cardBackground.hint": "L'arrière-plan n'est actuellement affiché que dans la vue grille à 2 colonnes."
 }

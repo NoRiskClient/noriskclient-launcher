@@ -161,3 +161,35 @@ fn the_old_field_is_never_written_back() {
     assert_eq!(saved["jvm_args"], json!("-Xss2M"));
     assert_eq!(saved["use_custom_jvm_args"], json!(true));
 }
+
+#[test]
+fn a_card_background_is_set_changed_and_cleared() {
+    assert_eq!(as_json(&profile())["background"], Value::Null);
+
+    let pattern = patched(json!({ "background": { "type": "pattern", "id": 3 } }));
+    assert_eq!(as_json(&pattern)["background"], json!({ "type": "pattern", "id": 3 }));
+
+    let mut block = patched(json!({ "background": { "type": "block", "id": "diamond_block" } }));
+    assert_eq!(as_json(&block)["background"], json!({ "type": "block", "id": "diamond_block" }));
+
+    serde_json::from_value::<ProfilePatch>(json!({ "background": null }))
+        .unwrap()
+        .apply(&mut block);
+    assert_eq!(as_json(&block)["background"], Value::Null);
+}
+
+#[test]
+fn an_unknown_card_background_is_refused() {
+    assert!(serde_json::from_value::<ProfilePatch>(json!({ "background": { "type": "video" } })).is_err());
+}
+
+#[test]
+fn an_old_background_image_still_loads_as_an_image_background() {
+    let mut old = as_json(&profile());
+    old["background"] = json!({ "source": { "type": "relativeProfile", "path": "NoRiskClientLauncher/background.png" } });
+    let loaded: Profile = serde_json::from_value(old).unwrap();
+    assert_eq!(
+        as_json(&loaded)["background"],
+        json!({ "type": "image", "source": { "type": "relativeProfile", "path": "NoRiskClientLauncher/background.png" } })
+    );
+}

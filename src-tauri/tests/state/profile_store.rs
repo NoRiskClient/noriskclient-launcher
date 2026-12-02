@@ -1583,3 +1583,22 @@ async fn the_oldest_profile_tells_since_when_the_launcher_is_used() {
     let oldest = profiles.iter().map(|p| p.created).min();
     assert_eq!(oldest_profile_created(&store.pool().await.unwrap()).await.unwrap(), oldest);
 }
+
+#[tokio::test]
+async fn a_background_image_stored_by_an_older_launcher_still_loads() {
+    let store = store().await;
+    let profile = corpus().remove(0);
+    store.upsert_many(&[profile.clone()]).await.unwrap();
+    sqlx::query("UPDATE profiles SET background = ?1 WHERE id = ?2")
+        .bind(r#"{"source":{"type":"relativeProfile","path":"NoRiskClientLauncher/background.png"}}"#)
+        .bind(profile.id.to_string())
+        .execute(&store.pool().await.unwrap())
+        .await
+        .unwrap();
+
+    let loaded = store.load_all().await.unwrap();
+    assert_eq!(
+        serde_json::to_value(&loaded[&profile.id].background).unwrap(),
+        serde_json::json!({ "type": "image", "source": { "type": "relativeProfile", "path": "NoRiskClientLauncher/background.png" } })
+    );
+}

@@ -3343,5 +3343,16 @@
   "debug.testing.reset_ads_title": "Reset ads decision",
   "debug.testing.reset_ads_desc": "Clears the yes/no decision in app.db, the pause and RevIQ's stored consent. The dialog then comes back like on first start.",
   "debug.testing.reset_ads": "Reset",
-  "debug.testing.reset_ads_done": "Ads decision reset"
+  "debug.testing.reset_ads_done": "Ads decision reset",
+  "profiles.cardBackground.menu": "Change background",
+  "profiles.cardBackground.title": "Tile background",
+  "profiles.cardBackground.auto": "Automatic",
+  "profiles.cardBackground.patterns": "Patterns",
+  "profiles.cardBackground.pattern": "Pattern",
+  "profiles.cardBackground.screenshot": "Latest screenshot",
+  "profiles.cardBackground.blocks": "Blocks",
+  "profiles.cardBackground.custom": "Own image",
+  "profiles.cardBackground.upload": "Upload image",
+  "profiles.cardBackground.failed": "Could not save the background",
+  "profiles.cardBackground.hint": "The background is currently only shown in the two-column grid view."
 }

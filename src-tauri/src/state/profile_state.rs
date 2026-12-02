@@ -169,6 +169,43 @@ pub enum ImageSource {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case", from = "StoredCardBackground")]
+pub enum CardBackground {
+    Pattern { id: u8 },
+    Screenshot,
+    Block { id: String },
+    Image { source: ImageSource },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum TaggedCardBackground {
+    Pattern { id: u8 },
+    Screenshot,
+    Block { id: String },
+    Image { source: ImageSource },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredCardBackground {
+    Tagged(TaggedCardBackground),
+    Legacy(ProfileBanner),
+}
+
+impl From<StoredCardBackground> for CardBackground {
+    fn from(stored: StoredCardBackground) -> Self {
+        match stored {
+            StoredCardBackground::Tagged(TaggedCardBackground::Pattern { id }) => Self::Pattern { id },
+            StoredCardBackground::Tagged(TaggedCardBackground::Screenshot) => Self::Screenshot,
+            StoredCardBackground::Tagged(TaggedCardBackground::Block { id }) => Self::Block { id },
+            StoredCardBackground::Tagged(TaggedCardBackground::Image { source }) => Self::Image { source },
+            StoredCardBackground::Legacy(banner) => Self::Image { source: banner.source },
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProfileBanner {
     pub source: ImageSource,
 }
@@ -214,7 +251,7 @@ pub struct Profile {
     #[serde(default)]
     pub banner: Option<ProfileBanner>, // Banner/background image for the profile
     #[serde(default)]
-    pub background: Option<ProfileBanner>,
+    pub background: Option<CardBackground>,
     #[serde(default)]
     pub norisk_information: Option<NoriskInformation>,
     /// Information about this profile's modpack origin (if it was created from a modpack)

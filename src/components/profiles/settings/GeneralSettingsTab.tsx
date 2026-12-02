@@ -16,7 +16,9 @@ import { SearchStyleInput } from "../../ui/Input";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { ProfileIcon } from "../ProfileIcon";
 import { logError } from "../../../utils/logging-utils";
-import { Chip, Section } from "./SettingsSection";
+import { Chip, Section, SectionButton } from "./SettingsSection";
+import { CardBackgroundPicker } from "../CardBackgroundPicker";
+import { CardBackgroundLayer } from "../ProfileCardBackdrop";
 
 interface GeneralSettingsTabProps {
   profile: Profile;
@@ -33,6 +35,7 @@ export function GeneralSettingsTab({ profile, editedProfile, updateProfile, onRe
   const accentColor = useThemeStore((state) => state.accentColor);
   const isBackgroundAnimationEnabled = useThemeStore((state) => state.isBackgroundAnimationEnabled);
   const tabRef = useRef<HTMLDivElement>(null);
+  const [backgroundPickerOpen, setBackgroundPickerOpen] = useState(false);
   const { accounts } = useMinecraftAuthStore();
   const locked = profile.is_standard_version;
 
@@ -54,21 +57,26 @@ export function GeneralSettingsTab({ profile, editedProfile, updateProfile, onRe
   return (
     <div ref={tabRef} className="space-y-4 select-none">
       <Section title={t("profiles.settings.general")}>
-        <div className="flex items-start gap-4">
-          <ProfileIcon
-            profileId={profile.id}
-            banner={profile.banner}
-            profileName={profile.name}
-            accentColor={accentColor.value}
-            onSuccessfulUpdate={async () => {
-              try {
-                await onRefresh?.();
-              } catch (error) {
-                logError(`Failed to refresh profile after icon update: ${error}`);
-              }
-            }}
-            className="h-14 w-14 flex-shrink-0"
-          />
+        <div className="flex items-center gap-4">
+          <div className="group relative flex-shrink-0 cursor-pointer" title={t("profiles.iconPicker.title")}>
+            <ProfileIcon
+              profileId={profile.id}
+              banner={profile.banner}
+              profileName={profile.name}
+              accentColor={accentColor.value}
+              onSuccessfulUpdate={async () => {
+                try {
+                  await onRefresh?.();
+                } catch (error) {
+                  logError(`Failed to refresh profile after icon update: ${error}`);
+                }
+              }}
+              className="h-14 w-14 flex-shrink-0 transition-[filter] group-hover:brightness-75"
+            />
+            <span className="pointer-events-none absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-white/20 bg-black/80 text-white/80 transition-colors group-hover:text-white">
+              <Icon icon="solar:pen-bold" className="h-3.5 w-3.5" />
+            </span>
+          </div>
           <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0 space-y-1.5">
               <p className="font-minecraft text-xs text-white/50">{t("profiles.settings.profileName")}</p>
@@ -94,6 +102,37 @@ export function GeneralSettingsTab({ profile, editedProfile, updateProfile, onRe
           </div>
         </div>
       </Section>
+
+      <Section
+        title={t("profiles.cardBackground.title")}
+        description={t("profiles.cardBackground.hint")}
+        aside={
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setBackgroundPickerOpen(true)}
+              className="relative isolate h-12 w-32 overflow-hidden rounded-md border border-white/15 hover:border-white/30"
+              title={t("profiles.cardBackground.menu")}
+            >
+              <div className="absolute inset-0 -z-10">
+                <CardBackgroundLayer profile={profile} background={profile.background} accent={accentColor.value} />
+              </div>
+            </button>
+            <SectionButton icon="solar:gallery-bold" onClick={() => setBackgroundPickerOpen(true)}>
+              {t("profiles.cardBackground.menu")}
+            </SectionButton>
+          </div>
+        }
+      />
+      {backgroundPickerOpen && (
+        <CardBackgroundPicker
+          profile={profile}
+          onClose={() => {
+            setBackgroundPickerOpen(false);
+            void onRefresh?.();
+          }}
+        />
+      )}
 
       <Section
         title={t("profiles.settings.useSharedFolder")}

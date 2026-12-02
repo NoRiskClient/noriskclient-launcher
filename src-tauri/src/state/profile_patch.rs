@@ -1,5 +1,5 @@
 use crate::state::profile_state::{
-    MemorySettings, ModLoader, NoriskInformation, Profile, WindowSize,
+    CardBackground, MemorySettings, ModLoader, NoriskInformation, Profile, WindowSize,
 };
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
@@ -33,6 +33,8 @@ pub struct ProfilePatch {
     pub norisk_information: Option<Option<NoriskInformation>>,
     #[serde(default, deserialize_with = "nullable")]
     pub preferred_account_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub background: Option<Option<CardBackground>>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -80,6 +82,7 @@ impl ProfilePatch {
         set(&mut profile.description, self.description);
         set(&mut profile.norisk_information, self.norisk_information);
         set(&mut profile.preferred_account_id, self.preferred_account_id);
+        set(&mut profile.background, self.background);
         if let Some(settings) = self.settings {
             settings.apply(profile);
         }

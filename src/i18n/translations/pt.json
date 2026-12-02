@@ -3310,5 +3310,16 @@
   "debug.testing.reset_ads_title": "Redefinir decisão de anúncios",
   "debug.testing.reset_ads_desc": "Apaga a decisão sim/não no app.db, a pausa e o consentimento salvo do RevIQ. Depois a janela volta como no primeiro início.",
   "debug.testing.reset_ads": "Redefinir",
-  "debug.testing.reset_ads_done": "Decisão de anúncios redefinida"
+  "debug.testing.reset_ads_done": "Decisão de anúncios redefinida",
+  "profiles.cardBackground.menu": "Alterar fundo",
+  "profiles.cardBackground.title": "Fundo do bloco",
+  "profiles.cardBackground.auto": "Automático",
+  "profiles.cardBackground.patterns": "Padrões",
+  "profiles.cardBackground.pattern": "Padrão",
+  "profiles.cardBackground.screenshot": "Última captura",
+  "profiles.cardBackground.blocks": "Blocos",
+  "profiles.cardBackground.custom": "Imagem própria",
+  "profiles.cardBackground.upload": "Enviar imagem",
+  "profiles.cardBackground.failed": "Não foi possível salvar o fundo",
+  "profiles.cardBackground.hint": "O fundo atualmente só aparece na visualização em grade com 2 colunas."
 }

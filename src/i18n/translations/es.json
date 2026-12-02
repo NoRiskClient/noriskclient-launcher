@@ -3310,5 +3310,16 @@
   "debug.testing.reset_ads_title": "Restablecer decisión de anuncios",
   "debug.testing.reset_ads_desc": "Borra la decisión sí/no en app.db, la pausa y el consentimiento guardado de RevIQ. Luego el diálogo vuelve como en el primer inicio.",
   "debug.testing.reset_ads": "Restablecer",
-  "debug.testing.reset_ads_done": "Decisión de anuncios restablecida"
+  "debug.testing.reset_ads_done": "Decisión de anuncios restablecida",
+  "profiles.cardBackground.menu": "Cambiar fondo",
+  "profiles.cardBackground.title": "Fondo de la tarjeta",
+  "profiles.cardBackground.auto": "Automático",
+  "profiles.cardBackground.patterns": "Patrones",
+  "profiles.cardBackground.pattern": "Patrón",
+  "profiles.cardBackground.screenshot": "Última captura",
+  "profiles.cardBackground.blocks": "Bloques",
+  "profiles.cardBackground.custom": "Imagen propia",
+  "profiles.cardBackground.upload": "Subir imagen",
+  "profiles.cardBackground.failed": "No se pudo guardar el fondo",
+  "profiles.cardBackground.hint": "El fondo actualmente solo se muestra en la vista de cuadrícula de 2 columnas."
 }

@@ -3348,5 +3348,16 @@
   "debug.testing.reset_ads_title": "Werbe-Entscheidung zurücksetzen",
   "debug.testing.reset_ads_desc": "Löscht die Ja/Nein-Entscheidung in app.db, die Pause und die Zustimmung von RevIQ. Danach kommt der Dialog wie beim ersten Start.",
   "debug.testing.reset_ads": "Zurücksetzen",
-  "debug.testing.reset_ads_done": "Werbe-Entscheidung zurückgesetzt"
+  "debug.testing.reset_ads_done": "Werbe-Entscheidung zurückgesetzt",
+  "profiles.cardBackground.menu": "Hintergrund ändern",
+  "profiles.cardBackground.title": "Kachel-Hintergrund",
+  "profiles.cardBackground.auto": "Automatisch",
+  "profiles.cardBackground.patterns": "Muster",
+  "profiles.cardBackground.pattern": "Muster",
+  "profiles.cardBackground.screenshot": "Letzter Screenshot",
+  "profiles.cardBackground.blocks": "Blöcke",
+  "profiles.cardBackground.custom": "Eigenes Bild",
+  "profiles.cardBackground.upload": "Bild hochladen",
+  "profiles.cardBackground.failed": "Hintergrund konnte nicht gespeichert werden",
+  "profiles.cardBackground.hint": "Der Hintergrund wird aktuell nur in der Grid-Ansicht mit 2 Spalten angezeigt."
 }

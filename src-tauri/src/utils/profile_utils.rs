@@ -5,6 +5,7 @@ use crate::integrations::unified_mod::ModPlatform;
 use crate::state::content_cache_state::{CacheBehaviour, FileHashEntry};
 use crate::state::profile_state::ModSource;
 use crate::state::profile_state::Profile;
+use crate::state::profile_state::CardBackground;
 use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
 use crate::utils::export_utils::{
@@ -1056,7 +1057,7 @@ pub async fn export_profile_to_noriskpack(
 }
 
 /// Creates a sanitized copy of a profile for export
-fn sanitize_profile_for_export(profile: &Profile) -> Profile {
+pub fn sanitize_profile_for_export(profile: &Profile) -> Profile {
     let mut export_profile = profile.clone();
 
     // Reset timestamps and other personal data
@@ -1088,6 +1089,9 @@ fn sanitize_profile_for_export(profile: &Profile) -> Profile {
     export_profile.preferred_account_id = None;
     export_profile.playtime_seconds = 0;
     export_profile.sync_pack_ids = Vec::new();
+    if !matches!(export_profile.background, Some(CardBackground::Image { .. })) {
+        export_profile.background = None;
+    }
 
     // Keep other essential data
     export_profile

@@ -3310,5 +3310,16 @@
   "debug.testing.reset_ads_title": "Reimposta scelta pubblicità",
   "debug.testing.reset_ads_desc": "Cancella la scelta sì/no in app.db, la pausa e il consenso salvato da RevIQ. Poi la finestra torna come al primo avvio.",
   "debug.testing.reset_ads": "Reimposta",
-  "debug.testing.reset_ads_done": "Scelta pubblicità reimpostata"
+  "debug.testing.reset_ads_done": "Scelta pubblicità reimpostata",
+  "profiles.cardBackground.menu": "Cambia sfondo",
+  "profiles.cardBackground.title": "Sfondo del riquadro",
+  "profiles.cardBackground.auto": "Automatico",
+  "profiles.cardBackground.patterns": "Motivi",
+  "profiles.cardBackground.pattern": "Motivo",
+  "profiles.cardBackground.screenshot": "Ultimo screenshot",
+  "profiles.cardBackground.blocks": "Blocchi",
+  "profiles.cardBackground.custom": "Immagine personale",
+  "profiles.cardBackground.upload": "Carica immagine",
+  "profiles.cardBackground.failed": "Impossibile salvare lo sfondo",
+  "profiles.cardBackground.hint": "Lo sfondo è attualmente visibile solo nella vista a griglia con 2 colonne."
 }

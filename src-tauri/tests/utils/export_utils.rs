@@ -363,3 +363,35 @@ fn steps_travel_as_json_the_ui_can_read() {
     let json = serde_json::to_value(ExportStep::uploading(1, 2)).unwrap();
     assert_eq!(json, serde_json::json!({ "phase": "uploading", "done": 1, "total": 2, "file": null }));
 }
+
+fn exported_background(background: serde_json::Value) -> serde_json::Value {
+    let profile: noriskclient_launcher_v3_lib::state::profile_state::Profile = serde_json::from_value(serde_json::json!({
+        "id": "00000000-0000-0000-0000-000000000007",
+        "name": "Survival",
+        "path": "survival",
+        "game_version": "1.21.11",
+        "loader": "fabric",
+        "settings": { "memory": { "min": 1024, "max": 4096 } },
+        "background": background
+    }))
+    .unwrap();
+    let exported = noriskclient_launcher_v3_lib::utils::profile_utils::sanitize_profile_for_export(&profile);
+    serde_json::to_value(&exported).unwrap()["background"].clone()
+}
+
+#[test]
+fn an_exported_pack_keeps_an_image_background_older_launchers_can_read() {
+    let image = serde_json::json!({ "type": "image", "source": { "type": "url", "url": "https://example.com/bg.png" } });
+    assert_eq!(exported_background(image.clone()), image);
+}
+
+#[test]
+fn an_exported_pack_leaves_out_backgrounds_older_launchers_cannot_read() {
+    for background in [
+        serde_json::json!({ "type": "pattern", "id": 2 }),
+        serde_json::json!({ "type": "block", "id": "diamond_block" }),
+        serde_json::json!({ "type": "screenshot" }),
+    ] {
+        assert_eq!(exported_background(background), serde_json::Value::Null);
+    }
+}

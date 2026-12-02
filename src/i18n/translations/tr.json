@@ -3310,5 +3310,16 @@
   "debug.testing.reset_ads_title": "Reklam kararını sıfırla",
   "debug.testing.reset_ads_desc": "app.db'deki evet/hayır kararını, duraklatmayı ve RevIQ'nun kayıtlı onayını siler. Sonra pencere ilk açılıştaki gibi tekrar gelir.",
   "debug.testing.reset_ads": "Sıfırla",
-  "debug.testing.reset_ads_done": "Reklam kararı sıfırlandı"
+  "debug.testing.reset_ads_done": "Reklam kararı sıfırlandı",
+  "profiles.cardBackground.menu": "Arka planı değiştir",
+  "profiles.cardBackground.title": "Kart arka planı",
+  "profiles.cardBackground.auto": "Otomatik",
+  "profiles.cardBackground.patterns": "Desenler",
+  "profiles.cardBackground.pattern": "Desen",
+  "profiles.cardBackground.screenshot": "Son ekran görüntüsü",
+  "profiles.cardBackground.blocks": "Bloklar",
+  "profiles.cardBackground.custom": "Kendi resmin",
+  "profiles.cardBackground.upload": "Resim yükle",
+  "profiles.cardBackground.failed": "Arka plan kaydedilemedi",
+  "profiles.cardBackground.hint": "Arka plan şu anda yalnızca 2 sütunlu ızgara görünümünde gösterilir."
 }

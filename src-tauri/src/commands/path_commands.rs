@@ -1,7 +1,7 @@
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, CommandError};
 #[cfg(desktop)]
-use crate::state::profile_state::{ImageSource, ProfileBanner};
+use crate::state::profile_state::{CardBackground, ImageSource, ProfileBanner};
 use crate::state::state_manager::State;
 use log::{debug, error, info, warn};
 use serde::Deserialize;
@@ -327,7 +327,9 @@ pub async fn upload_profile_images(payload: UploadProfileImagesPayload) -> Resul
             profile_uuid, relative_image_path_str
         );
     } else if image_type == "background" {
-        profile.background = Some(new_banner_source);
+        profile.background = Some(CardBackground::Image {
+            source: new_banner_source.source,
+        });
         info!(
             "Successfully updated profile {} to use background at relative path: {}",
             profile_uuid, relative_image_path_str

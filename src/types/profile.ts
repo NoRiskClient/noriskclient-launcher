@@ -57,6 +57,12 @@ export type ImageSource =
   | ImageSourceAbsolutePath
   | ImageSourceBase64;
 
+export type CardBackground =
+  | { type: "pattern"; id: number }
+  | { type: "screenshot" }
+  | { type: "block"; id: string }
+  | { type: "image"; source: ImageSource };
+
 export interface ProfileBanner {
   source: ImageSource;
 }
@@ -224,7 +230,7 @@ export interface Profile {
   is_temporary?: boolean;
   description: string | null;
   banner: ProfileBanner | null;
-  background: ProfileBanner | null;
+  background: CardBackground | null;
   norisk_information: NoriskInformation | null;
   modpack_info?: ModPackInfo | null;
   preferred_account_id: string | null;
@@ -285,6 +291,7 @@ export interface ProfilePatch {
   description?: string | null;
   norisk_information?: NoriskInformation | null;
   preferred_account_id?: string | null;
+  background?: CardBackground | null;
 }
 
 export interface CopyProfileParams {

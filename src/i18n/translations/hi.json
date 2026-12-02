@@ -3322,5 +3322,16 @@
   "debug.testing.reset_ads_title": "विज्ञापन का फ़ैसला रीसेट करें",
   "debug.testing.reset_ads_desc": "app.db में हाँ/ना का फ़ैसला, विराम और RevIQ की सहमति हटाता है। फिर डायलॉग पहली शुरुआत जैसा दोबारा आता है।",
   "debug.testing.reset_ads": "रीसेट",
-  "debug.testing.reset_ads_done": "विज्ञापन का फ़ैसला रीसेट हुआ"
+  "debug.testing.reset_ads_done": "विज्ञापन का फ़ैसला रीसेट हुआ",
+  "profiles.cardBackground.menu": "पृष्ठभूमि बदलें",
+  "profiles.cardBackground.title": "टाइल पृष्ठभूमि",
+  "profiles.cardBackground.auto": "स्वचालित",
+  "profiles.cardBackground.patterns": "पैटर्न",
+  "profiles.cardBackground.pattern": "पैटर्न",
+  "profiles.cardBackground.screenshot": "नवीनतम स्क्रीनशॉट",
+  "profiles.cardBackground.blocks": "ब्लॉक",
+  "profiles.cardBackground.custom": "अपनी छवि",
+  "profiles.cardBackground.upload": "छवि अपलोड करें",
+  "profiles.cardBackground.failed": "पृष्ठभूमि सहेजी नहीं जा सकी",
+  "profiles.cardBackground.hint": "पृष्ठभूमि अभी केवल 2 कॉलम वाले ग्रिड दृश्य में दिखाई देती है।"
 }

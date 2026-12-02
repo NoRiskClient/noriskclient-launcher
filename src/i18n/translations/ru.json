@@ -3340,5 +3340,16 @@
   "debug.testing.reset_ads_title": "Сбросить решение о рекламе",
   "debug.testing.reset_ads_desc": "Удаляет решение да/нет в app.db, паузу и сохранённое согласие RevIQ. Потом окно появится как при первом запуске.",
   "debug.testing.reset_ads": "Сбросить",
-  "debug.testing.reset_ads_done": "Решение о рекламе сброшено"
+  "debug.testing.reset_ads_done": "Решение о рекламе сброшено",
+  "profiles.cardBackground.menu": "Изменить фон",
+  "profiles.cardBackground.title": "Фон карточки",
+  "profiles.cardBackground.auto": "Автоматически",
+  "profiles.cardBackground.patterns": "Узоры",
+  "profiles.cardBackground.pattern": "Узор",
+  "profiles.cardBackground.screenshot": "Последний скриншот",
+  "profiles.cardBackground.blocks": "Блоки",
+  "profiles.cardBackground.custom": "Своё изображение",
+  "profiles.cardBackground.upload": "Загрузить изображение",
+  "profiles.cardBackground.failed": "Не удалось сохранить фон",
+  "profiles.cardBackground.hint": "Сейчас фон отображается только в виде сетки из 2 столбцов."
 }

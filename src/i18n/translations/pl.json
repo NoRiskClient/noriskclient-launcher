@@ -3339,5 +3339,16 @@
   "debug.testing.reset_ads_title": "Zresetuj decyzję o reklamach",
   "debug.testing.reset_ads_desc": "Usuwa decyzję tak/nie w app.db, pauzę i zgodę zapisaną przez RevIQ. Potem okno wraca jak przy pierwszym uruchomieniu.",
   "debug.testing.reset_ads": "Zresetuj",
-  "debug.testing.reset_ads_done": "Decyzja o reklamach zresetowana"
+  "debug.testing.reset_ads_done": "Decyzja o reklamach zresetowana",
+  "profiles.cardBackground.menu": "Zmień tło",
+  "profiles.cardBackground.title": "Tło kafelka",
+  "profiles.cardBackground.auto": "Automatycznie",
+  "profiles.cardBackground.patterns": "Wzory",
+  "profiles.cardBackground.pattern": "Wzór",
+  "profiles.cardBackground.screenshot": "Ostatni zrzut ekranu",
+  "profiles.cardBackground.blocks": "Bloki",
+  "profiles.cardBackground.custom": "Własny obraz",
+  "profiles.cardBackground.upload": "Prześlij obraz",
+  "profiles.cardBackground.failed": "Nie udało się zapisać tła",
+  "profiles.cardBackground.hint": "Tło jest obecnie widoczne tylko w widoku siatki z 2 kolumnami."
 }
