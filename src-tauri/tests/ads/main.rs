@@ -212,19 +212,19 @@ fn a_real_click_opens_one_web_link() {
     let mut gate = ClickGate::default();
     gate.record_click(now);
 
-    let opened = gate.admit("https://shop.example/landing?x=1", now + Duration::from_millis(200), true);
+    let opened = gate.admit("https://shop.example/landing?x=1", now + Duration::from_millis(200));
     assert_eq!(opened.unwrap().as_str(), "https://shop.example/landing?x=1");
-    assert!(gate.admit("https://shop.example/second", now + Duration::from_millis(300), true).is_none());
+    assert!(gate.admit("https://shop.example/second", now + Duration::from_millis(300)).is_err());
 }
 
 #[test]
 fn a_link_without_a_click_is_never_opened() {
     let now = Instant::now();
     let mut gate = ClickGate::default();
-    assert!(gate.admit("https://shop.example/", now, true).is_none());
+    assert!(gate.admit("https://shop.example/", now).is_err());
 
     gate.record_click(now);
-    assert!(gate.admit("https://shop.example/", now + CLICK_WINDOW + Duration::from_millis(1), true).is_none());
+    assert!(gate.admit("https://shop.example/", now + CLICK_WINDOW + Duration::from_millis(1)).is_err());
 }
 
 #[test]
@@ -240,13 +240,31 @@ fn only_web_links_are_opened() {
     ] {
         let mut gate = ClickGate::default();
         gate.record_click(now);
-        assert!(gate.admit(link, now, true).is_none(), "{link}");
+        assert!(gate.admit(link, now).is_err(), "{link}");
     }
 
     let mut gate = ClickGate::default();
     gate.record_click(now);
     let too_long = format!("https://shop.example/{}", "a".repeat(MAX_AD_URL_LEN));
-    assert!(gate.admit(&too_long, now, true).is_none());
+    assert!(gate.admit(&too_long, now).is_err());
+}
+
+#[test]
+fn a_link_that_arrives_just_before_its_click_opens_once_the_click_lands() {
+    let now = Instant::now();
+    let mut gate = ClickGate::default();
+    assert!(gate.admit("https://shop.example/landing", now).is_err());
+
+    let opened = gate.record_click(now + Duration::from_millis(5));
+    assert_eq!(opened.unwrap().as_str(), "https://shop.example/landing");
+}
+
+#[test]
+fn a_waiting_link_expires_without_a_click() {
+    let now = Instant::now();
+    let mut gate = ClickGate::default();
+    assert!(gate.admit("https://shop.example/landing", now).is_err());
+    assert!(gate.record_click(now + CLICK_WINDOW + Duration::from_millis(1)).is_none());
 }
 
 #[test]
@@ -255,15 +273,15 @@ fn rapid_clicks_open_at_most_one_link_every_two_seconds() {
     let mut gate = ClickGate::default();
 
     gate.record_click(start);
-    assert!(gate.admit("https://a.example/", start, true).is_some());
+    assert!(gate.admit("https://a.example/", start).is_ok());
 
     let soon = start + Duration::from_millis(500);
     gate.record_click(soon);
-    assert!(gate.admit("https://b.example/", soon, true).is_none());
+    assert!(gate.admit("https://b.example/", soon).is_err());
 
     let later = start + OPEN_INTERVAL;
     gate.record_click(later);
-    assert!(gate.admit("https://c.example/", later, true).is_some());
+    assert!(gate.admit("https://c.example/", later).is_ok());
 }
 
 #[test]
@@ -276,14 +294,6 @@ fn the_ad_reloads_at_most_every_thirty_seconds() {
         Duration::from_secs(20)
     );
     assert_eq!(reload_delay(Some(now), now + Duration::from_secs(45)), Duration::ZERO);
-}
-
-#[test]
-fn an_ad_cannot_open_links_while_the_launcher_is_not_the_active_window() {
-    let now = Instant::now();
-    let mut gate = ClickGate::default();
-    gate.record_click(now);
-    assert!(gate.admit("https://shop.example/", now, false).is_none());
 }
 
 #[test]

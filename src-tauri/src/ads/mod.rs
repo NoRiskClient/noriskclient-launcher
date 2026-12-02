@@ -503,16 +503,34 @@ pub fn status() -> AdsStatus {
     }
 }
 
-pub fn record_click() {
-    ads().clicks.record_click(Instant::now());
+pub fn record_click<R: Runtime>(app: &AppHandle<R>) {
+    let waiting = ads().clicks.record_click(Instant::now());
+    if let Some(url) = waiting {
+        open_admitted(app, url);
+    }
 }
 
-pub fn admit_link<R: Runtime>(app: &AppHandle<R>, url: &str) -> Option<Url> {
-    let host = ads().host();
-    let focused = app
-        .get_window(host)
-        .is_some_and(|w| w.is_focused().unwrap_or(false));
-    ads().clicks.admit(url, Instant::now(), focused)
+pub fn open_ad_link<R: Runtime>(app: &AppHandle<R>, url: &str) {
+    let admitted = ads().clicks.admit(url, Instant::now());
+    let url = match admitted {
+        Ok(url) => url,
+        Err(reason) => {
+            log::debug!("[Ads] Ad link held back: {:?}", reason);
+            return;
+        }
+    };
+    open_admitted(app, url);
+}
+
+fn open_admitted<R: Runtime>(app: &AppHandle<R>, url: Url) {
+    log::info!("[Ads] Opening ad link in the browser");
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_opener::OpenerExt;
+        if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
+            log::warn!("[Ads] Failed to open ad link: {}", e);
+        }
+    });
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]

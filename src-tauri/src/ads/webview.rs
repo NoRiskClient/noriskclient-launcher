@@ -162,6 +162,12 @@ fn page_loaded<R: Runtime>(webview: &Webview<R>, url: &Url) {
     let _ = webview.navigate(blank());
 }
 
+fn open_later<R: Runtime>(app: &AppHandle<R>, url: &str) {
+    let app = app.clone();
+    let url = url.to_string();
+    tauri::async_runtime::spawn(async move { super::open_ad_link(&app, &url) });
+}
+
 fn create<R: Runtime>(
     window: &Window<R>,
     rect: AdRect,
@@ -170,8 +176,25 @@ fn create<R: Runtime>(
     let app = window.app_handle();
     let mut builder = WebviewBuilder::new(ADS_WEBVIEW_LABEL, WebviewUrl::External(blank()))
         .initialization_script_for_all_frames(CLICK_BRIDGE)
-        .on_navigation(policy::navigation_allowed)
-        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_navigation({
+            let app = app.clone();
+            move |url| {
+                if policy::navigation_allowed(url) {
+                    return true;
+                }
+                if matches!(url.scheme(), "http" | "https") {
+                    open_later(&app, url.as_str());
+                }
+                false
+            }
+        })
+        .on_new_window({
+            let app = app.clone();
+            move |url, _| {
+                open_later(&app, url.as_str());
+                NewWindowResponse::Deny
+            }
+        })
         .on_download(|_, _| false)
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
