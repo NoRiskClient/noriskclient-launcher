@@ -15,6 +15,7 @@ import { handleIconImgLoad } from "../../lib/texture-image";
 import { log } from "../../utils/logging-utils";
 import type { CardBackground, Profile } from "../../types/profile";
 import { CardBackgroundLayer } from "./ProfileCardBackdrop";
+import { refreshCardImage } from "../../hooks/useCardImage";
 
 interface CardBackgroundPickerProps {
   profile: Profile;
@@ -50,6 +51,7 @@ export function CardBackgroundPicker({ profile, onClose }: CardBackgroundPickerP
     setBusy(true);
     try {
       await uploadProfileImages({ ...source, profileId: profile.id, imageType: "background" });
+      refreshCardImage(profile.id);
       const updated = await getProfile(profile.id);
       refreshSingleProfileInStore(updated);
       setCurrent(updated.background);
