@@ -104,12 +104,43 @@ pub(super) fn rescue<R: Runtime>(app: &AppHandle<R>, closing: &str) -> bool {
 }
 
 pub(super) fn eval_consent<R: Runtime>(app: &AppHandle<R>, action: Option<super::ConsentAction>) {
-    let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
-        return;
-    };
     let call = match action {
         Some(action) => format!("perform(\"{}\")", action.page_name()),
         None => "reopen()".to_string(),
+    };
+    call_consent(app, call);
+}
+
+pub(super) fn forget_consent<R: Runtime>(app: &AppHandle<R>) {
+    let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
+        return;
+    };
+    if let Err(e) = webview.eval(FORGET_CONSENT_JS) {
+        log::warn!("[Ads] Could not clear the stored ad consent: {}", e);
+    }
+}
+
+const FORGET_CONSENT_JS: &str = r#"(() => {
+  const host = location.hostname;
+  const domains = ["", host, "." + host.split(".").slice(-2).join(".")];
+  for (const cookie of document.cookie.split(";")) {
+    const name = cookie.split("=")[0].trim();
+    if (!name) continue;
+    for (const domain of domains) {
+      document.cookie = `${name}=; Max-Age=0; path=/` + (domain ? `; domain=${domain}` : "");
+    }
+  }
+  try { localStorage.clear(); sessionStorage.clear(); } catch {}
+  location.reload();
+})();"#;
+
+pub(super) fn apply_consent<R: Runtime>(app: &AppHandle<R>, action: super::ConsentAction) {
+    call_consent(app, format!("apply(\"{}\")", action.page_name()));
+}
+
+fn call_consent<R: Runtime>(app: &AppHandle<R>, call: String) {
+    let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) else {
+        return;
     };
     if let Err(e) = webview.eval(format!("window.__nrcConsent && window.__nrcConsent.{call};")) {
         log::warn!("[Ads] Could not reach the ad privacy dialog: {}", e);
@@ -131,6 +162,12 @@ fn page_loaded<R: Runtime>(webview: &Webview<R>, url: &Url) {
     let _ = webview.navigate(blank());
 }
 
+fn open_later<R: Runtime>(app: &AppHandle<R>, url: &str) {
+    let app = app.clone();
+    let url = url.to_string();
+    tauri::async_runtime::spawn(async move { super::open_ad_link(&app, &url) });
+}
+
 fn create<R: Runtime>(
     window: &Window<R>,
     rect: AdRect,
@@ -139,8 +176,25 @@ fn create<R: Runtime>(
     let app = window.app_handle();
     let mut builder = WebviewBuilder::new(ADS_WEBVIEW_LABEL, WebviewUrl::External(blank()))
         .initialization_script_for_all_frames(CLICK_BRIDGE)
-        .on_navigation(policy::navigation_allowed)
-        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_navigation({
+            let app = app.clone();
+            move |url| {
+                if policy::navigation_allowed(url) {
+                    return true;
+                }
+                if matches!(url.scheme(), "http" | "https") {
+                    open_later(&app, url.as_str());
+                }
+                false
+            }
+        })
+        .on_new_window({
+            let app = app.clone();
+            move |url, _| {
+                open_later(&app, url.as_str());
+                NewWindowResponse::Deny
+            }
+        })
         .on_download(|_, _| false)
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {

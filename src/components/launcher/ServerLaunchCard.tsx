@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useServerPingStore } from "../../store/server-ping-store";
+import { useStreamerMode } from "../../store/streamer-mode-store";
+import { Redacted } from "../ui/Redacted";
 import { parseMotdToHtml } from "../../utils/motd-utils";
 import { useProfileLaunch } from "../../hooks/useProfileLaunch";
 import { LaunchState } from "../../store/launch-state-store";
@@ -28,6 +30,7 @@ export function ServerLaunchCard({
   launchOverrides,
 }: ServerLaunchCardProps) {
   const { t } = useTranslation();
+  const streamerMode = useStreamerMode();
   const [isHovered, setIsHovered] = useState(false);
   const [serverInfo, setServerInfo] = useState<ServerPingInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -147,7 +150,7 @@ export function ServerLaunchCard({
         <div
           className="text-xs leading-tight motd-container font-minecraft w-full whitespace-pre-wrap break-words overflow-hidden line-clamp-2"
           style={{ textShadow: '2px 2px 0px rgba(0, 0, 0, 0.4)' }}
-          title={serverInfo?.description || serverAddress}
+          title={serverInfo?.description || (streamerMode ? undefined : serverAddress)}
         >
           {isLoading && !serverInfo ? (
             <span className="italic text-white/50">{t('server.pinging')}</span>
@@ -156,7 +159,7 @@ export function ServerLaunchCard({
               dangerouslySetInnerHTML={{ __html: motdHtml }}
             />
           ) : (
-            <span className="italic text-white/50">{serverAddress}</span>
+            <span className="italic text-white/50">{streamerMode ? <Redacted /> : serverAddress}</span>
           )}
         </div>
 

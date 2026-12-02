@@ -17,6 +17,8 @@ import type { Profile } from "../../../../types/profile";
 import type { WorldInfo, ServerInfo, ServerPingInfo, ServerListEdit } from "../../../../types/minecraft";
 import * as WorldService from "../../../../services/world-service";
 import { useThemeStore } from "../../../../store/useThemeStore";
+import { useStreamerMode } from "../../../../store/streamer-mode-store";
+import { maskSensitive } from "../../../../lib/streamer-mode";
 import { useAppDragDropStore } from "../../../../store/appStore";
 import { useGlobalModal } from "../../../../hooks/useGlobalModal";
 import { useProfileLaunch } from "../../../../hooks/useProfileLaunch.tsx";
@@ -59,6 +61,7 @@ const SORT_OPTIONS: { value: SortKey; labelKey: string; icon: string }[] = [
 
 export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchRequest }: WorldsTabV3Props) {
   const { t } = useTranslation();
+  const streamerMode = useStreamerMode();
   const accentColor = useThemeStore((s) => s.accentColor);
   const { setActiveDropContext, registerWorldsRefreshCallback, unregisterWorldsRefreshCallback } = useAppDragDropStore();
   const { showModal, hideModal } = useGlobalModal();
@@ -183,10 +186,10 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
     if (onLaunchRequest) {
       onLaunchRequest({ profileId: profile.id, quickPlayMultiplayer: server.address });
     } else {
-      toast.success(t("profiles.toast.joining_server", { name: server.name ?? server.address }));
+      toast.success(server.name ? t("profiles.toast.joining_server", { name: server.name }) : streamerMode ? t("profiles.toast.joining_hidden_server") : t("profiles.toast.joining_server", { name: server.address }));
       handleQuickPlayLaunch(undefined, server.address);
     }
-  }, [profile.id, onLaunchRequest, handleQuickPlayLaunch, t]);
+  }, [profile.id, onLaunchRequest, handleQuickPlayLaunch, t, streamerMode]);
 
   const editServers = useCallback(async (edit: ServerListEdit, message: string) => {
     let saved = false;
@@ -727,7 +730,8 @@ const ServerTile: React.FC<ServerTileProps> = ({
 }) => {
   const { t } = useTranslation();
   const accentColor = useThemeStore((s) => s.accentColor.value);
-  const name = server.name ?? server.address ?? "—";
+  const streamerMode = useStreamerMode();
+  const name = server.name ?? (maskSensitive(server.address ?? "", streamerMode) || "—");
   const address = server.address ?? "";
 
   return (

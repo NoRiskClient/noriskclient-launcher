@@ -10,9 +10,12 @@ import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
 import { openExternalUrl } from "../../../services/tauri-service";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
+import { useStreamerMode } from "../../../store/streamer-mode-store";
+import { redactUserPath } from "../../../lib/streamer-mode";
 
 export function AdvancedTab() {
   const { t } = useTranslation();
+  const streamerMode = useStreamerMode();
   const kw = useSettingsKeywords();
   const { tempConfig, setTempConfig, saving } = useSettingsConfig();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -63,7 +66,7 @@ export function AdvancedTab() {
         <div className="flex gap-3 py-3">
           <input
             type="text"
-            value={tempConfig?.custom_game_directory || ""}
+            value={redactUserPath(tempConfig?.custom_game_directory || "", streamerMode)}
             placeholder={t("settings.game_data_dir.placeholder")}
             className="flex-1 p-3 rounded-md bg-black/40 border border-[#ffffff20] text-white placeholder-white/40 font-minecraft focus:outline-none focus:ring-2 focus:ring-white/30"
             disabled={saving}

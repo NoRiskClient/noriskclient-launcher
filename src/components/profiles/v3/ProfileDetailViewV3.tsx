@@ -38,6 +38,7 @@ import { shortModpackVersion } from "../../../utils/modpack-version";
 import { openProfileFolder } from "../../../utils/open-profile-folder";
 import { parseMotdToHtml } from "../../../utils/motd-utils";
 import { useThemeStore } from "../../../store/useThemeStore";
+import { useStreamerMode } from "../../../store/streamer-mode-store";
 import { useProfileStore } from "../../../store/profile-store";
 import { useGlobalModal } from "../../../hooks/useGlobalModal";
 import UnifiedService from "../../../services/unified-service";
@@ -97,6 +98,7 @@ export function ProfileDetailViewV3({
   initialNav,
 }: ProfileDetailViewV3Props) {
   const { t } = useTranslation();
+  const streamerMode = useStreamerMode();
   const navigate = useNavigate();
   const [currentProfile, setCurrentProfile] = useState<Profile>(profile);
   const [activeNavItem, setActiveNavItem] = useState<NavKey>(initialNav ?? "mods");
@@ -169,12 +171,12 @@ export function ProfileDetailViewV3({
       toast.success(t('profiles.toast.launching_world', { name: params.quickPlaySingleplayer }));
       handleQuickPlayLaunch(params.quickPlaySingleplayer, undefined);
     } else if (params.quickPlayMultiplayer) {
-      toast.success(t('profiles.toast.joining_server', { name: params.quickPlayMultiplayer }));
+      toast.success(streamerMode ? t('profiles.toast.joining_hidden_server') : t('profiles.toast.joining_server', { name: params.quickPlayMultiplayer }));
       handleQuickPlayLaunch(undefined, params.quickPlayMultiplayer);
     } else {
       handleQuickPlayLaunch(undefined, undefined);
     }
-  }, [handleQuickPlayLaunch, t]);
+  }, [handleQuickPlayLaunch, t, streamerMode]);
 
   const handleDeleteProfile = useCallback(async () => {
     if (await requestDelete(currentProfile)) {

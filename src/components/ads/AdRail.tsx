@@ -4,6 +4,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import { AdCaption, AdFrame, MAIN_AD_SLOT, useAdSize } from "./AdCard";
 import { NewsSection } from "../news/NewsSection";
 import { RailWidgetSlot } from "./widgets/RailWidgetSlot";
+import { AdOptInWidget, useAskForAds } from "./AdOptInWidget";
 
 const RAIL_BORDER = 2;
 const AD_PADDING = 12;
@@ -22,6 +23,7 @@ const RailContext = createContext<RailSlot>({ target: null, headerTarget: null, 
 export function AdRailLayout({ children }: { children: ReactNode }) {
   const accentColor = useThemeStore((state) => state.accentColor);
   const railAd = useAdSize(MAIN_AD_SLOT);
+  const askForAds = useAskForAds();
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLElement | null>(null);
   const [panels, setPanels] = useState(0);
@@ -59,6 +61,8 @@ export function AdRailLayout({ children }: { children: ReactNode }) {
                     <AdFrame slot={MAIN_AD_SLOT} size={railAd} />
                     <AdCaption />
                   </>
+                ) : askForAds ? (
+                  <AdOptInWidget {...RAIL_SLOT} />
                 ) : (
                   <RailWidgetSlot {...RAIL_SLOT} />
                 )}

@@ -2,10 +2,16 @@ import { Icon } from "@iconify/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
+import { isMobile } from "../../lib/platform";
 
 const BUTTON = "titlebar-button-borderless w-5 h-5 flex items-center justify-center text-white/60 transition-colors";
 
 export function WindowControls({ className }: { className?: string }) {
+  if (isMobile) return null;
+  return <DesktopWindowControls className={className} />;
+}
+
+function DesktopWindowControls({ className }: { className?: string }) {
   const { t } = useTranslation();
   const appWindow = getCurrentWindow();
   return (

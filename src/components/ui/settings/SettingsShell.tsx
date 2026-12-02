@@ -1,60 +1,29 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useRef, type Ref } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
+import { isMobile } from "../../../lib/platform";
+import { MobileSettingsShell } from "./MobileSettingsShell";
+import { useSettingsShellSearch, type SettingsShellProps, type SettingsShellTab } from "./settings-shell-model";
 import { useThemeStore } from "../../../store/useThemeStore";
 import { Modal } from "../Modal";
 import { SearchWithFilters } from "../SearchWithFilters";
 import { SettingsSearchContext } from "./SettingsSearchContext";
 
-const SEARCH_DEBOUNCE_MS = 150;
-
-export interface SettingsShellTab {
-  id: string;
-  label: string;
-  icon: string;
-}
-
-export interface SettingsShellSearch {
-  value: string;
-  setValue: (value: string) => void;
-  query: string;
-}
-
-export function useSettingsShellSearch(): SettingsShellSearch {
-  const [value, setValue] = useState("");
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [value]);
-  return { value, setValue, query: debounced.trim().toLowerCase() };
-}
-
-interface SettingsShellProps<T extends SettingsShellTab> {
-  title: string;
-  titleIcon?: string;
-  onClose: () => void;
-  headerActions?: ReactNode;
-  className?: string;
-  tabs: T[];
-  activeTab: string;
-  onSelectTab: (id: string) => void;
-  renderTab: (id: string) => ReactNode;
-  renderTabExtra?: (tab: T) => ReactNode;
-  search?: SettingsShellSearch;
-  searchableTabs?: string[];
-  sidebarRef?: Ref<HTMLDivElement>;
-  sidebarListRef?: Ref<HTMLDivElement>;
-  contentRef?: Ref<HTMLDivElement>;
-}
+export { useSettingsShellSearch } from "./settings-shell-model";
+export type { SettingsShellProps, SettingsShellSearch, SettingsShellTab } from "./settings-shell-model";
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (typeof ref === "function") ref(value);
   else if (ref) (ref as { current: T | null }).current = value;
 }
 
-export function SettingsShell<T extends SettingsShellTab>({
+export function SettingsShell<T extends SettingsShellTab>(props: SettingsShellProps<T>) {
+  if (isMobile) return <MobileSettingsShell {...props} />;
+  return <DesktopSettingsShell {...props} />;
+}
+
+function DesktopSettingsShell<T extends SettingsShellTab>({
   title,
   titleIcon = "solar:settings-bold",
   onClose,

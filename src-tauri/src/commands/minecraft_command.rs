@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 // --- New Imports for add_skin_locally ---
 use crate::minecraft::dto::skin_payloads::{
-    AddLocalSkinCommandPayload, SkinSource,
+    AddLocalSkinCommandPayload, SkinModelVariant, SkinSource,
 };
 use crate::utils::mc_utils::{atomic_write, extract_skin_info_from_profile, fetch_skin_base64_for_uuid, get_base64_from_skin_source, normalize_uuid};
 use chrono::Utc;
@@ -543,6 +543,65 @@ fn write_face_avatar(
 
     atomic_write(path, &buf.into_inner())
         .map_err(|e| AppError::Other(format!("Failed to write face avatar: {}", e)))
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct PlayerSkin {
+    pub base64: String,
+    pub variant: SkinModelVariant,
+}
+
+async fn download_player_skin(uuid: &str) -> Result<PlayerSkin, CommandError> {
+    let (base64, variant) = fetch_skin_base64_for_uuid(uuid).await?;
+    Ok(PlayerSkin { base64, variant })
+}
+
+fn store_player_skin(path: &std::path::Path, skin: &PlayerSkin) {
+    if let Ok(json) = serde_json::to_vec(skin) {
+        let _ = atomic_write(path, &json);
+    }
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_player_skin(player_id: Uuid) -> Result<PlayerSkin, CommandError> {
+    use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+
+    let uuid = player_id;
+    let norm = normalize_uuid(&uuid.to_string());
+    let state = State::get().await?;
+
+    if let Some(active) = state.active_skin_manager.get(&norm).await {
+        let variant = if active.variant == "slim" { SkinModelVariant::Slim } else { SkinModelVariant::Classic };
+        return Ok(PlayerSkin { base64: active.base64_data, variant });
+    }
+
+    let cache_dir = LAUNCHER_DIRECTORY.meta_dir().join("skin_cache");
+    std::fs::create_dir_all(&cache_dir)
+        .map_err(|e| AppError::Other(format!("Failed to create skin cache dir: {}", e)))?;
+    let path = cache_dir.join(format!("{}.json", norm));
+
+    let cached = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<PlayerSkin>(&bytes).ok());
+    if let Some(skin) = cached {
+        let stale = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map_or(true, |age| age.as_secs() >= FACE_REFRESH_TTL_SECS);
+        if stale {
+            tokio::spawn(async move {
+                if let Ok(fresh) = download_player_skin(&norm).await {
+                    store_player_skin(&path, &fresh);
+                }
+            });
+        }
+        return Ok(skin);
+    }
+
+    let skin = download_player_skin(&norm).await?;
+    store_player_skin(&path, &skin);
+    Ok(skin)
 }
 
 #[tauri::command]

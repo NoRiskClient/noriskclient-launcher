@@ -1,16 +1,19 @@
 import { create } from "zustand";
+import { isMobile } from "../lib/platform";
 import { MinecraftAuthService } from "../services/minecraft-auth-service";
 import type { MinecraftAccount } from "../types/minecraft";
 import { toast } from "react-hot-toast";
 import { getLauncherConfig } from "../services/launcher-config-service";
 import { refreshPermissions } from "../services/permission-service";
+import { useLauncherThemeStore } from "./launcher-theme-store";
 import i18n from '../i18n/i18n';
 import { parseErrorMessage } from "../utils/error-utils";
 
-const refreshAccountPermissions = () => {
+const refreshAccountData = () => {
   refreshPermissions().catch((error) => {
     console.error("[AuthStore] Error refreshing permissions:", error);
   });
+  useLauncherThemeStore.getState().refreshOwnedThemes();
 };
 
 interface MinecraftAuthState {
@@ -70,7 +73,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         activeAccount,
         isLoading: false,
       });
-      refreshAccountPermissions();
+      refreshAccountData();
     } catch (error) {
       console.error("Failed to initialize accounts:", error);
       set({
@@ -78,12 +81,17 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
         accountsLoaded: true,
       });
-      refreshAccountPermissions();
+      refreshAccountData();
     }
   },
 
   addAccount: async () => {
     set({ isLoading: true, error: null });
+
+    if (isMobile) {
+      await MinecraftAuthService.beginLogin().catch((err) => set({ isLoading: false, error: String(err) }));
+      return;
+    }
 
     // Check if browser-based login is enabled
     const [config, isFlatpak] = await Promise.all([
@@ -104,7 +112,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       const accounts = await MinecraftAuthService.getAccounts();
       const activeAccount = await MinecraftAuthService.getActiveAccount();
 
-      refreshAccountPermissions();
+      refreshAccountData();
 
       // Return a payload with all data needed for the success toast and the final state update
       return { newAccount, accounts, activeAccount };
@@ -204,7 +212,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
       });
       if (wasActive) {
-        refreshAccountPermissions();
+        refreshAccountData();
       }
     } catch (error) {
       console.error("Failed to remove account:", error);
@@ -235,7 +243,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         activeAccount,
         isLoading: false,
       });
-      refreshAccountPermissions();
+      refreshAccountData();
     } catch (error) {
       console.error("Failed to set active account:", error);
       const errorMsg = error instanceof Error ? error.message : String((error as any).message ?? error);
@@ -256,7 +264,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
             isLoading: false,
             error: null,
           });
-          refreshAccountPermissions();
+          refreshAccountData();
         } catch (removeErr) {
           console.error("Failed to remove expired account:", removeErr);
           set({ accounts: previousAccounts, activeAccount: previousAccount, isLoading: false });

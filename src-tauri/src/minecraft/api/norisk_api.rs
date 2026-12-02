@@ -1,7 +1,10 @@
+#[cfg(desktop)]
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
+#[cfg(desktop)]
 use crate::integrations::norisk_versions::NoriskVersionsConfig;
 use crate::minecraft::auth::minecraft_auth::NoRiskToken;
 use crate::minecraft::dto::norisk_meta::NoriskAssets;
+#[cfg(desktop)]
 use crate::state::process_state::ProcessMetadata;
 use crate::{
     error::{AppError, Result},
@@ -15,6 +18,7 @@ use serde_json;
 use std::collections::HashMap;
 use uuid::Uuid;
 
+#[cfg(desktop)]
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CrashlogDto {
@@ -128,6 +132,21 @@ pub struct UniquePlayersResponse {
     pub count: i64,
     pub window_hours: i32,
     pub computed_at_ms: i64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LauncherTheme {
+    pub id: String,
+    pub name: String,
+    pub accent: String,
+    pub background: LauncherThemeBackground,
+    pub effect: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LauncherThemeBackground {
+    pub kind: String,
+    pub url: String,
 }
 
 pub struct NoRiskApi;
@@ -340,6 +359,7 @@ impl NoRiskApi {
             .await
     }
 
+    #[cfg(desktop)]
     /// Fetches the complete modpack configuration from the NoRisk API.
     /// Uses v3 endpoint with Git-based config storage.
     pub async fn get_modpacks(
@@ -354,6 +374,7 @@ impl NoRiskApi {
             .await
     }
 
+    #[cfg(desktop)]
     /// Fetches the standard version profiles from the NoRisk API.
     pub async fn get_standard_versions(
         norisk_token: &str,
@@ -449,6 +470,7 @@ impl NoRiskApi {
             .await
     }
 
+    #[cfg(desktop)]
     /// Analyze a crash log; returns the launcher verdict (CrashCheckResult JSON). Served by the
     /// discord-bot API (same route also lives in core-backend; base can be switched later).
     pub async fn check_crash_log(
@@ -529,6 +551,16 @@ impl NoRiskApi {
             .bearer(norisk_token)
             .query(&[("uuid", request_uuid)])
             .text("McReal app token reset")
+            .await
+    }
+
+    pub async fn get_owned_themes(norisk_token: &str, is_experimental: bool) -> Result<Vec<LauncherTheme>> {
+        let url = format!("{}/launcher/themes/owned", Self::get_api_base(is_experimental));
+        trace!("[NoRisk API] Full URL: {}", url);
+
+        nrc_get(url)
+            .bearer(norisk_token)
+            .json::<Vec<LauncherTheme>>("NoRisk owned themes")
             .await
     }
 

@@ -51,7 +51,7 @@ pub fn same_ad_size(a: &Url, b: &Url) -> bool {
 pub const CONSENT_SLOT: &str = "consent";
 pub const ALLOWED_AD_SIZES: &[&str] = &["300x250", "300x600", "728x90", "320x50"];
 pub const ALLOWED_AD_HOSTS: &[&str] = &["ads.norisk.gg"];
-pub const CLICK_WINDOW: Duration = Duration::from_millis(1000);
+pub const CLICK_WINDOW: Duration = Duration::from_millis(3000);
 pub const OPEN_INTERVAL: Duration = Duration::from_secs(2);
 pub const RELOAD_INTERVAL: Duration = Duration::from_secs(30);
 pub const MAX_AD_URL_LEN: usize = 2048;
@@ -208,36 +208,54 @@ pub fn reload_delay(last_load: Option<Instant>, now: Instant) -> Duration {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkRejection {
+    NotAWebLink,
+    NoClick,
+    TooSoon,
+}
+
 #[derive(Debug, Default)]
 pub struct ClickGate {
     last_click: Option<Instant>,
     last_open: Option<Instant>,
+    waiting: Option<(Url, Instant)>,
 }
 
 impl ClickGate {
-    pub fn record_click(&mut self, now: Instant) {
+    pub fn record_click(&mut self, now: Instant) -> Option<Url> {
         self.last_click = Some(now);
+        let (url, arrived) = self.waiting.take()?;
+        if now.saturating_duration_since(arrived) > CLICK_WINDOW {
+            return None;
+        }
+        self.admit(url.as_str(), now).ok()
     }
 
-    pub fn admit(&mut self, url: &str, now: Instant, launcher_focused: bool) -> Option<Url> {
-        if !launcher_focused || url.len() > MAX_AD_URL_LEN {
-            return None;
+    pub fn admit(&mut self, url: &str, now: Instant) -> Result<Url, LinkRejection> {
+        if url.len() > MAX_AD_URL_LEN {
+            return Err(LinkRejection::NotAWebLink);
         }
         let url = Url::parse(url)
             .ok()
-            .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())?;
-        let clicked = self.last_click.take()?;
-        if now.saturating_duration_since(clicked) > CLICK_WINDOW {
-            return None;
+            .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
+            .ok_or(LinkRejection::NotAWebLink)?;
+        let fresh_click = self
+            .last_click
+            .take()
+            .is_some_and(|clicked| now.saturating_duration_since(clicked) <= CLICK_WINDOW);
+        if !fresh_click {
+            self.waiting = Some((url, now));
+            return Err(LinkRejection::NoClick);
         }
         if self
             .last_open
             .is_some_and(|opened| now.saturating_duration_since(opened) < OPEN_INTERVAL)
         {
-            return None;
+            return Err(LinkRejection::TooSoon);
         }
         self.last_open = Some(now);
-        Some(url)
+        Ok(url)
     }
 }
 

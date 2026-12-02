@@ -19,8 +19,8 @@ interface RailWidget {
 }
 
 const WIDGETS: RailWidget[] = [
-  { id: "continue", titleKey: "rail_widgets.continue.title", icon: "solar:play-bold", Component: ContinueWidget },
   { id: "quick-join", titleKey: "rail_widgets.quick_join.title", icon: "solar:server-bold", Component: QuickJoinWidget },
+  { id: "continue", titleKey: "rail_widgets.continue.title", icon: "solar:play-bold", Component: ContinueWidget },
   { id: "friends", titleKey: "rail_widgets.friends.title", icon: "solar:users-group-rounded-bold", Component: FriendsWidget },
   { id: "clips", titleKey: "rail_widgets.clips.title", icon: "solar:videocamera-record-bold", Component: ClipsWidget },
   { id: "screenshots", titleKey: "rail_widgets.screenshots.title", icon: "solar:gallery-bold", Component: ScreenshotsWidget },

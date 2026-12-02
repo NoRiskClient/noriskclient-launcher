@@ -4,6 +4,7 @@ import type { LauncherUpdate, UpdateInfo } from '../types/updater';
 import type { Profile } from '../types/profile';
 import type { AdventCalendarDay } from '../types/advent';
 import type { UserNotification } from '../types/notification';
+import type { LauncherTheme } from '../types/launcherTheme';
 import { useProfileStore } from '../store/profile-store';
 import { getBlockedModsConfig, getPackRolloutConfig, getPackFallbackConfig } from './feature-flags-service';
 import { refreshPermissions } from './permission-service';
@@ -246,6 +247,10 @@ export const getAdventCalendar = (): Promise<AdventCalendarDay[]> => {
  */
 export const claimAdventCalendarDay = (tag: number): Promise<AdventCalendarDay> => {
   return invoke('claim_advent_calendar_day_command', { tag });
+};
+
+export const getOwnedThemes = (): Promise<LauncherTheme[]> => {
+  return invoke('get_owned_themes_command');
 };
 
 /**

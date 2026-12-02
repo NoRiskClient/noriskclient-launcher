@@ -9,16 +9,19 @@ import { openExternalUrl } from "../../services/tauri-service";
 import { useThemeStore } from "../../store/useThemeStore";
 import { formatLegalDate, legalDocumentUrl, legalLocale } from "../../config/legal";
 import { useLegalStore } from "../../store/legal-store";
+import { useLauncherPrompt } from "../../store/launcher-prompts-store";
 import type { PendingLegalDocument } from "../../services/legal-service";
 
 export function LegalAcceptanceModal() {
   const { t, i18n } = useTranslation();
   const accentColor = useThemeStore((s) => s.accentColor);
   const prompt = useLegalStore((s) => s.prompt);
+  const checked = useLegalStore((s) => s.checked);
+  const visible = useLauncherPrompt("legal", checked ? prompt !== null : undefined);
   const acknowledge = useLegalStore((s) => s.acknowledge);
   const [saving, setSaving] = useState(false);
 
-  if (!prompt) return null;
+  if (!prompt || !visible) return null;
 
   const { firstTime, documents } = prompt;
 

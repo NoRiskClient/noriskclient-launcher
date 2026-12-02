@@ -3,7 +3,6 @@ use crate::ads::{self, AdRect};
 use crate::error::{AppError, CommandError};
 use std::collections::BTreeMap;
 use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub async fn ads_refresh(app: AppHandle) -> Result<BTreeMap<String, AdSize>, CommandError> {
@@ -72,8 +71,9 @@ pub fn ad_privacy(app: AppHandle, purposes: Vec<u32>) {
 }
 
 #[tauri::command]
-pub fn ad_clicked() {
-    ads::record_click();
+pub async fn ad_clicked(app: AppHandle) {
+    log::debug!("[Ads] Ad click");
+    ads::record_click(&app);
 }
 
 #[tauri::command]
@@ -84,13 +84,11 @@ pub fn ad_consent_mode(app: AppHandle, mode: String) {
 }
 
 #[tauri::command]
-pub fn open_ad_link(app: AppHandle, url: String) -> Result<(), CommandError> {
-    let Some(url) = ads::admit_link(&app, &url) else {
-        log::warn!("[Ads] Ad link rejected");
-        return Ok(());
-    };
-    log::info!("[Ads] Opening ad link in the browser");
-    app.opener()
-        .open_url(url.as_str(), None::<&str>)
-        .map_err(|e| CommandError::from(AppError::Other(format!("Failed to open ad link: {}", e))))
+pub async fn open_ad_link(app: AppHandle, url: String) {
+    ads::open_ad_link(&app, &url);
+}
+
+#[tauri::command]
+pub fn ads_forget_consent(app: AppHandle) {
+    ads::forget_consent(&app);
 }

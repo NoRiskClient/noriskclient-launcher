@@ -1,3 +1,4 @@
+mod background_media;
 mod background_updater;
 mod clip_library;
 mod content_copy;
@@ -22,4 +23,5 @@ mod preview_cache;
 mod screen_time;
 mod security_utils;
 mod server_list;
+mod streaming_detect;
 mod world_utils;

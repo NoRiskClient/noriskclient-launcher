@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "noriskclient-launcher-v3"
-version = "0.6.32-beta.14"
+version = "0.6.32-beta.16"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -3943,6 +3943,7 @@ dependencies = [
  "async_zip",
  "axum",
  "base64 0.21.7",
+ "block2 0.6.1",
  "chrono",
  "dashmap",
  "deunicode",
@@ -3968,6 +3969,7 @@ dependencies = [
  "norisk-ipc",
  "norisk-logging",
  "noriskclient-launcher-v3",
+ "objc2 0.6.5",
  "once_cell",
  "p256",
  "quick-xml 0.31.0",
@@ -3990,6 +3992,7 @@ dependencies = [
  "tauri-plugin-deep-link",
  "tauri-plugin-dialog",
  "tauri-plugin-fs",
+ "tauri-plugin-haptics",
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-single-instance",
@@ -7122,6 +7125,20 @@ dependencies = [
  "thiserror 2.0.12",
  "toml 0.9.5",
  "url",
+]
+
+[[package]]
+name = "tauri-plugin-haptics"
+version = "2.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4ab6c843ce8255031547e6332c348ad8f2fbcb703f17b52a1a0dfacc5ad0e00"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.12",
 ]
 
 [[package]]

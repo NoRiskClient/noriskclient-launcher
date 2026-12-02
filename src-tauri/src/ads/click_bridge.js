@@ -1,5 +1,6 @@
 (() => {
-  const CLICK_WINDOW_MS = 1000;
+  const CLICK_WINDOW_MS = 3000;
+  const FRAME_WATCH_MS = 500;
   const send = (message) => {
     try {
       window.top.postMessage(message, "*");
@@ -14,27 +15,62 @@
     }
   };
 
+  const userActive = () => !navigator.userActivation || navigator.userActivation.isActive;
+  const openFromAd = (target) => {
+    const url = webUrl(target);
+    if (!url) return;
+    if (userActive()) send({ adClick: true });
+    send({ adOpenUrl: url });
+  };
+
   document.addEventListener(
     "click",
     (event) => {
       if (!event.isTrusted) return;
       send({ adClick: true });
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      const link = event
+        .composedPath()
+        .find((node) => node instanceof Element && node.matches("a[href]"));
       if (!link) return;
       event.preventDefault();
-      const url = webUrl(link.href);
-      if (url) send({ adOpenUrl: url });
+      openFromAd(link.href);
     },
     true,
   );
 
   window.open = (target) => {
-    const url = webUrl(target);
-    if (url) send({ adOpenUrl: url });
+    openFromAd(target);
     return null;
   };
 
   if (window.top !== window) return;
+
+  const watchedFrames = new WeakSet();
+  const reportFrameClick = (event) => {
+    if (event.isTrusted) window.postMessage({ adClick: true }, "*");
+  };
+  const watchFrames = (root) => {
+    for (const frame of root.querySelectorAll("iframe")) {
+      let inner = null;
+      try {
+        inner = frame.contentDocument;
+      } catch (_) {}
+      if (!inner) continue;
+      if (!watchedFrames.has(inner)) {
+        watchedFrames.add(inner);
+        inner.addEventListener("click", reportFrameClick, true);
+      }
+      watchFrames(inner);
+    }
+  };
+  const hideGate = () => {
+    const gate = document.getElementById("reviq-gate");
+    if (gate && gate.style.getPropertyValue("display") !== "none") gate.style.setProperty("display", "none", "important");
+  };
+  setInterval(() => {
+    watchFrames(document);
+    hideGate();
+  }, FRAME_WATCH_MS);
 
   const invoke = (command, args) => {
     const internals = window.__TAURI_INTERNALS__;
@@ -164,28 +200,58 @@
       if (phase === "dialog" && revealed && !shown("overlay") && !asking()) finish();
     };
 
+    const perform = (action) => {
+      if (phase !== "prompt" || !ANSWERS.includes(action)) return;
+      const button = promptButton(action);
+      if (action === "customize") {
+        void openDialog(() => button && button.click());
+        return;
+      }
+      if (!button) {
+        void openDialog(() => {}, anyShown);
+        return;
+      }
+      phase = "submitting";
+      button.click();
+      answerTimer = setTimeout(() => {
+        if (phase === "submitting") void openDialog(() => {}, anyShown);
+      }, ANSWER_TIMEOUT_MS);
+    };
+
     return {
       sync,
       finish,
       answered: () => {
         if (phase !== "idle") finish();
       },
-      perform: (action) => {
-        if (phase !== "prompt" || !ANSWERS.includes(action)) return;
-        const button = promptButton(action);
-        if (action === "customize") {
-          void openDialog(() => button && button.click());
-          return;
+      perform,
+      apply: async (action) => {
+        if (action === "customize" || !ANSWERS.includes(action)) return;
+        if (phase === "prompt") return perform(action);
+        if (phase !== "idle") return;
+        const mine = ++turn;
+        page.setAttribute("data-nrc-consent");
+        const deadline = Date.now() + ANSWER_TIMEOUT_MS;
+        let nextTry = 0;
+        while (mine === turn && Date.now() < deadline) {
+          const button = layer("overlay") && layer("overlay").querySelector(`[data-cmp-action="${action}"]`);
+          if (button) {
+            button.click();
+            await until(() => !shown("overlay"), ANSWER_TIMEOUT_MS);
+            if (mine === turn) page.removeAttribute("data-nrc-consent");
+            return;
+          }
+          if (Date.now() >= nextTry && !shown("overlay")) {
+            openSettings();
+            nextTry = Date.now() + OPEN_RETRY_MS;
+          }
+          await wait(OPEN_POLL_MS);
         }
-        if (!button) {
-          void openDialog(() => {}, anyShown);
-          return;
-        }
-        phase = "submitting";
-        button.click();
-        answerTimer = setTimeout(() => {
-          if (phase === "submitting") void openDialog(() => {}, anyShown);
-        }, ANSWER_TIMEOUT_MS);
+        if (mine !== turn) return;
+        page.removeAttribute("data-nrc-consent");
+        void openDialog(() => {
+          if (!shown("overlay")) openSettings();
+        });
       },
       reopen: () => {
         if (phase === "dialog" || phase === "submitting") return;
@@ -201,7 +267,7 @@
     };
   })();
   Object.defineProperty(window, "__nrcConsent", {
-    value: Object.freeze({ perform: consent.perform, reopen: consent.reopen }),
+    value: Object.freeze({ perform: consent.perform, apply: consent.apply, reopen: consent.reopen }),
     writable: false,
     configurable: false,
   });
@@ -306,8 +372,6 @@
     if (!data || typeof data !== "object") return;
     if (!event.source || event.source.top !== window) return;
     if (data.adClick === true) {
-      const activation = navigator.userActivation;
-      if (activation && !activation.isActive) return;
       clickedAt = Date.now();
       clickSent = invoke("plugin:ads|ad_clicked").catch(() => {});
       return;

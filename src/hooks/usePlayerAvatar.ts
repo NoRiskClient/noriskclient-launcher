@@ -3,6 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { MinecraftSkinService } from "../services/minecraft-skin-service";
 import { useMinecraftAuthStore } from "../store/minecraft-auth-store";
 import { useSkinStore } from "../store/useSkinStore";
+import { normalizeUuid, sameUuid } from "../lib/uuid";
 
 interface UsePlayerAvatarOptions {
   uuid: string | null | undefined;
@@ -11,11 +12,9 @@ interface UsePlayerAvatarOptions {
   enabled?: boolean;
 }
 
-const normalize = (uuid: string) => uuid.replace(/-/g, "").toLowerCase();
-
 const avatarUrlCache = new Map<string, string>();
 const cacheKey = (uuid: string, size: number, overlay: boolean) =>
-  `${normalize(uuid)}:${size}:${overlay}`;
+  `${normalizeUuid(uuid)}:${size}:${overlay}`;
 
 export function usePlayerAvatar({
   uuid,
@@ -29,7 +28,7 @@ export function usePlayerAvatar({
     uuid ? avatarUrlCache.get(cacheKey(uuid, size, overlay)) ?? null : null,
   );
 
-  const isSelf = !!uuid && !!activeAccountId && normalize(uuid) === normalize(activeAccountId);
+  const isSelf = sameUuid(uuid, activeAccountId);
 
   useEffect(() => {
     if (!uuid) {

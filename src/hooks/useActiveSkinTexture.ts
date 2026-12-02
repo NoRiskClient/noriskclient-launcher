@@ -4,6 +4,7 @@ import { useMinecraftAuthStore } from "../store/minecraft-auth-store";
 import type { SkinVariant } from "../types/localSkin";
 import { cosmeticCacheKeys } from "../services/cosmetic-cache";
 import { useAsyncResource } from "./useAsyncResource";
+import { getPlayerSkin } from "../services/player-profile-service";
 
 export interface ActiveSkinTexture {
   textureUrl: string | null;
@@ -37,5 +38,19 @@ export function useActiveSkinTexture(): ActiveSkinTexture {
     { cacheKey: activeAccount?.id ? cosmeticCacheKeys.activeSkin(activeAccount.id) : undefined },
   );
 
+  return { ...data, loading };
+}
+
+export function usePlayerSkinTexture(playerId: string | null | undefined): ActiveSkinTexture {
+  const { data, loading } = useAsyncResource<SkinTexture>(
+    playerId
+      ? async () => {
+          const skin = await getPlayerSkin(playerId);
+          return { textureUrl: toDataUrl(skin.base64), variant: skin.variant };
+        }
+      : null,
+    [playerId],
+    EMPTY,
+  );
   return { ...data, loading };
 }

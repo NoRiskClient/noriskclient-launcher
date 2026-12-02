@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+
+export const LAUNCHER_CONFIG_SAVED = "launcher-config-saved";
 import type { LauncherConfig, MemorySettings } from "../types/launcherConfig";
 
 /**
@@ -30,6 +32,7 @@ export async function setLauncherConfig(config: LauncherConfig): Promise<Launche
     const updatedConfig = await invoke<LauncherConfig>("set_launcher_config", {
       config: config, // Ensure this matches the argument name in the Rust command handler
     });
+    window.dispatchEvent(new CustomEvent<LauncherConfig>(LAUNCHER_CONFIG_SAVED, { detail: updatedConfig }));
     return updatedConfig;
   } catch (error) {
     console.error("[LauncherConfigService] Failed to set launcher config:", error);

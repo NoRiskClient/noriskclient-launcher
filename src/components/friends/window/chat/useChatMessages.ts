@@ -46,13 +46,18 @@ export interface ChatScrollHooks {
 }
 
 export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
-  const wsConnected = useFriendsStore((s) => s.wsConnected);
+  const liveConnected = useFriendsStore((s) => s.liveConnected);
   const markChatRead = useChatStore((s) => s.markChatRead);
   const setLatestMessage = useChatStore((s) => s.setLatestMessage);
 
-  const [chat, setChat] = useState<ChatInfo | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [seed] = useState(() => {
+    const known = findPrivateChat(useChatStore.getState().chats, friendUuid);
+    const cached = known ? loadedMessages.get(known._id) : undefined;
+    return cached && known ? { chat: known, messages: cached } : null;
+  });
+  const [chat, setChat] = useState<ChatInfo | null>(seed?.chat ?? null);
+  const [messages, setMessages] = useState<ChatMessage[]>(seed?.messages ?? []);
+  const [loading, setLoading] = useState(!seed);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -114,7 +119,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   }, [chat]);
 
   useEffect(() => {
-    if (!chat || wsConnected) return;
+    if (!chat || liveConnected) return;
     let busy = false;
     const id = window.setInterval(async () => {
       if (busy || document.visibilityState !== "visible") return;
@@ -129,7 +134,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
       }
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [chat, wsConnected]);
+  }, [chat, liveConnected]);
 
   const newest = messages[messages.length - 1];
   useEffect(() => {

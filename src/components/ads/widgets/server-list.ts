@@ -1,4 +1,5 @@
 import type { ServerInfo } from "../../../types/minecraft";
+import { MASKED } from "../../../lib/streamer-mode.ts";
 
 const VANILLA_DEFAULT_NAME = "Minecraft Server";
 const MASKED_ADDRESS = "***.***.***.***";
@@ -13,12 +14,13 @@ export function quickJoinServers(servers: ServerInfo[], limit = Infinity): Quick
     .slice(0, limit);
 }
 
-export function displayAddress(address: string): string {
+export function displayAddress(address: string, streamerMode = false): string {
+  if (streamerMode) return MASKED;
   return IP_ADDRESS.test(address) ? MASKED_ADDRESS : address;
 }
 
-export function serverDisplayName(server: Pick<ServerInfo, "name" | "address">): string {
+export function serverDisplayName(server: Pick<ServerInfo, "name" | "address">, streamerMode = false): string {
   const plain = server.name?.replace(/§./g, "").trim();
   if (plain && plain !== VANILLA_DEFAULT_NAME) return server.name!;
-  return displayAddress(server.address ?? "");
+  return displayAddress(server.address ?? "", streamerMode);
 }

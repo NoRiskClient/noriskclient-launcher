@@ -1,11 +1,19 @@
+import { useState } from "react";
 import { Icon } from "@iconify/react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAsyncResource } from "../../../hooks/useAsyncResource";
 import { listClips } from "../../../services/clip-service";
 import { getImageThumbnail, listProfileScreenshots } from "../../../services/tauri-service";
 import { timeOf } from "../../../utils/profile-sort";
+import type { ScreenshotInfo } from "../../../types/profile";
+import { useShareDialog } from "../../../hooks/useShareDialog";
+import { useGlobalModal } from "../../../hooks/useGlobalModal";
+import { ProfileScreenshotModal } from "../../profiles/ProfileScreenshotModal";
+import { ConfirmDeleteDialog } from "../../modals/ConfirmDeleteDialog";
+import { log } from "../../../utils/logging-utils";
 import { useRecentProfiles } from "./useRecentProfiles";
 import { WidgetLoading, WidgetMessage } from "./WidgetParts";
 
@@ -18,13 +26,13 @@ interface Tile {
   label?: string;
 }
 
-function TileGrid({ tiles, onOpen }: { tiles: Tile[]; onOpen: () => void }) {
+function TileGrid({ tiles, onOpen }: { tiles: Tile[]; onOpen: (index: number) => void }) {
   return (
     <div className="grid grid-cols-2 gap-1.5">
-      {tiles.map((tile) => (
+      {tiles.map((tile, index) => (
         <button
           key={tile.key}
-          onClick={onOpen}
+          onClick={() => onOpen(index)}
           className="group relative aspect-video rounded overflow-hidden bg-black/40 hover:ring-2 hover:ring-white/30 transition"
         >
           {tile.src && <img src={tile.src} alt="" className="w-full h-full object-cover" />}
@@ -63,11 +71,20 @@ export function ClipsWidget() {
   return <TileGrid tiles={tiles} onOpen={() => navigate("/clips")} />;
 }
 
+interface ScreenshotTile extends Tile {
+  shot: ScreenshotInfo;
+}
+
+const DELETE_MODAL_ID = "rail-delete-screenshot";
+
 export function ScreenshotsWidget() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [profile] = useRecentProfiles(1);
-  const { data: tiles, loading } = useAsyncResource<Tile[]>(
+  const [version, setVersion] = useState(0);
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const { openShare, shareDialog, isSharing } = useShareDialog();
+  const { showModal, hideModal } = useGlobalModal();
+  const { data: tiles, loading } = useAsyncResource<ScreenshotTile[]>(
     profile
       ? async () => {
           const recent = (await listProfileScreenshots(profile.id))
@@ -76,23 +93,75 @@ export function ScreenshotsWidget() {
           return Promise.all(
             recent.map(async (shot) => ({
               key: shot.path,
+              shot,
               src: convertFileSrc(await getImageThumbnail(shot.path, THUMBNAIL_SIZE)),
             })),
           );
         }
       : null,
-    [profile?.id],
+    [profile?.id, version],
     [],
   );
+  const open = openIndex !== null ? tiles[openIndex]?.shot ?? null : null;
+
   if (!profile) return <WidgetMessage icon="solar:gallery-bold" text={t("rail_widgets.no_profile")} />;
-  if (loading) return <WidgetLoading />;
+  if (loading && tiles.length === 0) return <WidgetLoading />;
   if (tiles.length === 0) return <WidgetMessage icon="solar:gallery-bold" text={t("rail_widgets.screenshots.empty")} />;
+
+  const refresh = () => setVersion((value) => value + 1);
+
+  const remove = (shot: ScreenshotInfo) =>
+    showModal(
+      DELETE_MODAL_ID,
+      <ConfirmDeleteDialog
+        isOpen
+        itemName={shot.filename}
+        onClose={() => hideModal(DELETE_MODAL_ID)}
+        onConfirm={async () => {
+          try {
+            await invoke("delete_file", { filePath: shot.path });
+            toast.success(t("screenshots.deleted", { name: shot.filename }));
+            setOpenIndex(null);
+            refresh();
+          } catch (error) {
+            log("error", `Failed to delete screenshot: ${error}`);
+          } finally {
+            hideModal(DELETE_MODAL_ID);
+          }
+        }}
+      />,
+    );
+
+  const rename = async (name: string) => {
+    if (!open) return;
+    await invoke<string>("rename_profile_screenshot", { profileId: profile.id, path: open.path, name });
+    refresh();
+  };
+
   return (
     <div className="flex flex-col gap-1">
       <div className="px-1 font-minecraft text-[11px] text-white/40 normal-case truncate">
         {t("rail_widgets.screenshots.from", { profile: profile.name })}
       </div>
-      <TileGrid tiles={tiles} onOpen={() => navigate(`/profiles/${profile.id}`)} />
+      <TileGrid tiles={tiles} onOpen={setOpenIndex} />
+      <ProfileScreenshotModal
+        isOpen={open !== null}
+        onClose={() => setOpenIndex(null)}
+        screenshot={open}
+        sharing={open ? isSharing(open.path) : false}
+        onShare={() =>
+          open &&
+          void openShare(
+            { kind: "screenshot", path: open.path, profileId: profile.id },
+            { kind: "screenshot", name: open.filename, preview: convertFileSrc(open.path) },
+          )
+        }
+        onDelete={() => open && remove(open)}
+        onRename={rename}
+        position={openIndex !== null ? { index: openIndex, total: tiles.length } : undefined}
+        onNavigate={(delta) => setOpenIndex((index) => (index === null ? null : Math.min(Math.max(index + delta, 0), tiles.length - 1)))}
+      />
+      {shareDialog}
     </div>
   );
 }

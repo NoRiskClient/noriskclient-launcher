@@ -29,6 +29,7 @@ import type { Profile } from "../../types/profile";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { useProfileStore } from "../../store/profile-store";
 import { useContentCacheStore } from "../../store/content-cache-store";
+import { useLauncherAdsStore } from "../../store/launcher-ads-store";
 import { SettingsSection } from "../ui/settings/SettingsSection";
 import { SettingRow } from "../ui/settings/SettingRow";
 import { Select } from "../ui/Select";
@@ -357,6 +358,8 @@ function TestingPanel() {
   const [cleaning, setCleaning] = useState(false);
   const [cleanStats, setCleanStats] = useState<ModCacheCleanupStats | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
+  const resetAdsChoice = useLauncherAdsStore((state) => state.resetChoice);
+  const [resettingAds, setResettingAds] = useState(false);
   const [backups, setBackups] = useState<ProfileBackupInfo[] | null>(null);
   const [loadingBackups, setLoadingBackups] = useState(false);
   const [restoringPath, setRestoringPath] = useState<string | null>(null);
@@ -553,6 +556,36 @@ function TestingPanel() {
             <Icon icon="solar:trash-bin-trash-bold" className="w-4 h-4" />
           )}
           {t("debug.testing.clear_cache")}
+        </button>
+      </div>
+
+      <div className="bg-black/20 rounded-lg border border-white/10 px-4 py-3 flex items-center gap-3">
+        <Icon icon="solar:play-circle-bold" className="w-5 h-5 text-red-300 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <div className="text-white font-minecraft">{t("debug.testing.reset_ads_title")}</div>
+          <div className="text-xs text-white/40 font-sans truncate">{t("debug.testing.reset_ads_desc")}</div>
+        </div>
+        <button
+          onClick={async () => {
+            setResettingAds(true);
+            try {
+              await resetAdsChoice();
+              toast.success(t("debug.testing.reset_ads_done"));
+            } catch (error) {
+              toast.error(getErrorMessage(error));
+            } finally {
+              setResettingAds(false);
+            }
+          }}
+          disabled={resettingAds}
+          className="px-3 py-2 rounded-md bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-200 font-minecraft text-sm transition-colors disabled:opacity-50 flex items-center gap-2"
+        >
+          {resettingAds ? (
+            <Icon icon="svg-spinners:ring-resize" className="w-4 h-4" />
+          ) : (
+            <Icon icon="solar:restart-bold" className="w-4 h-4" />
+          )}
+          {t("debug.testing.reset_ads")}
         </button>
       </div>
 

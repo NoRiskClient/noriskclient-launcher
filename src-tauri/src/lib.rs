@@ -1,3 +1,5 @@
+#![cfg_attr(mobile, allow(unused_imports, unused_macros, dead_code))]
+
 // Public only for the integration tests in tests/, so rustc still reports dead code.
 #[cfg(feature = "test-api")]
 #[macro_use]
@@ -5,13 +7,13 @@ pub mod utils;
 #[cfg(not(feature = "test-api"))]
 #[macro_use]
 mod utils;
-#[cfg(feature = "test-api")]
+#[cfg(all(desktop, feature = "test-api"))]
 pub mod ads;
-#[cfg(not(feature = "test-api"))]
+#[cfg(all(desktop, not(feature = "test-api")))]
 mod ads;
-#[cfg(feature = "test-api")]
+#[cfg(all(desktop, feature = "test-api"))]
 pub mod cli;
-#[cfg(not(feature = "test-api"))]
+#[cfg(all(desktop, not(feature = "test-api")))]
 mod cli;
 #[cfg(feature = "test-api")]
 pub mod commands;
@@ -34,6 +36,10 @@ pub mod friends;
 #[cfg(not(feature = "test-api"))]
 mod friends;
 #[cfg(feature = "test-api")]
+pub mod live;
+#[cfg(not(feature = "test-api"))]
+mod live;
+#[cfg(feature = "test-api")]
 pub mod integrations;
 #[cfg(not(feature = "test-api"))]
 mod integrations;
@@ -53,25 +59,31 @@ mod minecraft;
 pub mod state;
 #[cfg(not(feature = "test-api"))]
 mod state;
-#[cfg(feature = "test-api")]
+#[cfg(all(desktop, feature = "test-api"))]
 pub mod sync;
-#[cfg(not(feature = "test-api"))]
+#[cfg(all(desktop, not(feature = "test-api")))]
 mod sync;
-#[cfg(feature = "test-api")]
+#[cfg(all(desktop, feature = "test-api"))]
 pub mod support;
-#[cfg(not(feature = "test-api"))]
+#[cfg(all(desktop, not(feature = "test-api")))]
 mod support;
+
+#[cfg(target_os = "ios")]
+mod ios;
 
 use futures::FutureExt;
 use log::{error, info, trace};
 use std::sync::Arc;
 use tauri::Listener;
 use tauri::Manager;
+#[cfg(desktop)]
 use tauri_plugin_deep_link::DeepLinkExt;
+#[cfg(desktop)]
 use utils::updater_utils;
 
 use commands::analytics_command::track_analytics_event;
 use commands::font_command::list_system_fonts;
+#[cfg(desktop)]
 use commands::process_command::{
     fetch_crash_report, focus_main_window, get_process, get_process_log_cursor,
     get_processes, open_minecraft_log_window, open_single_log_window,
@@ -100,6 +112,7 @@ use commands::minecraft_command::{
     remove_skin,
     update_skin_properties,
 };
+#[cfg(desktop)]
 use commands::profile_command::{
     abort_profile_launch,
     batch_check_content_installed, check_for_group_migration_command, copy_profile, copy_world,
@@ -119,8 +132,10 @@ use commands::profile_command::{
 };
 
 // Use statements for registered commands only
+#[cfg(desktop)]
 use commands::curseforge_commands::{get_curseforge_mods_by_ids, download_and_install_curseforge_modpack_command, get_curseforge_file_changelog_command, get_curseforge_mod_description_command};
 
+#[cfg(desktop)]
 use commands::modrinth_commands::{
     check_mod_updates_unified_command, download_and_install_modrinth_modpack,
     clear_content_cache_command, get_modrinth_tags_command,
@@ -130,21 +145,23 @@ use commands::modrinth_commands::{
     switch_modpack_version_command
 };
 
-use commands::file_command::{
-    delete_file, get_icons_for_archives, list_all_mc_logs,
-    list_crash_reports, list_launcher_logs, list_process_logs, open_file_directory,
-};
+use commands::file_command::{get_icons_for_archives, list_launcher_logs, open_file_directory};
+#[cfg(desktop)]
+use commands::file_command::{delete_file, list_all_mc_logs, list_crash_reports, list_process_logs};
 
 // Import config commands
-use commands::config_commands::{get_app_version, get_launcher_config, set_launcher_config};
+use commands::config_commands::{get_app_version, get_launcher_config, is_streaming_detected, set_launcher_config};
 use commands::legal_commands::{acknowledge_legal_documents, acknowledge_legal_notice, get_legal_status};
+#[cfg(desktop)]
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
 // Import path commands
-use commands::path_commands::{get_launcher_directory, resolve_image_path};
+use commands::path_commands::get_launcher_directory;
+#[cfg(desktop)]
+use commands::path_commands::resolve_image_path;
 
 // Import cape commands
 use commands::cape_command::{
@@ -169,9 +186,12 @@ use commands::vanilla_cape_command::{
 use commands::assets_command::get_or_download_asset_model;
 
 // Import NRC commands
-use commands::nrc_commands::{check_update_available_command, download_and_install_update_command, get_launcher_update_command, get_launcher_news_command};
+use commands::nrc_commands::get_launcher_news_command;
+#[cfg(desktop)]
+use commands::nrc_commands::{check_update_available_command, download_and_install_update_command, get_launcher_update_command};
 
 // Import Content commands
+#[cfg(desktop)]
 use commands::content_command::{
     bulk_toggle_mod_updates, copy_contents_to_profile, install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
@@ -182,6 +202,7 @@ use commands::content_command::{
 };
 
 // Import Java commands
+#[cfg(desktop)]
 use commands::java_command::{
     detect_java_installations_command, get_java_info_command,
     validate_java_path_command,
@@ -190,24 +211,34 @@ use commands::java_command::{
 use commands::friends_command::{
     get_friends, get_pending_requests, get_friends_user, send_friend_request,
     accept_friend_request, deny_friend_request, remove_friend, set_online_status,
-    toggle_friend_ping, update_privacy_setting, connect_friends_websocket,
-    disconnect_friends_websocket, is_friends_websocket_connected, get_or_create_chat,
+    toggle_friend_ping, update_privacy_setting, get_or_create_chat,
     get_private_chats, get_chat_messages, send_chat_message, edit_chat_message,
-    delete_chat_message, send_typing_indicator, add_message_reaction,
-    remove_message_reaction, open_friends_window, open_chat_window,
+    delete_chat_message, add_message_reaction,
+    remove_message_reaction,
 };
+#[cfg(desktop)]
+use commands::friends_command::{open_chat_window, open_friends_window};
 
-pub async fn run() {
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
 
-    if let Err(e) = logging::setup_logging().await {
-        eprintln!("FEHLER: Logging konnte nicht initialisiert werden: {}", e);
-    }
+    let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
+    tauri::async_runtime::set(runtime.handle().clone());
+    let _runtime_guard = runtime.enter();
+
+    runtime.block_on(async {
+        if let Err(e) = logging::setup_logging().await {
+            eprintln!("FEHLER: Logging konnte nicht initialisiert werden: {}", e);
+        }
+    });
 
     info!("Starting NoRiskClient Launcher...");
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let logged_args: Vec<String> = argv
                 .iter()
@@ -227,9 +258,12 @@ pub async fn run() {
             }
 
             utils::main_window::show(app);
-        }))
+        }));
+    let builder = builder
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_fs::init());
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_cli::init())
         .on_window_event(|window, event| {
@@ -240,16 +274,20 @@ pub async fn run() {
                 ads::host_closing(window.app_handle(), window.label());
             }
         })
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(ads::plugin());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_haptics::init());
+    builder
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(ads::plugin())
         .setup(|app| {
             let app_handle = app.handle().clone();
 
             // CLI cold-start: handle subcommands (version short-circuits GUI;
             // launch fires asynchronously after State::init completes).
+            #[cfg(desktop)]
             if cli::dispatch_cold_start(&app_handle) {
                 return Ok(());
             }
@@ -331,11 +369,23 @@ pub async fn run() {
                 // Sweep last session's throwaway temp profiles into the trash
                 // (non-blocking, best-effort). The trash's purge_expired retention
                 // then deletes them for good. See utils::trash_utils.
+                #[cfg(desktop)]
                 tauri::async_runtime::spawn(async {
                     utils::trash_utils::reap_temp_profiles().await;
                 });
 
+                #[cfg(desktop)]
                 tauri::async_runtime::spawn_blocking(utils::game_sessions::remove_stale);
+
+                #[cfg(desktop)]
+                {
+                    if let Ok(state) = state::state_manager::State::get().await {
+                        utils::streaming_detect::set_watching(
+                            state.config_manager.get_config().await.streamer_mode == state::config_state::StreamerMode::Auto,
+                        );
+                    }
+                    utils::streaming_detect::spawn(state_init_app_handle.clone());
+                }
 
                 tauri::async_runtime::spawn(async {
                     if let Err(e) =
@@ -346,11 +396,13 @@ pub async fn run() {
                 });
 
                 // Issue #130: recover disk from pre-fix runaway logs.
+                #[cfg(desktop)]
                 tauri::async_runtime::spawn(async {
                     utils::log_archive::cleanup_oversized_logs().await;
                 });
 
                 // Issue #242: drop stale/orphan cached jars (debounced, best-effort).
+                #[cfg(desktop)]
                 tauri::async_runtime::spawn(async {
                     utils::mod_cache_cleanup::run_startup_cleanup().await;
                 });
@@ -358,13 +410,18 @@ pub async fn run() {
                 #[cfg(any(windows, target_os = "macos"))]
                 commands::clip_commands::start_on_launch(state_init_app_handle.clone());
 
+                #[cfg(desktop)]
+                {
                 utils::background_updater::install_from_last_session(&state_init_app_handle, updater_window.clone()).await;
                 utils::background_updater::spawn(state_init_app_handle.clone());
+                }
 
                 if let Some(win) = updater_window.await {
                     let _ = win.close();
                 }
 
+                #[cfg(desktop)]
+                {
                 info!("Updater process finished. Attempting to show main window...");
                 if let Some(main_window) = utils::main_window::window(&state_init_app_handle) {
                     match main_window.show() {
@@ -411,8 +468,10 @@ pub async fn run() {
 
                     std::process::exit(1);
                 }
+                }
             });
 
+            #[cfg(desktop)]
             tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
                 .on_page_load(|webview, payload| {
                     if payload.event() == tauri::webview::PageLoadEvent::Started {
@@ -420,6 +479,15 @@ pub async fn run() {
                     }
                 })
                 .build()?;
+            #[cfg(mobile)]
+            if app.get_webview_window("main").is_none() {
+                tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
+                    .on_navigation(commands::in_app_login::intercept_microsoft_redirect(app_handle.clone()))
+                    .build()?;
+            }
+            #[cfg(target_os = "ios")]
+            ios::prepare_webviews_for_app_layout(&app_handle);
+            #[cfg(desktop)]
             let updater_window = match updater_utils::create_updater_window(&app_handle) {
                 Ok(win) => {
                     trace!("Updater window created successfully (initially hidden).");
@@ -430,7 +498,12 @@ pub async fn run() {
                     None
                 }
             };
+            #[cfg(mobile)]
+            let updater_window = None;
             let _ = windows_built.send(updater_window);
+
+            #[cfg(desktop)]
+            {
 
             // --- Initialize System Tray (Tauri 2.0) ---
             let show_item = MenuItem::with_id(app, "show", "Show NoRisk Launcher", true, None::<&str>)?;
@@ -489,6 +562,7 @@ pub async fn run() {
                 });
             }
             // --- End Deep Link Setup ---
+            }
 
             // --- Handle .noriskpack file opening on initial startup (all platforms) ---
             // The single-instance plugin does not handle the *very first* launch with arguments.
@@ -507,6 +581,7 @@ pub async fn run() {
             utils::screen_time::spawn(app_handle.clone());
 
             // --- Register Focus Event Listener for Discord RPC ---
+            #[cfg(desktop)]
             if let Some(main_window) = utils::main_window::window(&app_handle) {
                 let focus_app_handle = app_handle.clone();
                 main_window.listen("tauri://focus", move |_event| {
@@ -534,37 +609,69 @@ pub async fn run() {
         .invoke_handler(ipc_guard::guard(
             ipc_guard::launcher_permits,
             tauri::generate_handler![
+            #[cfg(desktop)]
             commands::ads_command::ads_refresh,
+            #[cfg(desktop)]
             commands::ads_command::ads_set_bounds,
+            #[cfg(desktop)]
             commands::ads_command::ads_hide,
+            #[cfg(desktop)]
             commands::ads_command::ads_cover,
+            #[cfg(desktop)]
             commands::ads_command::ads_show_consent,
+            #[cfg(desktop)]
             commands::ads_command::ads_status,
+            #[cfg(desktop)]
             commands::ads_command::ads_consent_action,
+            #[cfg(desktop)]
+            commands::ads_command::ads_forget_consent,
+            #[cfg(desktop)]
             utils::mod_cache_cleanup::debug_list_expected_cache_filenames,
+            #[cfg(desktop)]
             utils::mod_cache_cleanup::clean_mod_cache_command,
             list_system_fonts,
+            #[cfg(desktop)]
             create_profile,
+            #[cfg(desktop)]
             get_profile,
+            #[cfg(desktop)]
             delete_profile,
+            #[cfg(desktop)]
             repair_profile,
+            #[cfg(desktop)]
             resolve_loader_version,
+            #[cfg(desktop)]
             list_profile_backups,
+            #[cfg(desktop)]
             restore_profile_backup,
+            #[cfg(desktop)]
             commands::profile_command::list_removed_standard_profiles,
+            #[cfg(desktop)]
             commands::profile_command::restore_standard_profile,
+            #[cfg(desktop)]
             get_profile_store_status,
+            #[cfg(desktop)]
             reimport_profiles_from_legacy_json,
+            #[cfg(desktop)]
             search_profiles,
             get_minecraft_versions,
+            #[cfg(desktop)]
             launch_profile,
+            #[cfg(desktop)]
             abort_profile_launch,
+            #[cfg(desktop)]
             is_profile_launching,
+            #[cfg(desktop)]
             get_processes,
+            #[cfg(desktop)]
             get_process,
+            #[cfg(desktop)]
             stop_process,
+            #[cfg(desktop)]
             open_minecraft_log_window,
+            #[cfg(desktop)]
             open_single_log_window,
+            #[cfg(desktop)]
             focus_main_window,
             begin_login,
             cancel_login,
@@ -579,47 +686,82 @@ pub async fn run() {
             twitch_cancel_login,
             twitch_unlink,
             twitch_is_linked,
+            #[cfg(desktop)]
             search_modrinth_projects,
+            #[cfg(desktop)]
             search_mods_unified_command,
+            #[cfg(desktop)]
             get_mod_versions_unified_command,
+            #[cfg(desktop)]
             get_modpack_versions_unified_command,
+            #[cfg(desktop)]
             get_curseforge_mods_by_ids,
+            #[cfg(desktop)]
             download_and_install_curseforge_modpack_command,
+            #[cfg(desktop)]
             get_curseforge_file_changelog_command,
+            #[cfg(desktop)]
             get_curseforge_mod_description_command,
+            #[cfg(desktop)]
             get_modrinth_mod_versions,
+            #[cfg(desktop)]
             get_modrinth_project_details,
+            #[cfg(desktop)]
             get_modrinth_project_members,
+            #[cfg(desktop)]
             check_mod_updates_unified_command,
             get_icons_for_archives,
+            #[cfg(desktop)]
             get_norisk_packs_resolved,
+            #[cfg(desktop)]
             get_process_log_cursor,
+            #[cfg(desktop)]
             fetch_crash_report,
+            #[cfg(desktop)]
             get_system_ram_mb,
+            #[cfg(desktop)]
             get_default_memory_max_mb,
+            #[cfg(desktop)]
             get_default_jvm_args,
+            #[cfg(desktop)]
             patch_profile,
+            #[cfg(desktop)]
             open_profile_folder,
+            #[cfg(desktop)]
             import_profile,
+            #[cfg(desktop)]
             preview_import_pack,
             get_fabric_loader_versions,
             get_forge_versions,
             get_neoforge_versions,
             get_quilt_loader_versions,
+            #[cfg(desktop)]
             delete_file,
             open_file_directory,
+            #[cfg(desktop)]
             download_and_install_modrinth_modpack,
+            #[cfg(desktop)]
             get_profile_directory_structure,
+            #[cfg(desktop)]
             get_profile_directory_level,
+            #[cfg(desktop)]
             copy_profile,
+            #[cfg(desktop)]
             export_profile,
             get_launcher_config,
+            is_streaming_detected,
             get_legal_status,
             acknowledge_legal_documents,
             acknowledge_legal_notice,
+            commands::ads_choice_command::get_ads_choice,
+            commands::ads_choice_command::set_ads_choice,
+            commands::ads_choice_command::reset_ads_choice,
+            commands::ads_choice_command::launcher_used_since,
             set_launcher_config,
             get_launcher_directory,
+            #[cfg(desktop)]
             resolve_image_path,
+            #[cfg(desktop)]
             commands::path_commands::upload_profile_images,
             get_user_skin_data,
             apply_skin_from_base64,
@@ -627,12 +769,14 @@ pub async fn run() {
             get_all_skins,
             remove_skin,
             update_skin_properties,
+            #[cfg(desktop)]
             set_discord_state,
             browse_capes,
             get_player_capes,
             get_selected_player_icon,
             get_selected_player_icon_cached,
             get_equipped_cosmetics,
+            commands::cosmetic_command::get_wishlist,
             get_equipped_cosmetics_cached,
             get_random_local_emote,
             get_owned_capes_list,
@@ -643,70 +787,122 @@ pub async fn run() {
             unequip_cape,
             add_favorite_cape,
             remove_favorite_cape,
+            #[cfg(desktop)]
             refresh_norisk_packs,
+            #[cfg(desktop)]
             refresh_standard_versions,
+            #[cfg(desktop)]
             is_content_installed,
+            #[cfg(desktop)]
             batch_check_content_installed,
+            #[cfg(desktop)]
             check_for_group_migration_command,
+            #[cfg(desktop)]
             detect_java_installations_command,
+            #[cfg(desktop)]
             get_java_info_command,
+            #[cfg(desktop)]
             validate_java_path_command,
+            #[cfg(desktop)]
             get_worlds_for_profile,
+            #[cfg(desktop)]
             get_servers_for_profile,
+            #[cfg(desktop)]
             edit_servers_for_profile,
+            #[cfg(desktop)]
             copy_world,
+            #[cfg(desktop)]
             import_world,
             ping_minecraft_server,
+            #[cfg(desktop)]
             delete_world,
+            #[cfg(desktop)]
             get_profile_log_files,
+            #[cfg(desktop)]
             get_log_file_content,
+            #[cfg(desktop)]
             list_profile_screenshots,
+            #[cfg(desktop)]
             rename_profile_screenshot,
             list_launcher_logs,
+            #[cfg(desktop)]
             list_crash_reports,
+            #[cfg(desktop)]
             list_all_mc_logs,
+            #[cfg(desktop)]
             list_process_logs,
             get_app_version,
             get_launcher_news_command,
+            #[cfg(desktop)]
             check_update_available_command,
+            #[cfg(desktop)]
             get_launcher_update_command,
+            #[cfg(desktop)]
             download_and_install_update_command,
+            #[cfg(desktop)]
             get_modrinth_tags_command,
+            #[cfg(desktop)]
             clear_content_cache_command,
+            #[cfg(desktop)]
             switch_modpack_version_command,
+            #[cfg(desktop)]
             uninstall_content_from_profile,
+            #[cfg(desktop)]
             toggle_content_from_profile,
+            #[cfg(desktop)]
             toggle_contents_from_profile,
+            #[cfg(desktop)]
             update_contents_from_profile,
+            #[cfg(desktop)]
             uninstall_contents_from_profile,
+            #[cfg(desktop)]
             toggle_mod_updates,
+            #[cfg(desktop)]
             bulk_toggle_mod_updates,
+            #[cfg(desktop)]
             install_content_to_profile,
             commands::minecraft_command::add_skin_locally,
             commands::minecraft_command::get_base64_from_skin_source_command,
+            #[cfg(desktop)]
             commands::file_command::get_image_thumbnail,
+            commands::file_command::import_background_media,
             download_template_and_open_explorer,
+            #[cfg(desktop)]
             get_all_profiles_and_last_played,
+            #[cfg(desktop)]
             get_local_content,
+            #[cfg(desktop)]
             install_local_content_to_profile,
+            #[cfg(desktop)]
             copy_contents_to_profile,
+            #[cfg(desktop)]
             switch_content_version,
             commands::minecraft_command::get_face_avatar,
+            commands::minecraft_command::get_player_skin,
             commands::skin_render_command::get_cached_skin_render,
             commands::skin_render_command::store_skin_render,
+            #[cfg(desktop)]
             commands::nrc_commands::discord_auth_link,
             commands::nrc_commands::discord_auth_status,
             commands::nrc_commands::discord_auth_unlink,
+            #[cfg(desktop)]
             commands::nrc_commands::github_auth_link,
             commands::nrc_commands::github_auth_status,
             commands::nrc_commands::github_auth_unlink,
+            #[cfg(desktop)]
             commands::nrc_commands::check_crash_log_command,
+            #[cfg(desktop)]
             commands::crash_fix_command::apply_crash_fix,
+            #[cfg(desktop)]
             commands::crash_fix_command::revert_crash_fix,
             commands::nrc_commands::log_message_command,
+            #[cfg(desktop)]
             commands::blocked_mods_commands::set_blocked_mods_config,
+            #[cfg(desktop)]
             commands::pack_rollout_commands::set_pack_rollout_config,
+            #[cfg(desktop)]
             commands::pack_rollout_commands::is_pack_rollout_active,
+            #[cfg(desktop)]
             commands::pack_fallback_commands::set_pack_fallback_config,
             commands::feature_flags_command::get_feature_flags,
             commands::permission_commands::refresh_permissions,
@@ -717,6 +913,7 @@ pub async fn run() {
             commands::nrc_commands::reset_mobile_app_token,
             commands::nrc_commands::get_advent_calendar_command,
             commands::nrc_commands::claim_advent_calendar_day_command,
+            commands::nrc_commands::get_owned_themes_command,
             commands::nrc_commands::get_unique_players_24h_command,
             commands::nrc_commands::get_referral_info,
             commands::nrc_commands::get_notifications,
@@ -729,45 +926,85 @@ pub async fn run() {
             track_analytics_event,
             commands::analytics_command::get_system_os_info,
             commands::analytics_command::set_screen_time_tab,
+            #[cfg(desktop)]
             commands::profile_command::launch_profile_with_overrides,
+            #[cfg(desktop)]
             commands::profile_command::add_profile_symlink,
+            #[cfg(desktop)]
             commands::profile_command::remove_profile_symlink,
+            #[cfg(desktop)]
             commands::profile_command::get_profile_symlinks,
+            #[cfg(desktop)]
             commands::sync_pack_command::add_dropped_sync_target,
+            #[cfg(desktop)]
             commands::sync_pack_command::list_sync_seed_candidates,
+            #[cfg(desktop)]
             commands::sync_pack_command::preview_profile_sync,
+            #[cfg(desktop)]
             commands::sync_pack_command::get_sync_packs,
+            #[cfg(desktop)]
             commands::sync_pack_command::create_sync_pack,
+            #[cfg(desktop)]
             commands::sync_pack_command::update_sync_pack,
+            #[cfg(desktop)]
             commands::sync_pack_command::import_sync_pack_icon,
+            #[cfg(desktop)]
             commands::sync_pack_command::add_sync_pack_target,
+            #[cfg(desktop)]
             commands::sync_pack_command::count_sync_pack_target_users,
+            #[cfg(desktop)]
             commands::sync_pack_command::remove_sync_pack_target,
+            #[cfg(desktop)]
             commands::sync_pack_command::add_content_to_sync_pack,
+            #[cfg(desktop)]
             commands::sync_pack_command::remove_content_from_sync_pack,
+            #[cfg(desktop)]
             commands::sync_pack_command::remove_mod_from_sync_pack,
+            #[cfg(desktop)]
             commands::sync_pack_command::get_sync_pack_local_jars,
+            #[cfg(desktop)]
             commands::sync_pack_command::remove_sync_pack_local_jar,
+            #[cfg(desktop)]
             commands::sync_pack_command::open_sync_pack_folder,
+            #[cfg(desktop)]
             commands::sync_pack_command::delete_sync_pack,
+            #[cfg(desktop)]
             commands::sync_pack_command::set_profile_sync_packs,
+            #[cfg(desktop)]
             commands::sync_pack_command::get_profile_sync_conflicts,
+            #[cfg(desktop)]
             commands::sync_pack_command::get_profile_sync_pack_mods,
+            #[cfg(desktop)]
             commands::sync_pack_command::set_profile_sync_mods_excluded,
+            #[cfg(desktop)]
             commands::sync_pack_command::sync_profile_now,
+            #[cfg(desktop)]
             commands::sync_pack_command::set_sync_pack_mod_enabled,
+            #[cfg(desktop)]
             commands::sync_pack_command::remove_sync_pack_entries,
+            #[cfg(desktop)]
             commands::sync_pack_command::set_sync_pack_mods_enabled,
+            #[cfg(desktop)]
             commands::sync_pack_command::set_sync_pack_mod_version_override,
+            #[cfg(desktop)]
             commands::sync_pack_command::get_sync_pack_mod_matrix,
+            #[cfg(desktop)]
             commands::sync_pack_command::resolve_sync_pack_mod,
+            #[cfg(desktop)]
             commands::launcher_import_command::scan_external_launchers,
+            #[cfg(desktop)]
             commands::launcher_import_command::add_external_launcher_root,
+            #[cfg(desktop)]
             commands::launcher_import_command::list_external_instances,
+            #[cfg(desktop)]
             commands::launcher_import_command::preview_external_instance,
+            #[cfg(desktop)]
             commands::launcher_import_command::import_external_instance,
+            #[cfg(desktop)]
             commands::launcher_import_command::cancel_external_import,
+            #[cfg(desktop)]
             commands::profile_command::get_profile_instance_path,
+            #[cfg(desktop)]
             commands::profile_command::get_default_profile_path,
             get_or_download_asset_model,
             get_friends,
@@ -780,60 +1017,114 @@ pub async fn run() {
             set_online_status,
             toggle_friend_ping,
             update_privacy_setting,
-            connect_friends_websocket,
-            disconnect_friends_websocket,
-            is_friends_websocket_connected,
+            commands::live_commands::connect_live,
+            commands::live_commands::disconnect_live,
+            commands::live_commands::is_live_connected,
             get_or_create_chat,
             get_private_chats,
             get_chat_messages,
             send_chat_message,
             edit_chat_message,
             delete_chat_message,
-            send_typing_indicator,
+            commands::live_commands::send_typing_indicator,
             add_message_reaction,
             remove_message_reaction,
+            #[cfg(desktop)]
             open_friends_window,
+            #[cfg(desktop)]
             open_chat_window,
+            #[cfg(desktop)]
             commands::deep_link_handler::confirm_auth_bridge,
+            #[cfg(desktop)]
             commands::deep_link_handler::take_pending_deep_links,
+            commands::mcreal_commands::mcreal_get_me,
+            commands::mcreal_commands::mcreal_get_feed,
+            commands::mcreal_commands::mcreal_get_post_image,
+            commands::mcreal_commands::mcreal_vote_post,
+            commands::mcreal_commands::mcreal_delete_post,
+            commands::mcreal_commands::mcreal_get_comments,
+            commands::mcreal_commands::mcreal_add_comment,
+            commands::mcreal_commands::mcreal_delete_comment,
+            commands::mcreal_commands::mcreal_vote_comment,
+            commands::mcreal_commands::mcreal_report,
+            commands::mcreal_commands::mcreal_get_profile,
+            #[cfg(desktop)]
             commands::support_command::support_request_fetch,
+            #[cfg(desktop)]
             commands::support_command::support_request_prepare,
+            #[cfg(desktop)]
             commands::support_command::support_request_execute_action,
+            #[cfg(desktop)]
             commands::support_command::support_request_submit,
+            #[cfg(desktop)]
             commands::support_command::support_request_decline,
+            #[cfg(desktop)]
             commands::support_command::support_request_close,
+            #[cfg(desktop)]
             commands::support_profile_command::support_request_share_profile,
+            #[cfg(desktop)]
             commands::clip_commands::capture_apply_settings,
+            #[cfg(desktop)]
             commands::clip_commands::capture_release_hotkeys,
+            #[cfg(desktop)]
             commands::clip_commands::capture_status,
+            #[cfg(desktop)]
             commands::clip_commands::capture_supported,
+            #[cfg(desktop)]
             commands::capture_permissions::capture_permissions,
+            #[cfg(desktop)]
             commands::capture_permissions::capture_open_permission_settings,
+            #[cfg(desktop)]
             commands::capture_permissions::capture_reset_permissions,
+            #[cfg(desktop)]
             commands::clip_commands::capture_encoder_capabilities,
+            #[cfg(desktop)]
             commands::clip_commands::capture_show_overlay,
+            #[cfg(desktop)]
             commands::clip_commands::capture_hide_overlay,
+            #[cfg(desktop)]
             commands::clip_commands::clip_list,
+            #[cfg(desktop)]
             commands::clip_commands::clip_storage_usage,
+            #[cfg(desktop)]
             commands::clip_commands::clip_delete,
+            #[cfg(desktop)]
             commands::clip_commands::clip_reveal,
+            #[cfg(desktop)]
             commands::clip_commands::clip_trim,
+            #[cfg(desktop)]
             commands::clip_commands::clip_details,
+            #[cfg(desktop)]
             commands::clip_commands::clip_set_favourite,
+            #[cfg(desktop)]
             commands::clip_commands::clip_open_apps,
+            #[cfg(desktop)]
             commands::clip_commands::clip_list_screens,
+            #[cfg(desktop)]
             commands::clip_commands::clip_save_thumbnail,
+            #[cfg(desktop)]
             commands::clip_commands::clip_export_vertical,
+            #[cfg(desktop)]
             commands::clip_commands::clip_export_gif,
+            #[cfg(desktop)]
             commands::clip_commands::clip_prepare_preview,
+            #[cfg(desktop)]
             commands::clip_commands::clip_rename,
+            #[cfg(desktop)]
             commands::clip_commands::clip_open_folder,
+            #[cfg(desktop)]
             commands::clip_commands::clip_open_editor,
+            #[cfg(desktop)]
             commands::clip_commands::clip_editor_current,
+            #[cfg(desktop)]
             commands::clip_commands::clip_editor_close,
+            #[cfg(desktop)]
             commands::share::share_clip,
+            #[cfg(desktop)]
             commands::share::share_screenshot,
+            #[cfg(desktop)]
             commands::share::share_log,
+            #[cfg(desktop)]
             commands::share::share_choices,
         ]))
         .build(tauri::generate_context!())
@@ -843,6 +1134,7 @@ pub async fn run() {
             |app_handle, event| {
                 if matches!(event, tauri::RunEvent::Exit) {
                     utils::screen_time::report_before_exit();
+                    #[cfg(desktop)]
                     utils::background_updater::install_on_exit();
                 }
 

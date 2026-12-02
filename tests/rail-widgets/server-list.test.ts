@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { displayAddress, quickJoinServers, serverDisplayName } from "../../src/components/ads/widgets/server-list.ts";
+import { MASKED } from "../../src/lib/streamer-mode.ts";
 
 const server = (name: string | null, address: string | null) => ({
   name,
@@ -43,4 +44,15 @@ test("uses the saved name unless it is the vanilla default", () => {
   assert.equal(serverDisplayName(server("Minecraft Server", "gommehd.net")), "gommehd.net");
   assert.equal(serverDisplayName(server("  ", "10.0.0.1")), "***.***.***.***");
   assert.equal(serverDisplayName(server(null, "greev.eu")), "greev.eu");
+});
+
+test("streamer mode hides domains too", () => {
+  assert.equal(displayAddress("hugosmp.dev", true), MASKED);
+  assert.equal(displayAddress("192.168.0.10", true), MASKED);
+});
+
+test("streamer mode keeps a real server name but never falls back to the address", () => {
+  assert.equal(serverDisplayName(server("Hugo SMP", "hugosmp.dev"), true), "Hugo SMP");
+  assert.equal(serverDisplayName(server(null, "hugosmp.dev"), true), MASKED);
+  assert.equal(serverDisplayName(server("Minecraft Server", "hugosmp.dev"), true), MASKED);
 });

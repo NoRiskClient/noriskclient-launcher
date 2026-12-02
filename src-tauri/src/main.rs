@@ -4,7 +4,6 @@
     windows_subsystem = "windows"
 )]
 
-#[tokio::main]
-async fn main() {
-    noriskclient_launcher_v3_lib::run().await;
+fn main() {
+    noriskclient_launcher_v3_lib::run()
 }

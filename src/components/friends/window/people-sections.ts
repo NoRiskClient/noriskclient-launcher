@@ -31,9 +31,17 @@ interface PeopleInput {
   readUpTo: ReadUpTo;
   me: string | undefined;
   query: string;
+  recentLimit?: number;
 }
 
-export function buildPeopleSections({ friends, chats, readUpTo, me, query }: PeopleInput): PeopleSection[] {
+export function buildPeopleSections({
+  friends,
+  chats,
+  readUpTo,
+  me,
+  query,
+  recentLimit = RECENT_LIMIT,
+}: PeopleInput): PeopleSection[] {
   const self = me?.toLowerCase();
   const q = query.trim().toLowerCase();
   const matches = (f: FriendsFriendUser) => !q || f.username.toLowerCase().includes(q);
@@ -56,7 +64,7 @@ export function buildPeopleSections({ friends, chats, readUpTo, me, query }: Peo
     .filter((f): f is FriendsFriendUser => !!f && matches(f))
     .map(row)
     .sort((a, b) => messageTime(b.chat?.latestMessage) - messageTime(a.chat?.latestMessage))
-    .slice(0, q ? undefined : RECENT_LIMIT);
+    .slice(0, q ? undefined : recentLimit);
   recentRows.forEach((r) => placed.add(r.friend.uuid.toLowerCase()));
 
   const friendRows = [...byUuid.values()]

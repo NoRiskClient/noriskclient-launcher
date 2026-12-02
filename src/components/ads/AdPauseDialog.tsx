@@ -27,7 +27,7 @@ function pauseEnd(option: PauseOption): number {
 }
 const MODAL_ID = "ad-pause";
 const CUDDLE_DIR = "/emotes/cuddle/";
-const CUDDLE_EMOTE: EmoteAssetUrls = {
+export const CUDDLE_EMOTE: EmoteAssetUrls = {
   animation: `${CUDDLE_DIR}cuddle.animation.json`,
   geo: `${CUDDLE_DIR}cuddle.geo.json`,
   texture: `${CUDDLE_DIR}cuddle.png`,
