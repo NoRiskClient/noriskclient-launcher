@@ -6,11 +6,11 @@ import type { LauncherTheme } from "../types/launcherTheme";
 
 export type ThemeBackground = { url: string; type: "image" | "video" };
 
-/** The theme's accent, with the shades derived from its one base colour. */
+// Shades derived from the one base colour
 export const themeAccentColor = (theme: LauncherTheme): AccentColor =>
   ({ name: theme.name, ...calculateColorVariants(theme.accent) }) as AccentColor;
 
-/** The theme's background, or null for a kind the launcher doesn't know. */
+// Null for a kind the launcher doesn't know
 export const themeBackground = (theme: LauncherTheme | null): ThemeBackground | null => {
   const kind = theme?.background.kind;
   if (!theme || (kind !== "image" && kind !== "video")) return null;
@@ -18,17 +18,16 @@ export const themeBackground = (theme: LauncherTheme | null): ThemeBackground | 
 };
 
 interface LauncherThemeState {
-  // Currently selected theme (null means no theme, use custom accent color)
+  // null: no theme, the user's own accent
   selectedThemeId: string | null;
-  // Themes the active account owns, as the backend last said (kept for offline starts)
+  // As the backend last said, kept for offline starts
   ownedThemes: LauncherTheme[];
-  // Original accent color before theme was applied (to restore when deselecting)
+  // Restored when the theme is deselected
   originalAccentColor: AccentColor | null;
-  // Actions
   selectTheme: (themeId: string | null) => void;
   refreshOwnedThemes: () => Promise<void>;
   setOriginalAccentColor: (color: AccentColor | null) => void;
-  // The selected theme, if the account owns it
+  // Only one the account owns
   getSelectedTheme: () => LauncherTheme | null;
 }
 

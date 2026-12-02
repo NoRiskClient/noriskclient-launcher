@@ -23,11 +23,7 @@ export function ThemeSelector({ disabled }: ThemeSelectorProps) {
         return (
           <button
             key={theme.id}
-            onClick={() => {
-              if (!disabled) {
-                toggleTheme(theme.id);
-              }
-            }}
+            onClick={() => toggleTheme(theme.id)}
             disabled={disabled}
             className={cn(
               "relative flex items-center gap-3 px-4 py-3 rounded-lg border-2 transition-all duration-200",

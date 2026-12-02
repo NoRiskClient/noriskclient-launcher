@@ -181,7 +181,7 @@ export function AppLayout({
   }, []);
 
   const renderBackgroundEffect = () => {
-    // Show theme background only on play screen - override all other effects
+    // Theme background on the play screen, over all other effects
     if (selectedThemeBackground && activeTab === "play") {
       return <CustomMediaBackground activeTab={activeTab} media={selectedThemeBackground} />;
     }
@@ -222,10 +222,7 @@ export function AppLayout({
           {shouldShowEffects && renderBackgroundEffect()}
           {/* Snow overlay - independent of theme/background */}
           {shouldShowEffects && isSnowEnabled && <Snowfall />}
-          {/* The theme's own effect, unless the same one is already on */}
-          {shouldShowEffects && !(isSnowEnabled && selectedTheme?.effect === "snow") && (
-            <ThemeEffect name={selectedTheme?.effect} />
-          )}
+          {shouldShowEffects && <ThemeEffect name={selectedTheme?.effect} />}
 
           <div className="relative z-10 h-full overflow-hidden custom-scrollbar">
             <AdRailLayout>{children}</AdRailLayout>

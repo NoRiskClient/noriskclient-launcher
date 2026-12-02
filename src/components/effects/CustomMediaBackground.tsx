@@ -2,21 +2,28 @@ import React, { useEffect, useRef, useState } from "react";
 import { useBackgroundEffectStore } from "../../store/background-effect-store";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { logError } from "../../utils/logging-utils";
+import type { ThemeBackground } from "../../store/launcher-theme-store";
 
 interface Props {
   activeTab: string;
-  // A theme's background instead of the user's own: full opacity, no blur, play screen only
-  media?: { url: string; type: "image" | "video" } | null;
+  // A theme's background instead of the user's own
+  media?: ThemeBackground | null;
 }
+
+// Themes show full, sharp and on the play screen only
+const themeMediaSettings = (media: ThemeBackground) => ({
+  customMediaUrl: media.url,
+  customMediaType: media.type,
+  customMediaOpacity: 1,
+  customMediaBlur: 0,
+  customMediaQuality: "high" as const,
+  customMediaOnlyOnPlay: true,
+});
 
 export default function CustomMediaBackground({ activeTab, media }: Props) {
   const custom = useBackgroundEffectStore();
-  const customMediaUrl = media ? media.url : custom.customMediaUrl;
-  const customMediaType = media ? media.type : custom.customMediaType;
-  const customMediaOpacity = media ? 1 : custom.customMediaOpacity;
-  const customMediaBlur = media ? 0 : custom.customMediaBlur;
-  const customMediaQuality = media ? "high" : custom.customMediaQuality;
-  const customMediaOnlyOnPlay = media ? true : custom.customMediaOnlyOnPlay;
+  const { customMediaUrl, customMediaType, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay } =
+    media ? themeMediaSettings(media) : custom;
   // Local files go through the asset protocol, theme media is a web URL
   const mediaSrc = !customMediaUrl ? "" : /^https?:\/\//i.test(customMediaUrl) ? customMediaUrl : convertFileSrc(customMediaUrl);
   const videoRef = useRef<HTMLVideoElement>(null);

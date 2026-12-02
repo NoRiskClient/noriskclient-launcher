@@ -1,10 +1,15 @@
-import type { ReactNode } from "react";
 import { Snowfall } from "../../features/snow-effect/Snowfall";
+import { useSnowEffectStore } from "../../store/snow-effect-store";
 
-// The effects a theme can name. A name not listed here shows nothing.
-const THEME_EFFECTS = new Map<string, () => ReactNode>([["snow", () => <Snowfall alwaysOn />]]);
-
+// A theme's effect by name; an unknown one shows nothing
 export function ThemeEffect({ name }: { name?: string | null }) {
-  const render = name ? THEME_EFFECTS.get(name) : undefined;
-  return render ? <>{render()}</> : null;
+  const isSnowEnabled = useSnowEffectStore((state) => state.isEnabled);
+
+  switch (name) {
+    case "snow":
+      // the user's own snow already falls
+      return isSnowEnabled ? null : <Snowfall alwaysOn />;
+    default:
+      return null;
+  }
 }

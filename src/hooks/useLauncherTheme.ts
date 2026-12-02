@@ -15,7 +15,6 @@ export function useLauncherTheme() {
 
   const { accentColor, setAccentColor } = useThemeStore();
   const isApplyingTheme = useRef(false);
-  // Only a theme the account owns counts as selected
   const selectedTheme = getSelectedTheme();
   const themeAccent = selectedTheme ? themeAccentColor(selectedTheme) : null;
 

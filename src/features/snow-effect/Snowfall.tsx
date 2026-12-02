@@ -14,7 +14,7 @@ interface SnowflakeProps {
 
 interface SnowfallProps {
   className?: string;
-  // Shown whatever the snow setting says (a theme's own effect)
+  // Ignores the snow setting (a theme's effect)
   alwaysOn?: boolean;
 }
 
