@@ -28,6 +28,12 @@ type VirtualRow =
   | { type: "cards"; profiles: Profile[] }
   | { type: "header"; version: string };
 
+const LAYOUT_ICONS = {
+  list: "solar:list-bold",
+  grid: "solar:widget-2-bold",
+  compact: "solar:widget-4-bold",
+} as const;
+
 export function ProfilesTabV2() {
   const { t } = useTranslation();
   const {
@@ -369,8 +375,8 @@ export function ProfilesTabV2() {
               }
             >
               <div className="w-4 h-8 flex items-center justify-center">
-                <Icon 
-                  icon="solar:list-bold"
+                <Icon
+                  icon={LAYOUT_ICONS[layoutMode]}
                   className="w-8 h-8"
                 />
               </div>
