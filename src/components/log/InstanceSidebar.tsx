@@ -11,7 +11,7 @@ import { EventType } from "../../types/events";
 import * as ProcessService from "../../services/process-service";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
 import { requireMinecraftAccount } from "../../lib/require-account";
-import { handleIconImgLoad } from "../profiles/IconPicker";
+import { handleIconImgLoad } from "../../lib/texture-image";
 
 type InstanceStatus = "running" | "idle" | "crashed" | "starting" | "stopping";
 
