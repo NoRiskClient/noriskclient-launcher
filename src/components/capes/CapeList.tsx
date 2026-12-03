@@ -262,6 +262,14 @@ const CapeItemDisplay = memo(function CapeItemDisplay({
             </h3>
           )}
 
+          {!isVanilla && !isNoCape && (cape as CosmeticCape).creatorName && (
+            <p
+              className="font-minecraft normal-case text-white/80 text-sm truncate"
+              title={(cape as CosmeticCape).creatorName}
+            >
+              {(cape as CosmeticCape).creatorName}
+            </p>
+          )}
           {!isVanilla && !isNoCape && (
             <div className="flex items-center justify-center gap-2 text-xs font-minecraft">
               <div className="text-white/60 flex items-center gap-1">

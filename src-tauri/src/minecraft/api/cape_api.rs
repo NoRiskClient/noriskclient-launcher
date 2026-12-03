@@ -34,6 +34,8 @@ pub struct CosmeticCape {
     /// BlurHash for the cape image
     #[serde(default, rename = "blurHash")]
     pub blur_hash: Option<String>,
+    #[serde(default, rename = "creatorName", skip_serializing_if = "Option::is_none")]
+    pub creator_name: Option<String>,
 }
 
 impl CosmeticCape {
@@ -87,6 +89,17 @@ pub struct CapeBrowsePage {
     pub capes: Vec<CosmeticCape>,
     #[serde(default)]
     pub next_cursor: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub names: HashMap<String, String>,
+}
+
+impl CapeBrowsePage {
+    pub fn with_creator_names(mut self) -> Self {
+        for cape in &mut self.capes {
+            cape.creator_name = self.names.get(&cape.first_seen.to_string()).cloned();
+        }
+        self
+    }
 }
 
 #[derive(Debug, Default)]
@@ -225,7 +238,7 @@ impl CapeApi {
                 self.browse_legacy(norisk_token, query, 0, limit, request_uuid, is_experimental)
                     .await
             }
-            None => Ok(CapeBrowsePage { capes: Vec::new(), next_cursor: None }),
+            None => Ok(CapeBrowsePage { capes: Vec::new(), next_cursor: None, names: HashMap::new() }),
         }
     }
 
@@ -267,7 +280,7 @@ impl CapeApi {
         }
         crate::utils::api_utils::parse_response_with_logging::<CapeBrowsePage>(response, "Cape browse v2")
             .await
-            .map(Some)
+            .map(|page| Some(page.with_creator_names()))
     }
 
     #[allow(deprecated)]
@@ -296,6 +309,7 @@ impl CapeApi {
         Ok(CapeBrowsePage {
             next_cursor: legacy_next(page, response.pagination.total_pages),
             capes: response.capes,
+            names: HashMap::new(),
         })
     }
 
