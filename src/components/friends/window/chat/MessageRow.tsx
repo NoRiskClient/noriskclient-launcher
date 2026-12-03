@@ -23,6 +23,7 @@ interface MessageRowProps {
   own: boolean;
   friendUuid: string;
   friendName: string;
+  onOpenProfile: () => void;
 }
 
 export const MessageRow = memo(function MessageRow({
@@ -34,6 +35,7 @@ export const MessageRow = memo(function MessageRow({
   own,
   friendUuid,
   friendName,
+  onOpenProfile,
 }: MessageRowProps) {
   const { t } = useTranslation();
   const clock = formatClock(ts);
@@ -49,7 +51,11 @@ export const MessageRow = memo(function MessageRow({
       <div className={first ? "fw-bubble-row fw-bubble-row-first" : "fw-bubble-row"} data-own={own}>
         {!own && (
           <span className="fw-bubble-avatar" aria-hidden={!last}>
-            {last && <PlayerAvatar uuid={friendUuid} name={friendName} size={28} />}
+            {last && (
+              <button type="button" className="cursor-pointer" onClick={onOpenProfile} aria-label={friendName}>
+                <PlayerAvatar uuid={friendUuid} name={friendName} size={28} />
+              </button>
+            )}
           </span>
         )}
         <div

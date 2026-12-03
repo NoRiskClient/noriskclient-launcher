@@ -12,6 +12,7 @@ import { buildMessageRows } from "./message-rows";
 import { useChatMessages } from "./useChatMessages";
 import { isMobile } from "../../../../lib/platform";
 import { cn } from "../../../../lib/utils";
+import { prefetchPlayerProfile } from "../profile/profile-prefetch";
 import { FriendProfileOverlay } from "../profile/FriendProfileOverlay";
 import { FriendProfilePage } from "../profile/FriendProfilePage";
 import { MobileStack } from "../../../../mobile/MobileStack";
@@ -24,6 +25,9 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   const currentUserUuid = useFriendsStore((s) => s.currentUser?.uuid);
   const [profileOpen, setProfileOpen] = useState(false);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
+  const openProfile = useCallback(() => setProfileOpen(true), []);
+
+  useEffect(() => prefetchPlayerProfile(friend.uuid), [friend.uuid]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
@@ -120,7 +124,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
 
   const conversation = (
     <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <ChatHeader friend={friend} onOpenProfile={() => setProfileOpen(true)} />
+      <ChatHeader friend={friend} onOpenProfile={openProfile} />
 
       <div className={cn("flex min-h-0 flex-1 flex-col", isMobile && "keyboard-lift")}>
         <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">
@@ -165,6 +169,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
                   own={row.own}
                   friendUuid={friend.uuid}
                   friendName={friend.username}
+                  onOpenProfile={openProfile}
                 />
               ))}
             </div>

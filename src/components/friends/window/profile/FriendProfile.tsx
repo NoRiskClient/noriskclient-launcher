@@ -9,9 +9,10 @@ interface FriendProfileProps {
   onMessage: () => void;
   onBack?: () => void;
   heroTop?: string;
+  wide?: boolean;
 }
 
-export function FriendProfile({ friend, onMessage, onBack, heroTop }: FriendProfileProps) {
+export function FriendProfile({ friend, onMessage, onBack, heroTop, wide }: FriendProfileProps) {
   const { t } = useTranslation();
   const { busy, togglePing, remove, confirmDialog } = useFriendActions();
   return (
@@ -20,6 +21,7 @@ export function FriendProfile({ friend, onMessage, onBack, heroTop }: FriendProf
         player={friend}
         onBack={onBack}
         heroTop={heroTop}
+        wide={wide}
         actions={
           <>
             <button

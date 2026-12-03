@@ -1,14 +1,23 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../../lib/utils";
+import { PLAIN_TEXT } from "../../../ui/typography";
+import { formatPlayTime } from "../../../../lib/play-time";
 import type { LoginStreak, OnlineState } from "../../../../store/friends-store";
 import { useAsyncResource } from "../../../../hooks/useAsyncResource";
 import { getPlayerMcRealProfile, getWishlist } from "../../../../services/player-profile-service";
 import type { PlayerMcRealProfile, WishlistCard } from "../../../../types/player-profile";
 import type { McRealPost } from "../../../../types/mcreal";
 import { PlayerRig } from "../../../launcher/PlayerRig";
+import { SkinRenderer } from "@noriskclient/nrc-skin-renderer/react";
+import { WebGLBoundary } from "../../../WebGLBoundary";
+import { usePlayerSkinTexture } from "../../../../hooks/useActiveSkinTexture";
+import { useEquippedCosmetics } from "../../../../hooks/useEquippedCosmetics";
+import { useSelectedIcon } from "../../../../hooks/useSelectedIcon";
 import { McRealLightbox } from "../../../mcreal/McRealLightbox";
+import { McRealViewer } from "./McRealViewer";
+import { profileCacheKeys } from "./profile-prefetch";
 import { isOnlineState, statusMeta } from "../status";
 import { ServerCard, useServerPing } from "../rail/ServerCard";
 import { formatRank, runningStreak } from "../rail/profile-summary";
@@ -30,15 +39,13 @@ interface PlayerProfileProps {
   actions?: ReactNode;
   onBack?: () => void;
   heroTop?: string;
+  wide?: boolean;
 }
 
 type Tab = "mcreals" | "pinned" | "wishlist";
 
-const MINUTE = 60 * 1000;
-const HOUR = 60 * MINUTE;
 const RIG_ZOOM = 0.56;
 
-const playTime = (ms: number) => (ms < HOUR ? `${Math.floor(ms / MINUTE)} min` : `${Math.floor(ms / HOUR)} h`);
 
 const TABS: { id: Tab; icon: string; labelKey: string }[] = [
   { id: "mcreals", icon: "solar:camera-bold", labelKey: "friends.profile_tab_mcreals" },
@@ -46,7 +53,7 @@ const TABS: { id: Tab; icon: string; labelKey: string }[] = [
   { id: "wishlist", icon: "solar:gift-bold", labelKey: "friends.profile_wishlist" },
 ];
 
-export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: PlayerProfileProps) {
+export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide = false }: PlayerProfileProps) {
   const { t, i18n } = useTranslation();
   const online = !!player.state && isOnlineState(player.state);
   const status = player.state ? statusMeta(player.state) : null;
@@ -59,11 +66,13 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
     () => getPlayerMcRealProfile(player.uuid),
     [player.uuid],
     null,
+    { cacheKey: profileCacheKeys.mcreal(player.uuid) },
   );
   const { data: wishlist, loading: wishlistLoading } = useAsyncResource<WishlistCard[]>(
     () => getWishlist(player.uuid),
     [player.uuid],
     [],
+    { cacheKey: profileCacheKeys.wishlist(player.uuid) },
   );
 
   const pins = (mcreal?.pinned ?? []).filter((post): post is McRealPost => post !== null);
@@ -71,6 +80,145 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
     ? new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(mcreal.memberSince)
     : null;
   const rank = player.rank && player.rank.toUpperCase() !== "DEFAULT" ? formatRank(player.rank) : null;
+
+  const pills = (
+    <div
+      className={cn(
+        "flex max-w-full items-center gap-1.5",
+        wide ? "no-scrollbar justify-start overflow-x-auto whitespace-nowrap" : "flex-wrap justify-center",
+      )}
+    >
+      {status && (
+        <Pill className="fw-muted flex max-w-full items-center gap-1.5">
+          <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
+          <span className="truncate">{server && !wide ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
+        </Pill>
+      )}
+      {memberSince && <Pill className="fw-faint">{t("friends.profile_member_since", { date: memberSince })}</Pill>}
+      {player.noriskPlus && <Pill className="text-amber-300">NoRisk+</Pill>}
+      {rank && <Pill>{rank}</Pill>}
+    </div>
+  );
+
+  const statValues = [
+    { label: t("friends.profile_streak"), value: String(mcreal?.loginStreakDays ?? runningStreak(player.loginStreak)) },
+    { label: t("friends.profile_mcreal_streak"), value: String(mcreal?.mcrealStreakDays ?? 0) },
+    { label: t("friends.profile_play_time"), value: mcreal ? formatPlayTime(mcreal.playTimeMs) : "–" },
+  ];
+
+  const nowPlaying = server && (
+    <div className={wide ? undefined : "mt-6 px-4"}>
+      <p className="fw-meta fw-faint mb-2">{t("friends.profile_now_playing")}</p>
+      <ServerCard address={server} ping={ping} />
+    </div>
+  );
+
+  const tabBar = (
+    <div
+      className={cn("fw-line-b grid", wide ? "shrink-0 grid-flow-col justify-start gap-6" : "mt-6 grid-cols-3")}
+      role="tablist"
+    >
+      {TABS.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="tab"
+          aria-selected={tab === option.id}
+          aria-label={t(option.labelKey)}
+          onClick={() => setTab(option.id)}
+          className={cn(
+            "relative flex h-12 items-center justify-center gap-2 bg-transparent transition-colors",
+            wide && "px-1",
+            tab === option.id ? "fw-ink" : "fw-faint hover:text-white/70",
+          )}
+        >
+          <Icon icon={option.icon} className={wide ? "h-5 w-5" : "h-6 w-6"} />
+          {wide && <span className="fw-meta">{t(option.labelKey)}</span>}
+          {tab === option.id && (
+            <span
+              className={cn("absolute bottom-0 h-0.5", wide ? "inset-x-0" : "inset-x-6")}
+              style={{ backgroundColor: "var(--fw-accent)" }}
+            />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+
+  const tabContent = (
+    <div className={wide ? "pt-4" : "pb-8"}>
+      {tab === "mcreals" && (
+        <McRealGrid
+          columns={wide ? 4 : 3}
+          gap={wide}
+          posts={mcreal?.recent ?? []}
+          empty={mcreal ? t("friends.profile_recent_empty") : null}
+          onOpen={setOpened}
+        />
+      )}
+      {tab === "pinned" && (
+        <McRealGrid
+          columns={wide ? 4 : 3}
+          gap={wide}
+          posts={pins}
+          empty={mcreal ? t("friends.profile_pinned_empty") : null}
+          onOpen={setOpened}
+        />
+      )}
+      {tab === "wishlist" &&
+        (wishlist.length > 0 ? (
+          <div className={cn("grid gap-2 p-2", wide ? "grid-cols-4" : "grid-cols-2")}>
+            {wishlist.map((item) => (
+              <ShopCard key={item.id} item={item} />
+            ))}
+          </div>
+        ) : (
+          !wishlistLoading && (
+            <ProfileEmpty text={t("friends.profile_wishlist_empty", { name: player.username })} />
+          )
+        ))}
+    </div>
+  );
+
+  const shownPosts = tab === "pinned" ? pins : (mcreal?.recent ?? []);
+  const openedIndex = opened ? shownPosts.findIndex((post) => post.id === opened.id) : -1;
+  const lightbox =
+    opened &&
+    (wide && openedIndex >= 0 ? (
+      <McRealViewer
+        posts={shownPosts}
+        index={openedIndex}
+        onIndex={(index) => setOpened(shownPosts[index])}
+        onClose={() => setOpened(null)}
+      />
+    ) : (
+      <McRealLightbox post={opened} slot="primary" onClose={() => setOpened(null)} />
+    ));
+
+  if (wide) {
+    return (
+      <div className="flex h-full min-h-0">
+        <aside className="fw-scroll flex w-96 shrink-0 flex-col overflow-y-auto border-r border-white/10 bg-black/20">
+          <WideSkin uuid={player.uuid} name={player.username} />
+          <div className="flex flex-col gap-4 px-6 pb-6 pt-4">
+            {pills}
+            {actions && <div className="flex gap-2">{actions}</div>}
+            <div className="flex flex-col gap-3 border-t border-white/10 pt-4">
+              {statValues.map((stat) => (
+                <InfoRow key={stat.label} label={stat.label} value={stat.value} />
+              ))}
+            </div>
+            {nowPlaying}
+          </div>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col px-8 pt-6">
+          {tabBar}
+          <div className="fw-scroll -mr-4 min-h-0 flex-1 overflow-y-auto pb-8 pr-4">{tabContent}</div>
+        </div>
+        {lightbox}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col">
@@ -100,82 +248,74 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px" }: Play
 
       <div className="flex flex-col items-center px-5 pt-3 text-center">
         <h2 className="sr-only">{player.username}</h2>
-        <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
-          {status && (
-            <Pill className="fw-muted flex max-w-full items-center gap-1.5">
-              <span className="fw-dot shrink-0" style={{ backgroundColor: status.color }} />
-              <span className="truncate">{server ? t("friends.playing_on", { server }) : t(status.labelKey)}</span>
-            </Pill>
-          )}
-          {memberSince && <Pill className="fw-faint">{t("friends.profile_member_since", { date: memberSince })}</Pill>}
-          {player.noriskPlus && <Pill className="text-amber-300">NoRisk+</Pill>}
-          {rank && <Pill>{rank}</Pill>}
-        </div>
+        {pills}
       </div>
 
       {actions && <div className="mt-5 flex gap-2 px-4">{actions}</div>}
-
       <div className="mt-6 grid grid-cols-3 px-4">
-        <Stat value={String(mcreal?.loginStreakDays ?? runningStreak(player.loginStreak))} label={t("friends.profile_streak")} />
-        <Stat value={String(mcreal?.mcrealStreakDays ?? 0)} label={t("friends.profile_mcreal_streak")} divided />
-        <Stat value={mcreal ? playTime(mcreal.playTimeMs) : "–"} label={t("friends.profile_play_time")} divided />
-      </div>
-
-      {server && (
-        <div className="mt-6 px-4">
-          <p className="fw-label mb-2">{t("friends.profile_now_playing")}</p>
-          <ServerCard address={server} ping={ping} />
-        </div>
-      )}
-
-      <div className="fw-line-b mt-6 grid grid-cols-3" role="tablist">
-        {TABS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === option.id}
-            aria-label={t(option.labelKey)}
-            onClick={() => setTab(option.id)}
-            className={cn("relative flex h-12 items-center justify-center bg-transparent", tab === option.id ? "fw-ink" : "fw-faint")}
-          >
-            <Icon icon={option.icon} className="h-6 w-6" />
-            {tab === option.id && <span className="absolute inset-x-6 bottom-0 h-0.5 bg-[var(--fw-accent)]" />}
-          </button>
+        {statValues.map((stat, index) => (
+          <Stat key={stat.label} value={stat.value} label={stat.label} divided={index > 0} />
         ))}
       </div>
-
-      <div className="pb-8">
-        {tab === "mcreals" && (
-          <McRealGrid posts={mcreal?.recent ?? []} empty={mcreal ? t("friends.profile_recent_empty") : null} onOpen={setOpened} />
-        )}
-        {tab === "pinned" && <McRealGrid posts={pins} empty={mcreal ? t("friends.profile_pinned_empty") : null} onOpen={setOpened} />}
-        {tab === "wishlist" &&
-          (wishlist.length > 0 ? (
-            <div className="grid grid-cols-2 gap-2 p-2">
-              {wishlist.map((item) => (
-                <ShopCard key={item.id} item={item} />
-              ))}
-            </div>
-          ) : (
-            !wishlistLoading && <ProfileEmpty text={t("friends.profile_wishlist_empty", { name: player.username })} />
-          ))}
-      </div>
-
-      {opened && <McRealLightbox post={opened} slot="primary" onClose={() => setOpened(null)} />}
+      {nowPlaying}
+      {tabBar}
+      {tabContent}
+      {lightbox}
     </div>
   );
 }
 
 function Pill({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn("fw-meta rounded-full bg-white/[0.07] px-2.5 py-1", className)}>{children}</span>;
+  return <span className={cn("fw-meta shrink-0 rounded-full bg-white/[0.07] px-2.5 py-1", className)}>{children}</span>;
 }
 
 function Stat({ value, label, divided = false }: { value: string; label: string; divided?: boolean }) {
   return (
     <div className={cn("flex flex-col items-center text-center", divided && "border-l border-white/10")}>
-      <span className="fw-stat-value fw-num">{value}</span>
+      <span className={cn("fw-stat-value fw-num", PLAIN_TEXT)}>{value}</span>
       <span className="fw-meta fw-faint mt-0.5 truncate">{label}</span>
+    </div>
+  );
+}
+
+function WideSkin({ uuid, name }: { uuid: string; name: string }) {
+  const { textureUrl, variant } = usePlayerSkinTexture(uuid);
+  const { cosmetics } = useEquippedCosmetics(uuid);
+  const icon = useSelectedIcon(uuid);
+  const nametag = useMemo(() => ({ text: name, iconUrl: icon.url, iconPlus: icon.plus }), [name, icon.url, icon.plus]);
+  const equipped = useMemo(() => cosmetics.map((c) => ({ id: c.cosmeticId, type: c.type, urls: c.urls })), [cosmetics]);
+  return (
+    <div
+      className="h-[22rem] w-full shrink-0 pt-4"
+      style={{
+        backgroundImage:
+          "radial-gradient(ellipse 40% 5% at 50% 90%, rgba(0, 0, 0, 0.55), transparent 70%), radial-gradient(circle at 50% 35%, rgba(var(--fw-a), 0.18), transparent 65%)",
+      }}
+    >
+      {textureUrl && (
+        <WebGLBoundary label="friend profile skin" fallback={null}>
+          <SkinRenderer
+            textureUrl={textureUrl}
+            variant={variant}
+            cosmetics={equipped}
+            nametag={nametag}
+            zoom={1.6}
+            draggable
+            dragAxis="yaw"
+            fps={30}
+            style={{ width: "100%", height: "100%" }}
+          />
+        </WebGLBoundary>
+      )}
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="fw-meta fw-faint shrink-0">{label}</span>
+      <span className={cn("fw-num truncate text-white", PLAIN_TEXT)}>{value}</span>
     </div>
   );
 }

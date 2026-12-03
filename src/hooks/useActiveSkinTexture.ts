@@ -43,14 +43,17 @@ export function useActiveSkinTexture(): ActiveSkinTexture {
 
 export function usePlayerSkinTexture(playerId: string | null | undefined): ActiveSkinTexture {
   const { data, loading } = useAsyncResource<SkinTexture>(
-    playerId
-      ? async () => {
-          const skin = await getPlayerSkin(playerId);
-          return { textureUrl: toDataUrl(skin.base64), variant: skin.variant };
-        }
-      : null,
+    playerId ? () => fetchPlayerSkinTexture(playerId) : null,
     [playerId],
     EMPTY,
+    { cacheKey: playerId ? playerSkinKey(playerId) : undefined },
   );
   return { ...data, loading };
 }
+
+export const playerSkinKey = (playerId: string) => `player-skin:${playerId}`;
+
+export const fetchPlayerSkinTexture = async (playerId: string): Promise<SkinTexture> => {
+  const skin = await getPlayerSkin(playerId);
+  return { textureUrl: toDataUrl(skin.base64), variant: skin.variant };
+};
