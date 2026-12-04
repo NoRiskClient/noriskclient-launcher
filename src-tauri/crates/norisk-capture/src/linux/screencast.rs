@@ -189,7 +189,8 @@ fn stream(cast: &Cast, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, sto
     gst::init().context("GStreamer could not start")?;
     let fd = cast.fd.try_clone()?;
     let description = format!(
-        "pipewiresrc fd={} path={} do-timestamp=true keepalive-time=1000 always-copy=true \
+        "pipewiresrc name=source fd={} path={} do-timestamp=true keepalive-time=1000 always-copy=true \
+         ! capssetter caps=\"video/x-raw,pixel-aspect-ratio=(fraction)1/1\" \
          ! videoconvert ! videoscale add-borders=true \
          ! video/x-raw,format=BGRA,width={width},height={height},pixel-aspect-ratio=1/1 \
          ! appsink name=frames max-buffers=1 drop=true sync=false",
@@ -206,10 +207,16 @@ fn stream(cast: &Cast, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, sto
         .ok_or_else(|| anyhow!("no frame sink in the pipeline"))?;
 
     let target = latest.clone();
+    let source = pipeline.by_name("source").and_then(|element| element.static_pad("src"));
+    let described = AtomicBool::new(false);
     sink.set_callbacks(
         gst_app::AppSinkCallbacks::builder()
             .new_sample(move |sink| {
                 let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                if !described.swap(true, Ordering::Relaxed) {
+                    let caps = source.as_ref().and_then(|pad| pad.current_caps());
+                    log::info!("The shared stream arrives as {}", caps.map_or_else(|| "unknown".into(), |c| c.to_string()));
+                }
                 let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
                 let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
                 let mut latest = target.lock().unwrap_or_else(|e| e.into_inner());

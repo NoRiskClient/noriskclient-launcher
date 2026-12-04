@@ -94,6 +94,15 @@ mod linux {
         Some(name)
     }
 
+    fn app_name(class: &str, title: &str, executable: &str) -> String {
+        let class = class.rsplit('.').next().unwrap_or(class).trim();
+        if class.is_empty() || class.starts_with("steam_app") || class.eq_ignore_ascii_case("java") {
+            return display_name(title, executable);
+        }
+        let mut chars = class.chars();
+        chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+    }
+
     fn app(pid: u32, title: &str) -> Option<OpenApp> {
         if pid == 0 || pid == std::process::id() {
             return None;
@@ -102,12 +111,19 @@ mod linux {
         if NOT_GAMES.iter().any(|skip| skip.eq_ignore_ascii_case(&executable)) {
             return None;
         }
-        Some(OpenApp { pid, name: display_name(title, &executable), executable })
+        let (class, title) = title.split_once('\u{1f}').unwrap_or(("", title));
+        Some(OpenApp { pid, name: app_name(class, title, &executable), executable })
     }
 
     fn sway_nodes(node: &serde_json::Value, out: &mut Vec<(u32, String, bool)>) {
         if let Some(pid) = node.get("pid").and_then(|p| p.as_u64()) {
-            let title = node.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_string();
+            let title = node.get("name").and_then(|n| n.as_str()).unwrap_or_default();
+            let class = node
+                .get("app_id")
+                .and_then(|a| a.as_str())
+                .or_else(|| node.pointer("/window_properties/class").and_then(|c| c.as_str()))
+                .unwrap_or_default();
+            let title = format!("{class}\u{1f}{title}");
             let focused = node.get("focused").and_then(|f| f.as_bool()).unwrap_or(false);
             out.push((pid as u32, title, focused));
         }
@@ -131,7 +147,8 @@ mod linux {
                         .filter_map(|client| {
                             let pid = client.get("pid")?.as_u64()?;
                             let title = client.get("title").and_then(|t| t.as_str()).unwrap_or_default();
-                            Some((pid as u32, title.to_string(), Some(pid) == focused))
+                            let class = client.get("class").and_then(|c| c.as_str()).unwrap_or_default();
+                            Some((pid as u32, format!("{class}\u{1f}{title}"), Some(pid) == focused))
                         })
                         .collect(),
                 )
