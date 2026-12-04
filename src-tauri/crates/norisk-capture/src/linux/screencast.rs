@@ -68,13 +68,18 @@ pub struct ScreenSource {
 }
 
 impl ScreenSource {
-    pub fn start(kind: Kind, key: String, width: u32, height: u32, failure: Failure) -> Result<Self> {
+    pub fn start(kind: Kind, key: String, pid: Option<u32>, width: u32, height: u32, failure: Failure) -> Result<Self> {
         let latest = Arc::new(Mutex::new(Latest::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let (latest, stop) = (latest.clone(), stop.clone());
             std::thread::Builder::new().name("nrc-screencast".into()).spawn(move || {
-                if let Err(error) = run(kind, &key, width, height, &latest, &stop) {
+                let outcome = if super::x11grab::session() {
+                    super::x11grab::source(kind, &key, pid).and_then(|source| stream(&source, width, height, &latest, &stop))
+                } else {
+                    run(kind, &key, width, height, &latest, &stop)
+                };
+                if let Err(error) = outcome {
                     log::error!("Screen recording stopped: {error:#}");
                     let code = if error.is::<NotShared>() { ErrorCode::ScreenNotShared } else { ErrorCode::EncoderUnavailable };
                     *failure.lock().unwrap_or_else(|e| e.into_inner()) = Some((code, format!("{error:#}")));
@@ -196,7 +201,20 @@ fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest
     });
 
     let result = match shared {
-        Ok(Some(cast)) => stream(&cast, width, height, latest, stop),
+        Ok(Some(cast)) => match cast.fd.try_clone() {
+            Ok(fd) => stream(
+                &format!(
+                    "pipewiresrc name=source fd={} path={} do-timestamp=true keepalive-time=1000 always-copy=true",
+                    fd.as_raw_fd(),
+                    cast.node
+                ),
+                width,
+                height,
+                latest,
+                stop,
+            ),
+            Err(error) => Err(error.into()),
+        },
         Ok(None) => {
             log::info!("Stopped waiting for the desktop to share a {}", kind.prefix());
             Ok(())
@@ -210,21 +228,18 @@ fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest
     result
 }
 
-fn stream(cast: &Cast, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, stop: &AtomicBool) -> Result<()> {
+fn stream(source: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, stop: &AtomicBool) -> Result<()> {
     gst::init().context("GStreamer could not start")?;
-    let fd = cast.fd.try_clone()?;
     let description = format!(
-        "pipewiresrc name=source fd={} path={} do-timestamp=true keepalive-time=1000 always-copy=true \
+        "{source} \
          ! videoconvert ! video/x-raw,format=BGRA \
          ! capssetter caps=\"video/x-raw,pixel-aspect-ratio=(fraction)1/1\" \
          ! videoscale add-borders=true \
          ! video/x-raw,format=BGRA,width={width},height={height},pixel-aspect-ratio=1/1 \
-         ! appsink name=frames max-buffers=1 drop=true sync=false",
-        fd.as_raw_fd(),
-        cast.node
+         ! appsink name=frames max-buffers=1 drop=true sync=false"
     );
     let pipeline = gst::parse_launch(&description)
-        .context("the PipeWire GStreamer plugin is missing")?
+        .context("a GStreamer plugin for screen recording is missing")?
         .downcast::<gst::Pipeline>()
         .map_err(|_| anyhow!("unexpected GStreamer pipeline"))?;
     let sink = pipeline
@@ -277,7 +292,6 @@ fn stream(cast: &Cast, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, sto
     };
     let _ = pipeline.set_state(gst::State::Null);
     std::thread::sleep(Duration::from_millis(50));
-    drop(fd);
     outcome
 }
 

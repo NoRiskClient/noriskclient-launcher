@@ -90,9 +90,9 @@ impl Pipeline {
                 );
                 Source::Hook(shm)
             }
-            Target::Screen { kind, key, .. } => {
+            Target::Screen { kind, key, pid } => {
                 log::info!("Recording the {kind:?} {key} at {}x{}@{}", settings.width, settings.height, settings.fps);
-                Source::Screen(ScreenSource::start(*kind, key.clone(), settings.width, settings.height, failure.clone())?)
+                Source::Screen(ScreenSource::start(*kind, key.clone(), *pid, settings.width, settings.height, failure.clone())?)
             }
         };
         let thread = {

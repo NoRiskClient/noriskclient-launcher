@@ -4,6 +4,7 @@ mod devices;
 mod encoder;
 mod pipeline;
 mod screencast;
+mod x11grab;
 mod still;
 
 use std::io::{BufRead, Write};
