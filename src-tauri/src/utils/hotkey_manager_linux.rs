@@ -17,7 +17,7 @@ struct Registration {
 
 static CURRENT: Mutex<Option<Registration>> = Mutex::new(None);
 
-pub fn apply(_app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>> {
+pub fn apply(app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>> {
     let wanted = if config.enabled {
         vec![config.hotkey_save.clone(), config.hotkey_toggle.clone()]
     } else {
@@ -35,8 +35,9 @@ pub fn apply(_app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>
     }
     let (stop, stopped) = oneshot::channel();
     let (save, toggle) = (wanted[0].clone(), wanted[1].clone());
+    let app_id = app.config().identifier.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = listen(&save, &toggle, stopped).await {
+        if let Err(error) = listen(&app_id, &save, &toggle, stopped).await {
             log::warn!("Clip hotkeys are unavailable because the desktop has no global shortcut portal: {error}");
         }
     });
@@ -54,7 +55,23 @@ fn live(wanted: &[String]) -> Vec<String> {
     wanted.iter().filter(|key| !key.trim().is_empty()).cloned().collect()
 }
 
-async fn listen(save: &str, toggle: &str, mut stopped: oneshot::Receiver<()>) -> ashpd::Result<()> {
+async fn register(app_id: &str) {
+    static REGISTERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if REGISTERED.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let outcome = match app_id.parse::<ashpd::AppID>() {
+        Ok(id) => ashpd::register_host_app(id).await.map_err(|error| error.to_string()),
+        Err(error) => Err(error.to_string()),
+    };
+    match outcome {
+        Ok(()) => REGISTERED.store(true, std::sync::atomic::Ordering::Release),
+        Err(error) => log::debug!("Could not register {app_id} with the desktop portal: {error}"),
+    }
+}
+
+async fn listen(app_id: &str, save: &str, toggle: &str, mut stopped: oneshot::Receiver<()>) -> ashpd::Result<()> {
+    register(app_id).await;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session().await?;
     let mut shortcuts = Vec::new();
