@@ -6,6 +6,8 @@ pub struct ScreenInfo {
     pub width: u32,
     pub height: u32,
     pub primary: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 #[cfg(windows)]
@@ -32,6 +34,7 @@ pub fn list() -> Vec<ScreenInfo> {
             width: (area.right - area.left).max(0) as u32,
             height: (area.bottom - area.top).max(0) as u32,
             primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+            label: None,
         });
         true.into()
     }
@@ -80,7 +83,11 @@ pub fn list() -> Vec<ScreenInfo> {
                     (w.parse().unwrap_or(0), h.parse().unwrap_or(0))
                 })
                 .unwrap_or((0, 0));
-            Some(ScreenInfo { device: connector.to_string(), width, height, primary: false })
+            let label = std::fs::read(path.join("edid"))
+                .ok()
+                .and_then(|edid| monitor_name(&edid))
+                .map_or_else(|| connector.to_string(), |model| format!("{model} ({connector})"));
+            Some(ScreenInfo { device: connector.to_string(), width, height, primary: false, label: Some(label) })
         })
         .collect();
     found.sort_by(|a, b| a.device.cmp(&b.device));
@@ -88,6 +95,21 @@ pub fn list() -> Vec<ScreenInfo> {
         first.primary = true;
     }
     found
+}
+
+#[cfg(target_os = "linux")]
+fn monitor_name(edid: &[u8]) -> Option<String> {
+    edid.get(54..126)?.chunks_exact(18).find_map(|descriptor| {
+        (descriptor[..2] == [0, 0] && descriptor[3] == 0xFC).then(|| {
+            String::from_utf8_lossy(&descriptor[5..])
+                .split('\n')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        })
+    })
+    .filter(|name| !name.is_empty())
 }
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
