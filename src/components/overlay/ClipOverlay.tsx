@@ -75,13 +75,13 @@ export function ClipOverlay() {
       setShown(next);
       setLeaving(false);
 
-      playChime(next.kind === "error");
-
       let revealed = false;
       const reveal = () => {
         if (revealed) return;
         revealed = true;
-        invoke("capture_show_overlay").catch(() => {});
+        invoke("capture_show_overlay")
+          .catch(() => {})
+          .finally(() => playChime(next.kind === "error"));
       };
       requestAnimationFrame(reveal);
       timers.current.push(window.setTimeout(reveal, 60));
@@ -207,6 +207,7 @@ function playChime(failed = false) {
     if (!AudioContextClass) return;
 
     const context = new AudioContextClass();
+    context.resume().catch(() => {});
     const now = context.currentTime;
 
     const notes = failed
