@@ -153,6 +153,21 @@ fn resolve_profile_banner_path(
     }
 }
 
+const DISCORD_MINECRAFT_MARKER: &str = "net.minecraft.client.main.Main";
+
+fn game_executable(java_path: &Path) -> PathBuf {
+    let is_console_java = cfg!(windows)
+        && java_path
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("java.exe"));
+    let javaw = java_path.with_file_name("javaw.exe");
+    if is_console_java && javaw.is_file() {
+        javaw
+    } else {
+        java_path.to_path_buf()
+    }
+}
+
 pub struct MinecraftLauncher {
     java_path: PathBuf,
     game_directory: PathBuf,
@@ -260,16 +275,17 @@ impl MinecraftLauncher {
 
         // 2. Java-Befehl initialisieren (mit wrapper support)
         let launcher_config = state.config_manager.get_config().await;
+        let java_executable = game_executable(&self.java_path);
         let mut command = match launcher_config.hooks.wrapper {
             Some(wrapper) => {
                 info!("Using wrapper command: {}", wrapper);
                 {
                     let mut it = Command::new(wrapper);
-                    it.arg(&self.java_path);
+                    it.arg(&java_executable);
                     it
                 }
             }
-            None => Command::new(&self.java_path),
+            None => Command::new(&java_executable),
         };
         command.current_dir(&self.game_directory);
 
@@ -344,6 +360,7 @@ impl MinecraftLauncher {
 
         // Pass meta dir to game client for shared Discord state file
         command.arg(format!("-Dnorisk.meta.dir={}", crate::config::LAUNCHER_DIRECTORY.meta_dir().display()));
+        command.arg(format!("-Dnorisk.discord.detect={}", DISCORD_MINECRAFT_MARKER));
 
         // Hand off asset management to the in-game client only for packs whose
         // client owns asset management (see `client_managed_assets`). Every
