@@ -11,6 +11,7 @@ interface HotkeySetup {
   desktop: string;
   needs_manual_binding: boolean;
   bind_lines: string[];
+  unassigned: boolean;
 }
 
 interface LinuxHotkeyHintProps {
@@ -38,6 +39,30 @@ export function LinuxHotkeyHint({ hotkeys }: LinuxHotkeyHintProps) {
       window.clearTimeout(again);
     };
   }, [signature]);
+
+  if (setup?.unassigned) {
+    return (
+      <div className="mt-3 rounded-lg border border-yellow-400/30 bg-yellow-400/10 px-3 py-2">
+        <p className="flex items-start gap-2 font-minecraft text-xs leading-relaxed text-yellow-100">
+          <Icon icon="solar:keyboard-bold" className="mt-0.5 h-4 w-4 shrink-0 text-yellow-300" />
+          {t("settings.clips.hotkeys.linux.unassigned")}
+        </p>
+        <button
+          type="button"
+          onClick={() =>
+            invoke<boolean>("clip_hotkey_configure")
+              .then((opened) => {
+                if (!opened) toast(t("settings.clips.hotkeys.linux.configure_manual"));
+              })
+              .catch(() => toast(t("settings.clips.hotkeys.linux.configure_manual")))
+          }
+          className="mt-2 rounded-md border border-white/15 bg-black/30 px-2 py-1 font-minecraft text-xs text-white/80 hover:border-white/30 hover:text-white"
+        >
+          {t("settings.clips.hotkeys.linux.configure")}
+        </button>
+      </div>
+    );
+  }
 
   if (!setup || !setup.needs_manual_binding || setup.bind_lines.length === 0) return null;
 

@@ -387,7 +387,8 @@
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-plugins-base",
           "libpulse0",
-          "gstreamer1.0-libav"
+          "gstreamer1.0-libav",
+          "libgtk-layer-shell0"
         ],
         "files": {
           "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"
@@ -400,7 +401,8 @@
           "gstreamer1-plugins-base",
           "pulseaudio-libs",
           "gstreamer1-plugin-openh264",
-          "gstreamer1-plugin-libav"
+          "gstreamer1-plugin-libav",
+          "gtk-layer-shell"
         ],
         "files": {
           "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"

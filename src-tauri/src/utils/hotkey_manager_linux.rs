@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
 use futures_util::StreamExt;
 use serde::Serialize;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Notify};
 
 use crate::error::Result;
 use crate::state::config_state::ClipConfig;
@@ -48,10 +48,30 @@ pub struct HotkeySetup {
     pub desktop: String,
     pub needs_manual_binding: bool,
     pub bind_lines: Vec<String>,
+    pub unassigned: bool,
 }
 
 static CURRENT: Mutex<Option<Registration>> = Mutex::new(None);
 static BACKEND: Mutex<Option<Backend>> = Mutex::new(None);
+static UNASSIGNED: AtomicBool = AtomicBool::new(false);
+static CONFIGURE: Notify = Notify::const_new();
+
+pub fn configure() -> bool {
+    let portal = *BACKEND.lock().unwrap_or_else(|e| e.into_inner()) == Some(Backend::Portal);
+    if portal {
+        CONFIGURE.notify_one();
+    }
+    portal
+}
+
+fn note_triggers<'a>(triggers: impl IntoIterator<Item = (&'a str, &'a str)>) {
+    let mut unassigned = false;
+    for (id, trigger) in triggers {
+        log::info!("Clip shortcut {id} is bound to '{trigger}'");
+        unassigned |= trigger.trim().is_empty();
+    }
+    UNASSIGNED.store(unassigned, Ordering::Relaxed);
+}
 
 fn x11_session() -> bool {
     match std::env::var("XDG_SESSION_TYPE").ok().as_deref() {
@@ -178,7 +198,8 @@ pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
             bind_lines.push(format!("bindsym {combo} exec {} clip {action}", launcher_command()));
         }
     }
-    HotkeySetup { backend, desktop, needs_manual_binding, bind_lines }
+    let unassigned = !hyprland && backend == Some(Backend::Portal) && UNASSIGNED.load(Ordering::Relaxed);
+    HotkeySetup { backend, desktop, needs_manual_binding, bind_lines, unassigned }
 }
 
 async fn register(app_id: &str) {
@@ -213,13 +234,21 @@ async fn listen(app_id: &str, save: &str, toggle: &str, mut stopped: oneshot::Re
     }
     let bound = portal.bind_shortcuts(&session, &shortcuts, None).await?.response()?;
     set_backend(Backend::Portal);
-    for shortcut in bound.shortcuts() {
-        log::info!("Clip shortcut {} is bound to '{}'", shortcut.id(), shortcut.trigger_description());
-    }
+    note_triggers(bound.shortcuts().iter().map(|shortcut| (shortcut.id(), shortcut.trigger_description())));
     let mut activated = portal.receive_activated().await?;
+    let mut changed = portal.receive_shortcuts_changed().await?;
     loop {
         tokio::select! {
             _ = &mut stopped => break,
+            () = CONFIGURE.notified() => {
+                if let Err(error) = portal.configure_shortcuts(&session, None, None).await {
+                    log::warn!("The desktop could not open its shortcut settings: {error}");
+                }
+            }
+            update = changed.next() => {
+                let Some(update) = update else { break };
+                note_triggers(update.shortcuts().iter().map(|shortcut| (shortcut.id(), shortcut.trigger_description())));
+            }
             event = activated.next() => {
                 let Some(event) = event else { break };
                 match event.shortcut_id() {

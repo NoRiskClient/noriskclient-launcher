@@ -38,6 +38,18 @@ pub struct CaptureStatus {
 }
 
 #[tauri::command]
+pub async fn clip_hotkey_configure() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        return crate::utils::hotkey_manager::configure();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
 pub async fn clip_hotkey_setup(app: tauri::AppHandle) -> Option<serde_json::Value> {
     #[cfg(target_os = "linux")]
     {
