@@ -1,6 +1,7 @@
 mod audio;
 mod encoder;
 mod pipeline;
+mod screencast;
 mod still;
 
 use std::io::{BufRead, Write};
@@ -10,7 +11,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use norisk_ipc::{
-    decode_line, encode_line, select_encoder, CaptureConfig, CaptureError, CaptureMethod, CaptureState,
+    decode_line, encode_line, select_encoder, CaptureConfig, CaptureError, CaptureState,
     CaptureToLauncher, ClipManifest, EncoderCapability, EncoderPreference, ErrorCode, LauncherToCapture,
     ReadyInfo, SaveClipRequest, StatusReport, PROTOCOL_VERSION,
 };
@@ -18,7 +19,8 @@ use norisk_ipc::{
 use crate::writer::{part_path, reserve_path, write_mp4, TrackInfo};
 use encoder::EncoderSettings;
 pub use encoder::TIME_BASE_DEN;
-use pipeline::Pipeline;
+use pipeline::{Pipeline, Target};
+use screencast::Kind;
 
 const STATUS_EVERY: Duration = Duration::from_secs(1);
 
@@ -105,7 +107,7 @@ struct Engine {
     capabilities: Vec<EncoderCapability>,
     config: Option<CaptureConfig>,
     buffering: bool,
-    attached: Option<u32>,
+    attached: Option<Target>,
     pipeline: Option<Pipeline>,
     reported_failure: bool,
     last_counts: (u64, u64, Instant),
@@ -183,17 +185,17 @@ impl Engine {
                 self.rebuild();
             }
             LauncherToCapture::AttachWindow { pid } => {
-                log::info!("Attaching to process {pid}");
-                self.attached = Some(pid);
-                self.pipeline = None;
-                self.rebuild();
+                let target = if screencast::is_hooked(pid) {
+                    Target::Hook(pid)
+                } else {
+                    Target::Screen { kind: Kind::Window, key: screencast::executable_of(pid) }
+                };
+                log::info!("Attaching to process {pid} as {target:?}");
+                self.attach(target);
             }
             LauncherToCapture::AttachScreen { device } => {
-                self.emit_error(
-                    ErrorCode::WindowNotFound,
-                    format!("screen recording ({device}) is not available on Linux yet"),
-                    true,
-                );
+                log::info!("Attaching to screen {device}");
+                self.attach(Target::Screen { kind: Kind::Monitor, key: device });
             }
             LauncherToCapture::DetachWindow => {
                 log::info!("Detaching from the game");
@@ -237,8 +239,17 @@ impl Engine {
         ))
     }
 
+    fn attach(&mut self, target: Target) {
+        if self.attached.as_ref() == Some(&target) && self.pipeline.is_some() {
+            return;
+        }
+        self.attached = Some(target);
+        self.pipeline = None;
+        self.rebuild();
+    }
+
     fn rebuild(&mut self) {
-        let Some(pid) = self.attached.filter(|_| self.buffering) else {
+        let Some(target) = self.attached.clone().filter(|_| self.buffering) else {
             return;
         };
         let Some((settings, buffer_seconds)) = self.settings() else {
@@ -251,13 +262,13 @@ impl Engine {
         if self
             .pipeline
             .as_ref()
-            .is_some_and(|p| p.pid == pid && p.settings == settings && p.record_audio == record_audio)
+            .is_some_and(|p| p.target == target && p.settings == settings && p.record_audio == record_audio)
         {
             return;
         }
         self.pipeline = None;
         self.reported_failure = false;
-        match Pipeline::start(pid, settings, buffer_seconds, record_audio) {
+        match Pipeline::start(target, settings, buffer_seconds, record_audio) {
             Ok(pipeline) => self.pipeline = Some(pipeline),
             Err(error) => self.emit_error(ErrorCode::GraphicsDevice, format!("{error:#}"), true),
         }
@@ -304,7 +315,7 @@ impl Engine {
                 status.buffer_fill_seconds = ring.duration_seconds() as f32;
                 status.buffer_bytes = ring.bytes();
                 status.dropped_before_keyframe = ring.dropped_before_first_keyframe();
-                status.capture_method = Some(CaptureMethod::GraphicsHook);
+                status.capture_method = Some(pipeline.method());
                 status.active_codec = Some(pipeline.settings.codec);
                 status.active_encoder = Some(pipeline.settings.encoder);
             }

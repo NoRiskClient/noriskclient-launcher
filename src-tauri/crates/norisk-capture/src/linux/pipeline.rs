@@ -8,6 +8,7 @@ use norisk_frameshm::FrameShm;
 use norisk_ipc::frame_shm_name as shm_name;
 
 use super::audio::{AudioTap, SystemAudio};
+use super::screencast::{Kind, ScreenSource};
 use super::encoder::{EncoderSettings, VideoEncoder, TIME_BASE_DEN};
 use super::still::Still;
 use crate::buffer::RingBuffer;
@@ -27,45 +28,76 @@ pub struct Shared {
     pub still: Mutex<Option<Still>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Hook(u32),
+    Screen { kind: Kind, key: String },
+}
+
+enum Source {
+    Hook(FrameShm),
+    Screen(ScreenSource),
+}
+
+impl Source {
+    fn read_latest(&self, after: u64, out: &mut Vec<u8>) -> Option<norisk_frameshm::FrameInfo> {
+        match self {
+            Source::Hook(shm) => shm.read_latest(after, out),
+            Source::Screen(screen) => screen.read_latest(after, out),
+        }
+    }
+}
+
 pub struct Pipeline {
-    pub pid: u32,
+    pub target: Target,
     pub settings: EncoderSettings,
     pub ring: Arc<Mutex<RingBuffer>>,
     pub shared: Arc<Shared>,
     pub record_audio: bool,
     pub audio: Option<SystemAudio>,
+    failure: Arc<Mutex<Option<String>>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Pipeline {
-    pub fn start(pid: u32, settings: EncoderSettings, buffer_seconds: u32, record_audio: bool) -> Result<Self> {
+    pub fn start(target: Target, settings: EncoderSettings, buffer_seconds: u32, record_audio: bool) -> Result<Self> {
         let origin = Instant::now();
         let ring = Arc::new(Mutex::new(RingBuffer::new(buffer_seconds as f32 + settings.gop_seconds, TIME_BASE_DEN as i64)));
         let shared = Arc::new(Shared::default());
         let stop = Arc::new(AtomicBool::new(false));
-        let shm = FrameShm::create(&shm_name(pid), settings.width as usize * settings.height as usize * 4)
-            .with_context(|| format!("could not create the frame exchange for process {pid}"))?;
-        shm.set_target_size(settings.width, settings.height);
+        let failure = Arc::new(Mutex::new(None));
+        let source = match &target {
+            Target::Hook(pid) => {
+                let shm = FrameShm::create(&shm_name(*pid), settings.width as usize * settings.height as usize * 4)
+                    .with_context(|| format!("could not create the frame exchange for process {pid}"))?;
+                shm.set_target_size(settings.width, settings.height);
+                log::info!(
+                    "Waiting for frames from process {pid} at {}x{}@{} on {}",
+                    settings.width,
+                    settings.height,
+                    settings.fps,
+                    shm_name(*pid)
+                );
+                Source::Hook(shm)
+            }
+            Target::Screen { kind, key } => {
+                log::info!("Recording the {kind:?} {key} at {}x{}@{}", settings.width, settings.height, settings.fps);
+                Source::Screen(ScreenSource::start(*kind, key.clone(), settings.width, settings.height, failure.clone())?)
+            }
+        };
         let thread = {
             let (ring, shared, stop) = (ring.clone(), shared.clone(), stop.clone());
             std::thread::Builder::new()
                 .name("nrc-linux-capture".into())
                 .spawn(move || {
-                    if let Err(error) = run(shm, settings, origin, &ring, &shared, &stop) {
+                    if let Err(error) = run(source, settings, origin, &ring, &shared, &stop) {
                         log::error!("The capture pipeline stopped: {error:#}");
                         *shared.failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{error:#}"));
                     }
                     shared.receiving.store(false, Ordering::Relaxed);
                 })?
         };
-        log::info!(
-            "Waiting for frames from process {pid} at {}x{}@{} on {}",
-            settings.width,
-            settings.height,
-            settings.fps,
-            shm_name(pid)
-        );
         let window = buffer_seconds as f32 + settings.gop_seconds;
         let audio = record_audio
             .then(|| SystemAudio::start(origin, window))
@@ -74,11 +106,24 @@ impl Pipeline {
                 log::warn!("Recording without system audio: {error:#}");
                 None
             });
-        Ok(Self { pid, settings, ring, shared, record_audio, audio, stop, thread: Some(thread) })
+        Ok(Self { target, settings, ring, shared, record_audio, audio, failure, stop, thread: Some(thread) })
     }
 
     pub fn failure(&self) -> Option<String> {
-        self.shared.failure.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared
+            .failure
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .or_else(|| self.failure.lock().unwrap_or_else(|e| e.into_inner()).clone())
+    }
+
+    pub fn method(&self) -> norisk_ipc::CaptureMethod {
+        match self.target {
+            Target::Hook(_) => norisk_ipc::CaptureMethod::GraphicsHook,
+            Target::Screen { kind: Kind::Window, .. } => norisk_ipc::CaptureMethod::WindowCapture,
+            Target::Screen { kind: Kind::Monitor, .. } => norisk_ipc::CaptureMethod::ScreenCapture,
+        }
     }
 
     pub fn still(&self) -> Option<Still> {
@@ -104,7 +149,7 @@ impl Drop for Pipeline {
 }
 
 fn run(
-    shm: FrameShm,
+    source: Source,
     settings: EncoderSettings,
     origin: Instant,
     ring: &Mutex<RingBuffer>,
@@ -127,7 +172,7 @@ fn run(
     let mut next_tick = Instant::now();
 
     while !stop.load(Ordering::Relaxed) {
-        if let Some(info) = shm.read_latest(sequence, &mut incoming) {
+        if let Some(info) = source.read_latest(sequence, &mut incoming) {
             sequence = info.sequence;
             if (info.width, info.height) == (settings.width, settings.height) && !info.flipped {
                 std::mem::swap(&mut incoming, &mut current);

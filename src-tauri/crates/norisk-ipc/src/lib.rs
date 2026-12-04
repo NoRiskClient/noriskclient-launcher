@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 5;
 
+pub const LINUX_APP_ID: &str = "gg.norisk.NoRiskClientLauncherV3";
+
 const FRAME_SHM_PREFIX: &str = "/norisk-capture-";
 
 pub fn frame_shm_name(pid: u32) -> String {

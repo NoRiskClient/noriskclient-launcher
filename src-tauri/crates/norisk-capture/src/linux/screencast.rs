@@ -1,0 +1,259 @@
+use std::collections::HashMap;
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use anyhow::{anyhow, Context, Result};
+use ashpd::desktop::screencast::{CursorMode, Screencast, SourceType};
+use ashpd::desktop::PersistMode;
+use gstreamer as gst;
+use gstreamer::glib::object::Cast as _;
+use gstreamer::prelude::*;
+use gstreamer_app as gst_app;
+use norisk_frameshm::FrameInfo;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Monitor,
+    Window,
+}
+
+impl Kind {
+    fn source(self) -> SourceType {
+        match self {
+            Kind::Monitor => SourceType::Monitor,
+            Kind::Window => SourceType::Window,
+        }
+    }
+
+    fn prefix(self) -> &'static str {
+        match self {
+            Kind::Monitor => "monitor",
+            Kind::Window => "window",
+        }
+    }
+}
+
+#[derive(Default)]
+struct Latest {
+    sequence: u64,
+    data: Vec<u8>,
+    width: u32,
+    height: u32,
+    stride: u32,
+    pts_ns: u64,
+}
+
+pub struct ScreenSource {
+    latest: Arc<Mutex<Latest>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl ScreenSource {
+    pub fn start(kind: Kind, key: String, width: u32, height: u32, failure: Arc<Mutex<Option<String>>>) -> Result<Self> {
+        let latest = Arc::new(Mutex::new(Latest::default()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (latest, stop) = (latest.clone(), stop.clone());
+            std::thread::Builder::new().name("nrc-screencast".into()).spawn(move || {
+                if let Err(error) = run(kind, &key, width, height, &latest, &stop) {
+                    log::error!("Screen recording stopped: {error:#}");
+                    *failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{error:#}"));
+                }
+            })?
+        };
+        Ok(Self { latest, stop, thread: Some(thread) })
+    }
+
+    pub fn read_latest(&self, after: u64, out: &mut Vec<u8>) -> Option<FrameInfo> {
+        let latest = self.latest.lock().unwrap_or_else(|e| e.into_inner());
+        if latest.sequence <= after || latest.data.is_empty() {
+            return None;
+        }
+        out.clear();
+        out.extend_from_slice(&latest.data);
+        Some(FrameInfo {
+            sequence: latest.sequence,
+            frame: latest.sequence,
+            width: latest.width,
+            height: latest.height,
+            stride: latest.stride,
+            format: 0,
+            flipped: false,
+            pts_ns: latest.pts_ns,
+        })
+    }
+}
+
+impl Drop for ScreenSource {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Cast {
+    fd: OwnedFd,
+    node: u32,
+}
+
+fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, stop: &AtomicBool) -> Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let token_key = format!("{}:{key}", kind.prefix());
+    let (proxy, session, cast) = runtime.block_on(async {
+        if let Ok(app) = norisk_ipc::LINUX_APP_ID.parse::<ashpd::AppID>() {
+            if let Err(error) = ashpd::register_host_app(app).await {
+                log::debug!("Could not register with the desktop portal: {error}");
+            }
+        }
+        let proxy = Screencast::new().await.context("this desktop offers no screen recording portal")?;
+        let cursor = match proxy.available_cursor_modes().await {
+            Ok(modes) if modes.contains(CursorMode::Embedded) => CursorMode::Embedded,
+            _ => CursorMode::Hidden,
+        };
+        let session = proxy.create_session().await?;
+        let token = load_tokens().remove(&token_key);
+        log::info!(
+            "Asking the desktop to share a {} ({})",
+            kind.prefix(),
+            if token.is_some() { "remembered choice" } else { "the user picks it" }
+        );
+        proxy
+            .select_sources(&session, cursor, kind.source().into(), false, token.as_deref(), PersistMode::ExplicitlyRevoked)
+            .await?;
+        let response = proxy
+            .start(&session, None)
+            .await?
+            .response()
+            .map_err(|error| anyhow!("the screen was not shared: {error}"))?;
+        let stream = response.streams().first().ok_or_else(|| anyhow!("the desktop shared no stream"))?;
+        if let Some(token) = response.restore_token() {
+            save_token(&token_key, token);
+        }
+        let fd = proxy.open_pipe_wire_remote(&session).await?;
+        log::info!("Sharing PipeWire node {} at {:?}", stream.pipe_wire_node_id(), stream.size());
+        Ok::<_, anyhow::Error>((proxy, session, Cast { fd, node: stream.pipe_wire_node_id() }))
+    })?;
+
+    let result = stream(&cast, width, height, latest, stop);
+    runtime.block_on(async {
+        let _ = session.close().await;
+        drop(proxy);
+    });
+    result
+}
+
+fn stream(cast: &Cast, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, stop: &AtomicBool) -> Result<()> {
+    gst::init().context("GStreamer could not start")?;
+    let fd = cast.fd.try_clone()?;
+    let description = format!(
+        "pipewiresrc fd={} path={} do-timestamp=true keepalive-time=1000 always-copy=true \
+         ! videoconvert ! videoscale add-borders=true \
+         ! video/x-raw,format=BGRA,width={width},height={height},pixel-aspect-ratio=1/1 \
+         ! appsink name=frames max-buffers=1 drop=true sync=false",
+        fd.as_raw_fd(),
+        cast.node
+    );
+    let pipeline = gst::parse_launch(&description)
+        .context("the PipeWire GStreamer plugin is missing")?
+        .downcast::<gst::Pipeline>()
+        .map_err(|_| anyhow!("unexpected GStreamer pipeline"))?;
+    let sink = pipeline
+        .by_name("frames")
+        .and_then(|element| element.downcast::<gst_app::AppSink>().ok())
+        .ok_or_else(|| anyhow!("no frame sink in the pipeline"))?;
+
+    let target = latest.clone();
+    sink.set_callbacks(
+        gst_app::AppSinkCallbacks::builder()
+            .new_sample(move |sink| {
+                let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
+                let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+                let mut latest = target.lock().unwrap_or_else(|e| e.into_inner());
+                latest.data.clear();
+                latest.data.extend_from_slice(map.as_slice());
+                latest.width = width;
+                latest.height = height;
+                latest.stride = (map.len() / height.max(1) as usize) as u32;
+                latest.pts_ns = norisk_frameshm::monotonic_ns();
+                latest.sequence += 1;
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+
+    pipeline.set_state(gst::State::Playing).context("the screen stream would not start")?;
+    let bus = pipeline.bus().ok_or_else(|| anyhow!("no GStreamer bus"))?;
+    let outcome = loop {
+        if stop.load(Ordering::Relaxed) {
+            break Ok(());
+        }
+        let Some(message) = bus.timed_pop(gst::ClockTime::from_mseconds(200)) else {
+            continue;
+        };
+        match message.view() {
+            gst::MessageView::Error(error) => {
+                break Err(anyhow!("{} ({})", error.error(), error.debug().unwrap_or_default()));
+            }
+            gst::MessageView::Eos(_) => break Err(anyhow!("the desktop stopped sharing the screen")),
+            _ => {}
+        }
+    };
+    let _ = pipeline.set_state(gst::State::Null);
+    std::thread::sleep(Duration::from_millis(50));
+    drop(fd);
+    outcome
+}
+
+fn tokens_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))?;
+    Some(base.join("norisk-capture").join("screencast-tokens.json"))
+}
+
+fn load_tokens() -> HashMap<String, String> {
+    tokens_path()
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_token(key: &str, token: &str) {
+    let Some(path) = tokens_path() else {
+        return;
+    };
+    let mut tokens = load_tokens();
+    tokens.insert(key.to_string(), token.to_string());
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, serde_json::to_vec_pretty(&tokens).unwrap_or_default()));
+    if let Err(error) = written {
+        log::warn!("Could not remember the shared screen: {error}");
+    }
+}
+
+pub fn is_hooked(pid: u32) -> bool {
+    std::fs::read(format!("/proc/{pid}/environ"))
+        .map(|environ| {
+            environ
+                .split(|&byte| byte == 0)
+                .any(|entry| entry.starts_with(b"LD_PRELOAD=") && entry.windows(15).any(|w| w == b"norisk_glhook.s"))
+        })
+        .unwrap_or(false)
+}
+
+pub fn executable_of(pid: u32) -> String {
+    std::fs::read_link(format!("/proc/{pid}/exe"))
+        .ok()
+        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| pid.to_string())
+}
