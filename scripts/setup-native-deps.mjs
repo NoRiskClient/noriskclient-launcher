@@ -5,13 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { FFMPEG_DLLS, HOOK_FILES } from "./native-deps-manifest.mjs";
+import { FFMPEG_DLLS, HOOK_FILES, LINUX_FFMPEG_LIBS } from "./native-deps-manifest.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const thirdParty = path.join(repoRoot, "src-tauri", "third-party");
 const force = process.argv.includes("--force");
+const required = process.argv.includes("--required");
 
-const ARCHIVE = {
+const WINDOWS_ARCHIVE = {
   label: "native capture dependencies",
   stampFile: ".norisk-native-deps-version",
   url:
@@ -29,18 +30,42 @@ const ARCHIVE = {
     "ffmpeg/LICENSE.txt",
     ...HOOK_FILES.map((dll) => `graphics-hook/${dll}`),
   ],
+  dirs: ["ffmpeg", "graphics-hook"],
 };
 
-const DIRS = ["ffmpeg", "graphics-hook"];
+const LINUX_ARCHIVE = {
+  label: "native capture dependencies",
+  stampFile: ".norisk-native-deps-version",
+  url:
+    "https://github.com/NoRiskClient/noriskclient-launcher/releases/download/native-deps-v1/" +
+    "norisk-native-deps-linux64-v1.tar.xz",
+  sha256: "03ce650b86ac679a0f76c5ec98b0feca58a2672f17c919400ee60f1608a380b6",
+  abi: [
+    "src-tauri/crates/norisk-capture/src/linux/encoder.rs",
+    "src-tauri/crates/norisk-capture/src/linux/still.rs",
+  ],
+  expect: [
+    ...LINUX_FFMPEG_LIBS.map((lib) => `ffmpeg/lib/${lib}`),
+    "ffmpeg/lib/pkgconfig/libavcodec.pc",
+    "ffmpeg/include/libavcodec/avcodec.h",
+    "ffmpeg/LICENSE.txt",
+  ],
+  dirs: ["ffmpeg"],
+};
+
+const ARCHIVE = process.platform === "linux" ? LINUX_ARCHIVE : WINDOWS_ARCHIVE;
+const DIRS = ARCHIVE.dirs;
 const STAMP = ARCHIVE.url.split("/download/")[1];
+const BUILD = process.platform === "linux" ? "n8.1.4 (linux64-gpl-shared)" : "n8.1.2 (win64-gpl-shared)";
+const KIND = process.platform === "linux" ? "shared libraries" : "DLLs";
 
 const NOTICES = {
   ffmpeg: [
-    "The FFmpeg DLLs in this directory are unmodified binaries from the BtbN",
+    `The FFmpeg ${KIND} in this directory are unmodified binaries from the BtbN`,
     "FFmpeg-Builds project.",
     "",
     "  Project:  FFmpeg",
-    "  Version:  n8.1.2 (win64-gpl-shared)",
+    `  Version:  ${BUILD}`,
     "  Build:    https://github.com/BtbN/FFmpeg-Builds",
     "  Source:   https://git.ffmpeg.org/ffmpeg.git",
     "  Licence:  GNU General Public License v3.0 - see LICENSE.txt",
@@ -79,8 +104,8 @@ const NOTICES = {
 const ok = (msg) => console.log(`  \x1b[32m+\x1b[0m ${msg}`);
 const info = (msg) => console.log(`    ${msg}`);
 
-if (process.platform !== "win32") {
-  console.log("Native capture dependencies are Windows-only; nothing to do.");
+if (process.platform !== "win32" && process.platform !== "linux") {
+  console.log("Native capture dependencies are only needed on Windows and Linux; nothing to do.");
   process.exit(0);
 }
 
@@ -95,8 +120,14 @@ if (!force && isCurrent()) {
   writeNotices();
   ok(`${ARCHIVE.label} (already there)`);
 } else {
-  await install();
-  ok(ARCHIVE.label);
+  try {
+    await install();
+    ok(ARCHIVE.label);
+  } catch (e) {
+    if (required || process.platform !== "linux") throw e;
+    console.warn(`  \x1b[33m!\x1b[0m ${ARCHIVE.label} could not be set up, so clips cannot be built:`);
+    console.warn(`    ${e.message.split("\n").join("\n    ")}`);
+  }
 }
 console.log("");
 
@@ -137,7 +168,7 @@ async function install() {
     const to = path.join(thirdParty, dir);
     fs.rmSync(to, { recursive: true, force: true });
     fs.mkdirSync(to, { recursive: true });
-    fs.cpSync(from, to, { recursive: true });
+    fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
   }
   fs.rmSync(staging, { recursive: true, force: true });
 
@@ -203,6 +234,7 @@ function unzip(archive, dest) {
 }
 
 function bsdtar() {
+  if (process.platform !== "win32") return "tar";
   const bundled = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
   if (fs.existsSync(bundled)) return bundled;
   throw new Error(

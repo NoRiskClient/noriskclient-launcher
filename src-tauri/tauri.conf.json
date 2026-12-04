@@ -102,7 +102,10 @@
               "index": 1,
               "takesValue": true,
               "required": true,
-              "possibleValues": ["save", "toggle"],
+              "possibleValues": [
+                "save",
+                "toggle"
+              ],
               "description": "save keeps the last moments as a clip, toggle pauses or resumes recording"
             }
           ]
@@ -374,6 +377,30 @@
         "name": "NoriskPack File",
         "description": "NoRiskClient Modpack File"
       }
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "recommends": [
+          "gstreamer1.0-pipewire",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-base",
+          "libpulse0"
+        ],
+        "files": {
+          "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"
+        }
+      },
+      "rpm": {
+        "recommends": [
+          "pipewire-gstreamer",
+          "gstreamer1-plugins-good",
+          "gstreamer1-plugins-base",
+          "pulseaudio-libs"
+        ],
+        "files": {
+          "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"
+        }
+      }
+    }
   }
 }

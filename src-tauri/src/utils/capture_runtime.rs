@@ -58,7 +58,7 @@ static STATE: Lazy<RwLock<RuntimeState>> = Lazy::new(|| RwLock::new(RuntimeState
 static INSTALL_LOCK: Lazy<tokio::sync::Mutex<()>> = Lazy::new(|| tokio::sync::Mutex::new(()));
 
 static PINNED: Lazy<Option<(&'static str, &'static str)>> = Lazy::new(|| {
-    if cfg!(any(target_os = "macos", target_os = "linux")) {
+    if cfg!(target_os = "macos") {
         return None;
     }
     let sha = option_env!("NRC_CAPTURE_RUNTIME_SHA256")?;
@@ -68,7 +68,9 @@ static PINNED: Lazy<Option<(&'static str, &'static str)>> = Lazy::new(|| {
         log::error!("Ignoring a capture runtime pin: the hash is not a SHA256 digest");
         return None;
     }
-    if !url.starts_with("https://") {
+    let local_test = cfg!(debug_assertions)
+        && (url.starts_with("http://localhost:") || url.starts_with("http://127.0.0.1:"));
+    if !url.starts_with("https://") && !local_test {
         log::error!("Ignoring a capture runtime pin: the URL is not https");
         return None;
     }
@@ -208,8 +210,9 @@ async fn download_and_unpack(sha: &str, url: &str) -> Result<PathBuf> {
     let _ = tokio::fs::remove_file(&archive).await;
 
     let engine = engine_in(&dir).ok_or_else(|| {
-        AppError::Other("the capture runtime archive holds no norisk-capture.exe".into())
+        AppError::Other("the capture runtime archive holds no capture engine".into())
     })?;
+    make_executable(&engine).await?;
     tokio::fs::write(dir.join(COMPLETE_MARKER), sha).await?;
     remove_stale_runtimes(&dir).await;
 
@@ -231,6 +234,18 @@ async fn download_and_unpack(sha: &str, url: &str) -> Result<PathBuf> {
     );
 
     Ok(engine)
+}
+
+#[cfg(unix)]
+async fn make_executable(engine: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    tokio::fs::set_permissions(engine, std::fs::Permissions::from_mode(0o755)).await?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+async fn make_executable(_engine: &Path) -> Result<()> {
+    Ok(())
 }
 
 fn unpack(archive: &Path, dir: &Path) -> Result<()> {
