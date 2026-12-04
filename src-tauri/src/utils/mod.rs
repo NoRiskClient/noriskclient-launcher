@@ -55,6 +55,9 @@ pub mod hotkey_manager;
 #[cfg(target_os = "macos")]
 #[path = "hotkey_manager_macos.rs"]
 pub mod hotkey_manager;
+#[cfg(target_os = "linux")]
+#[path = "hotkey_manager_linux.rs"]
+pub mod hotkey_manager;
 #[cfg(desktop)]
 pub mod import_safety; // Strips execution/path primitives out of untrusted imported packs
 #[cfg(desktop)]

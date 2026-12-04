@@ -12,7 +12,7 @@ pub fn capture_supported() -> bool {
     #[cfg(target_os = "macos")]
     return norisk_capture::macos::capture_supported();
     #[cfg(not(target_os = "macos"))]
-    cfg!(windows)
+    cfg!(any(windows, target_os = "linux"))
 }
 
 #[derive(Serialize)]
@@ -39,7 +39,7 @@ pub struct CaptureStatus {
 
 #[tauri::command]
 pub async fn capture_release_hotkeys(#[allow(unused)] app: tauri::AppHandle) -> Result<(), CommandError> {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     crate::utils::hotkey_manager::clear();
     Ok(())
 }
@@ -53,7 +53,7 @@ pub async fn capture_apply_settings(
     let clips = state.config_manager.get_config().await.clips;
 
     if !clips.enabled {
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         crate::utils::hotkey_manager::clear();
         state.capture_supervisor.stop().await;
         return Ok(Vec::new());
@@ -128,9 +128,9 @@ pub async fn bring_up(
     adopt_running_game(&state);
     crate::utils::game_watch::spawn();
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let registered = crate::utils::hotkey_manager::apply(app, clips)?;
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let registered = Vec::new();
 
     Ok(registered)

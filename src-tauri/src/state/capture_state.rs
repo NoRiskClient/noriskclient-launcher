@@ -4,15 +4,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use norisk_ipc::{CaptureState, CaptureToLauncher, LauncherToCapture, ReadyInfo};
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use norisk_ipc::{decode_line, encode_line};
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[cfg(windows)]
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{mpsc, RwLock};
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::config::ProjectDirsExt;
 use crate::commands::analytics_command::{megabytes, tenths, track};
 use crate::error::{AppError, Result};
@@ -415,7 +415,7 @@ impl CaptureSupervisor {
             .clone()
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pub async fn start(self: &Arc<Self>, exe: PathBuf) -> Result<()> {
         #[cfg(target_os = "macos")]
         if !norisk_capture::macos::capture_supported() {
@@ -450,7 +450,7 @@ impl CaptureSupervisor {
         Ok(())
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     async fn take_command_receiver(
         &self,
     ) -> Result<mpsc::UnboundedReceiver<LauncherToCapture>> {
@@ -471,7 +471,7 @@ impl CaptureSupervisor {
         }
     }
 
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     pub async fn start(self: &Arc<Self>, _exe: PathBuf) -> Result<()> {
         log::debug!("Capture engine is unavailable on this platform");
         Ok(())
@@ -494,7 +494,7 @@ impl CaptureSupervisor {
         }
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     async fn supervise(
         &self,
         exe: PathBuf,
@@ -557,7 +557,7 @@ impl CaptureSupervisor {
         }
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     async fn run_once(
         &self,
         exe: &PathBuf,
@@ -585,7 +585,7 @@ impl CaptureSupervisor {
 
         #[cfg(windows)]
         command.creation_flags(CREATE_NO_WINDOW);
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         command.stdin(std::process::Stdio::piped());
 
         let mut child = match command.spawn() {
@@ -613,7 +613,7 @@ impl CaptureSupervisor {
 
         #[cfg(windows)]
         let (reader, mut writer) = tokio::io::split(client);
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         let (reader, mut writer) = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
         let mut lines = BufReader::new(reader).lines();
         let mut shutdown_deadline: Option<tokio::time::Instant> = None;
@@ -1088,7 +1088,7 @@ enum Outcome {
     Lost(String),
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 fn forward_engine_output<R>(reader: R)
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,

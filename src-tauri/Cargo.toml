@@ -234,6 +234,7 @@ discord-rich-presence = "0.2.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
+ashpd = { version = "0.12", default-features = false, features = ["tokio"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 norisk-capture = { path = "crates/norisk-capture" }

@@ -5,15 +5,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use norisk_frameshm::FrameShm;
+use norisk_ipc::frame_shm_name as shm_name;
 
 use super::encoder::{EncoderSettings, VideoEncoder, TIME_BASE_DEN};
 use crate::buffer::RingBuffer;
 
 const STALE_AFTER: Duration = Duration::from_secs(2);
-
-pub fn shm_name(pid: u32) -> String {
-    format!("/norisk-capture-{pid}")
-}
 
 #[derive(Default)]
 pub struct Shared {

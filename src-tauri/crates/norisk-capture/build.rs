@@ -14,6 +14,11 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
 
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        link_linux_runtime();
+        return;
+    }
+
     if !cfg!(windows) {
         return;
     }
@@ -54,6 +59,17 @@ fn main() {
 
         if let Err(e) = std::fs::copy(&from, &to) {
             println!("cargo:warning=Could not copy {dll}: {e}");
+        }
+    }
+}
+
+fn link_linux_runtime() {
+    println!("cargo:rustc-link-arg-bin=norisk-capture=-Wl,--disable-new-dtags");
+    println!("cargo:rustc-link-arg-bin=norisk-capture=-Wl,-rpath,$ORIGIN/lib");
+    if let Some(ffmpeg_dir) = std::env::var_os("FFMPEG_DIR").map(PathBuf::from) {
+        let lib = ffmpeg_dir.join("lib");
+        if lib.is_dir() && std::env::var("PROFILE").as_deref() == Ok("debug") {
+            println!("cargo:rustc-link-arg-bin=norisk-capture=-Wl,-rpath,{}", lib.display());
         }
     }
 }

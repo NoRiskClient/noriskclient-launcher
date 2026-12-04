@@ -9,7 +9,7 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 const ENGINE_NAMES: [&str; 2] = [
     "norisk-capture.exe",
     "norisk-capture-x86_64-pc-windows-msvc.exe",
@@ -23,6 +23,10 @@ const ENGINE_NAMES: [&str; 2] = [
         "norisk-capture-x86_64-apple-darwin"
     },
 ];
+#[cfg(target_os = "linux")]
+const ENGINE_NAMES: [&str; 2] = ["norisk-capture", "norisk-capture-x86_64-unknown-linux-gnu"];
+#[cfg(target_os = "linux")]
+const GL_HOOK_NAME: &str = "libnorisk_glhook.so";
 const COMPLETE_MARKER: &str = ".complete";
 const SHA256_LEN: usize = 64;
 const DIR_NAME_LEN: usize = 16;
@@ -54,7 +58,7 @@ static STATE: Lazy<RwLock<RuntimeState>> = Lazy::new(|| RwLock::new(RuntimeState
 static INSTALL_LOCK: Lazy<tokio::sync::Mutex<()>> = Lazy::new(|| tokio::sync::Mutex::new(()));
 
 static PINNED: Lazy<Option<(&'static str, &'static str)>> = Lazy::new(|| {
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", target_os = "linux")) {
         return None;
     }
     let sha = option_env!("NRC_CAPTURE_RUNTIME_SHA256")?;
@@ -102,8 +106,8 @@ pub fn installed_engine() -> Option<PathBuf> {
 }
 
 pub async fn ensure_engine() -> Result<PathBuf> {
-    if !cfg!(any(windows, target_os = "macos")) {
-        return Err(AppError::Other("Clips are supported on Windows and macOS only".into()));
+    if !cfg!(any(windows, target_os = "macos", target_os = "linux")) {
+        return Err(AppError::Other("Clips are supported on Windows, macOS and Linux only".into()));
     }
     if let Some(engine) = installed_engine() {
         return Ok(engine);
@@ -287,6 +291,28 @@ fn engine_in(dir: &Path) -> Option<PathBuf> {
         .iter()
         .map(|name| dir.join(name))
         .find(|candidate| candidate.is_file())
+}
+
+#[cfg(target_os = "linux")]
+pub fn gl_hook_env() -> Vec<(&'static str, std::ffi::OsString)> {
+    let Some(hook) = installed_engine()
+        .and_then(|engine| engine.parent().map(|dir| dir.join(GL_HOOK_NAME)))
+        .filter(|hook| hook.is_file())
+    else {
+        log::warn!("The Linux clip hook is missing next to the capture engine; the game will not be recorded");
+        return Vec::new();
+    };
+    let mut preload = hook.into_os_string();
+    if let Some(existing) = std::env::var_os("LD_PRELOAD").filter(|value| !value.is_empty()) {
+        preload.push(":");
+        preload.push(existing);
+    }
+    let log = LAUNCHER_DIRECTORY.root_dir().join("logs").join("glhook.log");
+    vec![
+        ("LD_PRELOAD", preload),
+        ("NRC_CAPTURE_SHM", norisk_ipc::frame_shm_template().into()),
+        ("NRC_GLHOOK_LOG", log.into_os_string()),
+    ]
 }
 
 fn engine_next_to_launcher() -> Option<PathBuf> {

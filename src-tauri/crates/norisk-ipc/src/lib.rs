@@ -4,6 +4,16 @@ use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 5;
 
+const FRAME_SHM_PREFIX: &str = "/norisk-capture-";
+
+pub fn frame_shm_name(pid: u32) -> String {
+    format!("{FRAME_SHM_PREFIX}{pid}")
+}
+
+pub fn frame_shm_template() -> String {
+    format!("{FRAME_SHM_PREFIX}{{pid}}")
+}
+
 pub fn pipe_name(session_id: &str) -> String {
     format!(r"\\.\pipe\norisk-capture-{session_id}")
 }

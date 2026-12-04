@@ -407,7 +407,7 @@ pub fn run() {
                     utils::mod_cache_cleanup::run_startup_cleanup().await;
                 });
 
-                #[cfg(any(windows, target_os = "macos"))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 commands::clip_commands::start_on_launch(state_init_app_handle.clone());
 
                 #[cfg(desktop)]

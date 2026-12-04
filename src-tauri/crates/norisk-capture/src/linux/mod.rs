@@ -1,8 +1,6 @@
 mod encoder;
 mod pipeline;
 
-pub use pipeline::shm_name;
-
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
