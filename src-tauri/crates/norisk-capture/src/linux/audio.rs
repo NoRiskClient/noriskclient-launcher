@@ -1,12 +1,13 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, bail, Context, Result};
-use norisk_ipc::CaptureConfig;
+use anyhow::{anyhow, bail, Result};
+use norisk_ipc::{AudioSourceChoice, CaptureConfig};
 
+use super::app_audio::{AppAudio, Apps};
 use super::TIME_BASE_DEN;
 use crate::audio::denoise::Denoiser;
 use crate::audio::encoder::{DEFAULT_BITRATE, OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
@@ -62,6 +63,9 @@ struct Pulse {
     strerror: StrErrorFn,
 }
 
+unsafe impl Send for Pulse {}
+unsafe impl Sync for Pulse {}
+
 impl Pulse {
     fn load() -> Result<Self> {
         unsafe {
@@ -115,15 +119,22 @@ impl Drop for Pulse {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum Feed {
+    Output(Option<String>),
+    Microphone(Option<String>),
+    Programs(Apps),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Source {
-    pub device: Option<String>,
+    pub track: Track,
+    pub feed: Feed,
     pub gain: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioPlan {
-    pub system: Option<Source>,
-    pub microphone: Option<Source>,
+    pub sources: Vec<Source>,
     pub denoise: bool,
     pub mono: bool,
 }
@@ -137,19 +148,36 @@ fn chosen(id: Option<&str>) -> Option<String> {
 }
 
 impl AudioPlan {
-    pub fn from_config(config: &CaptureConfig) -> Option<Self> {
-        config.capture_audio.then(|| Self {
-            system: Some(Source {
-                device: chosen(config.audio_device_id.as_deref()).map(|sink| format!("{sink}.monitor")),
-                gain: gain(config.other_volume),
-            }),
-            microphone: config.capture_microphone.then(|| Source {
-                device: chosen(config.microphone_device_id.as_deref()),
+    pub fn from_config(config: &CaptureConfig, pid: Option<u32>) -> Option<Self> {
+        if !config.capture_audio {
+            return None;
+        }
+        let output = chosen(config.audio_device_id.as_deref());
+        let choice = if pid.is_some() { config.audio_source } else { AudioSourceChoice::System };
+        let mut sources = match (choice, pid) {
+            (AudioSourceChoice::GameOnly, Some(pid)) => {
+                vec![Source { track: Track::Game, feed: Feed::Programs(Apps::Only(pid)), gain: gain(config.game_volume) }]
+            }
+            (AudioSourceChoice::Both, Some(pid)) => vec![
+                Source { track: Track::Game, feed: Feed::Programs(Apps::Only(pid)), gain: gain(config.game_volume) },
+                Source { track: Track::Other, feed: Feed::Programs(Apps::AllBut(pid)), gain: gain(config.other_volume) },
+            ],
+            _ => {
+                let feed = match (chosen(config.excluded_audio_executable.as_deref()), output) {
+                    (Some(executable), None) => Feed::Programs(Apps::AllButExecutable(executable)),
+                    (_, output) => Feed::Output(output),
+                };
+                vec![Source { track: Track::Game, feed, gain: gain(config.other_volume) }]
+            }
+        };
+        if config.capture_microphone {
+            sources.push(Source {
+                track: Track::Microphone,
+                feed: Feed::Microphone(chosen(config.microphone_device_id.as_deref())),
                 gain: gain(config.microphone_volume),
-            }),
-            denoise: config.microphone_denoise,
-            mono: config.microphone_mono,
-        })
+            });
+        }
+        Some(Self { sources, denoise: config.microphone_denoise, mono: config.microphone_mono })
     }
 }
 
@@ -357,87 +385,213 @@ pub struct AudioCapture {
     threads: Vec<JoinHandle<()>>,
 }
 
-struct Opened {
-    track: Track,
-    stream: Stream,
-    gain: f32,
+struct Wiring {
+    destinations: Vec<Destination>,
+    mono: bool,
+    denoise: bool,
 }
 
 fn chunk_frames() -> usize {
     (OUTPUT_SAMPLE_RATE as u32 * CHUNK_MS / 1_000) as usize
 }
 
+fn chunk_bytes() -> u32 {
+    (chunk_frames() * OUTPUT_CHANNELS as usize * std::mem::size_of::<f32>()) as u32
+}
+
+struct DeviceInput {
+    stream: Stream,
+    origin: Instant,
+    anchor: Option<i64>,
+    frames_since_anchor: i64,
+}
+
+impl DeviceInput {
+    fn next(&mut self, chunk: &mut [f32]) -> Result<i64> {
+        self.stream.read(chunk)?;
+        let frames = (chunk.len() / OUTPUT_CHANNELS as usize) as i64;
+        let span = frames * 10_000_000 / OUTPUT_SAMPLE_RATE as i64;
+        let elapsed = Instant::now().saturating_duration_since(self.origin).as_nanos() as i64 / 100;
+        let measured = (elapsed - self.stream.latency_100ns() - span).max(0);
+        let expected = self
+            .anchor
+            .map(|start| start + self.frames_since_anchor * 10_000_000 / OUTPUT_SAMPLE_RATE as i64);
+        let timestamp = match expected {
+            Some(expected) if (measured - expected).abs() < RESYNC_AFTER_100NS => expected,
+            _ => {
+                if self.anchor.is_some() {
+                    log::debug!("Audio drifted; resyncing to the clock");
+                }
+                self.anchor = Some(measured);
+                self.frames_since_anchor = 0;
+                measured
+            }
+        };
+        self.frames_since_anchor += frames;
+        Ok(timestamp)
+    }
+}
+
+enum Input {
+    Device(DeviceInput),
+    Programs(AppAudio),
+}
+
+impl Input {
+    fn open(feed: &Feed, pulse: &Arc<Pulse>, origin: Instant) -> Result<Self> {
+        let device = |device: Option<&str>, name: &str| {
+            Stream::open(pulse, device, name, chunk_bytes())
+                .map(|stream| Input::Device(DeviceInput { stream, origin, anchor: None, frames_since_anchor: 0 }))
+        };
+        match feed {
+            Feed::Output(sink) => {
+                let monitor = sink.as_ref().map_or_else(|| DEFAULT_MONITOR.to_string(), |sink| format!("{sink}.monitor"));
+                device(Some(&monitor), "System audio")
+            }
+            Feed::Microphone(source) => device(source.as_deref(), "Microphone"),
+            Feed::Programs(apps) => Ok(Input::Programs(AppAudio::connect(
+                apps.clone(),
+                origin,
+                Duration::from_millis(CHUNK_MS as u64),
+            )?)),
+        }
+    }
+
+    fn next(&mut self, chunk: &mut [f32]) -> Result<i64> {
+        match self {
+            Input::Device(input) => input.next(chunk),
+            Input::Programs(input) => input.next(chunk),
+        }
+    }
+}
+
+fn describe(source: &Source) -> String {
+    let feed = match &source.feed {
+        Feed::Output(None) => "the default output".to_string(),
+        Feed::Output(Some(sink)) => format!("the output {sink}"),
+        Feed::Microphone(None) => "the default microphone".to_string(),
+        Feed::Microphone(Some(device)) => format!("the microphone {device}"),
+        Feed::Programs(Apps::Only(pid)) => format!("only process {pid}"),
+        Feed::Programs(Apps::AllBut(pid)) => format!("every program except process {pid}"),
+        Feed::Programs(Apps::AllButExecutable(name)) => format!("every program except {name}"),
+    };
+    format!("{:?} audio from {feed} at {:.0}%", source.track, source.gain * 100.0)
+}
+
 impl AudioCapture {
     pub fn start(origin: Instant, window_seconds: f32, plan: &AudioPlan) -> Result<Self> {
         let pulse = Arc::new(Pulse::load()?);
-        let chunk_bytes = (chunk_frames() * OUTPUT_CHANNELS as usize * std::mem::size_of::<f32>()) as u32;
-        let mut opened = Vec::new();
-        if let Some(system) = &plan.system {
-            let device = system.device.as_deref().unwrap_or(DEFAULT_MONITOR);
-            let stream = Stream::open(&pulse, Some(device), "System audio", chunk_bytes)
-                .with_context(|| format!("could not record {device}"))?;
-            log::info!("Recording system audio from {device} at {:.0}%", system.gain * 100.0);
-            opened.push(Opened { track: Track::Game, stream, gain: system.gain });
-        }
-        if let Some(microphone) = &plan.microphone {
-            match Stream::open(&pulse, microphone.device.as_deref(), "Microphone", chunk_bytes) {
-                Ok(stream) => {
-                    log::info!(
-                        "Recording the microphone {} at {:.0}%{}{}",
-                        microphone.device.as_deref().unwrap_or("(default)"),
-                        microphone.gain * 100.0,
-                        if plan.mono { " in mono" } else { "" },
-                        if plan.denoise { " with noise suppression" } else { "" }
-                    );
-                    opened.push(Opened { track: Track::Microphone, stream, gain: microphone.gain });
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ready_tx, ready_rx) = mpsc::channel::<(usize, Result<()>)>();
+        let mut pending = Vec::new();
+        for (index, source) in plan.sources.iter().cloned().enumerate() {
+            let (wire_tx, wire_rx) = mpsc::channel::<Wiring>();
+            let (ready_tx, stop, pulse) = (ready_tx.clone(), stop.clone(), pulse.clone());
+            let name = match source.track {
+                Track::Microphone => "nrc-linux-mic",
+                Track::Other => "nrc-linux-other",
+                Track::Game => "nrc-linux-audio",
+            };
+            let feed = source.feed.clone();
+            let track = source.track;
+            let thread = std::thread::Builder::new().name(name.into()).spawn(move || {
+                let input = Input::open(&feed, &pulse, origin);
+                let input = match input {
+                    Ok(input) => {
+                        let _ = ready_tx.send((index, Ok(())));
+                        input
+                    }
+                    Err(error) => {
+                        let _ = ready_tx.send((index, Err(error)));
+                        return;
+                    }
+                };
+                drop(ready_tx);
+                let Ok(wiring) = wire_rx.recv() else {
+                    return;
+                };
+                if let Err(error) = record(input, wiring, &stop) {
+                    log::warn!("Recording {track:?} audio stopped: {error:#}");
                 }
-                Err(error) => log::warn!("Recording without the microphone: {error:#}"),
+            })?;
+            pending.push((source, wire_tx, thread));
+        }
+        drop(ready_tx);
+
+        let mut outcomes: Vec<Option<Result<()>>> = (0..pending.len()).map(|_| None).collect();
+        for _ in 0..pending.len() {
+            match ready_rx.recv_timeout(Duration::from_secs(10)) {
+                Ok((index, outcome)) => outcomes[index] = Some(outcome),
+                Err(_) => break,
             }
         }
-        if opened.is_empty() {
-            bail!("no audio source to record");
+
+        let mut live = Vec::new();
+        let mut threads = Vec::new();
+        for ((source, wire, thread), outcome) in pending.into_iter().zip(outcomes) {
+            match outcome {
+                Some(Ok(())) => live.push((source, wire)),
+                Some(Err(error)) => log::warn!("Recording without {:?} audio: {error:#}", source.track),
+                None => log::warn!("Recording without {:?} audio: it did not start in time", source.track),
+            }
+            threads.push(thread);
+        }
+        let capture_failed = |stop: &AtomicBool, threads: Vec<JoinHandle<()>>| {
+            stop.store(true, Ordering::Relaxed);
+            drop(threads);
+        };
+        if live.is_empty() {
+            capture_failed(&stop, threads);
+            bail!("no audio source could be recorded");
         }
 
         let (master, master_sink) = open_stem(MIX_LABEL, window_seconds)?;
         let mut stems = vec![master];
         let mut mixers = Vec::new();
-        let tracks: Vec<Track> = opened.iter().map(|source| source.track).collect();
-        let master_mixer = (opened.len() > 1).then(|| {
-            let mixer = Mixer::new(OUTPUT_SAMPLE_RATE as u32, OUTPUT_CHANNELS as u16, &tracks);
-            mixers.push((mixer.clone(), master_sink.clone()));
-            mixer
-        });
+        let tracks: Vec<Track> = live.iter().map(|(source, _)| source.track).collect();
+        let mixer = |tracks: &[Track], sink: &Sink, mixers: &mut Vec<(Mixer, Sink)>| {
+            (tracks.len() > 1).then(|| {
+                let mixer = Mixer::new(OUTPUT_SAMPLE_RATE as u32, OUTPUT_CHANNELS as u16, tracks);
+                mixers.push((mixer.clone(), sink.clone()));
+                mixer
+            })
+        };
+        let master_mixer = mixer(&tracks, &master_sink, &mut mixers);
 
-        let stop = Arc::new(AtomicBool::new(false));
-        let mut threads = Vec::new();
-        for source in opened {
-            let mut destinations = vec![match &master_mixer {
-                Some(mixer) => Destination::Mixed {
-                    mixer: mixer.clone(),
-                    track: source.track,
-                    sink: master_sink.clone(),
-                    gain: source.gain,
-                },
-                None => Destination::Direct { sink: master_sink.clone(), gain: source.gain },
-            }];
-            if master_mixer.is_some() {
-                let label = if source.track == Track::Microphone { MIC_LABEL } else { GAME_LABEL };
-                let (stem, sink) = open_stem(label, window_seconds)?;
-                stems.push(stem);
-                destinations.push(Destination::Direct { sink, gain: source.gain });
-            }
-            let is_microphone = source.track == Track::Microphone;
-            let cleanup = Cleanup {
-                mono: is_microphone && plan.mono,
-                denoiser: (is_microphone && plan.denoise).then(|| Denoiser::new(OUTPUT_CHANNELS as u16)),
-            };
-            let stop = stop.clone();
-            let name = if is_microphone { "nrc-linux-mic" } else { "nrc-linux-audio" };
-            threads.push(std::thread::Builder::new().name(name.into()).spawn(move || {
-                if let Err(error) = record(origin, source.stream, cleanup, &destinations, &stop) {
-                    log::warn!("Recording {:?} audio stopped: {error:#}", source.track);
+        let game_tracks: Vec<Track> = tracks.iter().copied().filter(|track| *track != Track::Microphone).collect();
+        let mut game_stem: Option<(Option<Mixer>, Sink)> = None;
+        let mut microphone_stem: Option<Sink> = None;
+        if tracks.contains(&Track::Microphone) && !game_tracks.is_empty() {
+            let (stem, sink) = open_stem(GAME_LABEL, window_seconds)?;
+            stems.push(stem);
+            game_stem = Some((mixer(&game_tracks, &sink, &mut mixers), sink));
+            let (stem, sink) = open_stem(MIC_LABEL, window_seconds)?;
+            stems.push(stem);
+            microphone_stem = Some(sink);
+        }
+
+        let route = |mixer: &Option<Mixer>, sink: &Sink, track: Track, gain: f32| match mixer {
+            Some(mixer) => Destination::Mixed { mixer: mixer.clone(), track, sink: sink.clone(), gain },
+            None => Destination::Direct { sink: sink.clone(), gain },
+        };
+        for (source, wire) in live {
+            let mut destinations = vec![route(&master_mixer, &master_sink, source.track, source.gain)];
+            let microphone = source.track == Track::Microphone;
+            if microphone {
+                if let Some(sink) = &microphone_stem {
+                    destinations.push(Destination::Direct { sink: sink.clone(), gain: source.gain });
                 }
-            })?);
+            } else if let Some((mixer, sink)) = &game_stem {
+                destinations.push(route(mixer, sink, source.track, source.gain));
+            }
+            let extras = match (microphone && plan.denoise, microphone && plan.mono) {
+                (true, true) => " in mono with noise suppression",
+                (true, false) => " with noise suppression",
+                (false, true) => " in mono",
+                (false, false) => "",
+            };
+            log::info!("Recording {}{extras}", describe(&source));
+            let _ = wire.send(Wiring { destinations, mono: microphone && plan.mono, denoise: microphone && plan.denoise });
         }
         log::info!("Audio is written as {} track(s)", stems.len());
         Ok(Self { tap: AudioTap { stems, mixers }, stop, threads })
@@ -453,56 +607,19 @@ impl Drop for AudioCapture {
     }
 }
 
-struct Cleanup {
-    mono: bool,
-    denoiser: Option<Denoiser>,
-}
-
-impl Cleanup {
-    fn apply(&mut self, samples: &mut [f32]) {
-        if self.mono {
-            fold_to_mono(samples, OUTPUT_CHANNELS as usize);
-        }
-        if let Some(denoiser) = self.denoiser.as_mut() {
-            denoiser.process(samples);
-        }
-    }
-}
-
-fn record(
-    origin: Instant,
-    stream: Stream,
-    mut cleanup: Cleanup,
-    destinations: &[Destination],
-    stop: &AtomicBool,
-) -> Result<()> {
-    let frames = chunk_frames();
-    let mut chunk = vec![0f32; frames * OUTPUT_CHANNELS as usize];
+fn record(mut input: Input, wiring: Wiring, stop: &AtomicBool) -> Result<()> {
+    let mut chunk = vec![0f32; chunk_frames() * OUTPUT_CHANNELS as usize];
     let mut scratch = Vec::new();
-    let chunk_100ns = CHUNK_MS as i64 * 10_000;
-    let mut anchor: Option<i64> = None;
-    let mut frames_since_anchor = 0i64;
-
+    let mut denoiser = wiring.denoise.then(|| Denoiser::new(OUTPUT_CHANNELS as u16));
     while !stop.load(Ordering::Relaxed) {
-        stream.read(&mut chunk)?;
-        let elapsed = Instant::now().saturating_duration_since(origin).as_nanos() as i64 / 100;
-        let measured = (elapsed - stream.latency_100ns() - chunk_100ns).max(0);
-        let expected = anchor.map(|start| start + frames_since_anchor * 10_000_000 / OUTPUT_SAMPLE_RATE as i64);
-        let timestamp = match expected {
-            Some(expected) if (measured - expected).abs() < RESYNC_AFTER_100NS => expected,
-            _ => {
-                if anchor.is_some() {
-                    log::debug!("Audio drifted; resyncing to the clock");
-                }
-                anchor = Some(measured);
-                frames_since_anchor = 0;
-                measured
-            }
-        };
-        frames_since_anchor += frames as i64;
-
-        cleanup.apply(&mut chunk);
-        for destination in destinations {
+        let timestamp = input.next(&mut chunk)?;
+        if wiring.mono {
+            fold_to_mono(&mut chunk, OUTPUT_CHANNELS as usize);
+        }
+        if let Some(denoiser) = denoiser.as_mut() {
+            denoiser.process(&mut chunk);
+        }
+        for destination in &wiring.destinations {
             destination.accept(&chunk, timestamp, &mut scratch);
         }
     }
@@ -529,11 +646,77 @@ mod tests {
     use super::*;
 
     fn plan(microphone: bool) -> AudioPlan {
-        AudioPlan {
-            system: Some(Source { device: None, gain: 1.0 }),
-            microphone: microphone.then(|| Source { device: None, gain: 1.0 }),
-            denoise: microphone,
-            mono: microphone,
+        let mut sources = vec![Source { track: Track::Game, feed: Feed::Output(None), gain: 1.0 }];
+        if microphone {
+            sources.push(Source { track: Track::Microphone, feed: Feed::Microphone(None), gain: 1.0 });
+        }
+        AudioPlan { sources, denoise: microphone, mono: microphone }
+    }
+
+    fn config(choice: AudioSourceChoice) -> CaptureConfig {
+        CaptureConfig {
+            capture_audio: true,
+            audio_source: choice,
+            game_volume: 80,
+            other_volume: 50,
+            ..CaptureConfig::default()
+        }
+    }
+
+    #[test]
+    fn plans_follow_the_chosen_audio_source() {
+        let feeds = |config: &CaptureConfig, pid| {
+            AudioPlan::from_config(config, pid)
+                .map(|plan| plan.sources.into_iter().map(|s| (s.track, s.feed, s.gain)).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            feeds(&config(AudioSourceChoice::GameOnly), Some(7)),
+            Some(vec![(Track::Game, Feed::Programs(Apps::Only(7)), 0.8)])
+        );
+        assert_eq!(
+            feeds(&config(AudioSourceChoice::Both), Some(7)),
+            Some(vec![
+                (Track::Game, Feed::Programs(Apps::Only(7)), 0.8),
+                (Track::Other, Feed::Programs(Apps::AllBut(7)), 0.5),
+            ])
+        );
+        assert_eq!(
+            feeds(&config(AudioSourceChoice::GameOnly), None),
+            Some(vec![(Track::Game, Feed::Output(None), 0.5)])
+        );
+        let mut excluding = config(AudioSourceChoice::System);
+        excluding.excluded_audio_executable = Some(" Discord ".into());
+        assert_eq!(
+            feeds(&excluding, Some(7)),
+            Some(vec![(Track::Game, Feed::Programs(Apps::AllButExecutable("Discord".into())), 0.5)])
+        );
+        excluding.audio_device_id = Some("hdmi".into());
+        assert_eq!(feeds(&excluding, Some(7)), Some(vec![(Track::Game, Feed::Output(Some("hdmi".into())), 0.5)]));
+        let mut silent = config(AudioSourceChoice::Both);
+        silent.capture_audio = false;
+        assert_eq!(feeds(&silent, Some(7)), None);
+    }
+
+    #[test]
+    #[ignore = "needs a running sound server"]
+    fn records_game_and_other_programs_apart() {
+        let plan = AudioPlan {
+            sources: vec![
+                Source { track: Track::Game, feed: Feed::Programs(Apps::Only(std::process::id())), gain: 1.0 },
+                Source { track: Track::Other, feed: Feed::Programs(Apps::AllBut(std::process::id())), gain: 1.0 },
+                Source { track: Track::Microphone, feed: Feed::Microphone(None), gain: 1.0 },
+            ],
+            denoise: false,
+            mono: false,
+        };
+        let audio = AudioCapture::start(Instant::now(), 10.0, &plan).expect("audio threads");
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        audio.tap.settle();
+        let labels: Vec<_> = audio.tap.stems.iter().map(|stem| stem.label).collect();
+        assert_eq!(labels, [MIX_LABEL, GAME_LABEL, MIC_LABEL]);
+        for stem in &audio.tap.stems {
+            let seconds = stem.ring.lock().unwrap().duration_seconds();
+            assert!(seconds > 2.0, "the {} track holds only {seconds:.2}s", stem.label);
         }
     }
 

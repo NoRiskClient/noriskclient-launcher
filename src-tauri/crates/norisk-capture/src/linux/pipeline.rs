@@ -31,7 +31,16 @@ pub struct Shared {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Hook(u32),
-    Screen { kind: Kind, key: String },
+    Screen { kind: Kind, key: String, pid: Option<u32> },
+}
+
+impl Target {
+    pub fn pid(&self) -> Option<u32> {
+        match self {
+            Target::Hook(pid) => Some(*pid),
+            Target::Screen { pid, .. } => *pid,
+        }
+    }
 }
 
 enum Source {
@@ -81,7 +90,7 @@ impl Pipeline {
                 );
                 Source::Hook(shm)
             }
-            Target::Screen { kind, key } => {
+            Target::Screen { kind, key, .. } => {
                 log::info!("Recording the {kind:?} {key} at {}x{}@{}", settings.width, settings.height, settings.fps);
                 Source::Screen(ScreenSource::start(*kind, key.clone(), settings.width, settings.height, failure.clone())?)
             }

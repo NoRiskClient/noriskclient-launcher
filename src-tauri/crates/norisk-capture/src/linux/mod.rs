@@ -1,3 +1,4 @@
+mod app_audio;
 mod audio;
 mod devices;
 mod encoder;
@@ -166,7 +167,7 @@ impl Engine {
             adapter: adapter_name(),
             audio_devices,
             microphones,
-            supports_game_only_audio: false,
+            supports_game_only_audio: true,
             gpu_driver: gpu_driver(),
         }));
 
@@ -199,14 +200,14 @@ impl Engine {
                 let target = if screencast::is_hooked(pid) {
                     Target::Hook(pid)
                 } else {
-                    Target::Screen { kind: Kind::Window, key: screencast::executable_of(pid) }
+                    Target::Screen { kind: Kind::Window, key: screencast::executable_of(pid), pid: Some(pid) }
                 };
                 log::info!("Attaching to process {pid} as {target:?}");
                 self.attach(target);
             }
             LauncherToCapture::AttachScreen { device } => {
                 log::info!("Attaching to screen {device}");
-                self.attach(Target::Screen { kind: Kind::Monitor, key: device });
+                self.attach(Target::Screen { kind: Kind::Monitor, key: device, pid: None });
             }
             LauncherToCapture::DetachWindow => {
                 log::info!("Detaching from the game");
@@ -269,7 +270,7 @@ impl Engine {
             }
             return;
         };
-        let audio_plan = self.config.as_ref().and_then(audio::AudioPlan::from_config);
+        let audio_plan = self.config.as_ref().and_then(|config| audio::AudioPlan::from_config(config, target.pid()));
         if self
             .pipeline
             .as_ref()
