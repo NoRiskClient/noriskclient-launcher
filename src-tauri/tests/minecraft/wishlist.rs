@@ -29,7 +29,7 @@ fn an_unreadable_answer_is_an_error() {
 fn shop_page() -> String {
     format!(
         r#"{{"docs":[
-            {{"id":"{HAT}","name":"Cap","category":"cosmetics","type":"HAT","rarity":"RARE","price":499,"thumbnailUrl":"/api/v1/payback/shop/thumbs/cap.webp"}},
+            {{"id":"{HAT}","name":"Cap","slug":"cap","category":"cosmetics","type":"HAT","rarity":"RARE","price":500,"priceCents":499,"thumbnailUrl":"/api/v1/payback/shop/thumbs/cap.webp"}},
             {{"id":"{WINGS}","name":"Mizu no Yaiba","category":"cosmetics","type":"ACCESSORIES","rarity":"LEGENDARY","price":1299,"thumbnailUrl":"https://cdn.norisk.gg/thumbs/mizu.webp"}}
         ],"totalPages":1}}"#
     )
@@ -78,4 +78,23 @@ fn a_wished_bundle_is_shown_with_all_its_pieces() {
 fn a_wished_cosmetic_is_its_own_single_piece() {
     let cards = WishlistCard::from_shop_page(&shop_page(), &wished(), "https://api.norisk.gg").unwrap();
     assert_eq!(cards[1].pieces, vec![Uuid::parse_str(HAT).unwrap()]);
+}
+
+#[test]
+fn a_wished_item_links_to_its_shop_page() {
+    let cards = WishlistCard::from_shop_page(&shop_page(), &wished(), "https://api.norisk.gg").unwrap();
+    assert_eq!(cards[1].shop_path.as_deref(), Some("/shop/cosmetics/cap"));
+}
+
+#[test]
+fn a_wished_item_without_a_slug_has_no_shop_link() {
+    let cards = WishlistCard::from_shop_page(&shop_page(), &wished(), "https://api.norisk.gg").unwrap();
+    assert_eq!(cards[0].shop_path, None);
+}
+
+#[test]
+fn the_euro_price_is_preferred_and_the_plain_price_is_the_fallback() {
+    let cards = WishlistCard::from_shop_page(&shop_page(), &wished(), "https://api.norisk.gg").unwrap();
+    assert_eq!(cards[1].price_cents, 499);
+    assert_eq!(cards[0].price_cents, 1299);
 }

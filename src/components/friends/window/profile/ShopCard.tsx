@@ -6,7 +6,9 @@ import { MANNEQUIN_SKIN, rarityColor, showcaseFor } from "../../../../lib/cosmet
 import type { WishlistCard } from "../../../../types/player-profile";
 import { useThemeStore } from "../../../../store/useThemeStore";
 import { glassSurface } from "../../../../mobile/glass";
-import { isIos } from "../../../../lib/platform";
+import { isIos, isMobile } from "../../../../lib/platform";
+import { openExternalUrl } from "../../../../services/tauri-service";
+import { websiteUrl } from "../../../../config/legal";
 
 const SHOT_SIZE = 480;
 const REST_POSE = {};
@@ -45,8 +47,15 @@ export function ShopCard({ item }: { item: WishlistCard }) {
   const accent = useThemeStore((state) => state.accentColor.value);
   const { originX, originY, zoom } = shot.showcase;
 
+  const shopUrl = !isMobile && item.shopPath ? websiteUrl(item.shopPath, i18n.language) : null;
+
   return (
-    <article className="themed-radius flex min-w-0 flex-col overflow-hidden" style={glassSurface(accent)}>
+    <article
+      className={`themed-radius flex min-w-0 flex-col overflow-hidden ${shopUrl ? "cursor-pointer transition-transform hover:-translate-y-0.5" : ""}`}
+      style={glassSurface(accent)}
+      onClick={shopUrl ? () => openExternalUrl(shopUrl) : undefined}
+      title={shopUrl ? t("friends.wishlist_open_shop") : undefined}
+    >
       <div
         className="relative aspect-square overflow-hidden"
         style={{
