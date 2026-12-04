@@ -367,6 +367,7 @@ pub struct CaptureError {
 pub enum ErrorCode {
     WindowNotFound,
     EncoderUnavailable,
+    ScreenNotShared,
     GraphicsDevice,
     AudioDevice,
     ClipWrite,

@@ -315,11 +315,11 @@ impl Engine {
             active_encoder: None,
         };
         if let Some(pipeline) = self.pipeline.as_ref() {
-            if let Some(failure) = pipeline.failure() {
+            if let Some((code, failure)) = pipeline.failure() {
                 status.state = CaptureState::Failed;
                 if !self.reported_failure {
                     self.reported_failure = true;
-                    self.emit_error(ErrorCode::EncoderUnavailable, failure, true);
+                    self.emit_error(code, failure, true);
                 }
             } else {
                 let shared = &pipeline.shared;

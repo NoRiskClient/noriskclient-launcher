@@ -14,6 +14,20 @@ use gstreamer::glib::object::Cast as _;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
 use norisk_frameshm::FrameInfo;
+use norisk_ipc::ErrorCode;
+
+pub type Failure = Arc<Mutex<Option<(ErrorCode, String)>>>;
+
+#[derive(Debug)]
+struct NotShared(String);
+
+impl std::fmt::Display for NotShared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NotShared {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -54,7 +68,7 @@ pub struct ScreenSource {
 }
 
 impl ScreenSource {
-    pub fn start(kind: Kind, key: String, width: u32, height: u32, failure: Arc<Mutex<Option<String>>>) -> Result<Self> {
+    pub fn start(kind: Kind, key: String, width: u32, height: u32, failure: Failure) -> Result<Self> {
         let latest = Arc::new(Mutex::new(Latest::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -62,7 +76,8 @@ impl ScreenSource {
             std::thread::Builder::new().name("nrc-screencast".into()).spawn(move || {
                 if let Err(error) = run(kind, &key, width, height, &latest, &stop) {
                     log::error!("Screen recording stopped: {error:#}");
-                    *failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{error:#}"));
+                    let code = if error.is::<NotShared>() { ErrorCode::ScreenNotShared } else { ErrorCode::EncoderUnavailable };
+                    *failure.lock().unwrap_or_else(|e| e.into_inner()) = Some((code, format!("{error:#}")));
                 }
             })?
         };
@@ -157,6 +172,16 @@ fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest
                 .response()
                 .map_err(|error| anyhow!("the screen was not shared: {error}"))?;
             let stream = response.streams().first().ok_or_else(|| anyhow!("the desktop shared no stream"))?;
+            log::info!(
+                "The desktop shared a {:?} at {:?} sized {:?}",
+                stream.source_type(),
+                stream.position(),
+                stream.size()
+            );
+            if stream.source_type() == Some(SourceType::Virtual) {
+                forget_token(&token_key);
+                return Err(anyhow!("the desktop shared a new virtual screen, which shows nothing, so pick a real screen instead"));
+            }
             if let Some(token) = response.restore_token() {
                 save_token(&token_key, token);
             }
@@ -176,7 +201,7 @@ fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest
             log::info!("Stopped waiting for the desktop to share a {}", kind.prefix());
             Ok(())
         }
-        Err(error) => Err(error),
+        Err(error) => Err(anyhow::Error::new(NotShared(format!("{error:#}")))),
     };
     runtime.block_on(async {
         let _ = session.close().await;
@@ -268,6 +293,18 @@ fn load_tokens() -> HashMap<String, String> {
         .and_then(|path| std::fs::read(path).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
+}
+
+fn forget_token(key: &str) {
+    let Some(path) = tokens_path() else {
+        return;
+    };
+    let mut tokens = load_tokens();
+    if tokens.remove(key).is_some() {
+        if let Err(error) = std::fs::write(&path, serde_json::to_vec_pretty(&tokens).unwrap_or_default()) {
+            log::warn!("Could not forget the shared screen: {error}");
+        }
+    }
 }
 
 fn save_token(key: &str, token: &str) {

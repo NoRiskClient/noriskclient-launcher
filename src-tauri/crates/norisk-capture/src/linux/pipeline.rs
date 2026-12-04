@@ -8,7 +8,7 @@ use norisk_frameshm::FrameShm;
 use norisk_ipc::frame_shm_name as shm_name;
 
 use super::audio::{AudioCapture, AudioPlan, AudioTap};
-use super::screencast::{Kind, ScreenSource};
+use super::screencast::{Failure, Kind, ScreenSource};
 use super::encoder::{EncoderSettings, VideoEncoder, TIME_BASE_DEN};
 use super::still::Still;
 use crate::buffer::RingBuffer;
@@ -64,7 +64,7 @@ pub struct Pipeline {
     pub shared: Arc<Shared>,
     pub audio_plan: Option<AudioPlan>,
     pub audio: Option<AudioCapture>,
-    failure: Arc<Mutex<Option<String>>>,
+    failure: Failure,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -119,12 +119,13 @@ impl Pipeline {
         Ok(Self { target, settings, ring, shared, audio_plan, audio, failure, stop, thread: Some(thread) })
     }
 
-    pub fn failure(&self) -> Option<String> {
+    pub fn failure(&self) -> Option<(norisk_ipc::ErrorCode, String)> {
         self.shared
             .failure
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+            .map(|message| (norisk_ipc::ErrorCode::EncoderUnavailable, message))
             .or_else(|| self.failure.lock().unwrap_or_else(|e| e.into_inner()).clone())
     }
 
