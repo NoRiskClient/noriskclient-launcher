@@ -2414,6 +2414,8 @@
   "clips.gallery.unfavourite": "Remove the mark",
   "clips.gallery.favourite_failed": "The mark could not be saved.",
   "clips.gallery.edit": "Edit",
+  "clips.player.no_decoder": "This clip cannot be played here because your system has no H.264 video decoder. Install one with the command for your distribution:",
+  "clips.player.no_decoder_restart": "Restart the launcher afterwards. The clip itself is fine and plays in any other video player.",
   "clips.gallery.rename": "Rename",
   "clips.gallery.vertical": "Vertical for TikTok",
   "clips.gallery.gif": "Save as GIF",

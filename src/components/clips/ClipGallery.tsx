@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { mediaSrc } from "../../utils/media-src";
+import { UnplayableVideoHint, useUnplayableVideo } from "./UnplayableVideoHint";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/buttons/Button";
@@ -607,6 +608,7 @@ function ClipPlayer({
   t: Translate;
 }) {
   const src = useMemo(() => mediaSrc(clip.path), [clip.path]);
+  const { unplayable, onError } = useUnplayableVideo();
 
   const [duration, setDuration] = useState(0);
   const [ratio, setRatio] = useState(16 / 9);
@@ -672,7 +674,7 @@ function ClipPlayer({
     >
       <div className="p-4">
         <div
-          className="mx-auto w-full max-h-[calc(90vh-14rem)] overflow-hidden rounded-lg border border-white/10 bg-black"
+          className="relative mx-auto w-full max-h-[calc(90vh-14rem)] overflow-hidden rounded-lg border border-white/10 bg-black"
           style={{
             aspectRatio: `${ratio}`,
             maxWidth: `calc((90vh - 14rem) * ${ratio})`,
@@ -683,6 +685,7 @@ function ClipPlayer({
             controls
             autoPlay
             playsInline
+            onError={onError}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;
               setDuration(video.duration);
@@ -692,6 +695,7 @@ function ClipPlayer({
             }}
             className="block h-full w-full object-contain"
           />
+          {unplayable && <UnplayableVideoHint />}
         </div>
       </div>
     </Modal>

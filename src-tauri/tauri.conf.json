@@ -252,7 +252,8 @@
           "https://api.iconify.design",
           "https://*.modrinth.com",
           "https://sessionserver.mojang.com",
-          "https://*.norisk.gg"
+          "https://*.norisk.gg",
+          "http://127.0.0.1:*"
         ],
         "img-src": [
           "'self'",
@@ -306,7 +307,8 @@
           "https://asset.localhost",
           "blob:",
           "data:",
-          "https://*.norisk.gg"
+          "https://*.norisk.gg",
+          "http://127.0.0.1:*"
         ]
       },
       "assetProtocol": {
@@ -384,7 +386,8 @@
           "gstreamer1.0-pipewire",
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-plugins-base",
-          "libpulse0"
+          "libpulse0",
+          "gstreamer1.0-libav"
         ],
         "files": {
           "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"
@@ -395,7 +398,9 @@
           "pipewire-gstreamer",
           "gstreamer1-plugins-good",
           "gstreamer1-plugins-base",
-          "pulseaudio-libs"
+          "pulseaudio-libs",
+          "gstreamer1-plugin-openh264",
+          "gstreamer1-plugin-libav"
         ],
         "files": {
           "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"

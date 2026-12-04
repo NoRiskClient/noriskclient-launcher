@@ -2419,6 +2419,8 @@
   "clips.gallery.unfavourite": "Markierung entfernen",
   "clips.gallery.favourite_failed": "Die Markierung konnte nicht gespeichert werden.",
   "clips.gallery.edit": "Bearbeiten",
+  "clips.player.no_decoder": "Dieser Clip kann hier nicht abgespielt werden, weil deinem System ein H.264-Videodecoder fehlt. Installier ihn mit dem Befehl für deine Distribution:",
+  "clips.player.no_decoder_restart": "Starte den Launcher danach neu. Der Clip selbst ist in Ordnung und läuft in jedem anderen Videoplayer.",
   "clips.gallery.rename": "Umbenennen",
   "clips.gallery.vertical": "Hochformat für TikTok",
   "clips.gallery.gif": "Als GIF speichern",

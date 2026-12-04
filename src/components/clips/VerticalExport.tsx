@@ -8,6 +8,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import { exportVertical, samePath } from "../../services/clip-service";
 import { clipFailure, useClipEngineEvents, writeFailed } from "./useClipEngineEvents";
 import { cn } from "../../lib/utils";
+import { UnplayableVideoHint, useUnplayableVideo } from "./UnplayableVideoHint";
 
 const RATIO = 9 / 16;
 
@@ -25,6 +26,7 @@ type Stage =
   | { kind: "failed"; why: string };
 
 export function VerticalExport({ src, path, onClose, onDone, t }: Props) {
+  const { unplayable, onError } = useUnplayableVideo();
   const accentColor = useThemeStore((state) => state.accentColor);
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -140,6 +142,7 @@ export function VerticalExport({ src, path, onClose, onDone, t }: Props) {
             playsInline
             loop
             autoPlay
+            onError={onError}
             onLoadedMetadata={(event) =>
               setSize({
                 width: event.currentTarget.videoWidth,
@@ -148,6 +151,7 @@ export function VerticalExport({ src, path, onClose, onDone, t }: Props) {
             }
             className="max-h-[52vh] w-full object-contain"
           />
+          {unplayable && <UnplayableVideoHint />}
 
           {kept && size && (
             <div className="pointer-events-none absolute inset-0 flex justify-center">

@@ -79,6 +79,7 @@ import {
   ResizeBar,
   EdgeGrip,
 } from "./editor/EditorLayout";
+import { UnplayableVideoHint, useUnplayableVideo } from "./UnplayableVideoHint";
 
 interface LaneTrim {
   stream: number;
@@ -124,6 +125,7 @@ export function ClipTrimmer({
 }: Props) {
   const accentColor = useThemeStore((state) => state.accentColor);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const { unplayable, onError: onUnplayable } = useUnplayableVideo();
   const standbyRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef<HTMLDivElement>(null);
@@ -1023,6 +1025,7 @@ export function ClipTrimmer({
                           <video
                             ref={videoRef}
                             src={src}
+                            onError={onUnplayable}
                             className="block h-full w-full cursor-pointer object-contain"
                             onClick={preview}
                             onLoadedMetadata={(event) => {
@@ -1054,6 +1057,8 @@ export function ClipTrimmer({
                           )}
 
                           <BlankCover live={live} blanked={blanked} />
+
+                          {unplayable && <UnplayableVideoHint />}
 
                           {guide && (
                             <div
