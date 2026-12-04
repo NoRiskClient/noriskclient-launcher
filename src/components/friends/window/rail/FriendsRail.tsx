@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { FriendsFriendUser } from "../../../../store/friends-store";
-import { AdCaption, AdFrame, FRIENDS_AD_SLOT, useAdSize } from "../../../ads/AdCard";
+import { AdPanel, FRIENDS_AD_SLOT, useAdSize } from "../../../ads/AdCard";
 import { isOnlineState } from "../status";
 import { ProfileSection } from "./ProfileSection";
 import { ServerCard, useServerPing } from "./ServerCard";
@@ -27,12 +27,7 @@ export function FriendsRail({ friend }: { friend: FriendsFriendUser }) {
         )}
         {profile && <ProfileSection profile={profile} />}
       </div>
-      {ad && (
-        <div className="shrink-0 space-y-2 px-3 pb-3">
-          <AdFrame slot={FRIENDS_AD_SLOT} size={ad} />
-          <AdCaption />
-        </div>
-      )}
+      <AdPanel slot={FRIENDS_AD_SLOT} className="mx-3 mb-3" />
     </aside>
   );
 }

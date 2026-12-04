@@ -1,20 +1,21 @@
-use crate::ads::policy::{AdSize, ConsentAction, ConsentMode};
+use crate::ads::policy::{self, AdSize, ConsentAction, ConsentMode, SlotId};
 use crate::ads::{self, AdRect};
 use crate::error::{AppError, CommandError};
 use std::collections::BTreeMap;
 use tauri::AppHandle;
 
 #[tauri::command]
-pub async fn ads_refresh(app: AppHandle) -> Result<BTreeMap<String, AdSize>, CommandError> {
-    Ok(ads::configure(&app).await)
+pub async fn ads_refresh(app: AppHandle, plus_sees_ads: bool) -> Result<BTreeMap<String, AdSize>, CommandError> {
+    Ok(ads::configure(&app, plus_sees_ads).await)
 }
 
-fn from_host(window: &tauri::Window, slot: &str) -> bool {
-    let hosted = crate::ads::policy::slot_window(slot) == window.label();
-    if !hosted {
-        log::warn!("[Ads] Ignored slot {} reported by window {}", slot, window.label());
+fn hosted_slot(window: &tauri::Window, slot: String) -> Option<SlotId> {
+    let label = window.label();
+    if !policy::hosts_slot(label, &slot) {
+        log::warn!("[Ads] Ignored slot {} reported by window {}", slot, label);
+        return None;
     }
-    hosted
+    Some(SlotId { slot, window: label.to_string() })
 }
 
 #[tauri::command]
@@ -24,7 +25,7 @@ pub async fn ads_set_bounds(
     slot: String,
     rect: AdRect,
 ) -> Result<(), CommandError> {
-    if from_host(&window, &slot) {
+    if let Some(slot) = hosted_slot(&window, slot) {
         ads::set_slot(&app, slot, rect).await;
     }
     Ok(())
@@ -32,7 +33,7 @@ pub async fn ads_set_bounds(
 
 #[tauri::command]
 pub async fn ads_cover(app: AppHandle, window: tauri::Window, slot: String) -> Result<(), CommandError> {
-    if from_host(&window, &slot) {
+    if let Some(slot) = hosted_slot(&window, slot) {
         ads::cover_slot(&app, &slot).await;
     }
     Ok(())
@@ -40,7 +41,7 @@ pub async fn ads_cover(app: AppHandle, window: tauri::Window, slot: String) -> R
 
 #[tauri::command]
 pub async fn ads_hide(app: AppHandle, window: tauri::Window, slot: String) -> Result<(), CommandError> {
-    if from_host(&window, &slot) {
+    if let Some(slot) = hosted_slot(&window, slot) {
         ads::clear_slot(&app, &slot).await;
     }
     Ok(())

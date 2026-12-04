@@ -12,6 +12,7 @@ import {
   getLauncherUsedSince,
   refreshAds,
   showAdConsent,
+  AD_SLOTS,
   MAIN_AD_SLOT,
   answerAdConsent,
   type AdConsentAnswer,
@@ -22,6 +23,7 @@ import { onFeatureFlagsUpdated } from "../services/feature-flags-service";
 import { log } from "../utils/logging-utils";
 import { isIos } from "../lib/platform";
 import { readStored, writeStored } from "../utils/local-storage";
+import { dropEnded, nextResume, pauseSlots, readPauses, resumeAll, resumeSlot, type AdPauses } from "../lib/ads-pause";
 import {
   acceptAds,
   declineAds,
@@ -56,6 +58,8 @@ function countLauncherStart(): number {
 }
 
 const PAUSE_KEY = "nrc.ads.pausedUntil";
+const PLUS_SEES_ADS_KEY = "nrc.ads.plusSeesAds";
+const readPlusSeesAds = () => readStored(PLUS_SEES_ADS_KEY, (raw) => raw === "1", false);
 const SLOTS_KEY = "nrc.ads.lastSlots";
 
 const readLastSlots = (): Record<string, AdSize> =>
@@ -71,17 +75,10 @@ const readLastSlots = (): Record<string, AdSize> =>
 const writeLastSlots = (slots: Record<string, AdSize>) =>
   writeStored(SLOTS_KEY, Object.keys(slots).length > 0 ? JSON.stringify(slots) : null);
 
-const readPausedUntil = () =>
-  readStored(
-    PAUSE_KEY,
-    (raw) => {
-      const value = Number(raw);
-      return value > Date.now() ? value : null;
-    },
-    null,
-  );
+const readStoredPauses = () => readStored(PAUSE_KEY, (raw) => readPauses(raw, Date.now(), AD_SLOTS), {});
 
-const writePausedUntil = (value: number | null) => writeStored(PAUSE_KEY, value ? String(value) : null);
+const writePauses = (pauses: AdPauses) =>
+  writeStored(PAUSE_KEY, Object.keys(pauses).length > 0 ? JSON.stringify(pauses) : null);
 
 const lastSlots = readLastSlots();
 
@@ -93,7 +90,11 @@ const PROMPT_GRACE_MS = 3_000;
 interface LauncherAdsState {
   active: boolean;
   synced: boolean;
-  pausedUntil: number | null;
+  pauses: AdPauses;
+  plusSeesAds: boolean;
+  noriskPlus: boolean;
+  setPlusSeesAds: (on: boolean) => void;
+  resumeSlot: (slot: string) => void;
   record: AdsChoiceRecord | null;
   launcherStarts: number;
   startsChecked: boolean;
@@ -105,7 +106,7 @@ interface LauncherAdsState {
   optInStep: AdOptInStep | null;
   setOptInStep: (step: AdOptInStep | null) => void;
   answerConsentWhenAsked: (answer: AdConsentAnswer) => void;
-  pause: (until: number) => void;
+  pause: (slots: readonly string[], until: number) => void;
   resume: () => void;
   slots: Record<string, AdSize>;
   consent: AdConsentMode;
@@ -116,7 +117,15 @@ interface LauncherAdsState {
 export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
   active: !isIos && Object.keys(lastSlots).length > 0,
   synced: false,
-  pausedUntil: readPausedUntil(),
+  pauses: readStoredPauses(),
+  noriskPlus: false,
+  plusSeesAds: readPlusSeesAds(),
+  setPlusSeesAds: (plusSeesAds) => {
+    writeStored(PLUS_SEES_ADS_KEY, plusSeesAds ? "1" : null);
+    set({ plusSeesAds });
+    void get().refresh();
+  },
+  resumeSlot: (slot) => applyPauses(resumeSlot(get().pauses, slot)),
   record: null,
   launcherStarts: countLauncherStart(),
   startsChecked: false,
@@ -166,26 +175,22 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
     pendingConsentTimer = setTimeout(() => set({ pendingConsent: null }), PENDING_CONSENT_MS);
     void settleStoredConsent();
   },
-  pause: (until) => {
-    writePausedUntil(until);
-    set({ pausedUntil: until });
-    scheduleResume(until);
+  pause: (slots, until) => {
+    applyPauses(pauseSlots(get().pauses, slots, until));
   },
   resume: () => {
-    writePausedUntil(null);
-    clearTimeout(resumeTimer);
-    set({ pausedUntil: null });
+    applyPauses(resumeAll());
   },
   slots: lastSlots,
   consent: "closed",
   refresh: async () => {
     if (isIos) return;
     try {
-      const slots = await refreshAds();
+      const slots = await refreshAds(readPlusSeesAds());
       const active = Object.keys(slots).length > 0;
-      const consent = active ? (await getAdStatus()).consent : "closed";
+      const status = await getAdStatus();
       writeLastSlots(slots);
-      set({ active, slots, consent, synced: true });
+      set({ active, slots, consent: active ? status.consent : "closed", noriskPlus: status.noriskPlus === true, synced: true });
     } catch (error) {
       log("error", `Failed to update launcher ads: ${error}`);
       writeLastSlots({});
@@ -197,13 +202,23 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
   },
 }));
 
-function scheduleResume(until: number) {
+function showPauses(pauses: AdPauses) {
+  useLauncherAdsStore.setState({ pauses });
   clearTimeout(resumeTimer);
-  resumeTimer = setTimeout(() => useLauncherAdsStore.getState().resume(), Math.min(until - Date.now(), 2_147_483_647));
+  const next = nextResume(pauses, Date.now());
+  if (next === null) return;
+  resumeTimer = setTimeout(
+    () => showPauses(dropEnded(useLauncherAdsStore.getState().pauses, Date.now())),
+    Math.min(next - Date.now(), 2_147_483_647),
+  );
 }
 
-const initialPause = useLauncherAdsStore.getState().pausedUntil;
-if (initialPause) scheduleResume(initialPause);
+function applyPauses(pauses: AdPauses) {
+  writePauses(pauses);
+  showPauses(pauses);
+}
+
+showPauses(useLauncherAdsStore.getState().pauses);
 
 function applyRecord(record: AdsChoiceRecord | null) {
   useLauncherAdsStore.setState({ record, choiceLoaded: true });
@@ -239,17 +254,16 @@ getLauncherUsedSince()
 
 void onFeatureFlagsUpdated(() => useLauncherAdsStore.getState().refresh());
 
+const syncStoredPauses = () => showPauses(readStoredPauses());
+
 window.addEventListener("storage", (event) => {
-  if (event.key !== PAUSE_KEY) return;
-  const pausedUntil = readPausedUntil();
-  if (pausedUntil) {
-    useLauncherAdsStore.setState({ pausedUntil });
-    scheduleResume(pausedUntil);
-  } else {
-    clearTimeout(resumeTimer);
-    useLauncherAdsStore.setState({ pausedUntil: null });
+  if (event.key === PAUSE_KEY) syncStoredPauses();
+  if (event.key === PLUS_SEES_ADS_KEY) {
+    useLauncherAdsStore.setState({ plusSeesAds: event.newValue === "1" });
+    void useLauncherAdsStore.getState().refresh();
   }
 });
+window.addEventListener("focus", syncStoredPauses);
 async function settleStoredConsent() {
   const { pendingConsent, consent } = useLauncherAdsStore.getState();
   if (!pendingConsent || pendingConsent === "customize" || consent === "prompt") return;

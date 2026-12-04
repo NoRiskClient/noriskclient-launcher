@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 pub use policy::AdRect;
 use policy::{
     AdSize, AdsConfig, ClickGate, ConsentAction, ConsentMode, ADS_FLAG, ADS_WEBVIEW_LABEL,
-    CONSENT_SLOT, FRIENDS_WINDOW, MAIN_WINDOW,
+    SlotId, CONSENT_SLOT, MAIN_WINDOW,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,7 +41,7 @@ enum Plan {
         load: bool,
         from_hidden: bool,
         offscreen: bool,
-        host: &'static str,
+        host: String,
     },
 }
 
@@ -53,16 +53,16 @@ struct WindowState {
     focused: bool,
 }
 
-type Windows = BTreeMap<&'static str, WindowState>;
+type Windows = BTreeMap<String, WindowState>;
 
 #[derive(Default)]
 struct Ads {
     config: Option<AdsConfig>,
     norisk_plus: Option<bool>,
-    slots: BTreeMap<String, AdRect>,
-    covered: BTreeSet<String>,
+    slots: BTreeMap<SlotId, AdRect>,
+    covered: BTreeSet<SlotId>,
     windows: Windows,
-    active_slot: Option<String>,
+    active_slot: Option<SlotId>,
     loaded_url: Option<Url>,
     page_ready: bool,
     last_load: Option<Instant>,
@@ -76,6 +76,7 @@ struct Ads {
     dialog_loading: bool,
     personalized: Option<bool>,
     hidden: bool,
+    plus_sees_ads: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,26 +84,26 @@ struct Ads {
 pub struct AdsStatus {
     pub personalized: Option<bool>,
     pub consent: ConsentMode,
+    pub norisk_plus: Option<bool>,
 }
 
 impl Ads {
     fn active(&self) -> bool {
-        policy::shows_ads(self.config.as_ref(), self.norisk_plus, std::env::consts::OS)
+        policy::shows_ads(self.config.as_ref(), self.norisk_plus, self.plus_sees_ads, std::env::consts::OS)
     }
 
     fn window(&self, label: &str) -> WindowState {
         self.windows.get(label).copied().unwrap_or_default()
     }
 
-    fn choose(&self, windows: &Windows) -> Option<String> {
-        let on_screen = |slot: &&str| {
-            windows
-                .get(policy::slot_window(slot))
-                .is_some_and(|window| window.visible)
-        };
-        let candidates: Vec<&str> = self.slots.keys().map(String::as_str).filter(on_screen).collect();
-        let focused = windows.iter().find(|(_, window)| window.focused).map(|(label, _)| *label);
-        policy::pick_slot(&candidates, focused, self.active_slot.as_deref()).map(str::to_string)
+    fn choose(&self, windows: &Windows) -> Option<SlotId> {
+        let candidates: Vec<&SlotId> = self
+            .slots
+            .keys()
+            .filter(|slot| windows.get(&slot.window).is_some_and(|window| window.visible))
+            .collect();
+        let focused = windows.iter().find(|(_, window)| window.focused).map(|(label, _)| label.as_str());
+        policy::pick_slot(&candidates, focused, self.active_slot.as_ref()).cloned()
     }
 
     fn pick(&mut self) -> bool {
@@ -110,20 +111,20 @@ impl Ads {
         std::mem::replace(&mut self.active_slot, picked) != self.active_slot
     }
 
-    fn host(&self) -> &'static str {
-        if self.consent == ConsentMode::Dialog {
-            return MAIN_WINDOW;
+    fn host(&self) -> &str {
+        match &self.active_slot {
+            Some(slot) if self.consent != ConsentMode::Dialog => &slot.window,
+            _ => MAIN_WINDOW,
         }
-        self.active_slot.as_deref().map(policy::slot_window).unwrap_or(MAIN_WINDOW)
     }
 
-    fn probe(&self, windows: &Windows) -> Option<(&'static str, AdRect)> {
+    fn probe(&self, windows: &Windows) -> Option<(String, AdRect)> {
         if self.consent == ConsentMode::Dialog {
-            return Some((MAIN_WINDOW, consent_spot(windows)?));
+            return Some((MAIN_WINDOW.to_string(), consent_spot(windows)?));
         }
         let slot = self.choose(windows)?;
         let rect = *self.slots.get(&slot)?;
-        Some((policy::slot_window(&slot), rect))
+        Some((slot.window, rect))
     }
 
     fn slot_covered(&self) -> bool {
@@ -138,9 +139,9 @@ impl Ads {
             let rect = consent_spot(&self.windows)?;
             return config.ad_url(CONSENT_SLOT).map(|url| (url, rect));
         }
-        let name = self.active_slot.as_ref()?;
-        let rect = self.slots.get(name)?;
-        config.ad_url(name).map(|url| (url, *rect))
+        let slot = self.active_slot.as_ref()?;
+        let rect = self.slots.get(slot)?;
+        config.ad_url(&slot.slot).map(|url| (url, *rect))
     }
 
     fn plan(&mut self, now: Instant) -> Plan {
@@ -171,7 +172,7 @@ impl Ads {
             self.pending_consent = false;
             return Plan::Hide;
         };
-        let host = self.host();
+        let host = self.host().to_string();
         if self.loaded_url.as_ref() == Some(&url) && !self.fresh_load {
             return Plan::Show { url, rect, load: false, from_hidden: false, offscreen: self.dialog_loading, host };
         }
@@ -216,8 +217,8 @@ impl Ads {
 
     fn forget_slots_of(&mut self, window: &str) -> bool {
         let before = self.slots.len();
-        self.slots.retain(|slot, _| policy::slot_window(slot) != window);
-        self.covered.retain(|slot| policy::slot_window(slot) != window);
+        self.slots.retain(|slot, _| slot.window != window);
+        self.covered.retain(|slot| slot.window != window);
         self.slots.len() != before
     }
 }
@@ -230,6 +231,19 @@ fn consent_spot(windows: &Windows) -> Option<AdRect> {
 static ADS: Lazy<Mutex<Ads>> = Lazy::new(Mutex::default);
 static APPLY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static WATCHING: AtomicBool = AtomicBool::new(false);
+static EXITING: AtomicBool = AtomicBool::new(false);
+
+pub fn shut_down<R: Runtime>(app: &AppHandle<R>) {
+    if EXITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    ads().unload();
+    if let Some(webview) = app.get_webview(ADS_WEBVIEW_LABEL) {
+        if let Err(e) = webview.close() {
+            log::warn!("[Ads] Could not close the ad view on exit: {}", e);
+        }
+    }
+}
 
 fn ads() -> MutexGuard<'static, Ads> {
     ADS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -262,16 +276,14 @@ async fn own_norisk_plus() -> Option<bool> {
 }
 
 fn window_states<R: Runtime>(app: &AppHandle<R>) -> Windows {
-    [MAIN_WINDOW, FRIENDS_WINDOW]
+    app.windows()
         .into_iter()
-        .map(|label| (label, window_state(app, label)))
+        .filter(|(label, _)| policy::is_ad_host(label))
+        .map(|(label, window)| (label, window_state(&window)))
         .collect()
 }
 
-fn window_state<R: Runtime>(app: &AppHandle<R>, label: &str) -> WindowState {
-    let Some(window) = app.get_window(label) else {
-        return WindowState::default();
-    };
+fn window_state<R: Runtime>(window: &tauri::Window<R>) -> WindowState {
     let visible = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true);
     let focused = window.is_focused().unwrap_or(false);
     let size = window
@@ -308,11 +320,9 @@ fn ad_occluded<R: Runtime>(_app: &AppHandle<R>, _label: &str, _rect: AdRect) -> 
     false
 }
 
-pub async fn configure<R: Runtime>(app: &AppHandle<R>) -> BTreeMap<String, AdSize> {
-    let config = crate::feature_flags::current()
-        .await
-        .value_as(ADS_FLAG)
-        .and_then(AdsConfig::from_flag);
+pub async fn configure<R: Runtime>(app: &AppHandle<R>, plus_sees_ads: bool) -> BTreeMap<String, AdSize> {
+    let switch = crate::feature_flags::current().await.value_as::<policy::AdsSwitch>(ADS_FLAG);
+    let config = policy::ads_config(switch);
     let norisk_plus = match config {
         Some(_) => own_norisk_plus().await,
         None => None,
@@ -326,6 +336,7 @@ pub async fn configure<R: Runtime>(app: &AppHandle<R>) -> BTreeMap<String, AdSiz
         }
         state.config = config;
         state.norisk_plus = norisk_plus;
+        state.plus_sees_ads = plus_sees_ads;
         state.windows = windows;
         let active = state.active();
         let slots = match (&state.config, active) {
@@ -346,8 +357,8 @@ pub async fn configure<R: Runtime>(app: &AppHandle<R>) -> BTreeMap<String, AdSiz
     slots
 }
 
-pub async fn set_slot<R: Runtime>(app: &AppHandle<R>, slot: String, rect: AdRect) {
-    if !policy::AD_SLOTS.contains(&slot.as_str()) || !is_sane(&rect) {
+pub async fn set_slot<R: Runtime>(app: &AppHandle<R>, slot: SlotId, rect: AdRect) {
+    if !policy::hosts_slot(&slot.window, &slot.slot) || !is_sane(&rect) {
         return;
     }
     let changed = {
@@ -361,17 +372,17 @@ pub async fn set_slot<R: Runtime>(app: &AppHandle<R>, slot: String, rect: AdRect
     }
 }
 
-pub async fn cover_slot<R: Runtime>(app: &AppHandle<R>, slot: &str) {
+pub async fn cover_slot<R: Runtime>(app: &AppHandle<R>, slot: &SlotId) {
     let changed = {
         let mut state = ads();
-        state.slots.contains_key(slot) && state.covered.insert(slot.to_string())
+        state.slots.contains_key(slot) && state.covered.insert(slot.clone())
     };
     if changed {
         apply(app).await;
     }
 }
 
-pub async fn clear_slot<R: Runtime>(app: &AppHandle<R>, slot: &str) {
+pub async fn clear_slot<R: Runtime>(app: &AppHandle<R>, slot: &SlotId) {
     let changed = {
         let mut state = ads();
         state.covered.remove(slot);
@@ -393,7 +404,7 @@ pub fn host_page_reloaded<R: Runtime>(app: &AppHandle<R>, window: &str) {
 }
 
 pub fn host_closing<R: Runtime>(app: &AppHandle<R>, window: &str) {
-    if window != FRIENDS_WINDOW {
+    if EXITING.load(Ordering::SeqCst) || window == MAIN_WINDOW || !policy::is_ad_host(window) {
         return;
     }
     let had_slots = {
@@ -500,6 +511,7 @@ pub fn status() -> AdsStatus {
     AdsStatus {
         personalized: state.personalized,
         consent: state.consent,
+        norisk_plus: state.norisk_plus,
     }
 }
 
@@ -570,6 +582,9 @@ fn apply_later<R: Runtime>(app: &AppHandle<R>) {
 
 async fn apply<R: Runtime>(app: &AppHandle<R>) {
     let _serial = APPLY.lock().await;
+    if EXITING.load(Ordering::SeqCst) {
+        return;
+    }
     let plan = ads().plan(Instant::now());
     execute(app, plan);
 }
@@ -580,13 +595,13 @@ fn watch_window<R: Runtime>(app: AppHandle<R>) {
     }
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(WINDOW_POLL);
-        loop {
+        while !EXITING.load(Ordering::SeqCst) {
             ticker.tick().await;
             let mut windows = window_states(&app);
             let probe = ads().probe(&windows);
             if let Some((host, rect)) = probe {
-                if let Some(window) = windows.get_mut(host) {
-                    window.occluded = window.visible && ad_occluded(&app, host, rect);
+                if let Some(window) = windows.get_mut(&host) {
+                    window.occluded = window.visible && ad_occluded(&app, &host, rect);
                 }
             }
             let due = ads().needs_apply(windows, Instant::now());

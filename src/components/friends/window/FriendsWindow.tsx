@@ -9,18 +9,23 @@ import { ChatView } from "./chat/ChatView";
 import { FriendsPanel, FriendsUnavailable, useFriendsRefresh, useFriendsUnavailableReason } from "./FriendsPanel";
 import { useRailFits } from "./rail/useRailFits";
 import { useLauncherAdsStore } from "../../../store/launcher-ads-store";
+import { AdPanel, CHAT_AD_SLOT, useAdSize } from "../../ads/AdCard";
 import { BackgroundEffect } from "../../effects/BackgroundEffect";
 import { useBackgroundEffectStore } from "../../../store/background-effect-store";
 import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
 import "./friends-window.css";
 
+const CHAT_RAIL_MIN_WINDOW_WIDTH = 700;
+const CHAT_RAIL_CHROME_HEIGHT = 110;
 const SYNCED_STORES = [useThemeStore, useBackgroundEffectStore, useQualitySettingsStore];
 
 export function FriendsWindow() {
   const hasLoadedFriends = useFriendsStore((s) => s.hasLoadedFriends);
   const searchRef = useRef<HTMLInputElement>(null);
   const railFits = useRailFits();
+  const chatAd = useAdSize(CHAT_AD_SLOT);
+  const chatRailFits = useRailFits(CHAT_RAIL_MIN_WINDOW_WIDTH, (chatAd?.height ?? 0) + CHAT_RAIL_CHROME_HEIGHT);
   const popoutFriend = useFriendsStore((s) =>
     POPOUT_CHAT_UUID ? s.friends.find((f) => f.uuid.toLowerCase() === POPOUT_CHAT_UUID.toLowerCase()) ?? null : null,
   );
@@ -33,7 +38,7 @@ export function FriendsWindow() {
     theme.applyBorderRadiusToDOM();
     useFontStore.getState().applyFontToDOM();
     void useMinecraftAuthStore.getState().initializeAccounts();
-    if (!POPOUT_CHAT_UUID) void useLauncherAdsStore.getState().refresh();
+    void useLauncherAdsStore.getState().refresh();
 
     const onStorage = (e: StorageEvent) => {
       const store = SYNCED_STORES.find((s) => s.persist.getOptions().name === e.key);
@@ -82,6 +87,11 @@ export function FriendsWindow() {
       ) : POPOUT_CHAT_UUID ? (
         <div className="relative z-10 flex min-h-0 flex-1">
           {popoutFriend && <ChatView key={popoutFriend.uuid} friend={popoutFriend} />}
+          {chatAd && chatRailFits && (
+            <aside className="fw-pane fw-line-l shrink-0 p-3">
+              <AdPanel slot={CHAT_AD_SLOT} />
+            </aside>
+          )}
         </div>
       ) : (
         <FriendsPanel

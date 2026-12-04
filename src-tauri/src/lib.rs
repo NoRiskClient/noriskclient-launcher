@@ -1137,6 +1137,10 @@ pub fn run() {
         .run(
             #[allow(unused_variables)]
             |app_handle, event| {
+                #[cfg(desktop)]
+                if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+                    ads::shut_down(app_handle);
+                }
                 if matches!(event, tauri::RunEvent::Exit) {
                     utils::screen_time::report_before_exit();
                     #[cfg(desktop)]

@@ -11,6 +11,8 @@ import { useProcessEvents, useProcessLogs } from "../../hooks/useProcessEvents";
 import { useProcessLogCursor } from "../../hooks/useProcessLogCursor";
 import { useProcessStore } from "../../store/useProcessStore";
 import type { ProcessMetadata } from "../../types/processState";
+import { useLauncherAdsStore } from "../../store/launcher-ads-store";
+import { AdPanel, LOG_AD_SLOT } from "../ads/AdCard";
 
 interface MinecraftLogWindowProps {
   crashedProcess?: ProcessMetadata;
@@ -47,6 +49,7 @@ export function MinecraftLogWindow({ crashedProcess }: MinecraftLogWindowProps) 
     themeStore.applyBorderRadiusToDOM();
     useFontStore.getState().applyFontToDOM();
     useMinecraftAuthStore.getState().initializeAccounts();
+    void useLauncherAdsStore.getState().refresh();
   }, []);
 
   useEffect(() => {
@@ -142,11 +145,14 @@ export function MinecraftLogWindow({ crashedProcess }: MinecraftLogWindowProps) 
           )}
         </div>
 
-        <div className="flex-[3] min-w-[280px] max-w-[350px]">
-          <InstanceSidebar
-            selectedInstanceId={selectedInstanceId || undefined}
-            onSelectInstance={handleSelectInstance}
-          />
+        <div className="flex-[3] min-w-[280px] max-w-[350px] flex flex-col gap-3">
+          <div className="min-h-0 flex-1">
+            <InstanceSidebar
+              selectedInstanceId={selectedInstanceId || undefined}
+              onSelectInstance={handleSelectInstance}
+            />
+          </div>
+          <AdPanel slot={LOG_AD_SLOT} className="self-center" />
         </div>
       </div>
     </div>

@@ -9,28 +9,44 @@ pub const ADS_WEBVIEW_LABEL: &str = "ads";
 pub fn is_ad_webview(label: &str) -> bool {
     label == ADS_WEBVIEW_LABEL
 }
-pub const AD_SLOTS: &[&str] = &["play-news", FRIENDS_AD_SLOT];
-
+pub const MAIN_AD_SLOT: &str = "play-news";
 pub const FRIENDS_AD_SLOT: &str = "friends-rail";
+pub const LOG_AD_SLOT: &str = "log-rail";
+pub const CHAT_AD_SLOT: &str = "chat-rail";
+pub const AD_SLOTS: &[&str] = &[MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT, CHAT_AD_SLOT];
 
 pub const MAIN_WINDOW: &str = crate::utils::main_window::LABEL;
 pub const FRIENDS_WINDOW: &str = crate::utils::friends_window::LABEL;
+pub const LOG_WINDOW: &str = crate::commands::process_command::MINECRAFT_LOG_WINDOW;
+pub const CHAT_WINDOW_PREFIX: &str = crate::utils::friends_window::CHAT_LABEL_PREFIX;
 
-pub fn slot_window(slot: &str) -> &'static str {
-    if slot == FRIENDS_AD_SLOT {
-        FRIENDS_WINDOW
-    } else {
-        MAIN_WINDOW
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SlotId {
+    pub slot: String,
+    pub window: String,
+}
+
+pub fn hosts_slot(window: &str, slot: &str) -> bool {
+    match slot {
+        MAIN_AD_SLOT => window == MAIN_WINDOW,
+        FRIENDS_AD_SLOT => window == FRIENDS_WINDOW,
+        LOG_AD_SLOT => window == LOG_WINDOW,
+        CHAT_AD_SLOT => window.strip_prefix(CHAT_WINDOW_PREFIX).is_some_and(|rest| !rest.is_empty()),
+        _ => false,
     }
 }
 
+pub fn is_ad_host(window: &str) -> bool {
+    AD_SLOTS.iter().any(|slot| hosts_slot(window, slot))
+}
+
 pub fn pick_slot<'a>(
-    candidates: &[&'a str],
+    candidates: &[&'a SlotId],
     focused_window: Option<&str>,
-    current: Option<&str>,
-) -> Option<&'a str> {
+    current: Option<&SlotId>,
+) -> Option<&'a SlotId> {
     if let Some(focused) = focused_window {
-        if let Some(slot) = candidates.iter().find(|slot| slot_window(slot) == focused) {
+        if let Some(slot) = candidates.iter().find(|slot| slot.window == focused) {
             return Some(slot);
         }
     }
@@ -39,7 +55,7 @@ pub fn pick_slot<'a>(
     }
     candidates
         .iter()
-        .find(|slot| slot_window(slot) == MAIN_WINDOW)
+        .find(|slot| slot.window == MAIN_WINDOW)
         .or_else(|| candidates.first())
         .copied()
 }
@@ -49,7 +65,6 @@ pub fn same_ad_size(a: &Url, b: &Url) -> bool {
     size(a).is_some() && size(a) == size(b)
 }
 pub const CONSENT_SLOT: &str = "consent";
-pub const ALLOWED_AD_SIZES: &[&str] = &["300x250", "300x600", "728x90", "320x50"];
 pub const ALLOWED_AD_HOSTS: &[&str] = &["ads.norisk.gg"];
 pub const CLICK_WINDOW: Duration = Duration::from_millis(3000);
 pub const OPEN_INTERVAL: Duration = Duration::from_secs(2);
@@ -60,7 +75,6 @@ pub const ADS_USER_AGENT: &str = concat!(
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 NoRiskClient/",
     env!("CARGO_PKG_VERSION")
 );
-const MAX_PLACEMENT_LEN: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct AdSize {
@@ -68,18 +82,6 @@ pub struct AdSize {
     pub height: u32,
 }
 
-impl AdSize {
-    fn parse(value: &str) -> Option<Self> {
-        if !ALLOWED_AD_SIZES.contains(&value) {
-            return None;
-        }
-        let (width, height) = value.split_once('x')?;
-        Some(Self {
-            width: width.parse().ok()?,
-            height: height.parse().ok()?,
-        })
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdSlot {
@@ -91,54 +93,38 @@ pub struct AdSlot {
 pub struct AdsConfig {
     pub page_url: Url,
     pub slots: BTreeMap<String, AdSlot>,
-    pub dev: bool,
-    pub plus_sees_ads: bool,
 }
 
 #[derive(Deserialize)]
-struct RawAdSlot {
-    #[serde(default)]
+pub struct AdsSwitch {
+    #[serde(default = "switched_on")]
     enabled: bool,
-    placement: String,
-    size: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RawAdsConfig {
-    page_url: String,
-    #[serde(default)]
-    slots: BTreeMap<String, RawAdSlot>,
-    #[serde(default)]
-    dev: bool,
-    #[serde(default)]
-    plus_sees_ads: bool,
+fn switched_on() -> bool {
+    true
+}
+
+pub fn ads_config(switch: Option<AdsSwitch>) -> Option<AdsConfig> {
+    switch.is_none_or(|switch| switch.enabled).then(builtin_config)
+}
+
+pub fn builtin_config() -> AdsConfig {
+    const RECTANGLE: AdSize = AdSize { width: 300, height: 250 };
+    const HALF_PAGE: AdSize = AdSize { width: 300, height: 600 };
+    let slot = |placement: &str, size| AdSlot { placement: placement.to_string(), size };
+    AdsConfig {
+        page_url: Url::parse("https://ads.norisk.gg/launcher.html").expect("built-in ad page is a valid url"),
+        slots: BTreeMap::from([
+            (MAIN_AD_SLOT.to_string(), slot("right-rail-1", RECTANGLE)),
+            (FRIENDS_AD_SLOT.to_string(), slot("right-rail-1", RECTANGLE)),
+            (LOG_AD_SLOT.to_string(), slot("left-rail-1", RECTANGLE)),
+            (CHAT_AD_SLOT.to_string(), slot("left-rail-2", HALF_PAGE)),
+        ]),
+    }
 }
 
 impl AdsConfig {
-    pub fn from_flag(raw: RawAdsConfig) -> Option<Self> {
-        let page_url = Url::parse(&raw.page_url).ok().filter(is_ad_origin)?;
-        let slots: BTreeMap<String, AdSlot> = raw
-            .slots
-            .into_iter()
-            .filter(|(name, slot)| slot.enabled && AD_SLOTS.contains(&name.as_str()))
-            .filter_map(|(name, slot)| {
-                let size = AdSize::parse(&slot.size)?;
-                let placement = Some(slot.placement).filter(|p| is_valid_placement(p))?;
-                Some((name, AdSlot { placement, size }))
-            })
-            .collect();
-        if slots.is_empty() {
-            return None;
-        }
-        Some(Self {
-            page_url,
-            slots,
-            dev: raw.dev,
-            plus_sees_ads: raw.plus_sees_ads,
-        })
-    }
-
     pub fn sizes(&self) -> BTreeMap<String, AdSize> {
         self.slots
             .iter()
@@ -160,19 +146,9 @@ impl AdsConfig {
                 .clear()
                 .append_pair("placement", &slot.placement)
                 .append_pair("size", &format!("{}x{}", slot.size.width, slot.size.height));
-            if self.dev {
-                query.append_pair("dev", "1");
-            }
         }
         Some(url)
     }
-}
-
-fn is_valid_placement(placement: &str) -> bool {
-    (1..=MAX_PLACEMENT_LEN).contains(&placement.len())
-        && placement
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 pub fn is_ad_origin(url: &Url) -> bool {
@@ -185,8 +161,8 @@ pub fn is_ad_origin(url: &Url) -> bool {
             .is_some_and(|host| ALLOWED_AD_HOSTS.contains(&host))
 }
 
-pub fn shows_ads(config: Option<&AdsConfig>, norisk_plus: Option<bool>, os: &str) -> bool {
-    config.is_some_and(|config| config.plus_sees_ads || norisk_plus == Some(false))
+pub fn shows_ads(config: Option<&AdsConfig>, norisk_plus: Option<bool>, plus_sees_ads: bool, os: &str) -> bool {
+    config.is_some() && (plus_sees_ads || norisk_plus == Some(false))
         && os == "windows"
 }
 

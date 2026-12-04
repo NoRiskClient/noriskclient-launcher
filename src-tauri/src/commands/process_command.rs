@@ -180,13 +180,15 @@ pub async fn set_discord_state(
     Ok(())
 }
 
+pub const MINECRAFT_LOG_WINDOW: &str = "minecraft_log_window";
+
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn open_minecraft_log_window<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     crashed_process: Option<String>, // JSON-encoded ProcessMetadata for crashed process
 ) -> Result<(), CommandError> {
-    let window_label = "minecraft_log_window";
+    let window_label = MINECRAFT_LOG_WINDOW;
 
     if let Some(window) = app.get_window(window_label) {
         crate::utils::window_focus::bring_to_front(&window).map_err(|e| {
@@ -216,6 +218,11 @@ pub async fn open_minecraft_log_window<R: tauri::Runtime>(
     .decorations(false)
     .center()
     .visible(false)
+    .on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Started {
+            crate::ads::host_page_reloaded(webview.app_handle(), MINECRAFT_LOG_WINDOW);
+        }
+    })
     .build()
     .map_err(|e| CommandError::from(crate::error::AppError::Other(e.to_string())))?;
 

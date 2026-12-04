@@ -30,12 +30,12 @@ fn try_execute<R: Runtime>(app: &AppHandle<R>, plan: Plan) -> tauri::Result<()> 
             }
         }
         Plan::Show { url, rect, load, from_hidden, offscreen, host } => {
-            let host_window = app.get_window(host).ok_or(tauri::Error::WindowNotFound)?;
+            let host_window = app.get_window(&host).ok_or(tauri::Error::WindowNotFound)?;
             let mut moved = false;
             let had_view = existing.is_some();
             let webview = match existing {
                 Some(webview) => {
-                    if webview.window().label() != host {
+                    if webview.window().label() != host.as_str() {
                         webview.reparent(&host_window)?;
                         moved = true;
                     }

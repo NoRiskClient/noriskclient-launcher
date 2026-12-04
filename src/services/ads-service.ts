@@ -3,6 +3,10 @@ import { listen } from "@tauri-apps/api/event";
 import type { AdsChoiceRecord } from "../lib/ads-optin";
 
 export const MAIN_AD_SLOT = "play-news";
+export const FRIENDS_AD_SLOT = "friends-rail";
+export const LOG_AD_SLOT = "log-rail";
+export const CHAT_AD_SLOT = "chat-rail";
+export const AD_SLOTS = [MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT, CHAT_AD_SLOT] as const;
 
 export interface AdRect {
   x: number;
@@ -16,7 +20,7 @@ export interface AdSize {
   height: number;
 }
 
-export const refreshAds = () => invoke<Record<string, AdSize>>("ads_refresh");
+export const refreshAds = (plusSeesAds: boolean) => invoke<Record<string, AdSize>>("ads_refresh", { plusSeesAds });
 
 export const setAdBounds = (slot: string, rect: AdRect) =>
   invoke<void>("ads_set_bounds", { slot, rect });
@@ -30,6 +34,7 @@ export const showAdConsent = () => invoke<void>("ads_show_consent");
 export interface AdStatus {
   personalized: boolean | null;
   consent: AdConsentMode;
+  noriskPlus: boolean | null;
 }
 
 export const getAdStatus = () => invoke<AdStatus>("ads_status");
