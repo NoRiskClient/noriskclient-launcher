@@ -49,11 +49,20 @@ pub struct HotkeySetup {
     pub needs_manual_binding: bool,
     pub bind_lines: Vec<String>,
     pub unassigned: bool,
+    pub taken: Vec<String>,
 }
 
 static CURRENT: Mutex<Option<Registration>> = Mutex::new(None);
 static BACKEND: Mutex<Option<Backend>> = Mutex::new(None);
 static UNASSIGNED: AtomicBool = AtomicBool::new(false);
+static TAKEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn note_taken(binding: &str) {
+    let mut taken = TAKEN.lock().unwrap_or_else(|e| e.into_inner());
+    if !taken.iter().any(|known| known == binding) {
+        taken.push(binding.to_string());
+    }
+}
 static CONFIGURE: Notify = Notify::const_new();
 
 pub fn configure() -> bool {
@@ -98,6 +107,7 @@ pub fn apply(app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>>
     if let Some(previous) = current.take() {
         previous.stop.send();
     }
+    TAKEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
     if live(&wanted).is_empty() {
         return Ok(Vec::new());
     }
@@ -199,7 +209,19 @@ pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
         }
     }
     let unassigned = !hyprland && backend == Some(Backend::Portal) && UNASSIGNED.load(Ordering::Relaxed);
-    HotkeySetup { backend, desktop, needs_manual_binding, bind_lines, unassigned }
+    let taken = if backend == Some(Backend::X11) {
+        let wanted = [config.hotkey_save.as_str(), config.hotkey_toggle.as_str()];
+        TAKEN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|binding| wanted.contains(&binding.as_str()))
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    HotkeySetup { backend, desktop, needs_manual_binding, bind_lines, unassigned, taken }
 }
 
 async fn register(app_id: &str) {
@@ -452,16 +474,31 @@ mod x11 {
             let keycode = keycode_of(chord.key.keysym)
                 .ok_or_else(|| anyhow!("the keyboard has no key for '{binding}'"))?;
             let mask = chord.modifiers.iter().fold(0u16, |mask, m| mask | m.x11_mask());
+            let mut free = true;
             for lock in LOCKS {
-                connection
+                let grabbed = connection
                     .grab_key(true, root, ModMask::from(mask | lock), keycode, GrabMode::ASYNC, GrabMode::ASYNC)?
-                    .check()
-                    .with_context(|| format!("another program already uses '{binding}'"))?;
+                    .check();
+                if grabbed.is_err() {
+                    free = false;
+                    break;
+                }
+            }
+            if !free {
+                for lock in LOCKS {
+                    connection.ungrab_key(keycode, root, ModMask::from(mask | lock))?;
+                }
+                log::warn!("Another program already uses '{binding}' on X11, so the clip launcher cannot grab it");
+                super::note_taken(binding);
+                continue;
             }
             log::info!("Clip shortcut '{binding}' is grabbed on X11");
             grabs.push((keycode, mask, action));
         }
         connection.flush()?;
+        if grabs.is_empty() {
+            return Err(anyhow!("every clip shortcut is already used by another program"));
+        }
         super::set_backend(super::Backend::X11);
 
         while !stop.load(Ordering::Relaxed) {

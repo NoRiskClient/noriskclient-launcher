@@ -12,6 +12,7 @@ interface HotkeySetup {
   needs_manual_binding: boolean;
   bind_lines: string[];
   unassigned: boolean;
+  taken: string[];
 }
 
 interface LinuxHotkeyHintProps {
@@ -39,6 +40,17 @@ export function LinuxHotkeyHint({ hotkeys }: LinuxHotkeyHintProps) {
       window.clearTimeout(again);
     };
   }, [signature]);
+
+  if (setup && setup.taken.length > 0) {
+    return (
+      <div className="mt-3 rounded-lg border border-yellow-400/30 bg-yellow-400/10 px-3 py-2">
+        <p className="flex items-start gap-2 font-minecraft text-xs leading-relaxed text-yellow-100">
+          <Icon icon="solar:keyboard-bold" className="mt-0.5 h-4 w-4 shrink-0 text-yellow-300" />
+          {t("settings.clips.hotkeys.linux.taken", { keys: setup.taken.join(", ") })}
+        </p>
+      </div>
+    );
+  }
 
   if (setup?.unassigned) {
     return (

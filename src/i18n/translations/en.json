@@ -2307,6 +2307,7 @@
   "settings.clips.hotkeys.linux.unassigned": "Your desktop registered the clip shortcuts but gave them no key, so pressing it does nothing. Open the shortcut settings and assign a key to \"Save a clip\".",
   "settings.clips.hotkeys.linux.configure": "Open shortcut settings",
   "settings.clips.hotkeys.linux.configure_manual": "Your desktop cannot open them from here. Assign the key under System Settings > Shortcuts > NoRisk Launcher.",
+  "settings.clips.hotkeys.linux.taken": "Another program already uses {{keys}}, so that shortcut does nothing in the launcher. Pick a different key above or free it in your desktop's keyboard settings.",
   "settings.clips.hotkeys.save": "Save clip",
   "settings.clips.hotkeys.save.description": "Saves what just happened, from the buffer.",
   "settings.clips.hotkeys.toggle": "Pause recording",

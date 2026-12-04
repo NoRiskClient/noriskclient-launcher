@@ -2312,6 +2312,7 @@
   "settings.clips.hotkeys.linux.unassigned": "Dein Desktop hat die Clip-Kürzel registriert, ihnen aber keine Taste gegeben, deshalb passiert beim Drücken nichts. Öffne die Kürzel-Einstellungen und weise „Save a clip“ eine Taste zu.",
   "settings.clips.hotkeys.linux.configure": "Kürzel-Einstellungen öffnen",
   "settings.clips.hotkeys.linux.configure_manual": "Dein Desktop kann sie nicht von hier öffnen. Weise die Taste unter Systemeinstellungen > Kurzbefehle > NoRisk Launcher zu.",
+  "settings.clips.hotkeys.linux.taken": "Ein anderes Programm nutzt {{keys}} schon, deshalb tut dieses Kürzel im Launcher nichts. Wähl oben eine andere Taste oder gib sie in den Tastatureinstellungen deines Desktops frei.",
   "settings.clips.hotkeys.save": "Clip speichern",
   "settings.clips.hotkeys.save.description": "Speichert aus dem Puffer, was gerade passiert ist.",
   "settings.clips.hotkeys.toggle": "Aufnahme pausieren",
