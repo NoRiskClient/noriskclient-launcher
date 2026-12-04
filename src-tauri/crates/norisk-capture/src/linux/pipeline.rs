@@ -8,6 +8,7 @@ use norisk_frameshm::FrameShm;
 use norisk_ipc::frame_shm_name as shm_name;
 
 use super::encoder::{EncoderSettings, VideoEncoder, TIME_BASE_DEN};
+use super::still::Still;
 use crate::buffer::RingBuffer;
 
 const STALE_AFTER: Duration = Duration::from_secs(2);
@@ -22,6 +23,7 @@ pub struct Shared {
     pub encoded: AtomicU64,
     pub dropped: AtomicU64,
     pub latency_us_max: AtomicU64,
+    pub still: Mutex<Option<Still>>,
 }
 
 pub struct Pipeline {
@@ -65,6 +67,10 @@ impl Pipeline {
 
     pub fn failure(&self) -> Option<String> {
         self.shared.failure.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn still(&self) -> Option<Still> {
+        self.shared.still.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn extradata(&self) -> Vec<u8> {
@@ -133,6 +139,10 @@ fn run(
         if fresh {
             let pts = ticks * TIME_BASE_DEN as i64 / settings.fps.max(1) as i64;
             let packets = encoder.encode(&current, stride, pts)?;
+            if ticks % (settings.fps.max(2) as i64 / 2) == 0 {
+                let still = Still { data: current.clone(), width: settings.width, height: settings.height, stride };
+                *shared.still.lock().unwrap_or_else(|e| e.into_inner()) = Some(still);
+            }
             ticks += 1;
             shared.encoded.fetch_add(1, Ordering::Relaxed);
             if !packets.is_empty() {

@@ -819,7 +819,7 @@ impl CaptureSupervisor {
                 };
                 *self.last_status.write().await = Some(status);
             }
-            CaptureToLauncher::ClipSaved(manifest) => {
+            CaptureToLauncher::ClipSaved(mut manifest) => {
                 log::info!(
                     "Clip saved: {} ({:.1}s, {:.1} MB)",
                     manifest.path.display(),
@@ -869,6 +869,10 @@ impl CaptureSupervisor {
                     {
                         log::warn!("Could not describe the saved clip: {e}");
                     }
+                }
+
+                if let Some(still) = manifest.thumbnail.take() {
+                    manifest.thumbnail = adopt_engine_thumbnail(still, &manifest.path).await;
                 }
 
                 if let Some(dir) = self.clip_dir_for_cleanup().await {
@@ -1079,6 +1083,38 @@ impl CaptureSupervisor {
 impl Default for CaptureSupervisor {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+async fn adopt_engine_thumbnail(still: PathBuf, clip: &Path) -> Option<PathBuf> {
+    let temp = std::env::temp_dir();
+    if !still.starts_with(&temp) || still.extension().and_then(|e| e.to_str()) != Some("jpg") {
+        log::warn!("Ignoring a thumbnail outside the temporary folder: {}", still.display());
+        return None;
+    }
+    let dir = crate::state::State::get()
+        .await
+        .ok()?
+        .config_manager
+        .get_config()
+        .await
+        .clips
+        .resolved_output_dir();
+    let clip = clip.to_path_buf();
+    let stored = tokio::task::spawn_blocking(move || {
+        let jpeg = std::fs::read(&still).map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&still);
+        crate::utils::clip_library::write_thumbnail(&dir, &clip, &jpeg?).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|inner| inner);
+    match stored {
+        Ok(path) => Some(path),
+        Err(error) => {
+            log::warn!("Could not keep the thumbnail the engine made: {error}");
+            None
+        }
     }
 }
 

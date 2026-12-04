@@ -1,5 +1,6 @@
 mod encoder;
 mod pipeline;
+mod still;
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -318,6 +319,7 @@ impl Engine {
         let ring = pipeline.ring.clone();
         let settings = pipeline.settings;
         let extradata = pipeline.extradata();
+        let still = pipeline.still();
         let output_dir = config.output_dir.clone();
         let events = self.events.clone();
         let spawned = std::thread::Builder::new().name("nrc-save".into()).spawn(move || {
@@ -361,9 +363,10 @@ impl Engine {
             match write_mp4(&clip, &path, &track, &[]) {
                 Ok(written) => {
                     log::info!("Saved {:.1}s clip to {}", written.duration_seconds, written.path.display());
+                    let thumbnail = still.and_then(|still| write_thumbnail(&still, &created));
                     let _ = events.send(CaptureToLauncher::ClipSaved(ClipManifest {
                         path: written.path,
-                        thumbnail: None,
+                        thumbnail,
                         duration_seconds: written.duration_seconds as f32,
                         width: written.width,
                         height: written.height,
@@ -387,6 +390,24 @@ impl Engine {
                 self.saves.push(handle);
             }
             Err(error) => self.emit_error(ErrorCode::Internal, format!("could not start the clip writer: {error}"), true),
+        }
+    }
+}
+
+fn write_thumbnail(still: &still::Still, stamp: &str) -> Option<PathBuf> {
+    let jpeg = match still::encode_jpeg(still) {
+        Ok(jpeg) => jpeg,
+        Err(error) => {
+            log::warn!("Could not make a thumbnail: {error:#}");
+            return None;
+        }
+    };
+    let path = std::env::temp_dir().join(format!("norisk-clip-{stamp}-{}.thumb.jpg", std::process::id()));
+    match std::fs::write(&path, jpeg) {
+        Ok(()) => Some(path),
+        Err(error) => {
+            log::warn!("Could not store the thumbnail: {error}");
+            None
         }
     }
 }
