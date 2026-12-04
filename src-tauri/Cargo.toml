@@ -7,7 +7,7 @@ edition = "2021"
 default-run = "noriskclient-launcher-v3"
 
 [workspace]
-members = ["crates/norisk-ipc", "crates/norisk-logging", "crates/norisk-capture"]
+members = ["crates/norisk-ipc", "crates/norisk-logging", "crates/norisk-capture", "crates/norisk-voice"]
 
 [profile.release.package.norisk-capture]
 opt-level = 3
