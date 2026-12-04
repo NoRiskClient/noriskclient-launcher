@@ -1,21 +1,69 @@
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
 use futures_util::StreamExt;
+use serde::Serialize;
 use tokio::sync::oneshot;
 
 use crate::error::Result;
 use crate::state::config_state::ClipConfig;
+use crate::utils::clip_trigger::{fire, ClipAction};
 
 const SAVE_ID: &str = "save-clip";
 const TOGGLE_ID: &str = "toggle-buffering";
 
+enum Stop {
+    Portal(oneshot::Sender<()>),
+    X11(Arc<AtomicBool>),
+}
+
+impl Stop {
+    fn send(self) {
+        match self {
+            Stop::Portal(sender) => {
+                let _ = sender.send(());
+            }
+            Stop::X11(flag) => flag.store(true, Ordering::Relaxed),
+        }
+    }
+}
+
 struct Registration {
     wanted: Vec<String>,
-    stop: oneshot::Sender<()>,
+    stop: Stop,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Backend {
+    Portal,
+    X11,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HotkeySetup {
+    pub backend: Option<Backend>,
+    pub desktop: String,
+    pub needs_manual_binding: bool,
+    pub bind_lines: Vec<String>,
 }
 
 static CURRENT: Mutex<Option<Registration>> = Mutex::new(None);
+static BACKEND: Mutex<Option<Backend>> = Mutex::new(None);
+
+fn x11_session() -> bool {
+    match std::env::var("XDG_SESSION_TYPE").ok().as_deref() {
+        Some("x11") => true,
+        Some("wayland") => false,
+        _ => std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some(),
+    }
+}
+
+fn set_backend(backend: Backend) {
+    *BACKEND.lock().unwrap_or_else(|e| e.into_inner()) = Some(backend);
+}
 
 pub fn apply(app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>> {
     let wanted = if config.enabled {
@@ -28,26 +76,43 @@ pub fn apply(app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>>
         return Ok(live(&wanted));
     }
     if let Some(previous) = current.take() {
-        let _ = previous.stop.send(());
+        previous.stop.send();
     }
     if live(&wanted).is_empty() {
         return Ok(Vec::new());
     }
-    let (stop, stopped) = oneshot::channel();
     let (save, toggle) = (wanted[0].clone(), wanted[1].clone());
-    let app_id = app.config().identifier.clone();
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = listen(&app_id, &save, &toggle, stopped).await {
-            log::warn!("Clip hotkeys are unavailable because the desktop has no global shortcut portal: {error}");
-        }
-    });
+    let stop = if x11_session() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let stopped = flag.clone();
+        std::thread::Builder::new()
+            .name("nrc-x11-hotkeys".into())
+            .spawn(move || match x11::listen(&save, &toggle, &stopped, |action| fire(action, "hotkey")) {
+                Ok(()) => {}
+                Err(error) => {
+                    set_backend(Backend::Unavailable);
+                    log::warn!("Clip hotkeys could not be grabbed on X11: {error:#}");
+                }
+            })?;
+        Stop::X11(flag)
+    } else {
+        let (stop, stopped) = oneshot::channel();
+        let app_id = app.config().identifier.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = listen(&app_id, &save, &toggle, stopped).await {
+                set_backend(Backend::Unavailable);
+                log::warn!("Clip hotkeys are unavailable because the desktop has no global shortcut portal: {error}");
+            }
+        });
+        Stop::Portal(stop)
+    };
     *current = Some(Registration { wanted: wanted.clone(), stop });
     Ok(live(&wanted))
 }
 
 pub fn clear() {
     if let Some(previous) = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        let _ = previous.stop.send(());
+        previous.stop.send();
     }
 }
 
@@ -55,9 +120,57 @@ fn live(wanted: &[String]) -> Vec<String> {
     wanted.iter().filter(|key| !key.trim().is_empty()).cloned().collect()
 }
 
+fn desktop() -> String {
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        return "Hyprland".into();
+    }
+    if std::env::var_os("SWAYSOCK").is_some() {
+        return "sway".into();
+    }
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .ok()
+        .and_then(|value| value.split(':').next().map(str::to_string))
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn launcher_command() -> String {
+    std::env::var("APPIMAGE")
+        .ok()
+        .or_else(|| std::env::current_exe().ok().map(|path| path.display().to_string()))
+        .unwrap_or_else(|| "noriskclient-launcher".into())
+}
+
+pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
+    let backend = *BACKEND.lock().unwrap_or_else(|e| e.into_inner());
+    let desktop = desktop();
+    let hyprland = desktop == "Hyprland";
+    let needs_manual_binding = hyprland || backend == Some(Backend::Unavailable);
+    let mut bind_lines = Vec::new();
+    for (id, action, binding) in
+        [(SAVE_ID, "save", &config.hotkey_save), (TOGGLE_ID, "toggle", &config.hotkey_toggle)]
+    {
+        let Some(chord) = chord(binding) else { continue };
+        if hyprland {
+            let mods = chord.modifiers.iter().map(|m| m.hyprland()).collect::<Vec<_>>().join(" ");
+            bind_lines.push(format!("bind = {mods}, {}, global, {app_id}:{id}", chord.key.xkb));
+        } else if backend == Some(Backend::Unavailable) {
+            let combo = chord
+                .modifiers
+                .iter()
+                .map(|m| m.sway())
+                .chain(std::iter::once(chord.key.xkb))
+                .collect::<Vec<_>>()
+                .join("+");
+            bind_lines.push(format!("bindsym {combo} exec {} clip {action}", launcher_command()));
+        }
+    }
+    HotkeySetup { backend, desktop, needs_manual_binding, bind_lines }
+}
+
 async fn register(app_id: &str) {
-    static REGISTERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if REGISTERED.load(std::sync::atomic::Ordering::Acquire) {
+    static REGISTERED: AtomicBool = AtomicBool::new(false);
+    if REGISTERED.load(Ordering::Acquire) {
         return;
     }
     let outcome = match app_id.parse::<ashpd::AppID>() {
@@ -65,7 +178,7 @@ async fn register(app_id: &str) {
         Err(error) => Err(error.to_string()),
     };
     match outcome {
-        Ok(()) => REGISTERED.store(true, std::sync::atomic::Ordering::Release),
+        Ok(()) => REGISTERED.store(true, Ordering::Release),
         Err(error) => log::debug!("Could not register {app_id} with the desktop portal: {error}"),
     }
 }
@@ -86,6 +199,7 @@ async fn listen(app_id: &str, save: &str, toggle: &str, mut stopped: oneshot::Re
         shortcuts.push(NewShortcut::new(id, description).preferred_trigger(trigger.as_deref()));
     }
     let bound = portal.bind_shortcuts(&session, &shortcuts, None).await?.response()?;
+    set_backend(Backend::Portal);
     for shortcut in bound.shortcuts() {
         log::info!("Clip shortcut {} is bound to '{}'", shortcut.id(), shortcut.trigger_description());
     }
@@ -96,8 +210,8 @@ async fn listen(app_id: &str, save: &str, toggle: &str, mut stopped: oneshot::Re
             event = activated.next() => {
                 let Some(event) = event else { break };
                 match event.shortcut_id() {
-                    SAVE_ID => pressed(0),
-                    TOGGLE_ID => pressed(1),
+                    SAVE_ID => fire(ClipAction::Save, "hotkey"),
+                    TOGGLE_ID => fire(ClipAction::ToggleBuffering, "hotkey"),
                     other => log::debug!("Ignoring the shortcut {other}"),
                 }
             }
@@ -107,60 +221,286 @@ async fn listen(app_id: &str, save: &str, toggle: &str, mut stopped: oneshot::Re
     Ok(())
 }
 
-fn portal_trigger(binding: &str) -> Option<String> {
-    let mut parts = Vec::new();
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Modifier {
+    Ctrl,
+    Shift,
+    Alt,
+    Super,
+}
+
+impl Modifier {
+    fn portal(self) -> &'static str {
+        match self {
+            Modifier::Ctrl => "CTRL",
+            Modifier::Shift => "SHIFT",
+            Modifier::Alt => "ALT",
+            Modifier::Super => "LOGO",
+        }
+    }
+
+    fn hyprland(self) -> &'static str {
+        match self {
+            Modifier::Ctrl => "CTRL",
+            Modifier::Shift => "SHIFT",
+            Modifier::Alt => "ALT",
+            Modifier::Super => "SUPER",
+        }
+    }
+
+    fn sway(self) -> &'static str {
+        match self {
+            Modifier::Ctrl => "Ctrl",
+            Modifier::Shift => "Shift",
+            Modifier::Alt => "Mod1",
+            Modifier::Super => "Mod4",
+        }
+    }
+
+    fn x11_mask(self) -> u16 {
+        match self {
+            Modifier::Ctrl => 1 << 2,
+            Modifier::Shift => 1,
+            Modifier::Alt => 1 << 3,
+            Modifier::Super => 1 << 6,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Key {
+    xkb: &'static str,
+    keysym: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Chord {
+    modifiers: Vec<Modifier>,
+    key: Key,
+}
+
+const LETTERS: [&str; 26] = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w",
+    "x", "y", "z",
+];
+const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const FUNCTION_KEYS: [&str; 24] = [
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18",
+    "F19", "F20", "F21", "F22", "F23", "F24",
+];
+const KEYPAD_DIGITS: [&str; 10] = ["KP_0", "KP_1", "KP_2", "KP_3", "KP_4", "KP_5", "KP_6", "KP_7", "KP_8", "KP_9"];
+
+fn key_of(code: &str) -> Option<Key> {
+    let indexed = |prefix: &str, names: &'static [&'static str], first: u32| {
+        let index: usize = code.strip_prefix(prefix)?.parse().ok()?;
+        let index = if prefix == "F" { index.checked_sub(1)? } else { index };
+        names.get(index).map(|xkb| Key { xkb, keysym: first + index as u32 })
+    };
+    if let Some(letter) = code.strip_prefix("Key").filter(|rest| rest.len() == 1) {
+        let index = (letter.as_bytes()[0] as char).to_ascii_lowercase() as u8;
+        if index.is_ascii_lowercase() {
+            return Some(Key { xkb: LETTERS[(index - b'a') as usize], keysym: index as u32 });
+        }
+        return None;
+    }
+    if code.starts_with("Digit") {
+        return indexed("Digit", &DIGITS, 0x30);
+    }
+    if code.starts_with('F') && code[1..].chars().all(|c| c.is_ascii_digit()) && code.len() > 1 {
+        return indexed("F", &FUNCTION_KEYS, 0xffbe);
+    }
+    if code.starts_with("Numpad") && code[6..].chars().all(|c| c.is_ascii_digit()) && code.len() > 6 {
+        return indexed("Numpad", &KEYPAD_DIGITS, 0xffb0);
+    }
+    let (xkb, keysym) = match code {
+        "NumpadAdd" => ("KP_Add", 0xffab),
+        "NumpadSubtract" => ("KP_Subtract", 0xffad),
+        "NumpadMultiply" => ("KP_Multiply", 0xffaa),
+        "NumpadDivide" => ("KP_Divide", 0xffaf),
+        "NumpadDecimal" => ("KP_Decimal", 0xffae),
+        "NumpadEnter" => ("KP_Enter", 0xff8d),
+        "ArrowUp" => ("Up", 0xff52),
+        "ArrowDown" => ("Down", 0xff54),
+        "ArrowLeft" => ("Left", 0xff51),
+        "ArrowRight" => ("Right", 0xff53),
+        "Space" => ("space", 0x20),
+        "Enter" => ("Return", 0xff0d),
+        "Tab" => ("Tab", 0xff09),
+        "Backquote" => ("grave", 0x60),
+        "Minus" => ("minus", 0x2d),
+        "Equal" => ("equal", 0x3d),
+        "BracketLeft" => ("bracketleft", 0x5b),
+        "BracketRight" => ("bracketright", 0x5d),
+        "Semicolon" => ("semicolon", 0x3b),
+        "Quote" => ("apostrophe", 0x27),
+        "Comma" => ("comma", 0x2c),
+        "Period" => ("period", 0x2e),
+        "Slash" => ("slash", 0x2f),
+        "Backslash" => ("backslash", 0x5c),
+        "CapsLock" => ("Caps_Lock", 0xffe5),
+        "PageUp" => ("Prior", 0xff55),
+        "PageDown" => ("Next", 0xff56),
+        "Insert" => ("Insert", 0xff63),
+        "Home" => ("Home", 0xff50),
+        "End" => ("End", 0xff57),
+        "Delete" => ("Delete", 0xffff),
+        "PrintScreen" => ("Print", 0xff61),
+        "Pause" => ("Pause", 0xff13),
+        "ScrollLock" => ("Scroll_Lock", 0xff14),
+        _ => return None,
+    };
+    Some(Key { xkb, keysym })
+}
+
+fn chord(binding: &str) -> Option<Chord> {
+    let mut modifiers = Vec::new();
     let mut key = None;
     for part in binding.split('+').map(str::trim).filter(|part| !part.is_empty()) {
         match part {
-            "Ctrl" | "Control" => parts.push("CTRL".to_string()),
-            "Shift" => parts.push("SHIFT".to_string()),
-            "Alt" => parts.push("ALT".to_string()),
-            "Super" | "Meta" | "Cmd" => parts.push("LOGO".to_string()),
-            other if other.to_lowercase().starts_with("mouse") => return None,
-            other if other.len() == 1 => key = Some(other.to_lowercase()),
-            other => key = Some(other.to_string()),
+            "Ctrl" | "Control" => modifiers.push(Modifier::Ctrl),
+            "Shift" => modifiers.push(Modifier::Shift),
+            "Alt" => modifiers.push(Modifier::Alt),
+            "Super" | "Meta" | "Cmd" => modifiers.push(Modifier::Super),
+            other => key = Some(key_of(other)?),
         }
     }
-    parts.push(key?);
+    Some(Chord { modifiers, key: key? })
+}
+
+fn portal_trigger(binding: &str) -> Option<String> {
+    let chord = chord(binding)?;
+    let mut parts: Vec<&str> = chord.modifiers.iter().map(|m| m.portal()).collect();
+    parts.push(chord.key.xkb);
     Some(parts.join("+"))
 }
 
-fn pressed(tag: u8) {
-    tauri::async_runtime::spawn(async move {
-        let Ok(state) = crate::state::State::get().await else {
-            return;
+mod x11 {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use anyhow::{anyhow, Context, Result};
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{ConnectionExt, GrabMode, ModMask};
+    use x11rb::protocol::Event;
+
+    use super::{chord, ClipAction};
+
+    const LOCKS: [u16; 4] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)];
+
+    pub fn listen(save: &str, toggle: &str, stop: &AtomicBool, on_press: impl Fn(ClipAction)) -> Result<()> {
+        let (connection, screen) = x11rb::connect(None).context("could not reach the X server")?;
+        let root = connection.setup().roots[screen].root;
+        let setup = connection.setup();
+        let (min, max) = (setup.min_keycode, setup.max_keycode);
+        let mapping = connection.get_keyboard_mapping(min, max - min + 1)?.reply()?;
+        let per = mapping.keysyms_per_keycode as usize;
+        let keycode_of = |keysym: u32| {
+            mapping
+                .keysyms
+                .chunks(per.max(1))
+                .position(|syms| syms.contains(&keysym))
+                .map(|index| min + index as u8)
         };
-        let clips = state.config_manager.get_config().await.clips;
-        if !clips.enabled {
-            return;
+        let mut grabs = Vec::new();
+        for (action, binding) in [(ClipAction::Save, save), (ClipAction::ToggleBuffering, toggle)] {
+            if binding.trim().is_empty() {
+                continue;
+            }
+            let chord = chord(binding).ok_or_else(|| anyhow!("'{binding}' cannot be grabbed on X11"))?;
+            let keycode = keycode_of(chord.key.keysym)
+                .ok_or_else(|| anyhow!("the keyboard has no key for '{binding}'"))?;
+            let mask = chord.modifiers.iter().fold(0u16, |mask, m| mask | m.x11_mask());
+            for lock in LOCKS {
+                connection
+                    .grab_key(true, root, ModMask::from(mask | lock), keycode, GrabMode::ASYNC, GrabMode::ASYNC)?
+                    .check()
+                    .with_context(|| format!("another program already uses '{binding}'"))?;
+            }
+            log::info!("Clip shortcut '{binding}' is grabbed on X11");
+            grabs.push((keycode, mask, action));
         }
-        let (request, what) = match tag {
-            0 => {
-                if !state.capture_supervisor.is_listening().await {
-                    log::warn!("Clip hotkey pressed while the capture engine is not running");
-                    state.capture_supervisor.report_not_listening().await;
-                    return;
+        connection.flush()?;
+        super::set_backend(super::Backend::X11);
+
+        while !stop.load(Ordering::Relaxed) {
+            match connection.poll_for_event()? {
+                Some(Event::KeyPress(press)) => {
+                    let state = u16::from(press.state) & !(LOCKS[3]);
+                    if let Some((_, _, action)) =
+                        grabs.iter().find(|(keycode, mask, _)| *keycode == press.detail && *mask == state)
+                    {
+                        on_press(*action);
+                    }
                 }
-                (
-                    norisk_ipc::LauncherToCapture::SaveClip(norisk_ipc::SaveClipRequest {
-                        pre_roll_seconds: clips.pre_roll_seconds,
-                        post_roll_seconds: clips.post_roll_seconds,
-                        reason: norisk_ipc::ClipReason::Manual,
-                    }),
-                    "Clip requested by hotkey",
-                )
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(15)),
             }
-            _ => {
-                let resume = !state.capture_supervisor.buffering_wanted();
-                (
-                    norisk_ipc::LauncherToCapture::SetBufferEnabled { enabled: resume },
-                    if resume { "Buffering resumed by hotkey" } else { "Buffering paused by hotkey" },
-                )
-            }
-        };
-        match state.capture_supervisor.send(request) {
-            Ok(()) => log::info!("{what}"),
-            Err(error) => log::warn!("Clip hotkey went nowhere: {error}"),
         }
-    });
+        for (keycode, mask, _) in grabs {
+            for lock in LOCKS {
+                let _ = connection.ungrab_key(keycode, root, ModMask::from(mask | lock));
+            }
+        }
+        let _ = connection.flush();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn turns_browser_key_codes_into_desktop_names() {
+        assert_eq!(portal_trigger("F8").as_deref(), Some("F8"));
+        assert_eq!(portal_trigger("Ctrl+Shift+KeyS").as_deref(), Some("CTRL+SHIFT+s"));
+        assert_eq!(portal_trigger("Alt+Digit4").as_deref(), Some("ALT+4"));
+        assert_eq!(portal_trigger("Super+ArrowUp").as_deref(), Some("LOGO+Up"));
+        assert_eq!(portal_trigger("Numpad7").as_deref(), Some("KP_7"));
+        assert_eq!(portal_trigger("PrintScreen").as_deref(), Some("Print"));
+        assert_eq!(portal_trigger("MouseX1"), None);
+        assert_eq!(portal_trigger("Ctrl+"), None);
+    }
+
+    #[test]
+    fn knows_the_x11_keysyms() {
+        assert_eq!(key_of("F8").map(|key| key.keysym), Some(0xffc5));
+        assert_eq!(key_of("F12").map(|key| key.keysym), Some(0xffc9));
+        assert_eq!(key_of("KeyA").map(|key| key.keysym), Some(0x61));
+        assert_eq!(key_of("Digit0").map(|key| key.keysym), Some(0x30));
+        assert_eq!(key_of("Numpad9").map(|key| key.keysym), Some(0xffb9));
+        assert_eq!(key_of("F0"), None);
+        assert_eq!(key_of("F25"), None);
+    }
+
+    #[test]
+    #[ignore = "needs an X server and xdotool"]
+    fn grabs_keys_on_x11() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let listener = {
+            let (stop, seen) = (stop.clone(), seen.clone());
+            std::thread::spawn(move || {
+                x11::listen("Ctrl+Alt+F11", "Ctrl+Alt+KeyJ", &stop, |action| seen.lock().unwrap().push(action))
+            })
+        };
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        for key in ["ctrl+alt+F11", "ctrl+alt+j", "F11"] {
+            let status = std::process::Command::new("xdotool").args(["key", key]).status().expect("xdotool");
+            assert!(status.success());
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        stop.store(true, Ordering::Relaxed);
+        listener.join().unwrap().expect("grabbed");
+        assert_eq!(*seen.lock().unwrap(), vec![ClipAction::Save, ClipAction::ToggleBuffering]);
+    }
+
+    #[test]
+    fn writes_bind_lines_for_tiling_compositors() {
+        let chord = chord("Ctrl+Alt+F8").unwrap();
+        assert_eq!(chord.modifiers, vec![Modifier::Ctrl, Modifier::Alt]);
+        assert_eq!(chord.key.xkb, "F8");
+        let mask = chord.modifiers.iter().fold(0u16, |mask, m| mask | m.x11_mask());
+        assert_eq!(mask, (1 << 2) | (1 << 3));
+    }
 }

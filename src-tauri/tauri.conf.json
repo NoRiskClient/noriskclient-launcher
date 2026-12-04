@@ -94,6 +94,19 @@
         "version": {
           "description": "Print launcher version and exit"
         },
+        "clip": {
+          "description": "Save a clip or pause clip recording in the running launcher",
+          "args": [
+            {
+              "name": "action",
+              "index": 1,
+              "takesValue": true,
+              "required": true,
+              "possibleValues": ["save", "toggle"],
+              "description": "save keeps the last moments as a clip, toggle pauses or resumes recording"
+            }
+          ]
+        },
         "modpack": {
           "description": "Install a modpack from Modrinth or CurseForge and launch it",
           "args": [

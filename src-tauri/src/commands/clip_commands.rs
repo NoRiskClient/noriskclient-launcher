@@ -38,6 +38,21 @@ pub struct CaptureStatus {
 }
 
 #[tauri::command]
+pub async fn clip_hotkey_setup(app: tauri::AppHandle) -> Option<serde_json::Value> {
+    #[cfg(target_os = "linux")]
+    {
+        let state = crate::state::State::get().await.ok()?;
+        let clips = state.config_manager.get_config().await.clips;
+        return serde_json::to_value(crate::utils::hotkey_manager::setup(&app.config().identifier, &clips)).ok();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+#[tauri::command]
 pub async fn clip_media_base_url() -> Option<String> {
     #[cfg(target_os = "linux")]
     return crate::utils::media_server::base_url().await;
