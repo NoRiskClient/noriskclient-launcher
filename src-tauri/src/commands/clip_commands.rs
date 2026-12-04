@@ -281,7 +281,12 @@ pub async fn capture_overlay_presentation() -> crate::utils::clip_overlay::Prese
 #[tauri::command]
 pub async fn capture_notify(summary: String, body: String) -> Result<(), CommandError> {
     #[cfg(target_os = "linux")]
-    crate::utils::clip_overlay::notify(&summary, &body).await?;
+    if let Err(error) = crate::utils::clip_overlay::notify(&summary, &body).await {
+        log::warn!("Could not show the clip notification: {error}");
+        return Err(error.into());
+    }
+    #[cfg(target_os = "linux")]
+    log::debug!("Showed the clip notification");
     #[cfg(not(target_os = "linux"))]
     let _ = (summary, body);
     Ok(())

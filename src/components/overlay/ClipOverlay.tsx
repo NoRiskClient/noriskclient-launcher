@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 import { useThemeStore } from "../../store/useThemeStore";
+import { playChime } from "./clip-toast";
 import { errorKey } from "../../services/clip-service";
 
 const HOLD_MS = 2600;
@@ -41,36 +42,16 @@ export function ClipOverlay() {
     timers.current = [];
   }, []);
 
-  const notifyInstead = useCallback(
-    async (next: Shown) => {
-      notifying.current ??= invoke<string>("capture_overlay_presentation")
-        .then((presentation) => presentation === "notification")
-        .catch(() => false);
-      if (!(await notifying.current)) return false;
-      const [summary, body] =
-        next.kind === "saved"
-          ? [
-              t("overlay.clip.saved"),
-              t("overlay.clip.details", {
-                seconds: Math.round(next.clip.duration_seconds),
-                megabytes: Math.round(next.clip.size_bytes / 1_000_000),
-              }),
-            ]
-          : [
-              t(`overlay.clip.error.${errorKey(next.error.code)}`, {
-                defaultValue: t("overlay.clip.error.generic"),
-              }),
-              t(`overlay.clip.error.${errorKey(next.error.code)}.hint`, { defaultValue: "" }),
-            ];
-      invoke("capture_notify", { summary, body }).catch(() => {});
-      return true;
-    },
-    [t],
-  );
+  const notifyInstead = useCallback(async () => {
+    notifying.current ??= invoke<string>("capture_overlay_presentation")
+      .then((presentation) => presentation === "notification")
+      .catch(() => false);
+    return notifying.current;
+  }, []);
 
   const present = useCallback(
     async (next: Shown) => {
-      if (await notifyInstead(next)) return;
+      if (await notifyInstead()) return;
       clearTimers();
       setShown(next);
       setLeaving(false);
@@ -197,45 +178,4 @@ function OverlayPanel({
       </div>
     </div>
   );
-}
-
-function playChime(failed = false) {
-  try {
-    const AudioContextClass =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-
-    const context = new AudioContextClass();
-    context.resume().catch(() => {});
-    const now = context.currentTime;
-
-    const notes = failed
-      ? ([
-          [740, 0],
-          [554, 0.09],
-        ] as const)
-      : ([
-          [880, 0],
-          [1318.5, 0.09],
-        ] as const);
-
-    for (const [frequency, start] of notes) {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-
-      oscillator.type = "sine";
-      oscillator.frequency.value = frequency;
-
-      gain.gain.setValueAtTime(0, now + start);
-      gain.gain.linearRampToValueAtTime(0.16, now + start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + 0.22);
-
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(now + start);
-      oscillator.stop(now + start + 0.24);
-    }
-
-    window.setTimeout(() => context.close().catch(() => {}), 800);
-  } catch {}
 }
