@@ -135,10 +135,23 @@ fn desktop() -> String {
 }
 
 fn launcher_command() -> String {
-    std::env::var("APPIMAGE")
-        .ok()
-        .or_else(|| std::env::current_exe().ok().map(|path| path.display().to_string()))
-        .unwrap_or_else(|| "noriskclient-launcher".into())
+    command_for(
+        std::env::var("FLATPAK_ID").ok(),
+        std::env::var("APPIMAGE").ok(),
+        std::env::current_exe().ok().map(|path| path.display().to_string()),
+    )
+}
+
+fn command_for(flatpak: Option<String>, appimage: Option<String>, exe: Option<String>) -> String {
+    if let Some(id) = flatpak.filter(|id| !id.is_empty()) {
+        return format!("flatpak run {id}");
+    }
+    let path = appimage.or(exe).unwrap_or_else(|| "noriskclient-launcher-v3".into());
+    if path.chars().any(|c| c.is_whitespace() || "'\"$`\\".contains(c)) {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    } else {
+        path
+    }
 }
 
 pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
@@ -493,6 +506,14 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         listener.join().unwrap().expect("grabbed");
         assert_eq!(*seen.lock().unwrap(), vec![ClipAction::Save, ClipAction::ToggleBuffering]);
+    }
+
+    #[test]
+    fn builds_a_runnable_launcher_command() {
+        assert_eq!(command_for(Some("gg.norisk.App".into()), None, Some("/app/bin/x".into())), "flatpak run gg.norisk.App");
+        assert_eq!(command_for(None, Some("/home/a/NoRisk.AppImage".into()), Some("/tmp/.mount/x".into())), "/home/a/NoRisk.AppImage");
+        assert_eq!(command_for(None, None, Some("/usr/bin/noriskclient-launcher-v3".into())), "/usr/bin/noriskclient-launcher-v3");
+        assert_eq!(command_for(None, Some("/home/a/My Apps/No'Risk.AppImage".into()), None), "'/home/a/My Apps/No'\\''Risk.AppImage'");
     }
 
     #[test]
