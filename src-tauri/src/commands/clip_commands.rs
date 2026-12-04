@@ -38,6 +38,14 @@ pub struct CaptureStatus {
 }
 
 #[tauri::command]
+pub async fn clip_media_base_url() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    return crate::utils::media_server::base_url().await;
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
+#[tauri::command]
 pub async fn capture_release_hotkeys(#[allow(unused)] app: tauri::AppHandle) -> Result<(), CommandError> {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     crate::utils::hotkey_manager::clear();

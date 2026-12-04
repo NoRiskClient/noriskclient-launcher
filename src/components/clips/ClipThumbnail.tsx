@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 
 import { saveClipThumbnail, type ClipEntry } from "../../services/clip-service";
+import { mediaSrc } from "../../utils/media-src";
 
 const WIDTH = 640;
 
@@ -14,6 +15,15 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
     const next = queue.then(job, job);
     queue = next.catch(() => {});
     return next;
+}
+
+function isBlank(context: CanvasRenderingContext2D, width: number, height: number): boolean {
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const step = Math.max(4, Math.floor(pixels.length / 4096 / 4) * 4);
+    for (let i = 0; i < pixels.length; i += step) {
+        if (pixels[i] > 8 || pixels[i + 1] > 8 || pixels[i + 2] > 8) return false;
+    }
+    return true;
 }
 
 function grabStill(src: string): Promise<Uint8Array> {
@@ -53,6 +63,7 @@ function grabStill(src: string): Promise<Uint8Array> {
             const context = canvas.getContext("2d");
             if (!context) return fail("no canvas context");
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            if (isBlank(context, canvas.width, canvas.height)) return fail("the still came out blank");
 
             canvas.toBlob(
                 (blob) => {
@@ -94,7 +105,7 @@ export function ClipThumbnail({ clip, onStored }: Props) {
         let alive = true;
         void enqueue(async () => {
             try {
-                const jpeg = await grabStill(convertFileSrc(clip.path));
+                const jpeg = await grabStill(mediaSrc(clip.path));
                 await saveClipThumbnail(clip.path, jpeg);
                 if (alive) onStored();
             } catch (e) {

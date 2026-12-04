@@ -1102,6 +1102,7 @@ pub fn run() {
             commands::clip_commands::clip_list_screens,
             #[cfg(desktop)]
             commands::clip_commands::clip_save_thumbnail,
+            commands::clip_commands::clip_media_base_url,
             #[cfg(desktop)]
             commands::clip_commands::clip_export_vertical,
             #[cfg(desktop)]

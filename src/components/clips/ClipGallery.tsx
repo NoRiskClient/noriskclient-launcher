@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { mediaSrc } from "../../utils/media-src";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/buttons/Button";
@@ -402,7 +403,7 @@ export function ClipGallery({
 
       {vertical && (
         <VerticalExport
-          src={convertFileSrc(vertical.path)}
+          src={mediaSrc(vertical.path)}
           path={vertical.path}
           onClose={() => setVertical(null)}
           onDone={() => {
@@ -605,7 +606,7 @@ function ClipPlayer({
   onShare: () => void;
   t: Translate;
 }) {
-  const src = useMemo(() => convertFileSrc(clip.path), [clip.path]);
+  const src = useMemo(() => mediaSrc(clip.path), [clip.path]);
 
   const [duration, setDuration] = useState(0);
   const [ratio, setRatio] = useState(16 / 9);
