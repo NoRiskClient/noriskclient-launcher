@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use norisk_frameshm::FrameShm;
 use norisk_ipc::frame_shm_name as shm_name;
 
+use super::audio::{AudioTap, SystemAudio};
 use super::encoder::{EncoderSettings, VideoEncoder, TIME_BASE_DEN};
 use super::still::Still;
 use crate::buffer::RingBuffer;
@@ -31,12 +32,15 @@ pub struct Pipeline {
     pub settings: EncoderSettings,
     pub ring: Arc<Mutex<RingBuffer>>,
     pub shared: Arc<Shared>,
+    pub record_audio: bool,
+    pub audio: Option<SystemAudio>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Pipeline {
-    pub fn start(pid: u32, settings: EncoderSettings, buffer_seconds: u32) -> Result<Self> {
+    pub fn start(pid: u32, settings: EncoderSettings, buffer_seconds: u32, record_audio: bool) -> Result<Self> {
+        let origin = Instant::now();
         let ring = Arc::new(Mutex::new(RingBuffer::new(buffer_seconds as f32 + settings.gop_seconds, TIME_BASE_DEN as i64)));
         let shared = Arc::new(Shared::default());
         let stop = Arc::new(AtomicBool::new(false));
@@ -48,7 +52,7 @@ impl Pipeline {
             std::thread::Builder::new()
                 .name("nrc-linux-capture".into())
                 .spawn(move || {
-                    if let Err(error) = run(shm, settings, &ring, &shared, &stop) {
+                    if let Err(error) = run(shm, settings, origin, &ring, &shared, &stop) {
                         log::error!("The capture pipeline stopped: {error:#}");
                         *shared.failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{error:#}"));
                     }
@@ -62,7 +66,15 @@ impl Pipeline {
             settings.fps,
             shm_name(pid)
         );
-        Ok(Self { pid, settings, ring, shared, stop, thread: Some(thread) })
+        let window = buffer_seconds as f32 + settings.gop_seconds;
+        let audio = record_audio
+            .then(|| SystemAudio::start(origin, window))
+            .transpose()
+            .unwrap_or_else(|error| {
+                log::warn!("Recording without system audio: {error:#}");
+                None
+            });
+        Ok(Self { pid, settings, ring, shared, record_audio, audio, stop, thread: Some(thread) })
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -71,6 +83,10 @@ impl Pipeline {
 
     pub fn still(&self) -> Option<Still> {
         self.shared.still.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn audio_tap(&self) -> Option<AudioTap> {
+        self.audio.as_ref().map(|audio| audio.tap.clone())
     }
 
     pub fn extradata(&self) -> Vec<u8> {
@@ -90,6 +106,7 @@ impl Drop for Pipeline {
 fn run(
     shm: FrameShm,
     settings: EncoderSettings,
+    origin: Instant,
     ring: &Mutex<RingBuffer>,
     shared: &Shared,
     stop: &AtomicBool,
@@ -137,7 +154,7 @@ fn run(
         }
 
         if fresh {
-            let pts = ticks * TIME_BASE_DEN as i64 / settings.fps.max(1) as i64;
+            let pts = (next_tick.saturating_duration_since(origin).as_nanos() * TIME_BASE_DEN as u128 / 1_000_000_000) as i64;
             let packets = encoder.encode(&current, stride, pts)?;
             if ticks % (settings.fps.max(2) as i64 / 2) == 0 {
                 let still = Still { data: current.clone(), width: settings.width, height: settings.height, stride };

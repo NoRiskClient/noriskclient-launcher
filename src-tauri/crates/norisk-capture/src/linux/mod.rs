@@ -1,3 +1,4 @@
+mod audio;
 mod encoder;
 mod pipeline;
 mod still;
@@ -15,7 +16,8 @@ use norisk_ipc::{
 };
 
 use crate::writer::{part_path, reserve_path, write_mp4, TrackInfo};
-use encoder::{EncoderSettings, TIME_BASE_DEN};
+use encoder::EncoderSettings;
+pub use encoder::TIME_BASE_DEN;
 use pipeline::Pipeline;
 
 const STATUS_EVERY: Duration = Duration::from_secs(1);
@@ -245,12 +247,17 @@ impl Engine {
             }
             return;
         };
-        if self.pipeline.as_ref().is_some_and(|p| p.pid == pid && p.settings == settings) {
+        let record_audio = self.config.as_ref().is_some_and(|config| config.capture_audio);
+        if self
+            .pipeline
+            .as_ref()
+            .is_some_and(|p| p.pid == pid && p.settings == settings && p.record_audio == record_audio)
+        {
             return;
         }
         self.pipeline = None;
         self.reported_failure = false;
-        match Pipeline::start(pid, settings, buffer_seconds) {
+        match Pipeline::start(pid, settings, buffer_seconds, record_audio) {
             Ok(pipeline) => self.pipeline = Some(pipeline),
             Err(error) => self.emit_error(ErrorCode::GraphicsDevice, format!("{error:#}"), true),
         }
@@ -320,6 +327,7 @@ impl Engine {
         let settings = pipeline.settings;
         let extradata = pipeline.extradata();
         let still = pipeline.still();
+        let audio = pipeline.audio_tap();
         let output_dir = config.output_dir.clone();
         let events = self.events.clone();
         let spawned = std::thread::Builder::new().name("nrc-save".into()).spawn(move || {
@@ -360,7 +368,8 @@ impl Engine {
                 codec: settings.codec,
                 extradata,
             };
-            match write_mp4(&clip, &path, &track, &[]) {
+            let (audio_tracks, described_audio) = audio.map(|tap| tap.cut(&clip)).unwrap_or_default();
+            match write_mp4(&clip, &path, &track, &audio_tracks) {
                 Ok(written) => {
                     log::info!("Saved {:.1}s clip to {}", written.duration_seconds, written.path.display());
                     let thumbnail = still.and_then(|still| write_thumbnail(&still, &created));
@@ -375,7 +384,7 @@ impl Engine {
                         size_bytes: written.size_bytes,
                         reason: request.reason,
                         created_at: created,
-                        audio_tracks: Vec::new(),
+                        audio_tracks: described_audio,
                     }));
                 }
                 Err(error) => {
