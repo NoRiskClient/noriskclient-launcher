@@ -27,9 +27,24 @@ pub enum Apps {
     AllButExecutable(String),
 }
 
+#[derive(Clone, Default)]
 struct Client {
     pid: Option<u32>,
     binary: Option<String>,
+}
+
+impl Client {
+    fn from(proplist: &libpulse_binding::proplist::Proplist) -> Self {
+        Self {
+            pid: proplist.get_str(properties::APPLICATION_PROCESS_ID).and_then(|pid| pid.parse().ok()),
+            binary: proplist.get_str(properties::APPLICATION_PROCESS_BINARY),
+        }
+    }
+
+    fn or(self, fallback: Option<&Client>) -> Self {
+        let fallback = fallback.cloned().unwrap_or_default();
+        Self { pid: self.pid.or(fallback.pid), binary: self.binary.or(fallback.binary) }
+    }
 }
 
 fn parent_of(pid: u32) -> Option<u32> {
@@ -82,8 +97,10 @@ impl Apps {
 #[derive(Default)]
 struct Snapshot {
     monitors: HashMap<u32, String>,
-    inputs: Vec<(u32, u32, Client)>,
+    clients: HashMap<u32, Client>,
+    inputs: Vec<(u32, u32, Client, Option<u32>)>,
     sinks_done: bool,
+    clients_done: bool,
     inputs_done: bool,
 }
 
@@ -210,7 +227,7 @@ impl AppAudio {
         if let Some(snapshot) = self.snapshot.clone() {
             let ready = {
                 let snapshot = snapshot.borrow();
-                snapshot.sinks_done && snapshot.inputs_done
+                snapshot.sinks_done && snapshot.clients_done && snapshot.inputs_done
             };
             if ready {
                 self.snapshot = None;
@@ -240,15 +257,23 @@ impl AppAudio {
         }
         {
             let snapshot = snapshot.clone();
+            introspect.get_client_info_list(move |result| {
+                let mut snapshot = snapshot.borrow_mut();
+                match result {
+                    ListResult::Item(client) => {
+                        snapshot.clients.insert(client.index, Client::from(&client.proplist));
+                    }
+                    ListResult::End | ListResult::Error => snapshot.clients_done = true,
+                }
+            });
+        }
+        {
+            let snapshot = snapshot.clone();
             introspect.get_sink_input_info_list(move |result| {
                 let mut snapshot = snapshot.borrow_mut();
                 match result {
                     ListResult::Item(input) => {
-                        let client = Client {
-                            pid: input.proplist.get_str(properties::APPLICATION_PROCESS_ID).and_then(|pid| pid.parse().ok()),
-                            binary: input.proplist.get_str(properties::APPLICATION_PROCESS_BINARY),
-                        };
-                        snapshot.inputs.push((input.index, input.sink, client));
+                        snapshot.inputs.push((input.index, input.sink, Client::from(&input.proplist), input.client));
                     }
                     ListResult::End | ListResult::Error => snapshot.inputs_done = true,
                 }
@@ -261,8 +286,10 @@ impl AppAudio {
         let wanted: HashMap<u32, &str> = snapshot
             .inputs
             .iter()
-            .filter(|(_, _, client)| self.apps.wants(client))
-            .filter_map(|(index, sink, _)| snapshot.monitors.get(sink).map(|monitor| (*index, monitor.as_str())))
+            .filter(|(_, _, client, owner)| {
+                self.apps.wants(&client.clone().or(owner.and_then(|owner| snapshot.clients.get(&owner))))
+            })
+            .filter_map(|(index, sink, _, _)| snapshot.monitors.get(sink).map(|monitor| (*index, monitor.as_str())))
             .collect();
         self.taps.retain(|index, tap| {
             let alive = matches!(tap.stream.get_state(), StreamState::Creating | StreamState::Ready);
@@ -324,6 +351,17 @@ mod tests {
         let own = executable_name(me).expect("own executable");
         assert!(!Apps::AllButExecutable(own.to_uppercase()).wants(&client));
         assert!(Apps::AllButExecutable("Discord.exe".into()).wants(&client));
+    }
+
+    #[test]
+    fn falls_back_to_the_owning_client() {
+        let stream = Client { pid: None, binary: None };
+        let owner = Client { pid: Some(42), binary: Some("java".into()) };
+        let merged = stream.or(Some(&owner));
+        assert_eq!(merged.pid, Some(42));
+        assert_eq!(merged.binary.as_deref(), Some("java"));
+        let own = Client { pid: Some(7), binary: None }.or(Some(&owner));
+        assert_eq!(own.pid, Some(7));
     }
 
     #[test]

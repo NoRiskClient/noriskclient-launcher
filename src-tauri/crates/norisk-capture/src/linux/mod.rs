@@ -197,6 +197,12 @@ impl Engine {
                 self.rebuild();
             }
             LauncherToCapture::AttachWindow { pid } => {
+                if !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+                    log::info!("Process {pid} has already exited; nothing to record");
+                    self.attached = None;
+                    self.pipeline = None;
+                    return;
+                }
                 let target = if screencast::is_hooked(pid) {
                     Target::Hook(pid)
                 } else {
