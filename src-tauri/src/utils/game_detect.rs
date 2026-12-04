@@ -7,6 +7,7 @@ pub struct OpenApp {
     pub name: String,
 }
 
+#[cfg(windows)]
 const SHELL_CLASSES: &[&str] = &[
     "Progman",
     "WorkerW",
@@ -69,8 +70,79 @@ mod linux {
             Some("hyprland")
         } else if std::env::var_os("SWAYSOCK").is_some() {
             Some("sway")
+        } else if std::env::var_os("DISPLAY").is_some() {
+            Some("x11")
         } else {
             None
+        }
+    }
+
+    fn wayland_session() -> bool {
+        std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland")
+    }
+
+    mod x11 {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt, Window};
+        use x11rb::rust_connection::RustConnection;
+
+        fn atom(connection: &RustConnection, name: &str) -> Option<Atom> {
+            Some(connection.intern_atom(false, name.as_bytes()).ok()?.reply().ok()?.atom)
+        }
+
+        fn windows_property(connection: &RustConnection, window: Window, property: Atom) -> Vec<Window> {
+            connection
+                .get_property(false, window, property, AtomEnum::WINDOW, 0, 4096)
+                .ok()
+                .and_then(|cookie| cookie.reply().ok())
+                .and_then(|reply| reply.value32().map(|values| values.collect()))
+                .unwrap_or_default()
+        }
+
+        fn text(connection: &RustConnection, window: Window, property: Atom, kind: Atom) -> Option<Vec<u8>> {
+            let reply = connection.get_property(false, window, property, kind, 0, 1024).ok()?.reply().ok()?;
+            (!reply.value.is_empty()).then_some(reply.value)
+        }
+
+        pub fn windows() -> Option<Vec<(u32, String, bool)>> {
+            let (connection, screen) = x11rb::connect(None).ok()?;
+            let root = connection.setup().roots.get(screen)?.root;
+            let client_list = atom(&connection, "_NET_CLIENT_LIST")?;
+            let active_window = atom(&connection, "_NET_ACTIVE_WINDOW")?;
+            let wm_pid = atom(&connection, "_NET_WM_PID")?;
+            let wm_name = atom(&connection, "_NET_WM_NAME")?;
+            let utf8 = atom(&connection, "UTF8_STRING")?;
+            let active = windows_property(&connection, root, active_window).first().copied().unwrap_or(0);
+            let clients = windows_property(&connection, root, client_list);
+            Some(
+                clients
+                    .into_iter()
+                    .filter_map(|window| {
+                        let pid = connection
+                            .get_property(false, window, wm_pid, AtomEnum::CARDINAL, 0, 1)
+                            .ok()?
+                            .reply()
+                            .ok()?
+                            .value32()?
+                            .next()?;
+                        let title = text(&connection, window, wm_name, utf8)
+                            .or_else(|| text(&connection, window, AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
+                            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                            .unwrap_or_default();
+                        let class = text(&connection, window, AtomEnum::WM_CLASS.into(), AtomEnum::STRING.into())
+                            .and_then(|bytes| {
+                                bytes
+                                    .split(|&byte| byte == 0)
+                                    .filter(|part| !part.is_empty())
+                                    .nth(1)
+                                    .map(|part| String::from_utf8_lossy(part).into_owned())
+                            })
+                            .unwrap_or_default();
+                        Some((pid, format!("{class}\u{1f}{title}"), window == active))
+                    })
+                    .collect(),
+            )
         }
     }
 
@@ -153,6 +225,7 @@ mod linux {
                         .collect(),
                 )
             }
+            "x11" => x11::windows(),
             _ => {
                 let tree = json("swaymsg", &["-t", "get_tree", "-r"])?;
                 let mut out = Vec::new();
@@ -189,9 +262,14 @@ mod linux {
 
     pub fn open_apps() -> Vec<OpenApp> {
         let mut seen = HashSet::new();
-        let listed: Vec<OpenApp> = match windows() {
-            Some(windows) => windows.iter().filter_map(|(pid, title, _)| app(*pid, title)).collect(),
-            None => gpu_users().into_iter().filter_map(|pid| app(pid, "")).collect(),
+        let listed: Vec<OpenApp> = match (windows(), compositor()) {
+            (Some(windows), Some("x11")) if wayland_session() => windows
+                .iter()
+                .filter_map(|(pid, title, _)| app(*pid, title))
+                .chain(gpu_users().into_iter().filter_map(|pid| app(pid, "")))
+                .collect(),
+            (Some(windows), _) => windows.iter().filter_map(|(pid, title, _)| app(*pid, title)).collect(),
+            (None, _) => gpu_users().into_iter().filter_map(|pid| app(pid, "")).collect(),
         };
         let mut apps: Vec<OpenApp> =
             listed.into_iter().filter(|app| seen.insert(app.executable.to_ascii_lowercase())).collect();
@@ -205,7 +283,20 @@ mod linux {
     }
 
     pub fn foreground_known() -> bool {
-        compositor().is_some()
+        compositor().is_some_and(|kind| kind != "x11" || x11::windows().is_some())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        #[ignore = "needs an X server with a window manager"]
+        fn lists_x11_windows_with_their_owner() {
+            let windows = super::x11::windows().expect("an X server");
+            for (pid, title, focused) in &windows {
+                println!("{pid} {focused} {}", title.replace('\u{1f}', " | "));
+            }
+            assert!(windows.iter().all(|(pid, _, _)| *pid > 0));
+        }
     }
 
     pub fn running(executable: &str) -> Option<OpenApp> {
