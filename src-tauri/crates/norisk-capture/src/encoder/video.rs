@@ -7,12 +7,7 @@ use super::sw::{Downloader, SOFTWARE_FORMATS};
 
 pub const TIME_BASE_DEN: i32 = 90_000;
 
-pub const COLOR_PRIMARIES: ff::AVColorPrimaries = ff::AVColorPrimaries::AVCOL_PRI_BT709;
-pub const COLOR_TRANSFER: ff::AVColorTransferCharacteristic =
-    ff::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
-pub const COLOR_SPACE: ff::AVColorSpace = ff::AVColorSpace::AVCOL_SPC_BT709;
-pub const COLOR_RANGE: ff::AVColorRange = ff::AVColorRange::AVCOL_RANGE_MPEG;
-pub const CHROMA_LOCATION: ff::AVChromaLocation = ff::AVChromaLocation::AVCHROMA_LOC_LEFT;
+pub use crate::av::{CHROMA_LOCATION, COLOR_PRIMARIES, COLOR_RANGE, COLOR_SPACE, COLOR_TRANSFER};
 
 #[derive(Debug, Clone, Copy)]
 pub struct EncoderSettings {

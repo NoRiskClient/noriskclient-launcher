@@ -24,7 +24,7 @@ pub mod trouble;
 use audio::AudioSelection;
 pub use pipeline::encoders_to_try;
 use pipeline::{LatencyWindow, Pipeline};
-pub use save::reserve_path;
+pub use crate::writer::reserve_path;
 pub use target::Aim;
 use target::Target;
 use trouble::{Trouble, Verdict, TROUBLE_LIMIT, TROUBLE_WINDOW};
