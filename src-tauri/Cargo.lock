@@ -3904,13 +3904,30 @@ dependencies = [
  "anyhow",
  "ffmpeg-next",
  "gif",
+ "libc",
  "log",
  "nnnoiseless",
+ "norisk-frameshm",
  "norisk-ipc",
  "norisk-logging",
  "tokio",
  "windows 0.58.0",
  "windows-core 0.58.0",
+]
+
+[[package]]
+name = "norisk-frameshm"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "norisk-glhook"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "norisk-frameshm",
 ]
 
 [[package]]

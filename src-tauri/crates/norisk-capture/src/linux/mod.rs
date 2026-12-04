@@ -1,0 +1,412 @@
+mod encoder;
+mod pipeline;
+
+pub use pipeline::shm_name;
+
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use norisk_ipc::{
+    decode_line, encode_line, select_encoder, CaptureConfig, CaptureError, CaptureMethod, CaptureState,
+    CaptureToLauncher, ClipManifest, EncoderCapability, EncoderPreference, ErrorCode, LauncherToCapture,
+    ReadyInfo, SaveClipRequest, StatusReport, PROTOCOL_VERSION,
+};
+
+use crate::writer::{part_path, reserve_path, write_mp4, TrackInfo};
+use encoder::{EncoderSettings, TIME_BASE_DEN};
+use pipeline::Pipeline;
+
+const STATUS_EVERY: Duration = Duration::from_secs(1);
+
+pub fn run() {
+    if std::env::var_os("SVT_LOG").is_none() {
+        std::env::set_var("SVT_LOG", "1");
+    }
+    let args: Vec<String> = std::env::args().collect();
+    let value = |flag: &str| args.iter().position(|arg| arg == flag).and_then(|i| args.get(i + 1)).cloned();
+    if let Some(dir) = value("--log-dir") {
+        let setup = norisk_logging::LogSetup::new(PathBuf::from(dir), "capture.log")
+            .level(log::LevelFilter::Debug)
+            .console(false);
+        if let Err(error) = norisk_logging::init(setup) {
+            eprintln!("Could not set up capture logging: {error}");
+        }
+    }
+    std::panic::set_hook(Box::new(|info| {
+        let trace = std::backtrace::Backtrace::force_capture();
+        log::error!("The capture engine crashed: {info}\n{trace}");
+        log::logger().flush();
+    }));
+    if let Some(parent) = value("--parent-pid").and_then(|pid| pid.parse::<i32>().ok()) {
+        die_with_parent(parent);
+    }
+    unsafe { ffmpeg_next::ffi::av_log_set_level(ffmpeg_next::ffi::AV_LOG_ERROR) };
+    log::info!("norisk-capture {} starting on Linux", env!("CARGO_PKG_VERSION"));
+
+    let (commands_tx, commands_rx) = mpsc::channel();
+    let (events_tx, events_rx) = mpsc::channel::<CaptureToLauncher>();
+
+    std::thread::Builder::new()
+        .name("nrc-stdin".into())
+        .spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                let Ok(line) = line else { break };
+                if line.trim().is_empty() {
+                    continue;
+                }
+                match decode_line::<LauncherToCapture>(&line) {
+                    Ok(command) => {
+                        if commands_tx.send(command).is_err() {
+                            return;
+                        }
+                    }
+                    Err(error) => log::warn!("Ignoring a command that does not parse: {error}"),
+                }
+            }
+            let _ = commands_tx.send(LauncherToCapture::Shutdown);
+        })
+        .expect("stdin reader thread");
+
+    let writer = std::thread::Builder::new()
+        .name("nrc-stdout".into())
+        .spawn(move || {
+            let mut stdout = std::io::stdout().lock();
+            for event in events_rx {
+                let Ok(line) = encode_line(&event) else { continue };
+                if stdout.write_all(line.as_bytes()).and_then(|_| stdout.flush()).is_err() {
+                    break;
+                }
+            }
+        })
+        .expect("stdout writer thread");
+
+    Engine::new(events_tx).run(commands_rx);
+    let _ = writer.join();
+    log::info!("norisk-capture exiting cleanly");
+    log::logger().flush();
+}
+
+fn die_with_parent(parent: i32) {
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+        if libc::getppid() != parent {
+            log::warn!("The launcher is already gone");
+            std::process::exit(0);
+        }
+    }
+}
+
+struct Engine {
+    events: Sender<CaptureToLauncher>,
+    capabilities: Vec<EncoderCapability>,
+    config: Option<CaptureConfig>,
+    buffering: bool,
+    attached: Option<u32>,
+    pipeline: Option<Pipeline>,
+    reported_failure: bool,
+    last_counts: (u64, u64, Instant),
+    saves: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl Engine {
+    fn new(events: Sender<CaptureToLauncher>) -> Self {
+        Self {
+            events,
+            capabilities: Vec::new(),
+            config: None,
+            buffering: true,
+            attached: None,
+            pipeline: None,
+            reported_failure: false,
+            last_counts: (0, 0, Instant::now()),
+            saves: Vec::new(),
+        }
+    }
+
+    fn emit(&self, event: CaptureToLauncher) {
+        let _ = self.events.send(event);
+    }
+
+    fn emit_error(&self, code: ErrorCode, message: String, recoverable: bool) {
+        log::warn!("{code:?}: {message}");
+        self.emit(CaptureToLauncher::Error(CaptureError { code, message, recoverable, source: None, destination: None }));
+    }
+
+    fn run(mut self, commands: mpsc::Receiver<LauncherToCapture>) {
+        self.capabilities = encoder::probe();
+        let mut available: Vec<EncoderPreference> = Vec::new();
+        for capability in self.capabilities.iter().filter(|c| c.available) {
+            if !available.contains(&capability.encoder) {
+                available.push(capability.encoder);
+            }
+        }
+        log::info!("Usable encoders: {available:?}");
+        self.emit(CaptureToLauncher::Ready(ReadyInfo {
+            protocol_version: PROTOCOL_VERSION,
+            engine_version: env!("CARGO_PKG_VERSION").into(),
+            available_encoders: available,
+            capabilities: self.capabilities.clone(),
+            adapter: adapter_name(),
+            audio_devices: Vec::new(),
+            microphones: Vec::new(),
+            supports_game_only_audio: false,
+            gpu_driver: gpu_driver(),
+        }));
+
+        let mut next_status = Instant::now() + STATUS_EVERY;
+        loop {
+            let wait = next_status.saturating_duration_since(Instant::now());
+            match commands.recv_timeout(wait) {
+                Ok(LauncherToCapture::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(command) => self.handle(command),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if Instant::now() >= next_status {
+                self.report();
+                next_status = Instant::now() + STATUS_EVERY;
+            }
+        }
+        self.pipeline = None;
+        for save in self.saves.drain(..) {
+            let _ = save.join();
+        }
+    }
+
+    fn handle(&mut self, command: LauncherToCapture) {
+        match command {
+            LauncherToCapture::Configure(config) => {
+                self.config = Some(config);
+                self.rebuild();
+            }
+            LauncherToCapture::AttachWindow { pid } => {
+                log::info!("Attaching to process {pid}");
+                self.attached = Some(pid);
+                self.pipeline = None;
+                self.rebuild();
+            }
+            LauncherToCapture::AttachScreen { device } => {
+                self.emit_error(
+                    ErrorCode::WindowNotFound,
+                    format!("screen recording ({device}) is not available on Linux yet"),
+                    true,
+                );
+            }
+            LauncherToCapture::DetachWindow => {
+                log::info!("Detaching from the game");
+                self.attached = None;
+                self.pipeline = None;
+            }
+            LauncherToCapture::SetBufferEnabled { enabled } => {
+                self.buffering = enabled;
+                if enabled {
+                    self.rebuild();
+                } else {
+                    self.pipeline = None;
+                }
+            }
+            LauncherToCapture::SaveClip(request) => self.save(request),
+            LauncherToCapture::Ping { seq } => self.emit(CaptureToLauncher::Pong { seq }),
+            LauncherToCapture::TrimClip(_)
+            | LauncherToCapture::ExportVertical(_)
+            | LauncherToCapture::ExportGif(_)
+            | LauncherToCapture::PrepareAudioPreview(_) => {
+                self.emit_error(ErrorCode::Internal, "clip editing is not available on Linux yet".into(), true);
+            }
+            LauncherToCapture::Shutdown => {}
+        }
+    }
+
+    fn settings(&self) -> Option<(EncoderSettings, u32)> {
+        let config = self.config.as_ref()?;
+        let (codec, encoder) = select_encoder(config.codec, config.encoder, &self.capabilities)?;
+        Some((
+            EncoderSettings {
+                width: config.width.max(2) & !1,
+                height: config.height.max(2) & !1,
+                fps: config.fps.clamp(1, 240),
+                bitrate_kbps: config.bitrate_kbps.max(500),
+                gop_seconds: config.gop_seconds,
+                codec,
+                encoder,
+            },
+            config.buffer_seconds,
+        ))
+    }
+
+    fn rebuild(&mut self) {
+        let Some(pid) = self.attached.filter(|_| self.buffering) else {
+            return;
+        };
+        let Some((settings, buffer_seconds)) = self.settings() else {
+            if self.config.is_some() {
+                self.emit_error(ErrorCode::EncoderUnavailable, "no video encoder works on this system".into(), false);
+            }
+            return;
+        };
+        if self.pipeline.as_ref().is_some_and(|p| p.pid == pid && p.settings == settings) {
+            return;
+        }
+        self.pipeline = None;
+        self.reported_failure = false;
+        match Pipeline::start(pid, settings, buffer_seconds) {
+            Ok(pipeline) => self.pipeline = Some(pipeline),
+            Err(error) => self.emit_error(ErrorCode::GraphicsDevice, format!("{error:#}"), true),
+        }
+    }
+
+    fn report(&mut self) {
+        let mut status = StatusReport {
+            state: CaptureState::Idle,
+            buffer_fill_seconds: 0.0,
+            buffer_bytes: 0,
+            capture_fps: 0.0,
+            encode_fps: 0.0,
+            dropped_frames: 0,
+            dropped_before_keyframe: 0,
+            encode_latency_ms_p99: 0.0,
+            capture_method: None,
+            retry_in_seconds: None,
+            active_codec: None,
+            active_encoder: None,
+        };
+        if let Some(pipeline) = self.pipeline.as_ref() {
+            if let Some(failure) = pipeline.failure() {
+                status.state = CaptureState::Failed;
+                if !self.reported_failure {
+                    self.reported_failure = true;
+                    self.emit_error(ErrorCode::EncoderUnavailable, failure, true);
+                }
+            } else {
+                let shared = &pipeline.shared;
+                status.state = if shared.receiving.load(Ordering::Relaxed) {
+                    CaptureState::Buffering
+                } else {
+                    CaptureState::Attaching
+                };
+                let captured = shared.captured.load(Ordering::Relaxed);
+                let encoded = shared.encoded.load(Ordering::Relaxed);
+                let elapsed = self.last_counts.2.elapsed().as_secs_f32().max(0.001);
+                status.capture_fps = captured.saturating_sub(self.last_counts.0) as f32 / elapsed;
+                status.encode_fps = encoded.saturating_sub(self.last_counts.1) as f32 / elapsed;
+                self.last_counts = (captured, encoded, Instant::now());
+                status.dropped_frames = shared.dropped.load(Ordering::Relaxed);
+                status.encode_latency_ms_p99 = shared.latency_us_max.swap(0, Ordering::Relaxed) as f32 / 1000.0;
+                let ring = pipeline.ring.lock().unwrap_or_else(|e| e.into_inner());
+                status.buffer_fill_seconds = ring.duration_seconds() as f32;
+                status.buffer_bytes = ring.bytes();
+                status.dropped_before_keyframe = ring.dropped_before_first_keyframe();
+                status.capture_method = Some(CaptureMethod::GraphicsHook);
+                status.active_codec = Some(pipeline.settings.codec);
+                status.active_encoder = Some(pipeline.settings.encoder);
+            }
+        } else if self.attached.is_some() && !self.buffering {
+            status.state = CaptureState::Paused;
+        }
+        self.emit(CaptureToLauncher::Status(status));
+    }
+
+    fn save(&mut self, request: SaveClipRequest) {
+        if !self.buffering {
+            self.emit_error(ErrorCode::Paused, "recording is paused, so there is nothing to cut".into(), true);
+            return;
+        }
+        let (Some(pipeline), Some(config)) = (self.pipeline.as_ref(), self.config.as_ref()) else {
+            self.emit_error(ErrorCode::NotRecording, "nothing is being recorded, so there is nothing to cut".into(), true);
+            return;
+        };
+        let ring = pipeline.ring.clone();
+        let settings = pipeline.settings;
+        let extradata = pipeline.extradata();
+        let output_dir = config.output_dir.clone();
+        let events = self.events.clone();
+        let spawned = std::thread::Builder::new().name("nrc-save".into()).spawn(move || {
+            let post = Duration::from_secs(request.post_roll_seconds as u64);
+            if !post.is_zero() {
+                std::thread::sleep(post);
+            }
+            let clip = {
+                let ring = ring.lock().unwrap_or_else(|e| e.into_inner());
+                let post_ticks = (post.as_secs_f64() * TIME_BASE_DEN as f64) as i64;
+                ring.extract_around(
+                    ring.newest_pts().saturating_sub(post_ticks),
+                    request.pre_roll_seconds as f32,
+                    request.post_roll_seconds as f32,
+                )
+            };
+            let fail = |code: ErrorCode, message: String, source: Option<PathBuf>| {
+                log::error!("{code:?}: {message}");
+                let _ = events.send(CaptureToLauncher::Error(CaptureError {
+                    code,
+                    message,
+                    recoverable: true,
+                    source,
+                    destination: None,
+                }));
+            };
+            let Some(clip) = clip else {
+                fail(ErrorCode::BufferEmpty, "the replay buffer holds nothing to cut".into(), None);
+                return;
+            };
+            let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string();
+            let path = reserve_path(&output_dir, &created, &request.reason.slug());
+            let track = TrackInfo {
+                width: settings.width,
+                height: settings.height,
+                fps: settings.fps,
+                time_base_den: TIME_BASE_DEN as i64,
+                codec: settings.codec,
+                extradata,
+            };
+            match write_mp4(&clip, &path, &track, &[]) {
+                Ok(written) => {
+                    log::info!("Saved {:.1}s clip to {}", written.duration_seconds, written.path.display());
+                    let _ = events.send(CaptureToLauncher::ClipSaved(ClipManifest {
+                        path: written.path,
+                        thumbnail: None,
+                        duration_seconds: written.duration_seconds as f32,
+                        width: written.width,
+                        height: written.height,
+                        fps: settings.fps,
+                        bitrate_kbps: settings.bitrate_kbps,
+                        size_bytes: written.size_bytes,
+                        reason: request.reason,
+                        created_at: created,
+                        audio_tracks: Vec::new(),
+                    }));
+                }
+                Err(error) => {
+                    let _ = std::fs::remove_file(part_path(&path));
+                    fail(ErrorCode::ClipWrite, format!("{error:#}"), Some(path));
+                }
+            }
+        });
+        match spawned {
+            Ok(handle) => {
+                self.saves.retain(|save| !save.is_finished());
+                self.saves.push(handle);
+            }
+            Err(error) => self.emit_error(ErrorCode::Internal, format!("could not start the clip writer: {error}"), true),
+        }
+    }
+}
+
+fn adapter_name() -> String {
+    let nvidia = std::fs::read_dir("/proc/driver/nvidia/gpus").ok().and_then(|mut gpus| {
+        let gpu = gpus.next()?.ok()?;
+        let info = std::fs::read_to_string(gpu.path().join("information")).ok()?;
+        info.lines()
+            .find_map(|line| line.strip_prefix("Model:"))
+            .map(|model| model.trim().to_string())
+    });
+    nvidia.unwrap_or_else(|| "OpenGL".into())
+}
+
+fn gpu_driver() -> Option<String> {
+    let version = std::fs::read_to_string("/proc/driver/nvidia/version").ok()?;
+    let line = version.lines().next()?;
+    let index = line.find("Kernel Module")?;
+    line[index..].split_whitespace().nth(2).map(|v| format!("NVIDIA {v}"))
+}

@@ -7,9 +7,15 @@ edition = "2021"
 default-run = "noriskclient-launcher-v3"
 
 [workspace]
-members = ["crates/norisk-ipc", "crates/norisk-logging", "crates/norisk-capture"]
+members = ["crates/norisk-ipc", "crates/norisk-logging", "crates/norisk-capture", "crates/norisk-frameshm", "crates/norisk-glhook"]
 
 [profile.release.package.norisk-capture]
+opt-level = 3
+
+[profile.release.package.norisk-glhook]
+opt-level = 3
+
+[profile.release.package.norisk-frameshm]
 opt-level = 3
 
 [profile.dev]
@@ -19,6 +25,12 @@ debug = "line-tables-only"
 debug = false
 
 [profile.dev.package.norisk-capture]
+opt-level = 3
+
+[profile.dev.package.norisk-glhook]
+opt-level = 3
+
+[profile.dev.package.norisk-frameshm]
 opt-level = 3
 
 [profile.dev.package.image]

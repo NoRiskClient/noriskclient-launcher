@@ -3,7 +3,7 @@ name = "norisk-capture"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Windows game capture, hardware encoding and replay buffer for the NoRisk clip system."
+description = "Game capture, hardware encoding and replay buffer for the NoRisk clip system."
 
 [dependencies]
 norisk-ipc = { path = "../norisk-ipc" }
@@ -15,6 +15,15 @@ log = "0.4"
 version = "8.1"
 default-features = false
 features = ["codec", "format", "software-resampling"]
+
+[target.'cfg(target_os = "linux")'.dependencies.ffmpeg-next]
+version = "8.1"
+default-features = false
+features = ["codec", "format", "software-resampling", "software-scaling"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+norisk-frameshm = { path = "../norisk-frameshm" }
 
 [target.'cfg(windows)'.dependencies.tokio]
 version = "1.0"
