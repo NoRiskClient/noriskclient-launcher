@@ -38,12 +38,14 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleIconName</key>
 	<string>NoRiskLauncher</string>
 	<key>NSCameraUsageDescription</key>
-	<string>A Minecraft mod wants to access your camera.</string>
+	<string>NoRisk Launcher does not use the camera on its own. Access is only requested if content inside the app asks for it, and you can decline.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>NoRiskClient uses your microphone for game clips when microphone recording is enabled. Minecraft mods may also request microphone access.</string>
+	<string>NoRisk Launcher does not use the microphone on its own. Access is only requested if content inside the app asks for it, and you can decline.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>
