@@ -2,7 +2,7 @@ pub mod mix;
 
 mod format;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod decoder;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod denoise;
@@ -14,7 +14,7 @@ pub mod wasapi;
 pub use format::AudioFormat;
 pub use mix::{MixedBlock, Mixer, Track};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use decoder::AudioDecoder;
 #[cfg(any(windows, target_os = "linux"))]
 pub use encoder::AudioEncoder;

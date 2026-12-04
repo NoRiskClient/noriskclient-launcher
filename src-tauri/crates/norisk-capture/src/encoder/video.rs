@@ -5,7 +5,7 @@ use norisk_ipc::ClipCodec;
 use super::hw::{av_error, HwFramePool, PoolFrame};
 use super::sw::{Downloader, SOFTWARE_FORMATS};
 
-pub const TIME_BASE_DEN: i32 = 90_000;
+pub use crate::av::TIME_BASE_DEN;
 
 pub use crate::av::{CHROMA_LOCATION, COLOR_PRIMARIES, COLOR_RANGE, COLOR_SPACE, COLOR_TRANSFER};
 

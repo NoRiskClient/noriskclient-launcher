@@ -131,6 +131,13 @@ impl Engine {
         }
     }
 
+    fn emitter(&self) -> crate::edits::Emit {
+        let events = std::sync::Mutex::new(self.events.clone());
+        std::sync::Arc::new(move |event| {
+            let _ = events.lock().unwrap_or_else(|e| e.into_inner()).send(event);
+        })
+    }
+
     fn emit(&self, event: CaptureToLauncher) {
         let _ = self.events.send(event);
     }
@@ -230,11 +237,11 @@ impl Engine {
             }
             LauncherToCapture::SaveClip(request) => self.save(request),
             LauncherToCapture::Ping { seq } => self.emit(CaptureToLauncher::Pong { seq }),
-            LauncherToCapture::TrimClip(_)
-            | LauncherToCapture::ExportVertical(_)
-            | LauncherToCapture::ExportGif(_)
-            | LauncherToCapture::PrepareAudioPreview(_) => {
-                self.emit_error(ErrorCode::Internal, "clip editing is not available on Linux yet".into(), true);
+            LauncherToCapture::TrimClip(request) => crate::edits::trim_clip(self.emitter(), request),
+            LauncherToCapture::ExportVertical(request) => crate::edits::export_vertical(self.emitter(), request),
+            LauncherToCapture::ExportGif(request) => crate::edits::export_gif(self.emitter(), request),
+            LauncherToCapture::PrepareAudioPreview(request) => {
+                crate::edits::prepare_preview(self.emitter(), request)
             }
             LauncherToCapture::Shutdown => {}
         }

@@ -80,7 +80,7 @@ fn refuse(status: StatusCode) -> Response {
 }
 
 async fn allowed_roots() -> Vec<PathBuf> {
-    let mut roots = vec![LAUNCHER_DIRECTORY.root_dir()];
+    let mut roots = vec![LAUNCHER_DIRECTORY.root_dir(), std::env::temp_dir().join("nrc-clip-preview")];
     if let Ok(state) = crate::state::State::get().await {
         roots.push(state.config_manager.get_config().await.clips.resolved_output_dir());
     }

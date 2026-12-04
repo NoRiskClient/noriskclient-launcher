@@ -4,8 +4,8 @@ pub mod audio;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) mod av;
-#[cfg(windows)]
+pub mod av;
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod codec;
 #[cfg(windows)]
 pub mod encoder;
@@ -13,19 +13,21 @@ pub mod encoder;
 pub mod engine;
 #[cfg(windows)]
 pub mod ipc;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod gif;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod overlay;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod trim;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod preview;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod render;
 pub mod watchdog;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod writer;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod edits;
 
 #[cfg(target_os = "macos")]
 pub mod macos;

@@ -1,5 +1,7 @@
 use ffmpeg_next::ffi as ff;
 
+pub const TIME_BASE_DEN: i32 = 90_000;
+
 pub const COLOR_PRIMARIES: ff::AVColorPrimaries = ff::AVColorPrimaries::AVCOL_PRI_BT709;
 pub const COLOR_TRANSFER: ff::AVColorTransferCharacteristic =
     ff::AVColorTransferCharacteristic::AVCOL_TRC_BT709;

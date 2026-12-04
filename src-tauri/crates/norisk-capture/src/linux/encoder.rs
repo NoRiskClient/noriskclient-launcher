@@ -8,7 +8,7 @@ use norisk_ipc::{ClipCodec, EncoderCapability, EncoderPreference};
 use crate::av::{av_error, CHROMA_LOCATION, COLOR_PRIMARIES, COLOR_RANGE, COLOR_SPACE, COLOR_TRANSFER};
 use crate::buffer::Packet;
 
-pub const TIME_BASE_DEN: i32 = 90_000;
+pub use crate::av::TIME_BASE_DEN;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EncoderSettings {

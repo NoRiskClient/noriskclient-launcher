@@ -2,7 +2,7 @@ use anyhow::{bail, Result};
 use ffmpeg_next::ffi as ff;
 
 use crate::buffer::Packet;
-use crate::encoder::hw::av_error;
+use crate::av::av_error;
 use crate::writer::TrackInfo;
 
 pub(crate) struct Decoder {
