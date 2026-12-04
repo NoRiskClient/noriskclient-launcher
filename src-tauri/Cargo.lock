@@ -4115,6 +4115,7 @@ dependencies = [
  "axum",
  "base64 0.21.7",
  "block2 0.6.1",
+ "bzip2-sys",
  "chrono",
  "dashmap",
  "deunicode",

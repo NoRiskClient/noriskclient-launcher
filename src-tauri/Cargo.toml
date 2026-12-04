@@ -237,6 +237,7 @@ zbus = "5"
 gtk = "0.18"
 ashpd = { version = "0.12", default-features = false, features = ["tokio"] }
 x11rb = "0.13"
+bzip2-sys = { version = "0.1.13", features = ["static"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 norisk-capture = { path = "crates/norisk-capture" }
