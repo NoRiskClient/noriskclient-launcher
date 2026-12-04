@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use norisk_frameshm::FrameShm;
 use norisk_ipc::frame_shm_name as shm_name;
 
-use super::audio::{AudioTap, SystemAudio};
+use super::audio::{AudioCapture, AudioPlan, AudioTap};
 use super::screencast::{Kind, ScreenSource};
 use super::encoder::{EncoderSettings, VideoEncoder, TIME_BASE_DEN};
 use super::still::Still;
@@ -53,15 +53,15 @@ pub struct Pipeline {
     pub settings: EncoderSettings,
     pub ring: Arc<Mutex<RingBuffer>>,
     pub shared: Arc<Shared>,
-    pub record_audio: bool,
-    pub audio: Option<SystemAudio>,
+    pub audio_plan: Option<AudioPlan>,
+    pub audio: Option<AudioCapture>,
     failure: Arc<Mutex<Option<String>>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Pipeline {
-    pub fn start(target: Target, settings: EncoderSettings, buffer_seconds: u32, record_audio: bool) -> Result<Self> {
+    pub fn start(target: Target, settings: EncoderSettings, buffer_seconds: u32, audio_plan: Option<AudioPlan>) -> Result<Self> {
         let origin = Instant::now();
         let ring = Arc::new(Mutex::new(RingBuffer::new(buffer_seconds as f32 + settings.gop_seconds, TIME_BASE_DEN as i64)));
         let shared = Arc::new(Shared::default());
@@ -99,14 +99,15 @@ impl Pipeline {
                 })?
         };
         let window = buffer_seconds as f32 + settings.gop_seconds;
-        let audio = record_audio
-            .then(|| SystemAudio::start(origin, window))
+        let audio = audio_plan
+            .as_ref()
+            .map(|plan| AudioCapture::start(origin, window, plan))
             .transpose()
             .unwrap_or_else(|error| {
-                log::warn!("Recording without system audio: {error:#}");
+                log::warn!("Recording without audio: {error:#}");
                 None
             });
-        Ok(Self { target, settings, ring, shared, record_audio, audio, failure, stop, thread: Some(thread) })
+        Ok(Self { target, settings, ring, shared, audio_plan, audio, failure, stop, thread: Some(thread) })
     }
 
     pub fn failure(&self) -> Option<String> {

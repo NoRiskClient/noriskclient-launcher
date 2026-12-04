@@ -1,4 +1,5 @@
 mod audio;
+mod devices;
 mod encoder;
 mod pipeline;
 mod screencast;
@@ -147,14 +148,24 @@ impl Engine {
             }
         }
         log::info!("Usable encoders: {available:?}");
+        let (audio_devices, microphones) = match devices::list() {
+            Ok(found) => {
+                log::info!("Found {} audio outputs and {} microphones", found.outputs.len(), found.microphones.len());
+                (found.outputs, found.microphones)
+            }
+            Err(error) => {
+                log::warn!("Could not list audio devices: {error:#}");
+                (Vec::new(), Vec::new())
+            }
+        };
         self.emit(CaptureToLauncher::Ready(ReadyInfo {
             protocol_version: PROTOCOL_VERSION,
             engine_version: env!("CARGO_PKG_VERSION").into(),
             available_encoders: available,
             capabilities: self.capabilities.clone(),
             adapter: adapter_name(),
-            audio_devices: Vec::new(),
-            microphones: Vec::new(),
+            audio_devices,
+            microphones,
             supports_game_only_audio: false,
             gpu_driver: gpu_driver(),
         }));
@@ -258,17 +269,17 @@ impl Engine {
             }
             return;
         };
-        let record_audio = self.config.as_ref().is_some_and(|config| config.capture_audio);
+        let audio_plan = self.config.as_ref().and_then(audio::AudioPlan::from_config);
         if self
             .pipeline
             .as_ref()
-            .is_some_and(|p| p.target == target && p.settings == settings && p.record_audio == record_audio)
+            .is_some_and(|p| p.target == target && p.settings == settings && p.audio_plan == audio_plan)
         {
             return;
         }
         self.pipeline = None;
         self.reported_failure = false;
-        match Pipeline::start(target, settings, buffer_seconds, record_audio) {
+        match Pipeline::start(target, settings, buffer_seconds, audio_plan) {
             Ok(pipeline) => self.pipeline = Some(pipeline),
             Err(error) => self.emit_error(ErrorCode::GraphicsDevice, format!("{error:#}"), true),
         }

@@ -4,7 +4,7 @@ mod format;
 
 #[cfg(windows)]
 pub mod decoder;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod denoise;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod encoder;
