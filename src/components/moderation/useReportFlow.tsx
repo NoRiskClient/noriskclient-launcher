@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { toast } from "../ui/GlobalToaster";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { translateApiError } from "../../utils/nrc-error-translations";
@@ -20,6 +21,17 @@ function ReportContainer({ title, onClose, children }: { title: string; onClose:
       <div className="px-6 pb-5 pt-4">{children}</div>
     </Modal>
   );
+}
+
+function reportTitle(target: ReportTarget, t: TFunction): string {
+  switch (target.kind) {
+    case "message":
+      return t("moderation.report_message_title");
+    case "player":
+      return t("moderation.report_player_title", { name: target.name });
+    case "mcreal":
+      return t(target.commentId ? "mcreal.report.comment_title" : "mcreal.report.post_title");
+  }
 }
 
 export function useReportFlow() {
@@ -73,7 +85,7 @@ export function useReportFlow() {
     <>
       {target && (
         <ReportContainer
-          title={t(target.kind === "message" ? "moderation.report_message_title" : "moderation.report_player_title", { name: target.name })}
+          title={reportTitle(target, t)}
           onClose={() => setTarget(null)}
         >
           {target.kind === "player" ? (
@@ -94,5 +106,5 @@ export function useReportFlow() {
     </>
   );
 
-  return { report: setTarget, block, unblock, reportSheet };
+  return { report: setTarget, reporting: target !== null, block, unblock, reportSheet };
 }

@@ -8,11 +8,9 @@ import { IconButton } from "../../ui/buttons/IconButton";
 import { Select } from "../../ui/Select";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { MENU_PANEL_CLASSES, menuItemClasses } from "../../ui/design-system";
-import { MobileSheet } from "../../../mobile/MobileSheet";
 import { McRealComments } from "../McRealComments";
 import { McRealLightbox } from "../McRealLightbox";
 import { McRealNotice } from "../McRealNotice";
-import { ReportForm } from "../../moderation/ReportForm";
 import { McRealVotePill } from "../McRealVotePill";
 import { McRealRollingNumber } from "../reel/McRealRollingNumber";
 import { useMcRealFeedController } from "../useMcRealFeedController";
@@ -30,7 +28,7 @@ export function McRealDesk({ onClose }: { onClose: () => void }) {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<McRealPost | null>(null);
   const focused = reelPosts[index] ?? null;
-  const blocking = !!(feed.openImage || feed.reportFor || feed.confirmDialog);
+  const blocking = !!(feed.openImage || feed.reporting || feed.confirmDialog);
 
   useEffect(() => {
     if (index > 0 && index >= reelPosts.length) setIndex(Math.max(reelPosts.length - 1, 0));
@@ -91,7 +89,7 @@ export function McRealDesk({ onClose }: { onClose: () => void }) {
                 type="button"
                 className={menuItemClasses(true)}
                 onClick={() => {
-                  feed.setReportFor({ post, comment: null });
+                  feed.reportPost(post, null);
                   setMenuFor(null);
                 }}
               >
@@ -217,7 +215,7 @@ export function McRealDesk({ onClose }: { onClose: () => void }) {
                   onCountChange={(delta) => countComments(focused.id, delta)}
                   confirmDelete={() => feed.confirmDelete("comments")}
                   onFailure={feed.failed}
-                  onReport={(comment) => feed.setReportFor({ post: focused, comment })}
+                  onReport={(comment) => feed.reportPost(focused, comment)}
                 />
               </div>
             </div>
@@ -235,11 +233,7 @@ export function McRealDesk({ onClose }: { onClose: () => void }) {
         />
       )}
 
-      {feed.reportFor && (
-        <MobileSheet title={feed.reportFor.comment ? t("mcreal.report.comment_title") : t("mcreal.report.post_title")} onClose={() => feed.setReportFor(null)}>
-          <ReportForm onSubmit={feed.sendReport} />
-        </MobileSheet>
-      )}
+      {feed.reportSheet}
 
       {feed.confirmDialog}
     </div>

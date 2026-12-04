@@ -4,12 +4,11 @@ import { canSeeOthers, useMcRealStore } from "../../store/mcreal-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { isLivePost } from "../../lib/mcreal";
 import { likeHaptic } from "../../lib/haptics";
-import { reportMcReal } from "../../services/mcreal-service";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { toast } from "../ui/GlobalToaster";
 import { useMcRealFeedback } from "./useMcRealFeedback";
 import type { McRealComment, McRealImageSlot, McRealPost } from "../../types/mcreal";
-import type { ReportReason } from "../../types/report";
+import { useReportFlow } from "../moderation/useReportFlow";
 
 export function useMcRealFeedController() {
   const { t } = useTranslation();
@@ -19,7 +18,7 @@ export function useMcRealFeedController() {
   const [openImage, setOpenImage] = useState<{ post: McRealPost; slot: McRealImageSlot } | null>(null);
   const [commentsFor, setCommentsFor] = useState<McRealPost | null>(null);
   const [actionsFor, setActionsFor] = useState<McRealPost | null>(null);
-  const [reportFor, setReportFor] = useState<{ post: McRealPost; comment: McRealComment | null } | null>(null);
+  const { report, reporting, reportSheet } = useReportFlow();
   const { confirm, confirmDialog } = useConfirmDialog();
   const { failed, confirmDelete } = useMcRealFeedback(confirm);
   const unlocked = canSeeOthers(me);
@@ -56,17 +55,13 @@ export function useMcRealFeedController() {
     }
   };
 
-  const sendReport = async (reasons: ReportReason[], note: string) => {
-    if (!reportFor) return;
-    const accused = reportFor.comment?.author ?? reportFor.post.author;
-    try {
-      await reportMcReal(accused, reportFor.post.id, reportFor.comment?.id ?? null, reasons, note);
-      toast.success(t("mcreal.report.sent"));
-      setReportFor(null);
-    } catch {
-      failed();
-    }
-  };
+  const reportPost = useCallback(
+    (post: McRealPost, comment: McRealComment | null) => {
+      const author = comment ?? post;
+      report({ kind: "mcreal", accused: author.author, name: author.authorName ?? author.author, postId: post.id, commentId: comment?.id ?? null });
+    },
+    [report],
+  );
 
   return {
     ...store,
@@ -84,10 +79,10 @@ export function useMcRealFeedController() {
     setCommentsFor,
     actionsFor,
     setActionsFor,
-    reportFor,
-    setReportFor,
+    reportPost,
+    reporting,
+    reportSheet,
     confirmDeletePost,
-    sendReport,
     confirmDelete,
     failed,
     confirmDialog,

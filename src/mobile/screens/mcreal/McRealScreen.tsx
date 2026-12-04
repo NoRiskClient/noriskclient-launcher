@@ -6,7 +6,6 @@ import { McRealReel } from "../../../components/mcreal/reel/McRealReel";
 import { McRealLightbox } from "../../../components/mcreal/McRealLightbox";
 import { McRealComments } from "../../../components/mcreal/McRealComments";
 import { McRealNotice } from "../../../components/mcreal/McRealNotice";
-import { ReportForm } from "../../../components/moderation/ReportForm";
 import { useMcRealFeedController } from "../../../components/mcreal/useMcRealFeedController";
 import type { ProfileTarget } from "../../../components/friends/window/profile/PlayerProfileFor";
 import { useFriendsStore } from "../../../store/friends-store";
@@ -23,7 +22,7 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
   const {
     me, feed, sort, hasMore, loading, error, refresh, reelIndex, rememberReelIndex, loadMore, chooseFeed, chooseSort, countComments,
     accountId, unlocked, reelPosts, isOwn, isLocked, onVote, onLike, onOpenImage, openImage, setOpenImage, commentsFor, setCommentsFor,
-    actionsFor, setActionsFor, reportFor, setReportFor, confirmDeletePost, sendReport, confirmDelete, failed, confirmDialog,
+    actionsFor, setActionsFor, reportPost, reportSheet, confirmDeletePost, confirmDelete, failed, confirmDialog,
   } = useMcRealFeedController();
   const onLoadMore = useCallback(() => void loadMore(), [loadMore]);
 
@@ -161,7 +160,7 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
             onCountChange={(delta) => countComments(commentsFor.id, delta)}
             confirmDelete={() => confirmDelete("comments")}
             onFailure={failed}
-            onReport={(comment) => setReportFor({ post: commentsFor, comment })}
+            onReport={(comment) => reportPost(commentsFor, comment)}
             onOpenProfile={openProfile}
           />
         </MobileSheet>
@@ -182,7 +181,7 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
               label={t("mcreal.report.action")}
               danger
               onClick={() => {
-                setReportFor({ post: actionsFor, comment: null });
+                reportPost(actionsFor, null);
                 setActionsFor(null);
               }}
             />
@@ -190,14 +189,7 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
         </MobileSheet>
       )}
 
-      {reportFor && (
-        <MobileSheet
-          title={reportFor.comment ? t("mcreal.report.comment_title") : t("mcreal.report.post_title")}
-          onClose={() => setReportFor(null)}
-        >
-          <ReportForm onSubmit={sendReport} />
-        </MobileSheet>
-      )}
+      {reportSheet}
 
       {confirmDialog}
     </div>

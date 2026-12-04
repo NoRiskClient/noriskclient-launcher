@@ -15,3 +15,9 @@ test("a reported player is sent with the one chosen reason and no message", () =
   assert.equal(request.command, "report_player");
   assert.deepEqual(request.args, { accused, reason: "INAPPROPRIATE_SKIN", note: "" });
 });
+
+test("a reported McReal comment is sent with its post, the comment and all chosen reasons", () => {
+  const request = reportRequest({ kind: "mcreal", accused, name: "Steve", postId: "p-1", commentId: "c-1" }, ["SPAM_OR_FRAUD"], "ad");
+  assert.equal(request.command, "mcreal_report");
+  assert.deepEqual(request.args, { accused, postId: "p-1", commentId: "c-1", reasons: ["SPAM_OR_FRAUD"], note: "ad" });
+});

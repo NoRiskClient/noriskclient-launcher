@@ -10,7 +10,6 @@ import type {
   McRealSort,
 } from "../types/mcreal";
 import type { Vote } from "../lib/mcreal-votes";
-import type { ReportReason } from "../types/report";
 
 export const getMcRealMe = (): Promise<McRealMe> =>
   invoke("mcreal_get_me", { zoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -35,11 +34,3 @@ export const deleteMcRealComment = (commentId: string): Promise<void> => invoke(
 
 export const voteMcRealComment = (commentId: string, vote: Vote): Promise<void> =>
   invoke("mcreal_vote_comment", { commentId, vote });
-
-export const reportMcReal = (
-  accused: string,
-  postId: string,
-  commentId: string | null,
-  reasons: ReportReason[],
-  note: string,
-): Promise<void> => invoke("mcreal_report", { accused, postId, commentId, reasons, note });
