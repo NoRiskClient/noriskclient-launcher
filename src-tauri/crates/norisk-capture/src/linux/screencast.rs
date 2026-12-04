@@ -190,8 +190,9 @@ fn stream(cast: &Cast, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, sto
     let fd = cast.fd.try_clone()?;
     let description = format!(
         "pipewiresrc name=source fd={} path={} do-timestamp=true keepalive-time=1000 always-copy=true \
+         ! videoconvert ! video/x-raw,format=BGRA \
          ! capssetter caps=\"video/x-raw,pixel-aspect-ratio=(fraction)1/1\" \
-         ! videoconvert ! videoscale add-borders=true \
+         ! videoscale add-borders=true \
          ! video/x-raw,format=BGRA,width={width},height={height},pixel-aspect-ratio=1/1 \
          ! appsink name=frames max-buffers=1 drop=true sync=false",
         fd.as_raw_fd(),
