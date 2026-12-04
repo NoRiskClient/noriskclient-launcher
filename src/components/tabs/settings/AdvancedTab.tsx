@@ -8,7 +8,6 @@ import { SettingsSection } from "../../ui/settings/SettingsSection";
 import { SettingRow } from "../../ui/settings/SettingRow";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
-import { openExternalUrl } from "../../../services/tauri-service";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { useStreamerMode } from "../../../store/streamer-mode-store";
 import { redactUserPath } from "../../../lib/streamer-mode";
@@ -356,28 +355,6 @@ export function AdvancedTab() {
             </div>
           </div>
         )}
-      </SettingsSection>
-
-      <SettingsSection
-        id="settings-section-licenses"
-        title={t("settings.licenses.title")}
-        icon="solar:document-text-bold"
-        keywords={kw("settings.licenses.title", "license", "licenses", "lizenz", "lizenzen", "credits")}
-        description={t("settings.licenses.description")}
-        headerActions={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              openExternalUrl("https://norisk.gg/licenses")
-            }}
-            icon={<Icon icon="solar:arrow-right-up-bold" className="w-5 h-5" />}
-          >
-            {t("settings.licenses.view")}
-          </Button>
-        }
-      >
-        <div className="py-1" />
       </SettingsSection>
 
       {confirmDialog}
