@@ -8,7 +8,8 @@ import { reportMcReal } from "../../services/mcreal-service";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { toast } from "../ui/GlobalToaster";
 import { useMcRealFeedback } from "./useMcRealFeedback";
-import type { McRealComment, McRealImageSlot, McRealPost, McRealReportReason } from "../../types/mcreal";
+import type { McRealComment, McRealImageSlot, McRealPost } from "../../types/mcreal";
+import type { ReportReason } from "../../types/report";
 
 export function useMcRealFeedController() {
   const { t } = useTranslation();
@@ -55,7 +56,7 @@ export function useMcRealFeedController() {
     }
   };
 
-  const sendReport = async (reasons: McRealReportReason[], note: string) => {
+  const sendReport = async (reasons: ReportReason[], note: string) => {
     if (!reportFor) return;
     const accused = reportFor.comment?.author ?? reportFor.post.author;
     try {

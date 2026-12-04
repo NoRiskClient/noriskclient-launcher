@@ -3,6 +3,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
+use super::report::{report_info, report_type, ReportReason};
 
 const POST_ID_LENGTH: usize = 24;
 
@@ -333,7 +334,6 @@ pub struct McRealImage {
 }
 
 pub const COMMENT_MAX_CHARACTERS: usize = 150;
-pub const REPORT_NOTE_MAX_CHARACTERS: usize = 200;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -452,37 +452,6 @@ impl McRealCommentText {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum McRealReportReason {
-    Obscenity,
-    HateSpeech,
-    CopyrightInfringement,
-    PrivacyViolation,
-    SpamOrFraud,
-    InappropriateForMinors,
-    Other,
-}
-
-impl McRealReportReason {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Obscenity => "Obscenity",
-            Self::HateSpeech => "Hate speech",
-            Self::CopyrightInfringement => "Copyright infringement",
-            Self::PrivacyViolation => "Privacy violation",
-            Self::SpamOrFraud => "Spam or fraud",
-            Self::InappropriateForMinors => "Inappropriate for minors",
-            Self::Other => "Other",
-        }
-    }
-}
-
-const POST_REPORT_TYPE: &str =
-    "gg.norisk.networking.model.moderation.reports.data.McRealPostReport";
-const COMMENT_REPORT_TYPE: &str =
-    "gg.norisk.networking.model.moderation.reports.data.McRealCommentReport";
-
 pub struct McRealReport {
     accused: Uuid,
     post: McRealId,
@@ -495,30 +464,10 @@ impl McRealReport {
         accused: Uuid,
         post: McRealId,
         comment: Option<McRealId>,
-        reasons: &[McRealReportReason],
+        reasons: &[ReportReason],
         note: &str,
     ) -> Result<Self> {
-        if reasons.is_empty() {
-            return Err(AppError::Other(
-                "A McReal report needs at least one reason".to_string(),
-            ));
-        }
-        let note = note.trim();
-        if note.chars().count() > REPORT_NOTE_MAX_CHARACTERS {
-            return Err(AppError::Other(format!(
-                "A McReal report note may have at most {REPORT_NOTE_MAX_CHARACTERS} characters"
-            )));
-        }
-        let reasons = reasons
-            .iter()
-            .map(|reason| reason.label())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let info = if note.is_empty() {
-            format!("Reasons: {reasons}")
-        } else {
-            format!("Reasons: {reasons}\nNote: {note}")
-        };
+        let info = report_info(reasons, note)?;
         Ok(Self {
             accused,
             post,
@@ -529,7 +478,7 @@ impl McRealReport {
 
     pub fn body(&self) -> serde_json::Value {
         let mut body = serde_json::json!({
-            "type": if self.comment.is_some() { COMMENT_REPORT_TYPE } else { POST_REPORT_TYPE },
+            "type": report_type(if self.comment.is_some() { "McRealCommentReport" } else { "McRealPostReport" }),
             "accusedId": self.accused,
             "additionalInfo": self.info,
             "postId": self.post.as_str(),

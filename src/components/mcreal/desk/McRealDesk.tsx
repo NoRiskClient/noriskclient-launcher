@@ -12,7 +12,7 @@ import { MobileSheet } from "../../../mobile/MobileSheet";
 import { McRealComments } from "../McRealComments";
 import { McRealLightbox } from "../McRealLightbox";
 import { McRealNotice } from "../McRealNotice";
-import { McRealReportForm } from "../McRealReportForm";
+import { ReportForm } from "../../moderation/ReportForm";
 import { McRealVotePill } from "../McRealVotePill";
 import { McRealRollingNumber } from "../reel/McRealRollingNumber";
 import { useMcRealFeedController } from "../useMcRealFeedController";
@@ -237,7 +237,7 @@ export function McRealDesk({ onClose }: { onClose: () => void }) {
 
       {feed.reportFor && (
         <MobileSheet title={feed.reportFor.comment ? t("mcreal.report.comment_title") : t("mcreal.report.post_title")} onClose={() => feed.setReportFor(null)}>
-          <McRealReportForm onSubmit={feed.sendReport} />
+          <ReportForm onSubmit={feed.sendReport} />
         </MobileSheet>
       )}
 

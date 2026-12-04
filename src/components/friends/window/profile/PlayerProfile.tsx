@@ -1,10 +1,16 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../../lib/utils";
 import { PLAIN_TEXT } from "../../../ui/typography";
 import { formatPlayTime } from "../../../../lib/play-time";
-import type { LoginStreak, OnlineState } from "../../../../store/friends-store";
+import { useFriendsStore, type LoginStreak, type OnlineState } from "../../../../store/friends-store";
+import { sameUuid } from "../../../../lib/uuid";
+import { useMinecraftAuthStore } from "../../../../store/minecraft-auth-store";
+import { useReportFlow } from "../../../moderation/useReportFlow";
+import type { ReportTarget } from "../../../../lib/report-request";
+import { useActionMenu, type ActionMenuItem } from "../../../ui/useActionMenu";
+import { useBlockedPlayersStore, useIsBlocked } from "../../../../store/blocked-players-store";
 import { useAsyncResource } from "../../../../hooks/useAsyncResource";
 import { getPlayerMcRealProfile, getWishlist } from "../../../../services/player-profile-service";
 import type { PlayerMcRealProfile, WishlistCard } from "../../../../types/player-profile";
@@ -61,6 +67,16 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
   const ping = useServerPing(server);
   const [tab, setTab] = useState<Tab>("mcreals");
   const [opened, setOpened] = useState<McRealPost | null>(null);
+  const isFriendsSelf = useFriendsStore((s) => sameUuid(s.currentUser?.uuid, player.uuid));
+  const isActiveAccount = useMinecraftAuthStore((s) => sameUuid(s.activeAccount?.id, player.uuid));
+  const isSelf = isFriendsSelf || isActiveAccount;
+  const { report, block, unblock, reportSheet } = useReportFlow();
+  const blocked = useIsBlocked(player.uuid);
+  const loadBlocked = useBlockedPlayersStore((s) => s.load);
+  useEffect(() => {
+    if (!isSelf) void loadBlocked();
+  }, [isSelf, loadBlocked]);
+  const actionMenu = useActionMenu();
 
   const { data: mcreal } = useAsyncResource<PlayerMcRealProfile | null>(
     () => getPlayerMcRealProfile(player.uuid),
@@ -98,6 +114,30 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
       {player.noriskPlus && <Pill className="text-amber-300">NoRisk+</Pill>}
       {rank && <Pill>{rank}</Pill>}
     </div>
+  );
+
+  const reportTarget: ReportTarget = { kind: "player", accused: player.uuid, name: player.username };
+  const playerMenuItems: ActionMenuItem[] = [
+    blocked
+      ? { id: "unblock", label: t("moderation.unblock_action"), icon: "solar:lock-unlocked-bold", onClick: () => void unblock({ userId: player.uuid, name: player.username }) }
+      : { id: "block", label: t("moderation.block_action"), icon: "solar:forbidden-circle-bold", destructive: true, onClick: () => void block(reportTarget) },
+    { id: "report", label: t("moderation.report_player_title", { name: player.username }), icon: "solar:flag-bold", destructive: true, onClick: () => report(reportTarget) },
+  ];
+  const allActions = (actions || !isSelf) && (
+    <>
+      {actions}
+      {!isSelf && (
+        <button
+          type="button"
+          className="fw-btn fw-btn-ghost h-11 w-11 !px-0"
+          onClick={(event) => actionMenu.open(player.username, playerMenuItems, event)}
+          aria-label={t("moderation.more_options")}
+          title={t("moderation.more_options")}
+        >
+          <Icon icon="solar:menu-dots-bold" className="h-5 w-5" />
+        </button>
+      )}
+    </>
   );
 
   const statValues = [
@@ -202,7 +242,7 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
           <WideSkin uuid={player.uuid} name={player.username} />
           <div className="flex flex-col gap-4 px-6 pb-6 pt-4">
             {pills}
-            {actions && <div className="flex gap-2">{actions}</div>}
+            {allActions && <div className="flex gap-2">{allActions}</div>}
             <div className="flex flex-col gap-3 border-t border-white/10 pt-4">
               {statValues.map((stat) => (
                 <InfoRow key={stat.label} label={stat.label} value={stat.value} />
@@ -216,6 +256,8 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
           <div className="fw-scroll -mr-4 min-h-0 flex-1 overflow-y-auto pb-8 pr-4">{tabContent}</div>
         </div>
         {lightbox}
+        {actionMenu.element}
+        {reportSheet}
       </div>
     );
   }
@@ -251,7 +293,7 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
         {pills}
       </div>
 
-      {actions && <div className="mt-5 flex gap-2 px-4">{actions}</div>}
+      {allActions && <div className="mt-5 flex gap-2 px-4">{allActions}</div>}
       <div className="mt-6 grid grid-cols-3 px-4">
         {statValues.map((stat, index) => (
           <Stat key={stat.label} value={stat.value} label={stat.label} divided={index > 0} />
@@ -261,6 +303,8 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
       {tabBar}
       {tabContent}
       {lightbox}
+      {actionMenu.element}
+      {reportSheet}
     </div>
   );
 }

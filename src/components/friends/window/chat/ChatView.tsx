@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../../store/friends-store";
 import { toast } from "../../../ui/GlobalToaster";
 import { translateApiError } from "../../../../utils/nrc-error-translations";
+import type { ChatMessage } from "../../../../store/chat-store";
 import { ChatHeader } from "./ChatHeader";
 import { Composer } from "./Composer";
 import { ConversationStart, MessageRow, MessagesSkeleton } from "./MessageRow";
@@ -16,6 +17,10 @@ import { prefetchPlayerProfile } from "../profile/profile-prefetch";
 import { FriendProfileOverlay } from "../profile/FriendProfileOverlay";
 import { FriendProfilePage } from "../profile/FriendProfilePage";
 import { MobileStack } from "../../../../mobile/MobileStack";
+import { useReportFlow } from "../../../moderation/useReportFlow";
+import { useActionMenu, type ActionMenuItem } from "../../../ui/useActionMenu";
+import { useFriendActions } from "../useFriendActions";
+import { sameUuid } from "../../../../lib/uuid";
 
 const NEAR_BOTTOM_PX = 120;
 const SKELETON_DELAY_MS = 300;
@@ -120,6 +125,29 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
     reload();
   };
 
+  const { report, reportSheet } = useReportFlow();
+  const { copy } = useFriendActions();
+  const actionMenu = useActionMenu();
+  const openMessageMenu = useCallback(
+    (message: ChatMessage, event?: MouseEvent) => {
+      const items: ActionMenuItem[] = [
+        { id: "copy", label: t("moderation.copy_text"), icon: "solar:copy-bold", onClick: () => void copy(message.content) },
+      ];
+      if (!sameUuid(message.senderId, currentUserUuid)) {
+        items.push({
+          id: "report",
+          label: t("moderation.report_message_title"),
+          icon: "solar:flag-bold",
+          destructive: true,
+          separator: true,
+          onClick: () => report({ kind: "message", accused: message.senderId, name: friend.username, messageId: message._id }),
+        });
+      }
+      actionMenu.open(t("moderation.more_options"), items, event);
+    },
+    [t, copy, report, actionMenu.open, friend.username, currentUserUuid],
+  );
+
   const rows = useMemo(() => buildMessageRows(messages, currentUserUuid), [messages, currentUserUuid]);
 
   const conversation = (
@@ -170,6 +198,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
                   friendUuid={friend.uuid}
                   friendName={friend.username}
                   onOpenProfile={openProfile}
+                  onMenu={openMessageMenu}
                 />
               ))}
             </div>
@@ -179,6 +208,8 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
         <Composer friendName={friend.username} disabled={!chat} onSend={onSend} />
       </div>
       {profileOpen && !isMobile && <FriendProfileOverlay friend={friend} onClose={closeProfile} />}
+      {actionMenu.element}
+      {reportSheet}
     </section>
   );
 

@@ -1,5 +1,6 @@
+use noriskclient_launcher_v3_lib::minecraft::dto::report::ReportReason;
 use noriskclient_launcher_v3_lib::minecraft::dto::mcreal::{
-    McRealId, McRealReport, McRealReportReason,
+    McRealId, McRealReport,
 };
 use uuid::Uuid;
 
@@ -18,8 +19,8 @@ fn a_post_report_names_the_post_the_player_and_the_reasons() {
         post(),
         None,
         &[
-            McRealReportReason::SpamOrFraud,
-            McRealReportReason::HateSpeech,
+            ReportReason::SpamOrFraud,
+            ReportReason::HateSpeech,
         ],
         "",
     )
@@ -45,7 +46,7 @@ fn a_comment_report_also_names_the_comment() {
         accused(),
         post(),
         Some(comment),
-        &[McRealReportReason::Other],
+        &[ReportReason::Other],
         "rude",
     )
     .unwrap()
@@ -69,7 +70,7 @@ fn a_report_note_is_limited_to_200_characters() {
         accused(),
         post(),
         None,
-        &[McRealReportReason::Other],
+        &[ReportReason::Other],
         &"x".repeat(200)
     )
     .is_ok());
@@ -77,7 +78,7 @@ fn a_report_note_is_limited_to_200_characters() {
         accused(),
         post(),
         None,
-        &[McRealReportReason::Other],
+        &[ReportReason::Other],
         &"x".repeat(201)
     )
     .is_err());
@@ -85,7 +86,7 @@ fn a_report_note_is_limited_to_200_characters() {
 
 #[test]
 fn every_reason_can_be_chosen_from_the_app() {
-    let reasons: Vec<McRealReportReason> =
+    let reasons: Vec<ReportReason> =
         serde_json::from_str(r#"["OBSCENITY","HATE_SPEECH","COPYRIGHT_INFRINGEMENT","PRIVACY_VIOLATION","SPAM_OR_FRAUD","INAPPROPRIATE_FOR_MINORS","OTHER"]"#)
             .unwrap();
     assert_eq!(reasons.len(), 7);

@@ -6,7 +6,7 @@ import { McRealReel } from "../../../components/mcreal/reel/McRealReel";
 import { McRealLightbox } from "../../../components/mcreal/McRealLightbox";
 import { McRealComments } from "../../../components/mcreal/McRealComments";
 import { McRealNotice } from "../../../components/mcreal/McRealNotice";
-import { McRealReportForm } from "../../../components/mcreal/McRealReportForm";
+import { ReportForm } from "../../../components/moderation/ReportForm";
 import { useMcRealFeedController } from "../../../components/mcreal/useMcRealFeedController";
 import type { ProfileTarget } from "../../../components/friends/window/profile/PlayerProfileFor";
 import { useFriendsStore } from "../../../store/friends-store";
@@ -195,7 +195,7 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
           title={reportFor.comment ? t("mcreal.report.comment_title") : t("mcreal.report.post_title")}
           onClose={() => setReportFor(null)}
         >
-          <McRealReportForm onSubmit={sendReport} />
+          <ReportForm onSubmit={sendReport} />
         </MobileSheet>
       )}
 

@@ -1047,6 +1047,11 @@ pub fn run() {
             commands::mcreal_commands::mcreal_delete_comment,
             commands::mcreal_commands::mcreal_vote_comment,
             commands::mcreal_commands::mcreal_report,
+            commands::moderation_commands::report_chat_message,
+            commands::moderation_commands::report_player,
+            commands::moderation_commands::block_player,
+            commands::moderation_commands::unblock_player,
+            commands::moderation_commands::get_blocked_players,
             commands::mcreal_commands::mcreal_get_profile,
             #[cfg(desktop)]
             commands::support_command::support_request_fetch,
