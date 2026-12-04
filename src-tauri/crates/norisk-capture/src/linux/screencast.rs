@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -103,45 +103,81 @@ struct Cast {
     node: u32,
 }
 
+fn runtime() -> Result<&'static tokio::runtime::Runtime> {
+    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    if let Some(runtime) = RUNTIME.get() {
+        return Ok(runtime);
+    }
+    let built = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_name("nrc-portal")
+        .enable_all()
+        .build()?;
+    Ok(RUNTIME.get_or_init(|| built))
+}
+
+async fn stopped(stop: &AtomicBool) {
+    while !stop.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, stop: &AtomicBool) -> Result<()> {
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let runtime = runtime()?;
     let token_key = format!("{}:{key}", kind.prefix());
-    let (proxy, session, cast) = runtime.block_on(async {
+    let (proxy, session) = runtime.block_on(async {
         if let Ok(app) = norisk_ipc::LINUX_APP_ID.parse::<ashpd::AppID>() {
             if let Err(error) = ashpd::register_host_app(app).await {
                 log::debug!("Could not register with the desktop portal: {error}");
             }
         }
         let proxy = Screencast::new().await.context("this desktop offers no screen recording portal")?;
-        let cursor = match proxy.available_cursor_modes().await {
-            Ok(modes) if modes.contains(CursorMode::Embedded) => CursorMode::Embedded,
-            _ => CursorMode::Hidden,
-        };
         let session = proxy.create_session().await?;
-        let token = load_tokens().remove(&token_key);
-        log::info!(
-            "Asking the desktop to share a {} ({})",
-            kind.prefix(),
-            if token.is_some() { "remembered choice" } else { "the user picks it" }
-        );
-        proxy
-            .select_sources(&session, cursor, kind.source().into(), false, token.as_deref(), PersistMode::ExplicitlyRevoked)
-            .await?;
-        let response = proxy
-            .start(&session, None)
-            .await?
-            .response()
-            .map_err(|error| anyhow!("the screen was not shared: {error}"))?;
-        let stream = response.streams().first().ok_or_else(|| anyhow!("the desktop shared no stream"))?;
-        if let Some(token) = response.restore_token() {
-            save_token(&token_key, token);
-        }
-        let fd = proxy.open_pipe_wire_remote(&session).await?;
-        log::info!("Sharing PipeWire node {} at {:?}", stream.pipe_wire_node_id(), stream.size());
-        Ok::<_, anyhow::Error>((proxy, session, Cast { fd, node: stream.pipe_wire_node_id() }))
+        Ok::<_, anyhow::Error>((proxy, session))
     })?;
 
-    let result = stream(&cast, width, height, latest, stop);
+    let shared = runtime.block_on(async {
+        let handshake = async {
+            let cursor = match proxy.available_cursor_modes().await {
+                Ok(modes) if modes.contains(CursorMode::Embedded) => CursorMode::Embedded,
+                _ => CursorMode::Hidden,
+            };
+            let token = load_tokens().remove(&token_key);
+            log::info!(
+                "Asking the desktop to share a {} ({})",
+                kind.prefix(),
+                if token.is_some() { "remembered choice" } else { "the user picks it" }
+            );
+            proxy
+                .select_sources(&session, cursor, kind.source().into(), false, token.as_deref(), PersistMode::ExplicitlyRevoked)
+                .await?;
+            let response = proxy
+                .start(&session, None)
+                .await?
+                .response()
+                .map_err(|error| anyhow!("the screen was not shared: {error}"))?;
+            let stream = response.streams().first().ok_or_else(|| anyhow!("the desktop shared no stream"))?;
+            if let Some(token) = response.restore_token() {
+                save_token(&token_key, token);
+            }
+            let fd = proxy.open_pipe_wire_remote(&session).await?;
+            log::info!("Sharing PipeWire node {} at {:?}", stream.pipe_wire_node_id(), stream.size());
+            Ok::<_, anyhow::Error>(Cast { fd, node: stream.pipe_wire_node_id() })
+        };
+        tokio::select! {
+            cast = handshake => cast.map(Some),
+            () = stopped(stop) => Ok(None),
+        }
+    });
+
+    let result = match shared {
+        Ok(Some(cast)) => stream(&cast, width, height, latest, stop),
+        Ok(None) => {
+            log::info!("Stopped waiting for the desktop to share a {}", kind.prefix());
+            Ok(())
+        }
+        Err(error) => Err(error),
+    };
     runtime.block_on(async {
         let _ = session.close().await;
         drop(proxy);
