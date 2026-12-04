@@ -286,6 +286,33 @@ fn save_token(key: &str, token: &str) {
 }
 
 pub fn is_hooked(pid: u32) -> bool {
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        if carries_hook(pid) {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline || !still_starting(pid) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn still_starting(pid: u32) -> bool {
+    let parent_exe = std::fs::read_link(format!("/proc/{}/exe", std::os::unix::process::parent_id()));
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe"));
+    matches!((exe, parent_exe), (Ok(exe), Ok(parent)) if exe == parent) || age(pid).is_some_and(|age| age < Duration::from_secs(2))
+}
+
+fn age(pid: u32) -> Option<Duration> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let started_ticks: u64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
+    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
+    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+    Some(Duration::from_secs_f64((uptime - started_ticks as f64 / ticks).max(0.0)))
+}
+
+fn carries_hook(pid: u32) -> bool {
     std::fs::read(format!("/proc/{pid}/environ"))
         .map(|environ| {
             environ
