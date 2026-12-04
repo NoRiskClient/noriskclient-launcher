@@ -30,22 +30,29 @@ pub fn create(app: &AppHandle) -> Result<()> {
         return Ok(());
     }
 
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app,
         OVERLAY_LABEL,
         WebviewUrl::App("clip-overlay.html".into()),
     )
     .title("NoRiskClient Clip")
-    .inner_size(WIDTH, HEIGHT)
-    .resizable(false)
-    .decorations(false)
-    .transparent(true)
-    .shadow(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .focused(false)
-    .visible(false)
-    .build()?;
+    .inner_size(WIDTH, HEIGHT);
+
+    #[cfg(target_os = "linux")]
+    let builder = builder.resizable(true).min_inner_size(WIDTH, HEIGHT).max_inner_size(WIDTH, HEIGHT);
+
+    #[cfg(not(target_os = "linux"))]
+    let builder = builder.resizable(false);
+
+    let window = builder
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()?;
 
     #[cfg(target_os = "macos")]
     {
