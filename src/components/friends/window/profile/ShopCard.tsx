@@ -6,6 +6,7 @@ import { MANNEQUIN_SKIN, rarityColor, showcaseFor } from "../../../../lib/cosmet
 import type { WishlistCard } from "../../../../types/player-profile";
 import { useThemeStore } from "../../../../store/useThemeStore";
 import { glassSurface } from "../../../../mobile/glass";
+import { isIos } from "../../../../lib/platform";
 
 const SHOT_SIZE = 480;
 const REST_POSE = {};
@@ -80,7 +81,7 @@ export function ShopCard({ item }: { item: WishlistCard }) {
           >
             {t(`friends.rarity.${rarity.toLowerCase()}`, { defaultValue: rarity })}
           </span>
-          <span className="fw-meta fw-num shrink-0 text-white/60">{price}</span>
+          {!isIos && <span className="fw-meta fw-num shrink-0 text-white/60">{price}</span>}
         </div>
       </div>
     </article>

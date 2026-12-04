@@ -20,6 +20,7 @@ import {
 } from "../services/ads-service";
 import { onFeatureFlagsUpdated } from "../services/feature-flags-service";
 import { log } from "../utils/logging-utils";
+import { isIos } from "../lib/platform";
 import { readStored, writeStored } from "../utils/local-storage";
 import {
   acceptAds,
@@ -113,7 +114,7 @@ interface LauncherAdsState {
 }
 
 export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
-  active: Object.keys(lastSlots).length > 0,
+  active: !isIos && Object.keys(lastSlots).length > 0,
   synced: false,
   pausedUntil: readPausedUntil(),
   record: null,
@@ -178,6 +179,7 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
   slots: lastSlots,
   consent: "closed",
   refresh: async () => {
+    if (isIos) return;
     try {
       const slots = await refreshAds();
       const active = Object.keys(slots).length > 0;
