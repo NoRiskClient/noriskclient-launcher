@@ -45,6 +45,13 @@ async fn tick() -> anyhow::Result<()> {
     let attached = supervisor.attached();
     let attached_screen = supervisor.attached_screen();
     let front = crate::utils::game_detect::foreground_app();
+    #[cfg(target_os = "linux")]
+    let front = front.or_else(|| {
+        clips
+            .other_game
+            .as_ref()
+            .and_then(|game| crate::utils::game_detect::running(&game.executable))
+    });
 
     if let (Some(chosen), Some(front)) = (clips.other_game.as_ref(), front.as_ref()) {
         if clips.records(&front.executable) {

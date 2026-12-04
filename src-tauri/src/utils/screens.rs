@@ -52,7 +52,45 @@ pub fn list() -> Vec<ScreenInfo> {
     found
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+pub fn list() -> Vec<ScreenInfo> {
+    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
+        return Vec::new();
+    };
+    let mut found: Vec<ScreenInfo> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let (card, connector) = name.split_once('-')?;
+            if !card.starts_with("card") || card[4..].contains(|c: char| !c.is_ascii_digit()) {
+                return None;
+            }
+            let path = entry.path();
+            let status = std::fs::read_to_string(path.join("status")).ok()?;
+            if status.trim() != "connected" {
+                return None;
+            }
+            let modes = std::fs::read_to_string(path.join("modes")).unwrap_or_default();
+            let (width, height) = modes
+                .lines()
+                .next()
+                .and_then(|mode| mode.split_once('x'))
+                .map(|(w, h)| {
+                    let h: String = h.chars().take_while(char::is_ascii_digit).collect();
+                    (w.parse().unwrap_or(0), h.parse().unwrap_or(0))
+                })
+                .unwrap_or((0, 0));
+            Some(ScreenInfo { device: connector.to_string(), width, height, primary: false })
+        })
+        .collect();
+    found.sort_by(|a, b| a.device.cmp(&b.device));
+    if let Some(first) = found.first_mut() {
+        first.primary = true;
+    }
+    found
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn list() -> Vec<ScreenInfo> {
     Vec::new()
 }

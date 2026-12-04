@@ -36,14 +36,170 @@ pub const NOT_PROGRAMS: &[&str] = &[
     "phoneexperiencehost.exe",
 ];
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn open_apps() -> Vec<OpenApp> {
     Vec::new()
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn foreground_app() -> Option<OpenApp> {
     None
+}
+
+#[cfg(target_os = "linux")]
+pub use linux::{foreground_app, open_apps, running};
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::collections::HashSet;
+    use std::process::Command;
+
+    use super::{display_name, OpenApp};
+
+    const NOT_GAMES: &[&str] = &[
+        "Hyprland", "Xwayland", "kwin_wayland", "kwin_x11", "gnome-shell", "sway", "mutter", "plasmashell",
+        "Xorg", "noriskclient-launcher-v3", "norisk-capture", "WebKitWebProcess", "WebKitNetworkProcess",
+        "pipewire", "wireplumber", "xdg-desktop-portal", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-kde",
+        "xdg-desktop-portal-gnome", "xdg-desktop-portal-gtk", "quickshell", "qs", "waybar", "swaync", "dunst", "mako",
+        "kitty", "alacritty", "foot", "wezterm-gui", "konsole", "gnome-terminal-server",
+    ];
+
+    fn compositor() -> Option<&'static str> {
+        if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            Some("hyprland")
+        } else if std::env::var_os("SWAYSOCK").is_some() {
+            Some("sway")
+        } else {
+            None
+        }
+    }
+
+    fn json(program: &str, args: &[&str]) -> Option<serde_json::Value> {
+        let output = Command::new(program).args(args).output().ok()?;
+        output.status.success().then(|| serde_json::from_slice(&output.stdout).ok()).flatten()
+    }
+
+    pub fn executable(pid: u32) -> Option<String> {
+        let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+        let name = exe.file_name()?.to_string_lossy().into_owned();
+        if name.contains("wine") || name.contains("preloader") || name == "proton" {
+            let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+            let first = cmdline.split(|&b| b == 0).next()?;
+            let first = String::from_utf8_lossy(first);
+            let windows_name = first.rsplit(['\\', '/']).next()?.to_string();
+            if !windows_name.is_empty() {
+                return Some(windows_name);
+            }
+        }
+        Some(name)
+    }
+
+    fn app(pid: u32, title: &str) -> Option<OpenApp> {
+        if pid == 0 || pid == std::process::id() {
+            return None;
+        }
+        let executable = executable(pid)?;
+        if NOT_GAMES.iter().any(|skip| skip.eq_ignore_ascii_case(&executable)) {
+            return None;
+        }
+        Some(OpenApp { pid, name: display_name(title, &executable), executable })
+    }
+
+    fn sway_nodes(node: &serde_json::Value, out: &mut Vec<(u32, String, bool)>) {
+        if let Some(pid) = node.get("pid").and_then(|p| p.as_u64()) {
+            let title = node.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_string();
+            let focused = node.get("focused").and_then(|f| f.as_bool()).unwrap_or(false);
+            out.push((pid as u32, title, focused));
+        }
+        for key in ["nodes", "floating_nodes"] {
+            for child in node.get(key).and_then(|c| c.as_array()).into_iter().flatten() {
+                sway_nodes(child, out);
+            }
+        }
+    }
+
+    fn windows() -> Option<Vec<(u32, String, bool)>> {
+        match compositor()? {
+            "hyprland" => {
+                let focused = json("hyprctl", &["activewindow", "-j"])
+                    .and_then(|active| active.get("pid").and_then(|p| p.as_u64()));
+                let clients = json("hyprctl", &["clients", "-j"])?;
+                Some(
+                    clients
+                        .as_array()?
+                        .iter()
+                        .filter_map(|client| {
+                            let pid = client.get("pid")?.as_u64()?;
+                            let title = client.get("title").and_then(|t| t.as_str()).unwrap_or_default();
+                            Some((pid as u32, title.to_string(), Some(pid) == focused))
+                        })
+                        .collect(),
+                )
+            }
+            _ => {
+                let tree = json("swaymsg", &["-t", "get_tree", "-r"])?;
+                let mut out = Vec::new();
+                sway_nodes(&tree, &mut out);
+                Some(out)
+            }
+        }
+    }
+
+    fn gpu_users() -> Vec<u32> {
+        let Ok(entries) = std::fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        let uid = unsafe { libc::getuid() };
+        entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+            .filter(|pid| {
+                use std::os::unix::fs::MetadataExt;
+                std::fs::metadata(format!("/proc/{pid}")).is_ok_and(|meta| meta.uid() == uid)
+            })
+            .filter(|pid| {
+                std::fs::read_dir(format!("/proc/{pid}/fd")).is_ok_and(|fds| {
+                    fds.flatten().any(|fd| {
+                        std::fs::read_link(fd.path()).is_ok_and(|target| {
+                            let target = target.to_string_lossy();
+                            target.starts_with("/dev/dri/") || target.starts_with("/dev/nvidia")
+                        })
+                    })
+                })
+            })
+            .collect()
+    }
+
+    pub fn open_apps() -> Vec<OpenApp> {
+        let mut seen = HashSet::new();
+        let listed: Vec<OpenApp> = match windows() {
+            Some(windows) => windows.iter().filter_map(|(pid, title, _)| app(*pid, title)).collect(),
+            None => gpu_users().into_iter().filter_map(|pid| app(pid, "")).collect(),
+        };
+        let mut apps: Vec<OpenApp> =
+            listed.into_iter().filter(|app| seen.insert(app.executable.to_ascii_lowercase())).collect();
+        apps.sort_by_key(|app| app.name.to_ascii_lowercase());
+        apps
+    }
+
+    pub fn foreground_app() -> Option<OpenApp> {
+        let (pid, title, _) = windows()?.into_iter().find(|(_, _, focused)| *focused)?;
+        app(pid, &title)
+    }
+
+    pub fn foreground_known() -> bool {
+        compositor().is_some()
+    }
+
+    pub fn running(executable: &str) -> Option<OpenApp> {
+        let entries = std::fs::read_dir("/proc").ok()?;
+        entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+            .find(|pid| self::executable(*pid).is_some_and(|exe| exe.eq_ignore_ascii_case(executable)))
+            .map(|pid| OpenApp { pid, executable: executable.to_string(), name: executable.to_string() })
+            .filter(|_| !foreground_known())
+    }
 }
 
 #[cfg(windows)]
