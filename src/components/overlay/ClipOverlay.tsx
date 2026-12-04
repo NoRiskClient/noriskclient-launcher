@@ -77,9 +77,14 @@ export function ClipOverlay() {
 
       playChime(next.kind === "error");
 
-      requestAnimationFrame(() => {
+      let revealed = false;
+      const reveal = () => {
+        if (revealed) return;
+        revealed = true;
         invoke("capture_show_overlay").catch(() => {});
-      });
+      };
+      requestAnimationFrame(reveal);
+      timers.current.push(window.setTimeout(reveal, 60));
 
       timers.current.push(
         window.setTimeout(() => setLeaving(true), HOLD_MS),
