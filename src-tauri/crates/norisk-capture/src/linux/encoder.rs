@@ -21,8 +21,47 @@ pub struct EncoderSettings {
     pub encoder: EncoderPreference,
 }
 
+const AMD: &str = "0x1002";
+const INTEL: &str = "0x8086";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderNode {
+    pub path: String,
+    pub encoder: EncoderPreference,
+}
+
+pub fn vendor_encoder(vendor: &str) -> Option<EncoderPreference> {
+    match vendor.trim().to_ascii_lowercase().as_str() {
+        AMD => Some(EncoderPreference::Amf),
+        INTEL => Some(EncoderPreference::QuickSync),
+        _ => None,
+    }
+}
+
+fn find_render_node(root: &std::path::Path) -> Option<RenderNode> {
+    let mut nodes: Vec<_> = std::fs::read_dir(root)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("renderD"))
+        .collect();
+    nodes.sort();
+    nodes.into_iter().find_map(|name| {
+        let vendor = std::fs::read_to_string(root.join(&name).join("device/vendor")).ok()?;
+        vendor_encoder(&vendor).map(|encoder| RenderNode { path: format!("/dev/dri/{name}"), encoder })
+    })
+}
+
+pub fn render_node() -> Option<&'static RenderNode> {
+    static NODE: std::sync::OnceLock<Option<RenderNode>> = std::sync::OnceLock::new();
+    NODE.get_or_init(|| find_render_node(std::path::Path::new("/sys/class/drm"))).as_ref()
+}
+
 pub fn codec_name(codec: ClipCodec, encoder: EncoderPreference) -> Option<&'static str> {
     match (encoder, codec) {
+        (EncoderPreference::Amf | EncoderPreference::QuickSync, ClipCodec::H264) => Some("h264_vaapi"),
+        (EncoderPreference::Amf | EncoderPreference::QuickSync, ClipCodec::H265) => Some("hevc_vaapi"),
+        (EncoderPreference::Amf | EncoderPreference::QuickSync, ClipCodec::Av1) => Some("av1_vaapi"),
         (EncoderPreference::Nvenc, ClipCodec::H264) => Some("h264_nvenc"),
         (EncoderPreference::Nvenc, ClipCodec::H265) => Some("hevc_nvenc"),
         (EncoderPreference::Nvenc, ClipCodec::Av1) => Some("av1_nvenc"),
@@ -35,7 +74,9 @@ pub fn codec_name(codec: ClipCodec, encoder: EncoderPreference) -> Option<&'stat
 
 pub fn probe() -> Vec<EncoderCapability> {
     let mut found = Vec::new();
-    for encoder in [EncoderPreference::Nvenc, EncoderPreference::Software] {
+    let vaapi = render_node().map(|node| node.encoder);
+    let candidates = [Some(EncoderPreference::Nvenc), vaapi, Some(EncoderPreference::Software)];
+    for encoder in candidates.into_iter().flatten() {
         for codec in ClipCodec::all() {
             let Some(name) = codec_name(codec, encoder) else {
                 continue;
@@ -71,6 +112,7 @@ pub struct VideoEncoder {
     frame: *mut ff::AVFrame,
     packet: *mut ff::AVPacket,
     scaler: *mut ff::SwsContext,
+    hardware_frames: *mut ff::AVBufferRef,
     name: &'static str,
     extradata: Vec<u8>,
 }
@@ -93,6 +135,7 @@ impl VideoEncoder {
                 frame: ff::av_frame_alloc(),
                 packet: ff::av_packet_alloc(),
                 scaler: null_mut(),
+                hardware_frames: null_mut(),
                 name,
                 extradata: Vec::new(),
             };
@@ -117,11 +160,21 @@ impl VideoEncoder {
             (*context).colorspace = COLOR_SPACE;
             (*context).color_range = COLOR_RANGE;
             (*context).chroma_sample_location = CHROMA_LOCATION;
-            (*context).pix_fmt = if name.ends_with("_nvenc") {
+            let upload = name.ends_with("_vaapi");
+            let picture_format = if name.ends_with("_nvenc") || upload {
                 ff::AVPixelFormat::AV_PIX_FMT_NV12
             } else {
                 ff::AVPixelFormat::AV_PIX_FMT_YUV420P
             };
+            (*context).pix_fmt = picture_format;
+            if upload {
+                encoder.hardware_frames = vaapi_frames(settings.width, settings.height)?;
+                (*context).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_VAAPI;
+                (*context).hw_frames_ctx = ff::av_buffer_ref(encoder.hardware_frames);
+                if (*context).hw_frames_ctx.is_null() {
+                    bail!("out of memory while sharing the VAAPI frames with {name}");
+                }
+            }
             for (key, value) in tuning(name) {
                 set_option(context, key, value);
             }
@@ -134,7 +187,7 @@ impl VideoEncoder {
                     std::slice::from_raw_parts((*context).extradata, (*context).extradata_size as usize).to_vec();
             }
             let frame = encoder.frame;
-            (*frame).format = (*context).pix_fmt as i32;
+            (*frame).format = picture_format as i32;
             (*frame).width = settings.width as i32;
             (*frame).height = settings.height as i32;
             let rc = ff::av_frame_get_buffer(frame, 0);
@@ -147,7 +200,7 @@ impl VideoEncoder {
                 ff::AVPixelFormat::AV_PIX_FMT_BGRA,
                 settings.width as i32,
                 settings.height as i32,
-                (*context).pix_fmt,
+                picture_format,
                 ff::SwsFlags::SWS_BILINEAR as i32,
                 null_mut(),
                 null_mut(),
@@ -194,12 +247,37 @@ impl VideoEncoder {
                 (*frame).linesize.as_ptr(),
             );
             (*frame).pts = pts;
-            let rc = ff::avcodec_send_frame(self.context, frame);
+            let rc = if self.hardware_frames.is_null() {
+                ff::avcodec_send_frame(self.context, frame)
+            } else {
+                self.send_uploaded(frame)?
+            };
             if rc < 0 {
                 bail!("{} did not take the frame: {}", self.name, av_error(rc));
             }
             self.drain()
         }
+    }
+
+    unsafe fn send_uploaded(&mut self, picture: *mut ff::AVFrame) -> Result<i32> {
+        let mut uploaded = ff::av_frame_alloc();
+        if uploaded.is_null() {
+            bail!("out of memory while uploading a frame to {}", self.name);
+        }
+        let rc = ff::av_hwframe_get_buffer(self.hardware_frames, uploaded, 0);
+        if rc < 0 {
+            ff::av_frame_free(&mut uploaded);
+            bail!("{} has no free GPU frame: {}", self.name, av_error(rc));
+        }
+        let rc = ff::av_hwframe_transfer_data(uploaded, picture, 0);
+        if rc < 0 {
+            ff::av_frame_free(&mut uploaded);
+            bail!("could not upload the frame to the GPU for {}: {}", self.name, av_error(rc));
+        }
+        (*uploaded).pts = (*picture).pts;
+        let rc = ff::avcodec_send_frame(self.context, uploaded);
+        ff::av_frame_free(&mut uploaded);
+        Ok(rc)
     }
 
     unsafe fn drain(&mut self) -> Result<Vec<Packet>> {
@@ -234,6 +312,7 @@ impl Drop for VideoEncoder {
             ff::av_frame_free(&mut self.frame);
             ff::av_packet_free(&mut self.packet);
             ff::avcodec_free_context(&mut self.context);
+            ff::av_buffer_unref(&mut self.hardware_frames);
         }
     }
 }
@@ -247,11 +326,47 @@ fn tuning(name: &str) -> &'static [(&'static str, &'static str)] {
             ("spatial-aq", "1"),
             ("forced-idr", "1"),
         ],
+        n if n.ends_with("_vaapi") => &[("rc_mode", "VBR"), ("async_depth", "4")],
         "libx264" => &[("preset", "veryfast"), ("tune", "zerolatency")],
         "libx265" => &[("preset", "ultrafast"), ("tune", "zerolatency")],
         "libsvtav1" => &[("preset", "10")],
         _ => &[],
     }
+}
+
+unsafe fn vaapi_frames(width: u32, height: u32) -> Result<*mut ff::AVBufferRef> {
+    let Some(node) = render_node() else {
+        bail!("there is no AMD or Intel GPU to encode on");
+    };
+    let path = CString::new(node.path.as_str())?;
+    let mut device: *mut ff::AVBufferRef = null_mut();
+    let rc = ff::av_hwdevice_ctx_create(
+        &mut device,
+        ff::AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI,
+        path.as_ptr(),
+        null_mut(),
+        0,
+    );
+    if rc < 0 {
+        bail!("VAAPI could not open {}: {}", node.path, av_error(rc));
+    }
+    let mut frames = ff::av_hwframe_ctx_alloc(device);
+    ff::av_buffer_unref(&mut device);
+    if frames.is_null() {
+        bail!("out of memory while setting up VAAPI frames");
+    }
+    let context = (*frames).data as *mut ff::AVHWFramesContext;
+    (*context).format = ff::AVPixelFormat::AV_PIX_FMT_VAAPI;
+    (*context).sw_format = ff::AVPixelFormat::AV_PIX_FMT_NV12;
+    (*context).width = width as i32;
+    (*context).height = height as i32;
+    (*context).initial_pool_size = 16;
+    let rc = ff::av_hwframe_ctx_init(frames);
+    if rc < 0 {
+        ff::av_buffer_unref(&mut frames);
+        bail!("VAAPI refused {width}x{height} NV12 frames: {}", av_error(rc));
+    }
+    Ok(frames)
 }
 
 unsafe fn set_option(context: *mut ff::AVCodecContext, key: &str, value: &str) {
@@ -264,5 +379,45 @@ unsafe fn set_option(context: *mut ff::AVCodecContext, key: &str, value: &str) {
     let rc = ff::av_opt_set((*context).priv_data, key_c.as_ptr(), value_c.as_ptr(), 0);
     if rc < 0 {
         log::debug!("ignored {key}={value}: {}", av_error(rc));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_gpu_vendors_to_encoders() {
+        assert_eq!(vendor_encoder("0x1002\n"), Some(EncoderPreference::Amf));
+        assert_eq!(vendor_encoder("0x8086"), Some(EncoderPreference::QuickSync));
+        assert_eq!(vendor_encoder("0x10de"), None);
+        assert_eq!(codec_name(ClipCodec::H264, EncoderPreference::Amf), Some("h264_vaapi"));
+        assert_eq!(codec_name(ClipCodec::Av1, EncoderPreference::QuickSync), Some("av1_vaapi"));
+    }
+
+    #[test]
+    fn picks_the_first_amd_or_intel_render_node() {
+        let root = std::env::temp_dir().join(format!("nrc-drm-{}", std::process::id()));
+        for (node, vendor) in [("renderD128", "0x10de"), ("renderD129", "0x1002"), ("renderD130", "0x8086")] {
+            std::fs::create_dir_all(root.join(node).join("device")).unwrap();
+            std::fs::write(root.join(node).join("device/vendor"), vendor).unwrap();
+        }
+        std::fs::create_dir_all(root.join("card0")).unwrap();
+        let found = find_render_node(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            found,
+            Some(RenderNode { path: "/dev/dri/renderD129".into(), encoder: EncoderPreference::Amf })
+        );
+    }
+
+    #[test]
+    fn has_no_render_node_on_nvidia_only_systems() {
+        let root = std::env::temp_dir().join(format!("nrc-drm-nv-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("renderD128/device")).unwrap();
+        std::fs::write(root.join("renderD128/device/vendor"), "0x10de").unwrap();
+        let found = find_render_node(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, None);
     }
 }
