@@ -1,26 +1,30 @@
 use tauri::{AppHandle, Manager};
-#[cfg(any(windows, target_os = "macos"))]
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 use crate::error::Result;
 
 pub const OVERLAY_LABEL: &str = "clip-overlay";
 
-#[cfg(any(windows, target_os = "macos"))]
 const WIDTH: f64 = 340.0;
-#[cfg(any(windows, target_os = "macos"))]
 const HEIGHT: f64 = 96.0;
 
 const MARGIN: f64 = 24.0;
 
 const TOP_MARGIN: f64 = 110.0;
 
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn create(_app: &AppHandle) -> Result<()> {
-    Ok(())
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Presentation {
+    Window,
+    Notification,
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+static PRESENTATION: std::sync::OnceLock<Presentation> = std::sync::OnceLock::new();
+
+pub fn presentation() -> Presentation {
+    PRESENTATION.get().copied().unwrap_or(Presentation::Window)
+}
+
 pub fn create(app: &AppHandle) -> Result<()> {
     if app.get_webview_window(OVERLAY_LABEL).is_some() {
         return Ok(());
@@ -53,6 +57,15 @@ pub fn create(app: &AppHandle) -> Result<()> {
 
     #[cfg(windows)]
     make_click_through(&window);
+
+    #[cfg(target_os = "linux")]
+    {
+        let overlay = window.clone();
+        window.run_on_main_thread(move || {
+            let chosen = linux::prepare(&overlay);
+            let _ = PRESENTATION.set(chosen);
+        })?;
+    }
 
     log::info!("Clip overlay ready");
     Ok(())
@@ -132,8 +145,17 @@ pub fn show(app: &AppHandle) {
 
     position(&window);
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     let _ = window.show();
+
+    #[cfg(target_os = "linux")]
+    {
+        if presentation() == Presentation::Notification {
+            return;
+        }
+        let _ = window.show();
+        let _ = window.set_ignore_cursor_events(true);
+    }
 
     #[cfg(windows)]
     {
@@ -182,4 +204,108 @@ pub fn hide(app: &AppHandle) {
     }
 
     let _ = window.hide();
+}
+
+#[cfg(target_os = "linux")]
+pub async fn notify(summary: &str, body: &str) -> Result<()> {
+    let connection = zbus::Connection::session()
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("no session bus: {e}")))?;
+    let hints: std::collections::HashMap<&str, zbus::zvariant::Value> =
+        [("urgency", zbus::zvariant::Value::U8(0)), ("transient", zbus::zvariant::Value::Bool(true))].into();
+    connection
+        .call_method(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            Some("org.freedesktop.Notifications"),
+            "Notify",
+            &("NoRiskClient", 0u32, "gg.norisk.NoRiskClientLauncherV3", summary, body, Vec::<&str>::new(), hints, 4000i32),
+        )
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("the notification was refused: {e}")))?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::ffi::{c_int, c_void, CStr};
+
+    use gtk::glib::object::ObjectType;
+    use gtk::prelude::*;
+
+    use super::{Presentation, MARGIN, TOP_MARGIN};
+
+    const LIBRARY: &CStr = c"libgtk-layer-shell.so.0";
+    const EDGE_LEFT: c_int = 0;
+    const EDGE_TOP: c_int = 2;
+    const LAYER_OVERLAY: c_int = 3;
+
+    pub fn prepare(window: &tauri::WebviewWindow) -> Presentation {
+        let on_wayland = gtk::gdk::Display::default()
+            .is_some_and(|display| display.type_().name() == "GdkWaylandDisplay");
+        if !on_wayland {
+            return Presentation::Window;
+        }
+        let attached = window
+            .gtk_window()
+            .map_err(|e| e.to_string())
+            .and_then(|gtk_window| attach(&gtk_window));
+        match attached {
+            Ok(()) => {
+                log::info!("The clip overlay floats above games through the layer shell");
+                Presentation::Window
+            }
+            Err(reason) => {
+                log::info!("Clip toasts become desktop notifications because {reason}");
+                Presentation::Notification
+            }
+        }
+    }
+
+    fn attach(window: &gtk::ApplicationWindow) -> Result<(), String> {
+        if window.is_realized() {
+            return Err("the overlay window was realised too early".into());
+        }
+        unsafe {
+            let library = libc::dlopen(LIBRARY.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            if library.is_null() {
+                return Err("gtk-layer-shell is not installed".into());
+            }
+            let symbol = |name: &CStr| {
+                let found = libc::dlsym(library, name.as_ptr());
+                (!found.is_null()).then_some(found)
+            };
+            let (Some(supported), Some(init), Some(namespace), Some(layer), Some(anchor), Some(margin)) = (
+                symbol(c"gtk_layer_is_supported"),
+                symbol(c"gtk_layer_init_for_window"),
+                symbol(c"gtk_layer_set_namespace"),
+                symbol(c"gtk_layer_set_layer"),
+                symbol(c"gtk_layer_set_anchor"),
+                symbol(c"gtk_layer_set_margin"),
+            ) else {
+                libc::dlclose(library);
+                return Err("the installed gtk-layer-shell is too old".into());
+            };
+            let supported: unsafe extern "C" fn() -> c_int = std::mem::transmute(supported);
+            if supported() == 0 {
+                libc::dlclose(library);
+                return Err("this desktop has no layer shell".into());
+            }
+            let init: unsafe extern "C" fn(*mut c_void) = std::mem::transmute(init);
+            let namespace: unsafe extern "C" fn(*mut c_void, *const std::ffi::c_char) = std::mem::transmute(namespace);
+            let layer: unsafe extern "C" fn(*mut c_void, c_int) = std::mem::transmute(layer);
+            let anchor: unsafe extern "C" fn(*mut c_void, c_int, c_int) = std::mem::transmute(anchor);
+            let margin: unsafe extern "C" fn(*mut c_void, c_int, c_int) = std::mem::transmute(margin);
+
+            let handle = window.as_ptr() as *mut c_void;
+            init(handle);
+            namespace(handle, c"norisk-clip-overlay".as_ptr());
+            layer(handle, LAYER_OVERLAY);
+            anchor(handle, EDGE_LEFT, 1);
+            anchor(handle, EDGE_TOP, 1);
+            margin(handle, EDGE_LEFT, MARGIN as c_int);
+            margin(handle, EDGE_TOP, TOP_MARGIN as c_int);
+        }
+        Ok(())
+    }
 }

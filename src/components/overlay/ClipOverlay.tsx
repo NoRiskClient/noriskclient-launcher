@@ -34,14 +34,43 @@ export function ClipOverlay() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [leaving, setLeaving] = useState(false);
   const timers = useRef<number[]>([]);
+  const notifying = useRef<Promise<boolean> | null>(null);
 
   const clearTimers = useCallback(() => {
     for (const id of timers.current) window.clearTimeout(id);
     timers.current = [];
   }, []);
 
+  const notifyInstead = useCallback(
+    async (next: Shown) => {
+      notifying.current ??= invoke<string>("capture_overlay_presentation")
+        .then((presentation) => presentation === "notification")
+        .catch(() => false);
+      if (!(await notifying.current)) return false;
+      const [summary, body] =
+        next.kind === "saved"
+          ? [
+              t("overlay.clip.saved"),
+              t("overlay.clip.details", {
+                seconds: Math.round(next.clip.duration_seconds),
+                megabytes: Math.round(next.clip.size_bytes / 1_000_000),
+              }),
+            ]
+          : [
+              t(`overlay.clip.error.${errorKey(next.error.code)}`, {
+                defaultValue: t("overlay.clip.error.generic"),
+              }),
+              t(`overlay.clip.error.${errorKey(next.error.code)}.hint`, { defaultValue: "" }),
+            ];
+      invoke("capture_notify", { summary, body }).catch(() => {});
+      return true;
+    },
+    [t],
+  );
+
   const present = useCallback(
-    (next: Shown) => {
+    async (next: Shown) => {
+      if (await notifyInstead(next)) return;
       clearTimers();
       setShown(next);
       setLeaving(false);
@@ -60,7 +89,7 @@ export function ClipOverlay() {
         }, HOLD_MS + FADE_MS),
       );
     },
-    [clearTimers],
+    [clearTimers, notifyInstead],
   );
 
   useEffect(() => {

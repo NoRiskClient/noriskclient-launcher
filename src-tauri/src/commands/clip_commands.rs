@@ -259,6 +259,20 @@ pub async fn capture_show_overlay(app: tauri::AppHandle) -> Result<(), CommandEr
 }
 
 #[tauri::command]
+pub async fn capture_overlay_presentation() -> crate::utils::clip_overlay::Presentation {
+    crate::utils::clip_overlay::presentation()
+}
+
+#[tauri::command]
+pub async fn capture_notify(summary: String, body: String) -> Result<(), CommandError> {
+    #[cfg(target_os = "linux")]
+    crate::utils::clip_overlay::notify(&summary, &body).await?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = (summary, body);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn capture_hide_overlay(app: tauri::AppHandle) -> Result<(), CommandError> {
     crate::utils::clip_overlay::hide(&app);
     Ok(())

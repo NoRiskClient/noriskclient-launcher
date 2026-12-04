@@ -3993,6 +3993,7 @@ dependencies = [
  "futures",
  "futures-lite",
  "futures-util",
+ "gtk",
  "image",
  "jsonwebtoken",
  "lazy_static",
