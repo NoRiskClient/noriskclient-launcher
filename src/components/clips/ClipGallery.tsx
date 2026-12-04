@@ -608,7 +608,7 @@ function ClipPlayer({
   t: Translate;
 }) {
   const src = useMemo(() => mediaSrc(clip.path), [clip.path]);
-  const { unplayable, onError } = useUnplayableVideo();
+  const { unplayable, onError, onTimeUpdate } = useUnplayableVideo();
 
   const [duration, setDuration] = useState(0);
   const [ratio, setRatio] = useState(16 / 9);
@@ -686,6 +686,7 @@ function ClipPlayer({
             autoPlay
             playsInline
             onError={onError}
+            onTimeUpdate={onTimeUpdate}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;
               setDuration(video.duration);

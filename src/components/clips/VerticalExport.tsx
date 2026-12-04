@@ -26,7 +26,7 @@ type Stage =
   | { kind: "failed"; why: string };
 
 export function VerticalExport({ src, path, onClose, onDone, t }: Props) {
-  const { unplayable, onError } = useUnplayableVideo();
+  const { unplayable, onError, onTimeUpdate } = useUnplayableVideo();
   const accentColor = useThemeStore((state) => state.accentColor);
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -143,6 +143,7 @@ export function VerticalExport({ src, path, onClose, onDone, t }: Props) {
             loop
             autoPlay
             onError={onError}
+            onTimeUpdate={onTimeUpdate}
             onLoadedMetadata={(event) =>
               setSize({
                 width: event.currentTarget.videoWidth,

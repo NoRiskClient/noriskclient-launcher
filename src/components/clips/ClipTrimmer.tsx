@@ -125,7 +125,7 @@ export function ClipTrimmer({
 }: Props) {
   const accentColor = useThemeStore((state) => state.accentColor);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const { unplayable, onError: onUnplayable } = useUnplayableVideo();
+  const { unplayable, onError: onUnplayable, onTimeUpdate: onSilentVideo } = useUnplayableVideo();
   const standbyRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef<HTMLDivElement>(null);
@@ -1026,6 +1026,7 @@ export function ClipTrimmer({
                             ref={videoRef}
                             src={src}
                             onError={onUnplayable}
+                            onTimeUpdate={onSilentVideo}
                             className="block h-full w-full cursor-pointer object-contain"
                             onClick={preview}
                             onLoadedMetadata={(event) => {
