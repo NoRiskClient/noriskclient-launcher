@@ -202,6 +202,8 @@
   "launch.abort_failed": "Abbruchanfrage fehlgeschlagen: {{error}}",
   "launch.failed": "Start fehlgeschlagen: {{error}}",
   "launch.failed_short": "Start fehlgeschlagen",
+  "launch.auth_service_unavailable": "Anmeldedienst gerade nicht erreichbar, versuch es gleich nochmal.",
+  "launch.auth_service_unavailable_short": "Anmeldung nicht erreichbar",
   "launch.cancel_failed": "Start konnte nicht abgebrochen werden",
   "launch.polling_error": "Abfragefehler: {{error}}",
   "launch.starting": "Startet!",

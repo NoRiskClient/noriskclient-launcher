@@ -235,6 +235,8 @@
   "launch.abort_failed": "Запрос на отмену не удался: {{error}}",
   "launch.failed": "Ошибка запуска: {{error}}",
   "launch.failed_short": "Ошибка запуска",
+  "launch.auth_service_unavailable": "Сервис входа сейчас недоступен, попробуй ещё раз через минуту.",
+  "launch.auth_service_unavailable_short": "Вход недоступен",
   "launch.cancel_failed": "Не удалось отменить запуск",
   "launch.polling_error": "Ошибка опроса: {{error}}",
   "launch.starting": "Запуск!",

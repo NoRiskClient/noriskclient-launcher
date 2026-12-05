@@ -17,6 +17,8 @@ import { needsAdoptConfirm } from "../types/syncPacks";
 import { AdoptPreviewModal } from "../components/sync-packs/AdoptPreviewModal";
 import { openLoginRequiredPrompt, requireMinecraftAccount } from "../lib/require-account";
 import { useProfileStore } from "../store/profile-store";
+import { launchFailureAction } from "../lib/launch-failure";
+import { translateApiError } from "../utils/nrc-error-translations";
 
 interface UseProfileLaunchOptions {
   profileId: string;
@@ -195,28 +197,27 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
     }
   };
 
-  // Sign-in gate. Without an account the backend aborts the launch with a bare
-  // NoCredentialsError, so catch it here and offer the sign-in instead; the
-  // prompt calls `retry` once an account is active so the click still lands.
   const getProfileName = () =>
     useProfileStore.getState().profiles.find((p) => p.id === profileId)?.name;
 
   const hasAccountOrPrompt = (retry: () => void): boolean =>
     requireMinecraftAccount({ profileName: getProfileName(), onAuthenticated: retry });
 
-  // The gate above only sees the store, so a cached account whose session the
-  // backend can no longer use still gets here; route that case to the sign-in too.
-  const handleLaunchFailure = (err: any, retry: () => void) => {
+  const handleLaunchFailure = (err: unknown, retry: () => void) => {
     console.error("Failed to launch profile:", err);
-    if (err?.kind === "NoCredentialsError") {
+    const action = launchFailureAction(err);
+    if (action === "prompt-sign-in") {
       finalizeButtonLaunch(profileId);
       openLoginRequiredPrompt({ profileName: getProfileName(), onAuthenticated: retry });
       return;
     }
-    const launchErrorMsg =
-      typeof err === "string"
-        ? err
-        : err.message || err.toString() || "Unknown error during launch.";
+    if (action === "retry-later") {
+      finalizeButtonLaunch(profileId);
+      toast.error(i18n.t('launch.auth_service_unavailable'), { id: `launch-error-${profileId}` });
+      setButtonStatusMessage(profileId, i18n.t('launch.auth_service_unavailable_short'));
+      return;
+    }
+    const launchErrorMsg = translateApiError(err);
     toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
     setLaunchError(profileId, launchErrorMsg);
     onLaunchError?.(launchErrorMsg);

@@ -235,6 +235,8 @@
   "launch.abort_failed": "Solicitação de cancelamento falhou: {{error}}",
   "launch.failed": "Falha ao iniciar: {{error}}",
   "launch.failed_short": "Falha ao iniciar",
+  "launch.auth_service_unavailable": "O serviço de login está inacessível agora, tente novamente em instantes.",
+  "launch.auth_service_unavailable_short": "Login indisponível",
   "launch.cancel_failed": "Falha ao cancelar inicialização",
   "launch.polling_error": "Erro de polling: {{error}}",
   "launch.starting": "Iniciando!",

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "../ui/Modal";
@@ -9,25 +9,10 @@ import { useAddMinecraftAccount } from "../../hooks/useAddMinecraftAccount";
 
 interface LoginRequiredModalProps {
   onClose: () => void;
-  /** Name of the profile the user tried to launch, shown as context. */
   profileName?: string;
-  /** Fired once an account is active, so the interrupted launch can resume. */
   onAuthenticated?: () => void;
 }
 
-/**
- * Shown when Play is pressed without a signed-in account.
- *
- * The backend would otherwise reject the launch with a bare
- * `NoCredentialsError`, surfacing as a red toast — a poor thing to hand a new
- * user. This takes over before the launch is attempted and turns the dead end
- * into the sign-in step, resuming the launch afterwards.
- *
- * Uses the shared `Modal` rather than its own surface: this appears inside the
- * running app alongside every other dialog, so looking different from them
- * would read as a style break, not as polish. The welcome screen can afford its
- * own look because it stands alone as the front door.
- */
 export function LoginRequiredModal({
   onClose,
   profileName,
@@ -39,18 +24,23 @@ export function LoginRequiredModal({
   const activeAccount = useMinecraftAuthStore((s) => s.activeAccount);
   const { startLogin } = useAddMinecraftAccount();
 
-  // Resume the launch the moment an account becomes active. Guarded by a ref so
-  // a re-render after closing cannot fire it twice. The account present at open
-  // is ignored: it is the one the backend just rejected, so only a fresh sign-in
-  // (a new store entry) may resume.
   const resumedRef = useRef(false);
-  const rejectedAccountRef = useRef(activeAccount);
-  useEffect(() => {
-    if (!activeAccount || activeAccount === rejectedAccountRef.current || resumedRef.current) return;
+  const signedInAtOpenRef = useRef(Boolean(activeAccount));
+
+  const resumeLaunch = useCallback(() => {
+    if (resumedRef.current) return;
     resumedRef.current = true;
     onClose();
     onAuthenticated?.();
-  }, [activeAccount, onClose, onAuthenticated]);
+  }, [onClose, onAuthenticated]);
+
+  useEffect(() => {
+    if (!signedInAtOpenRef.current && activeAccount) resumeLaunch();
+  }, [activeAccount, resumeLaunch]);
+
+  const signInAndResume = async () => {
+    if (await startLogin()) resumeLaunch();
+  };
 
   return (
     <Modal
@@ -74,7 +64,7 @@ export function LoginRequiredModal({
         </p>
 
         <Button
-          onClick={startLogin}
+          onClick={signInAndResume}
           disabled={isLoading}
           variant="default"
           size="md"

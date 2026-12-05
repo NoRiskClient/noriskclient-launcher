@@ -133,8 +133,6 @@ export function MainLaunchButton({
           ? "opacity-90 text-white"
           : "opacity-75";
     } else if (buttonStatusMessage && launchState === LaunchState.ERROR) {
-      // Raw backend errors are far too long for the button; the full text stays
-      // in the toast and the tooltip.
       statusSubText = t('launch.failed_short');
       statusTooltip = buttonStatusMessage;
       statusColorClass = "text-red-400";
@@ -192,6 +190,7 @@ export function MainLaunchButton({
             variant={getButtonVariant()}
             className={cn("flex-1", mainButtonWidth)}
             heightClassName={mainButtonHeight}
+            contentClassName="min-w-0 max-w-full"
           >
             {renderLaunchButtonContent()}
           </Button>
