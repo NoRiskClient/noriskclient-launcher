@@ -5,7 +5,7 @@ import { isMobile } from "../../lib/platform";
 import { useFriendsStore } from "../../store/friends-store";
 import { findPrivateChat, useChatStore } from "../../store/chat-store";
 import { useVoiceStore } from "../../store/voice-store";
-import { callForChat, formatCallDuration, stageShown, type CallView } from "../../lib/voice-call";
+import { callForChat, formatCallDuration, isHeardSpeaking, stageShown, type CallView } from "../../lib/voice-call";
 import { sameUuid } from "../../lib/uuid";
 
 export function usePlayerName(uuid: string | null | undefined): string {
@@ -54,7 +54,8 @@ export function useIsSpeaking(): (uuid: string) => boolean {
   const speaking = useVoiceStore((s) => s.speaking);
   const me = useVoiceStore((s) => s.view.me);
   const muted = useVoiceStore((s) => s.view.muted);
-  return (uuid) => (sameUuid(uuid, me) ? speaking.me && !muted : speaking.peers.some((p) => sameUuid(p, uuid)));
+  const peerVoices = useVoiceStore((s) => s.peerVoices);
+  return (uuid) => isHeardSpeaking(speaking, me, muted, peerVoices, uuid);
 }
 
 export function useCallTimer(startedAt: number | null | undefined): string | null {

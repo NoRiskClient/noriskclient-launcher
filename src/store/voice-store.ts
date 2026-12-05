@@ -4,13 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { i18n } from "../i18n";
 import { toast } from "../components/ui/GlobalToaster";
 import { isMobile } from "../lib/platform";
-import { callEndMessageKey, commandErrorKey, IDLE_VOICE, withPeerVoice, type AudioDevices, type ChatCalls, type PeerVoice, type PeerVoices, type VoiceView } from "../lib/voice-call";
+import { callEndMessageKey, commandErrorKey, IDLE_VOICE, withPeerVoice, type AudioDevices, type ChatCalls, type PeerVoice, type PeerVoices, type Speaking, type VoiceView } from "../lib/voice-call";
 import { sameUuid } from "../lib/uuid";
-
-interface Speaking {
-  me: boolean;
-  peers: string[];
-}
 
 interface VoiceState {
   view: VoiceView;
@@ -34,6 +29,7 @@ interface VoiceState {
   devices: AudioDevices | null;
   loadDevices: () => void;
   pickDevice: (kind: "input" | "output", id: string | null) => void;
+  online: boolean;
   soundVolume: number;
   setSoundVolume: (volume: number) => void;
   peerVoices: PeerVoices;
@@ -101,6 +97,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       set({ devices: next });
       void saveVoiceSetting("voice_set_devices", { input: next.input, output: next.output });
     },
+    online: true,
     soundVolume: 100,
     setSoundVolume: (soundVolume) => set({ soundVolume }),
     peerVoices: {},
@@ -113,6 +110,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       set({ announcing });
       if (isMobile) return () => {};
       void invoke<VoiceView>("voice_state").then(applyView).catch(() => {});
+      let liveEventSeen = false;
+      void invoke<boolean>("is_live_connected")
+        .then((online) => {
+          if (!liveEventSeen) set({ online });
+        })
+        .catch(() => {});
       get().loadDevices();
       void invoke<{ sound_volume: number }>("voice_tuning")
         .then(({ sound_volume }) => set({ soundVolume: sound_volume }))
@@ -121,6 +124,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
         .then((peerVoices) => set({ peerVoices }))
         .catch(() => {});
       const unlisteners = [
+        listen("live:connected", () => {
+          liveEventSeen = true;
+          set({ online: true });
+        }),
+        listen("live:disconnected", () => {
+          liveEventSeen = true;
+          set({ online: false });
+        }),
         listen<VoiceView>("voice:state", ({ payload }) => applyView(payload)),
         listen<Speaking>("voice:speaking", ({ payload }) => set({ speaking: payload })),
         listen<{ reason: string }>("voice:ended", ({ payload }) => {

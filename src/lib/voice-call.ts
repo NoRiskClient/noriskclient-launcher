@@ -206,3 +206,13 @@ export function withPeerVoice(peers: PeerVoices, uuid: string, peer: PeerVoice):
   const isDefault = peer.volume === DEFAULT_PEER_VOICE.volume && peer.muted === DEFAULT_PEER_VOICE.muted;
   return isDefault ? rest : { ...rest, [key ?? uuid]: peer };
 }
+
+export interface Speaking {
+  me: boolean;
+  peers: string[];
+}
+
+export function isHeardSpeaking(speaking: Speaking, me: string | null | undefined, muted: boolean, peers: PeerVoices, uuid: string): boolean {
+  if (sameUuid(uuid, me)) return speaking.me && !muted;
+  return !peerVoice(peers, uuid).muted && speaking.peers.some((p) => sameUuid(p, uuid));
+}
