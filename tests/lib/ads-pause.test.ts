@@ -7,7 +7,7 @@ const NOW = 1_000_000;
 test("a pause only hides the slots that were picked", () => {
   const pauses = pauseSlots({}, ["play-news"], NOW + 10);
   assert.equal(isPaused(pauses, "play-news", NOW), true);
-  assert.equal(isPaused(pauses, "chat-rail", NOW), false);
+  assert.equal(isPaused(pauses, "friends-rail", NOW), false);
 });
 
 test("a pause ends at its time", () => {
@@ -17,9 +17,9 @@ test("a pause ends at its time", () => {
 
 test("pausing again keeps the other slots paused", () => {
   const first = pauseSlots({}, ["play-news"], NOW + 10);
-  const both = pauseSlots(first, ["chat-rail"], NOW + 20);
+  const both = pauseSlots(first, ["friends-rail"], NOW + 20);
   assert.equal(isPaused(both, "play-news", NOW), true);
-  assert.equal(isPaused(both, "chat-rail", NOW + 15), true);
+  assert.equal(isPaused(both, "friends-rail", NOW + 15), true);
 });
 
 test("resuming clears every slot", () => {
@@ -34,13 +34,13 @@ test("resuming one slot keeps the others paused", () => {
 });
 
 test("the next resume is the earliest running pause", () => {
-  const pauses = { "play-news": NOW + 30, "log-rail": NOW + 10, "chat-rail": NOW - 5 };
+  const pauses = { "play-news": NOW + 30, "log-rail": NOW + 10, "friends-rail": NOW - 5 };
   assert.equal(nextResume(pauses, NOW), NOW + 10);
   assert.equal(nextResume({}, NOW), null);
 });
 
 test("stored pauses drop ended entries and garbage", () => {
-  const raw = JSON.stringify({ "play-news": NOW + 10, "log-rail": NOW - 1, "chat-rail": "x" });
+  const raw = JSON.stringify({ "play-news": NOW + 10, "log-rail": NOW - 1, "friends-rail": "x" });
   assert.deepEqual(readPauses(raw, NOW), { "play-news": NOW + 10 });
   assert.deepEqual(readPauses("not json", NOW), {});
   assert.deepEqual(readPauses(null, NOW), {});

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AccentButton } from "../ui/AccentButton";
 import { cn } from "../../lib/utils";
 import { isPaused } from "../../lib/ads-pause";
-import { AD_SLOTS, CHAT_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT, MAIN_AD_SLOT } from "../../services/ads-service";
+import { AD_SLOTS, FRIENDS_AD_SLOT, LOG_AD_SLOT, MAIN_AD_SLOT } from "../../services/ads-service";
 import { useLauncherAdsStore } from "../../store/launcher-ads-store";
 import { useThemeStore } from "../../store/useThemeStore";
 import { trackEvent } from "../../services/analytics-service";
@@ -12,7 +12,6 @@ const PLACE_ICONS: Record<string, string> = {
   [MAIN_AD_SLOT]: "solar:home-2-bold",
   [FRIENDS_AD_SLOT]: "solar:users-group-rounded-bold",
   [LOG_AD_SLOT]: "solar:document-text-bold",
-  [CHAT_AD_SLOT]: "solar:chat-round-dots-bold",
 };
 
 const formatPauseEnd = (until: number) =>

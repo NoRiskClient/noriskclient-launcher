@@ -12,13 +12,11 @@ pub fn is_ad_webview(label: &str) -> bool {
 pub const MAIN_AD_SLOT: &str = "play-news";
 pub const FRIENDS_AD_SLOT: &str = "friends-rail";
 pub const LOG_AD_SLOT: &str = "log-rail";
-pub const CHAT_AD_SLOT: &str = "chat-rail";
-pub const AD_SLOTS: &[&str] = &[MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT, CHAT_AD_SLOT];
+pub const AD_SLOTS: &[&str] = &[MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT];
 
 pub const MAIN_WINDOW: &str = crate::utils::main_window::LABEL;
 pub const FRIENDS_WINDOW: &str = crate::utils::friends_window::LABEL;
 pub const LOG_WINDOW: &str = crate::commands::process_command::MINECRAFT_LOG_WINDOW;
-pub const CHAT_WINDOW_PREFIX: &str = crate::utils::friends_window::CHAT_LABEL_PREFIX;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SlotId {
@@ -31,7 +29,6 @@ pub fn hosts_slot(window: &str, slot: &str) -> bool {
         MAIN_AD_SLOT => window == MAIN_WINDOW,
         FRIENDS_AD_SLOT => window == FRIENDS_WINDOW,
         LOG_AD_SLOT => window == LOG_WINDOW,
-        CHAT_AD_SLOT => window.strip_prefix(CHAT_WINDOW_PREFIX).is_some_and(|rest| !rest.is_empty()),
         _ => false,
     }
 }
@@ -111,7 +108,6 @@ pub fn ads_config(switch: Option<AdsSwitch>) -> Option<AdsConfig> {
 
 pub fn builtin_config() -> AdsConfig {
     const RECTANGLE: AdSize = AdSize { width: 300, height: 250 };
-    const HALF_PAGE: AdSize = AdSize { width: 300, height: 600 };
     let slot = |placement: &str, size| AdSlot { placement: placement.to_string(), size };
     AdsConfig {
         page_url: Url::parse("https://ads.norisk.gg/launcher.html").expect("built-in ad page is a valid url"),
@@ -119,7 +115,6 @@ pub fn builtin_config() -> AdsConfig {
             (MAIN_AD_SLOT.to_string(), slot("right-rail-1", RECTANGLE)),
             (FRIENDS_AD_SLOT.to_string(), slot("right-rail-1", RECTANGLE)),
             (LOG_AD_SLOT.to_string(), slot("left-rail-1", RECTANGLE)),
-            (CHAT_AD_SLOT.to_string(), slot("left-rail-2", HALF_PAGE)),
         ]),
     }
 }

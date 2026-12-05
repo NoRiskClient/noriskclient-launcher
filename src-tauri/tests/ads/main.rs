@@ -275,20 +275,18 @@ fn each_slot_is_only_accepted_from_its_own_window() {
     assert!(hosts_slot(MAIN_WINDOW, MAIN_AD_SLOT));
     assert!(hosts_slot(FRIENDS_WINDOW, FRIENDS_AD_SLOT));
     assert!(hosts_slot(LOG_WINDOW, LOG_AD_SLOT));
-    assert!(hosts_slot("chat_0f3c9a1b", CHAT_AD_SLOT));
-    assert!(!hosts_slot("chat_", CHAT_AD_SLOT));
     assert!(!hosts_slot(MAIN_WINDOW, FRIENDS_AD_SLOT));
-    assert!(!hosts_slot(FRIENDS_WINDOW, CHAT_AD_SLOT));
+    assert!(!hosts_slot(FRIENDS_WINDOW, LOG_AD_SLOT));
     assert!(!hosts_slot("updater", LOG_AD_SLOT));
     assert!(!hosts_slot(MAIN_WINDOW, "unknown-slot"));
 }
 
 #[test]
 fn only_windows_with_a_slot_can_host_the_ad() {
-    for window in [MAIN_WINDOW, FRIENDS_WINDOW, LOG_WINDOW, "chat_0f3c9a1b"] {
+    for window in [MAIN_WINDOW, FRIENDS_WINDOW, LOG_WINDOW] {
         assert!(is_ad_host(window), "{window}");
     }
-    for window in ["updater", "clip-overlay", "single_log_window_1"] {
+    for window in ["updater", "clip-overlay", "single_log_window_1", "chat_0f3c9a1b"] {
         assert!(!is_ad_host(window), "{window}");
     }
 }
@@ -303,12 +301,10 @@ fn the_ad_follows_the_focused_window() {
 }
 
 #[test]
-fn two_chat_windows_each_get_the_ad_when_focused() {
-    let first = id(CHAT_AD_SLOT, "chat_a");
-    let second = id(CHAT_AD_SLOT, "chat_b");
-    let both = [&first, &second];
-    assert_eq!(pick_slot(&both, Some("chat_b"), Some(&first)), Some(&second));
-    assert_eq!(pick_slot(&both, Some("chat_a"), Some(&second)), Some(&first));
+fn a_popped_out_chat_window_hosts_no_ad_slot() {
+    for slot in AD_SLOTS {
+        assert!(!hosts_slot("chat_0f3c9a1b", slot), "{slot}");
+    }
 }
 
 #[test]
@@ -391,6 +387,5 @@ fn every_window_has_its_own_builtin_placement() {
     assert_eq!(placement(MAIN_AD_SLOT).as_deref(), Some("right-rail-1"));
     assert_eq!(placement(FRIENDS_AD_SLOT).as_deref(), Some("right-rail-1"));
     assert_eq!(placement(LOG_AD_SLOT).as_deref(), Some("left-rail-1"));
-    assert_eq!(placement(CHAT_AD_SLOT).as_deref(), Some("left-rail-2"));
-    assert_eq!(config.sizes()[CHAT_AD_SLOT], AdSize { width: 300, height: 600 });
+    assert_eq!(config.sizes().len(), AD_SLOTS.len());
 }

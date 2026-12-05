@@ -5,8 +5,7 @@ import type { AdsChoiceRecord } from "../lib/ads-optin";
 export const MAIN_AD_SLOT = "play-news";
 export const FRIENDS_AD_SLOT = "friends-rail";
 export const LOG_AD_SLOT = "log-rail";
-export const CHAT_AD_SLOT = "chat-rail";
-export const AD_SLOTS = [MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT, CHAT_AD_SLOT] as const;
+export const AD_SLOTS = [MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT] as const;
 
 export interface AdRect {
   x: number;

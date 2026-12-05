@@ -8,7 +8,7 @@ import { useOpenAdPause } from "./AdPauseDialog";
 import { cn } from "../../lib/utils";
 import { isPaused } from "../../lib/ads-pause";
 
-export { MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT, CHAT_AD_SLOT } from "../../services/ads-service";
+export { MAIN_AD_SLOT, FRIENDS_AD_SLOT, LOG_AD_SLOT } from "../../services/ads-service";
 const FALLBACK_DELAY_MS = 5000;
 
 export function useAdSize(slot: string): AdSize | null {
