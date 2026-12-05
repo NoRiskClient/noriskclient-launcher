@@ -149,7 +149,7 @@
   gap: 8px;
   padding: 0 12px;
   overflow: hidden;
-  background-color: var(--fw-pane);
+  background-color: color-mix(in srgb, var(--fw-success) 10%, var(--fw-pane));
 }
 .vc-strip .vc-segment { height: 30px; }
 .vc-strip .vc-segment-btn { width: 30px; }

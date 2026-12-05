@@ -5,8 +5,12 @@ import { useVoiceStore } from "../../store/voice-store";
 import { callMode, chatCallTiles } from "../../lib/voice-call";
 import { PlayerAvatar } from "../friends/window/PlayerAvatar";
 import { AnswerButtons, HangUpButton, MuteButtons } from "./CallControls";
-import { useCallTimer, useChatCallState, useIsSpeaking } from "./hooks";
+import { useCallTimer, useChatCallState, useIsSpeaking, usePlayerName } from "./hooks";
 import "./voice-call.css";
+
+function StripAvatar({ uuid, ringing }: { uuid: string; ringing: boolean }) {
+  return <PlayerAvatar uuid={uuid} name={usePlayerName(uuid)} size={24} dim={ringing} />;
+}
 
 export function CallStrip({ peer }: { peer: string }) {
   const { t } = useTranslation();
@@ -35,7 +39,7 @@ export function CallStrip({ peer }: { peer: string }) {
               .slice(0, 5)
               .map((tile) => (
                 <span key={tile.uuid} className="vc-tile" data-small data-speaking={isSpeaking(tile.uuid) && !tile.ringing}>
-                  <PlayerAvatar uuid={tile.uuid} size={24} dim={tile.ringing} />
+                  <StripAvatar uuid={tile.uuid} ringing={tile.ringing} />
                 </span>
               ))}
           </span>

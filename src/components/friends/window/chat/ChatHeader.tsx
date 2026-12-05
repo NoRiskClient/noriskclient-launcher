@@ -9,7 +9,7 @@ import { POPOUT_CHAT_UUID } from "../popout";
 import { isMobile } from "../../../../lib/platform";
 import { cn } from "../../../../lib/utils";
 import { CallButton } from "../../../voice/CallButton";
-import { useCallTimer, useChatCallState } from "../../../voice/hooks";
+import { useChatCallState } from "../../../voice/hooks";
 import "../../../voice/voice-call.css";
 
 export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUser; onOpenProfile: () => void }) {
@@ -17,9 +17,8 @@ export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUse
   const { busy, togglePing, remove, popOut, confirmDialog } = useFriendActions();
   const online = isOnlineState(friend.state);
   const status = statusMeta(friend.state);
-  const { call, shown, ringing } = useChatCallState(friend.uuid);
+  const { shown, ringing } = useChatCallState(friend.uuid);
   const inCall = !isMobile && shown;
-  const timer = useCallTimer(inCall && call && !ringing ? call.startedAt : null);
 
   return (
     <header
@@ -47,7 +46,6 @@ export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUse
             <p className="fw-meta flex items-center gap-1.5 truncate text-[var(--fw-success)]">
               <Icon icon="solar:phone-calling-bold" className="h-3.5 w-3.5 shrink-0" />
               <span>{ringing ? t("voice.calling") : t("voice.in_call")}</span>
-              {timer && <span className="fw-num">· {timer}</span>}
             </p>
           ) : (
             <p className="fw-meta fw-faint flex items-center gap-1.5 truncate">
