@@ -274,6 +274,9 @@ impl MinecraftLauncher {
         command.current_dir(&self.game_directory);
 
         #[cfg(target_os = "linux")]
+        crate::utils::appimage_env::restore_host_std(&mut command);
+
+        #[cfg(target_os = "linux")]
         if launcher_config.clips.enabled {
             let hook = crate::utils::capture_runtime::gl_hook_env();
             if !hook.is_empty() {

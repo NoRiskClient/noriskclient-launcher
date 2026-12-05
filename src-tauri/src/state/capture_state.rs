@@ -587,6 +587,8 @@ impl CaptureSupervisor {
         command.creation_flags(CREATE_NO_WINDOW);
         #[cfg(unix)]
         command.stdin(std::process::Stdio::piped());
+        #[cfg(target_os = "linux")]
+        crate::utils::appimage_env::restore_host_tokio(&mut command);
 
         let mut child = match command.spawn() {
             Ok(child) => child,
