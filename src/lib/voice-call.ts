@@ -181,3 +181,28 @@ export const METER_FLOOR_DB = -60;
 export function meterPercent(db: number): number {
   return Math.round(Math.min(1, Math.max(0, (db - METER_FLOOR_DB) / -METER_FLOOR_DB)) * 100);
 }
+
+export interface PeerVoice {
+  volume: number;
+  muted: boolean;
+}
+
+export type PeerVoices = Record<string, PeerVoice>;
+
+export const DEFAULT_PEER_VOICE: PeerVoice = { volume: 100, muted: false };
+
+function peerKey(peers: PeerVoices, uuid: string): string | undefined {
+  return Object.keys(peers).find((key) => sameUuid(key, uuid));
+}
+
+export function peerVoice(peers: PeerVoices, uuid: string): PeerVoice {
+  const key = peerKey(peers, uuid);
+  return key ? peers[key] : DEFAULT_PEER_VOICE;
+}
+
+export function withPeerVoice(peers: PeerVoices, uuid: string, peer: PeerVoice): PeerVoices {
+  const key = peerKey(peers, uuid);
+  const rest = Object.fromEntries(Object.entries(peers).filter(([k]) => k !== key));
+  const isDefault = peer.volume === DEFAULT_PEER_VOICE.volume && peer.muted === DEFAULT_PEER_VOICE.muted;
+  return isDefault ? rest : { ...rest, [key ?? uuid]: peer };
+}

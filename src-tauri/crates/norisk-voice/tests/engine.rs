@@ -182,3 +182,47 @@ fn mic_test_keeps_latency_bounded() {
     test.render(&mut out);
     assert!(out[FRAME_SAMPLES * 10..].iter().all(|&s| s == 0));
 }
+
+#[test]
+fn peer_gain_scales_only_that_peer_and_zero_silences_them() {
+    let mut sender = engine();
+    let frames = sender.capture(&tone(FRAME_SAMPLES * 6, 8000.0));
+    let (quiet, other) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let heard = |peer: Uuid, gain: f32| {
+        let mut engine = engine();
+        engine.set_peer_gain(quiet, gain);
+        for (seq, f) in frames.iter().enumerate() {
+            engine.receive(peer, seq as i64, f.clone());
+        }
+        let mut out = vec![0i16; FRAME_SAMPLES * 5];
+        engine.render(&mut out);
+        energy(&out)
+    };
+    let full = heard(quiet, 1.0);
+    let half = heard(quiet, 0.5);
+    assert!((half / full - 0.5).abs() < 0.05, "{full} {half}");
+    assert_eq!(heard(quiet, 0.0), 0.0);
+    assert_eq!(heard(other, 0.0), full);
+}
+
+#[test]
+fn peer_gain_survives_the_peer_leaving_and_can_be_reset() {
+    let mut sender = engine();
+    let frames = sender.capture(&tone(FRAME_SAMPLES * 6, 8000.0));
+    let peer = Uuid::from_u128(1);
+    let mut engine = engine();
+    engine.set_peer_gain(peer, 0.0);
+    engine.remove_speaker(peer);
+    let play = |engine: &mut VoiceEngine| {
+        for (seq, f) in frames.iter().enumerate() {
+            engine.receive(peer, seq as i64, f.clone());
+        }
+        let mut out = vec![0i16; FRAME_SAMPLES * 5];
+        engine.render(&mut out);
+        energy(&out)
+    };
+    assert_eq!(play(&mut engine), 0.0);
+    engine.set_peer_gain(peer, 1.0);
+    engine.remove_speaker(peer);
+    assert!(play(&mut engine) > 500.0);
+}

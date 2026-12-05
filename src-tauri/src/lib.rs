@@ -1063,6 +1063,10 @@ pub fn run() {
             #[cfg(desktop)]
             commands::voice_commands::voice_set_tuning,
             #[cfg(desktop)]
+            commands::voice_commands::voice_peers,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_set_peer,
+            #[cfg(desktop)]
             commands::voice_commands::voice_start_mic_test,
             #[cfg(desktop)]
             commands::voice_commands::voice_stop_mic_test,

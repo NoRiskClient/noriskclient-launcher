@@ -1,5 +1,6 @@
 use crate::error::CommandError;
-use crate::state::config_state::VoiceTuning;
+use crate::state::config_state::{PeerVoice, VoiceTuning};
+use std::collections::HashMap;
 use crate::voice::service::voice;
 use crate::voice::view::{VoiceDevices, VoiceView};
 use tauri::AppHandle;
@@ -73,6 +74,16 @@ pub async fn voice_tuning() -> Result<VoiceTuning, CommandError> {
 #[tauri::command]
 pub async fn voice_set_tuning(tuning: VoiceTuning) -> Result<(), CommandError> {
     Ok(voice().set_tuning(tuning).await?)
+}
+
+#[tauri::command]
+pub async fn voice_peers() -> Result<HashMap<Uuid, PeerVoice>, CommandError> {
+    Ok(voice().peers().await?)
+}
+
+#[tauri::command]
+pub async fn voice_set_peer(player: Uuid, peer: PeerVoice) -> Result<(), CommandError> {
+    Ok(voice().set_peer(player, peer).await?)
 }
 
 #[tauri::command]

@@ -254,6 +254,7 @@ pub struct VoiceEngine {
     encoder: Encoder,
     processor: Processor,
     speakers: HashMap<Uuid, Speaker>,
+    peer_gains: HashMap<Uuid, f32>,
 }
 
 impl Default for VoiceEngine {
@@ -269,6 +270,7 @@ impl VoiceEngine {
             encoder: Encoder::new().expect("opus encoder with fixed valid parameters"),
             processor: Processor::new(),
             speakers: HashMap::new(),
+            peer_gains: HashMap::new(),
         }
     }
 
@@ -321,13 +323,23 @@ impl VoiceEngine {
         self.speakers.remove(&sender);
     }
 
+    pub fn set_peer_gain(&mut self, peer: Uuid, gain: f32) {
+        let gain = gain.max(0.0);
+        if gain == 1.0 {
+            self.peer_gains.remove(&peer);
+        } else {
+            self.peer_gains.insert(peer, gain);
+        }
+    }
+
     pub fn render(&mut self, out: &mut [i16]) {
         out.fill(0);
         if self.controls.is_deafened() {
             self.speakers.values_mut().for_each(|s| s.pcm.clear());
             return;
         }
-        for speaker in self.speakers.values_mut() {
+        for (peer, speaker) in self.speakers.iter_mut() {
+            let gain = self.peer_gains.get(peer).copied().unwrap_or(1.0);
             while speaker.pcm.len() < out.len() {
                 let decoded = match speaker.jitter.pop() {
                     Some(Frame::Audio(packet)) => speaker.decoder.decode(Some(&packet)),
@@ -341,7 +353,7 @@ impl VoiceEngine {
             }
             let available = out.len().min(speaker.pcm.len());
             for (slot, sample) in out.iter_mut().zip(speaker.pcm.drain(..available)) {
-                *slot = slot.saturating_add(sample);
+                *slot = slot.saturating_add(scaled(sample, gain));
             }
         }
         scale(out, load_f32(&self.controls.output_gain));
@@ -353,8 +365,12 @@ fn scale(pcm: &mut [i16], gain: f32) {
         return;
     }
     for sample in pcm.iter_mut() {
-        *sample = (f32::from(*sample) * gain).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        *sample = scaled(*sample, gain);
     }
+}
+
+fn scaled(sample: i16, gain: f32) -> i16 {
+    (f32::from(sample) * gain).clamp(i16::MIN as f32, i16::MAX as f32) as i16
 }
 
 pub fn level_db(frame: &[i16]) -> f32 {

@@ -40,19 +40,14 @@ pub struct ReferralState {
     pub redeemed_by_account: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum QualityPreset {
     Low,
+    #[default]
     Standard,
     High,
     Custom,
-}
-
-impl Default for QualityPreset {
-    fn default() -> Self {
-        QualityPreset::Standard
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -405,6 +400,42 @@ pub struct VoiceConfig {
     pub output_device: Option<String>,
     #[serde(default, flatten)]
     pub tuning: VoiceTuning,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub peers: std::collections::HashMap<Uuid, PeerVoice>,
+}
+
+impl VoiceConfig {
+    pub fn set_peer(&mut self, player: Uuid, peer: PeerVoice) {
+        let peer = peer.clamped();
+        if peer == PeerVoice::default() {
+            self.peers.remove(&player);
+        } else {
+            self.peers.insert(player, peer);
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(default)]
+pub struct PeerVoice {
+    pub volume: u16,
+    pub muted: bool,
+}
+
+impl PeerVoice {
+    pub fn clamped(self) -> Self {
+        Self { volume: self.volume.min(VoiceTuning::MAX_VOLUME), ..self }
+    }
+
+    pub fn gain(self) -> f32 {
+        if self.muted { 0.0 } else { f32::from(self.volume) / 100.0 }
+    }
+}
+
+impl Default for PeerVoice {
+    fn default() -> Self {
+        Self { volume: 100, muted: false }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

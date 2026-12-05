@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { i18n } from "../i18n";
 import { toast } from "../components/ui/GlobalToaster";
 import { isMobile } from "../lib/platform";
-import { callEndMessageKey, commandErrorKey, IDLE_VOICE, type AudioDevices, type ChatCalls, type VoiceView } from "../lib/voice-call";
+import { callEndMessageKey, commandErrorKey, IDLE_VOICE, withPeerVoice, type AudioDevices, type ChatCalls, type PeerVoice, type PeerVoices, type VoiceView } from "../lib/voice-call";
 import { sameUuid } from "../lib/uuid";
 
 interface Speaking {
@@ -36,6 +36,8 @@ interface VoiceState {
   pickDevice: (kind: "input" | "output", id: string | null) => void;
   soundVolume: number;
   setSoundVolume: (volume: number) => void;
+  peerVoices: PeerVoices;
+  setPeerVoice: (player: string, peer: PeerVoice, save: boolean) => void;
 }
 
 let devicePicks = 0;
@@ -101,6 +103,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     soundVolume: 100,
     setSoundVolume: (soundVolume) => set({ soundVolume }),
+    peerVoices: {},
+    setPeerVoice: (player, peer, save) => {
+      set((s) => ({ peerVoices: withPeerVoice(s.peerVoices, player, peer) }));
+      if (save) void saveVoiceSetting("voice_set_peer", { player, peer });
+    },
     setAnnouncing: (announcing) => set({ announcing }),
     init: ({ announcing }) => {
       set({ announcing });
@@ -109,6 +116,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       get().loadDevices();
       void invoke<{ sound_volume: number }>("voice_tuning")
         .then(({ sound_volume }) => set({ soundVolume: sound_volume }))
+        .catch(() => {});
+      void invoke<PeerVoices>("voice_peers")
+        .then((peerVoices) => set({ peerVoices }))
         .catch(() => {});
       const unlisteners = [
         listen<VoiceView>("voice:state", ({ payload }) => applyView(payload)),

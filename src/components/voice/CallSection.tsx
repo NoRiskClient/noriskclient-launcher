@@ -2,16 +2,20 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useVoiceStore } from "../../store/voice-store";
 import { callMode, chatCallTiles, type CallTile } from "../../lib/voice-call";
+import { sameUuid } from "../../lib/uuid";
 import { PlayerAvatar } from "../friends/window/PlayerAvatar";
 import { AnswerButtons, HangUpButton, InviteButton, MuteButtons, TakeOverButton } from "./CallControls";
 import { useCallTimer, useChatCallState, useIsSpeaking, usePlayerName } from "./hooks";
+import { usePeerMenu, usePeerVoice } from "./PeerMenu";
 import "./voice-call.css";
 
-function CallRow({ tile, speaking }: { tile: CallTile; speaking: boolean }) {
+function CallRow({ tile, speaking, self }: { tile: CallTile; speaking: boolean; self: boolean }) {
   const { t } = useTranslation();
   const name = usePlayerName(tile.uuid);
+  const { muted: mutedForMe } = usePeerVoice(tile.uuid);
+  const { ref, onContextMenu, menu } = usePeerMenu<HTMLLIElement>(tile.uuid, !self);
   return (
-    <li className="vc-row" data-ringing={tile.ringing}>
+    <li ref={ref} className="vc-row" data-ringing={tile.ringing} onContextMenu={onContextMenu}>
       <span className="vc-tile" data-small data-speaking={speaking && !tile.ringing}>
         <PlayerAvatar uuid={tile.uuid} name={name} size={32} dim={tile.ringing} />
       </span>
@@ -21,6 +25,8 @@ function CallRow({ tile, speaking }: { tile: CallTile; speaking: boolean }) {
       </span>
       {tile.muted && !tile.deafened && <Icon icon="mdi:microphone-off" className="h-4 w-4 shrink-0 text-[var(--fw-danger)]" aria-label={t("voice.mute")} />}
       {tile.deafened && <Icon icon="mdi:headphones-off" className="h-4 w-4 shrink-0 text-[var(--fw-danger)]" aria-label={t("voice.deafen")} />}
+      {!self && mutedForMe && <Icon icon="solar:volume-cross-bold" className="h-4 w-4 shrink-0 text-[var(--fw-danger)]" aria-label={t("voice.peer.muted_for_me")} />}
+      {menu}
     </li>
   );
 }
@@ -44,7 +50,7 @@ export function CallSection({ peer }: { peer: string }) {
       </p>
       <ul className="vc-rows">
         {tiles.map((tile) => (
-          <CallRow key={tile.uuid} tile={tile} speaking={isSpeaking(tile.uuid)} />
+          <CallRow key={tile.uuid} tile={tile} speaking={isSpeaking(tile.uuid)} self={sameUuid(tile.uuid, view.me)} />
         ))}
       </ul>
       <div className="vc-actions">

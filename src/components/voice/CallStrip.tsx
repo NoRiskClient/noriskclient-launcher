@@ -3,13 +3,22 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useVoiceStore } from "../../store/voice-store";
 import { callMode, chatCallTiles } from "../../lib/voice-call";
+import { sameUuid } from "../../lib/uuid";
 import { PlayerAvatar } from "../friends/window/PlayerAvatar";
 import { AnswerButtons, HangUpButton, MuteButtons } from "./CallControls";
 import { useCallTimer, useChatCallState, useIsSpeaking, usePlayerName } from "./hooks";
+import { usePeerMenu, usePeerVoice } from "./PeerMenu";
 import "./voice-call.css";
 
-function StripAvatar({ uuid, ringing }: { uuid: string; ringing: boolean }) {
-  return <PlayerAvatar uuid={uuid} name={usePlayerName(uuid)} size={24} dim={ringing} />;
+function StripTile({ uuid, ringing, speaking, self }: { uuid: string; ringing: boolean; speaking: boolean; self: boolean }) {
+  const { muted } = usePeerVoice(uuid);
+  const { ref, onContextMenu, menu } = usePeerMenu<HTMLSpanElement>(uuid, !self);
+  return (
+    <span ref={ref} className="vc-tile" data-small data-speaking={speaking && !ringing} onContextMenu={onContextMenu}>
+      <PlayerAvatar uuid={uuid} name={usePlayerName(uuid)} size={24} dim={ringing || (!self && muted)} />
+      {menu}
+    </span>
+  );
 }
 
 export function CallStrip({ peer }: { peer: string }) {
@@ -38,9 +47,7 @@ export function CallStrip({ peer }: { peer: string }) {
             {chatCallTiles(call, view.me, peer)
               .slice(0, 5)
               .map((tile) => (
-                <span key={tile.uuid} className="vc-tile" data-small data-speaking={isSpeaking(tile.uuid) && !tile.ringing}>
-                  <StripAvatar uuid={tile.uuid} ringing={tile.ringing} />
-                </span>
+                <StripTile key={tile.uuid} uuid={tile.uuid} ringing={tile.ringing} speaking={isSpeaking(tile.uuid)} self={sameUuid(tile.uuid, view.me)} />
               ))}
           </span>
           <span className="fw-label fw-num min-w-0 flex-1 truncate">{ringing ? t("voice.calling") : timer}</span>

@@ -1,7 +1,7 @@
 use super::audio_thread::{AudioThread, StreamRequest};
 use super::view::{VoiceDevices, VoiceView};
 use crate::error::{AppError, Result};
-use crate::state::config_state::VoiceTuning;
+use crate::state::config_state::{PeerVoice, VoiceTuning};
 use crate::state::state_manager::State;
 use norisk_voice::audio::{AudioControls, AudioStarted, CaptureSink, MicTest, PlaybackSource, VoiceEngine};
 use norisk_voice::call::{CallEffect, CallMachine};
@@ -375,6 +375,10 @@ impl VoiceService {
                 let tuning = voice.tuning.clamped();
                 inner.tuning = Some(tuning);
                 self.apply_tuning(tuning);
+                let mut engine = lock(&self.engine);
+                for (player, peer) in voice.peers {
+                    engine.set_peer_gain(player, peer.clamped().gain());
+                }
             }
         }
         inner.devices.clone().unwrap_or_default()
@@ -407,6 +411,24 @@ impl VoiceService {
         }
         let mut config = state.config_manager.get_config().await;
         config.voice.tuning = tuning;
+        state.config_manager.set_config(config).await
+    }
+
+    pub async fn peers(&self) -> Result<HashMap<Uuid, PeerVoice>> {
+        let state = State::get().await?;
+        Ok(state.config_manager.get_config().await.voice.peers)
+    }
+
+    pub async fn set_peer(&self, player: Uuid, peer: PeerVoice) -> Result<()> {
+        let peer = peer.clamped();
+        let state = State::get().await?;
+        {
+            let mut inner = self.inner.lock().await;
+            self.chosen_devices(&state, &mut inner).await;
+            lock(&self.engine).set_peer_gain(player, peer.gain());
+        }
+        let mut config = state.config_manager.get_config().await;
+        config.voice.set_peer(player, peer);
         state.config_manager.set_config(config).await
     }
 
