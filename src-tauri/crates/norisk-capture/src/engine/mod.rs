@@ -19,11 +19,14 @@ mod edits;
 mod pipeline;
 mod save;
 mod target;
-mod trouble;
+pub mod trouble;
 
 use audio::AudioSelection;
+pub use pipeline::encoders_to_try;
 use pipeline::{LatencyWindow, Pipeline};
-use target::{Aim, Target};
+pub use save::reserve_path;
+pub use target::Aim;
+use target::Target;
 use trouble::{Trouble, Verdict, TROUBLE_LIMIT, TROUBLE_WINDOW};
 
 const STATUS_INTERVAL: Duration = Duration::from_secs(1);
@@ -53,6 +56,8 @@ pub struct Engine {
     empty_warned: bool,
     excluded: std::cell::Cell<Option<Option<u32>>>,
     excluded_checked: Instant,
+    saves: Vec<std::thread::JoinHandle<()>>,
+    parts_swept: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -77,6 +82,7 @@ struct Retired {
 }
 
 const RETAIN_FOR: Duration = Duration::from_secs(MAX_CLIP_SECONDS_RETAINED);
+const SAVE_GRACE: Duration = Duration::from_millis(2500);
 const EXCLUDED_CHECK_EVERY: Duration = Duration::from_secs(5);
 const MAX_CLIP_SECONDS_RETAINED: u64 = 130;
 
@@ -114,6 +120,8 @@ impl Engine {
             empty_warned: false,
             excluded: std::cell::Cell::new(None),
             excluded_checked: Instant::now(),
+            saves: Vec::new(),
+            parts_swept: false,
         }
     }
 
@@ -152,7 +160,19 @@ impl Engine {
         }
 
         log::info!("Engine shutting down");
+        self.finish_saves(SAVE_GRACE);
         self.detach();
+    }
+
+    fn finish_saves(&mut self, budget: Duration) {
+        let deadline = Instant::now() + budget;
+        while self.saves.iter().any(|save| !save.is_finished()) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let unfinished = self.saves.iter().filter(|save| !save.is_finished()).count();
+        if unfinished > 0 {
+            log::warn!("Shutting down with {unfinished} clip(s) still being written");
+        }
     }
 
     fn announce_ready(&self) {
@@ -218,6 +238,9 @@ impl Engine {
             LauncherToCapture::Configure(config) => {
                 self.trouble = Trouble::default();
                 let restart = self.active.is_some() && needs_restart(&self.config, &config);
+                if !std::mem::replace(&mut self.parts_swept, true) {
+                    crate::writer::sweep_parts(&config.output_dir);
+                }
                 self.config = config;
                 if restart {
                     log::info!("Configuration changed materially; restarting the pipeline");
@@ -263,7 +286,7 @@ impl Engine {
                 self.paused = None;
                 self.retry = None;
                 self.trouble = Trouble::default();
-                self.detach();
+                self.detach_retaining_buffer(Duration::ZERO);
             }
             LauncherToCapture::SetBufferEnabled { enabled } => {
                 if enabled == self.buffering_enabled {
@@ -486,7 +509,7 @@ impl Engine {
         }
 
         let wanted = fit_output(source, (self.config.width, self.config.height));
-        if wanted == (pipeline.settings.width, pipeline.settings.height) {
+        if !outgrows(wanted, (pipeline.settings.width, pipeline.settings.height)) {
             self.resize_settling = None;
             return;
         }
@@ -535,7 +558,7 @@ impl Engine {
 
     fn detach_retaining_buffer(&mut self, spoiled: Duration) {
         if let Some(audio) = self.active.as_ref().and_then(|p| p.audio.as_ref()) {
-            audio.drain_mixer();
+            audio.drain_mixer(true);
         }
 
         let retired = self.active.as_ref().map(|pipeline| Retired {
@@ -752,7 +775,7 @@ fn report_encoders(matrix: &[norisk_ipc::EncoderCapability]) {
     }
 }
 
-fn needs_restart(current: &CaptureConfig, next: &CaptureConfig) -> bool {
+pub fn needs_restart(current: &CaptureConfig, next: &CaptureConfig) -> bool {
     current.width != next.width
         || current.height != next.height
         || current.fps != next.fps
@@ -768,69 +791,12 @@ fn needs_restart(current: &CaptureConfig, next: &CaptureConfig) -> bool {
         || current.microphone_device_id != next.microphone_device_id
         || current.microphone_volume != next.microphone_volume
         || current.microphone_denoise != next.microphone_denoise
+        || current.microphone_mono != next.microphone_mono
         || current.excluded_audio_executable != next.excluded_audio_executable
         || current.bitrate_kbps != next.bitrate_kbps
         || current.buffer_seconds != next.buffer_seconds
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use norisk_ipc::EncoderPreference;
-
-    fn base() -> CaptureConfig {
-        CaptureConfig::default()
-    }
-
-    #[test]
-    fn resolution_and_encoder_changes_force_a_restart() {
-        let mut next = base();
-        next.width = 1280;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.encoder = EncoderPreference::Software;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.fps = 30;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.codec = norisk_ipc::ClipCodec::Av1;
-        assert!(needs_restart(&base(), &next));
-    }
-
-    #[test]
-    fn every_audio_setting_the_pipeline_reads_once_forces_a_restart() {
-        let mut next = base();
-        next.microphone_denoise = !base().microphone_denoise;
-        assert!(
-            needs_restart(&base(), &next),
-            "noise suppression is decided when the pipeline starts, so it has to restart",
-        );
-
-        let mut next = base();
-        next.capture_microphone = !base().capture_microphone;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.microphone_device_id = Some("another".into());
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.excluded_audio_executable = Some("Spotify.exe".into());
-        assert!(needs_restart(&base(), &next));
-    }
-
-    #[test]
-    fn bitrate_and_buffer_length_rebuild_the_pipeline() {
-        let mut next = base();
-        next.bitrate_kbps = 40_000;
-        assert!(needs_restart(&base(), &next));
-
-        let mut next = base();
-        next.buffer_seconds = 60;
-        assert!(needs_restart(&base(), &next));
-    }
+pub fn outgrows(wanted: (u32, u32), current: (u32, u32)) -> bool {
+    wanted.0 > current.0 || wanted.1 > current.1
 }

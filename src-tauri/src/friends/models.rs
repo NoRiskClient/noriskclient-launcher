@@ -12,13 +12,7 @@ pub enum OnlineState {
 }
 
 impl OnlineState {
-    pub fn is_online(&self) -> bool {
-        matches!(self, Self::Online | Self::Afk | Self::Busy)
-    }
 
-    pub fn is_active(&self) -> bool {
-        !matches!(self, Self::Offline | Self::Afk)
-    }
 }
 
 impl Default for OnlineState {
@@ -153,16 +147,49 @@ pub struct FriendsFriendUser {
     pub state: OnlineState,
     pub server: Option<String>,
     pub ping_enabled: bool,
+    pub last_seen_at: Option<i64>,
+    pub rank: Option<String>,
+    pub norisk_plus: bool,
+    pub login_streak: Option<LoginStreak>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStreak {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub max_days: u32,
+    #[serde(default)]
+    pub last_day: Option<String>,
+}
+
+fn parse_last_seen(value: &str) -> Option<i64> {
+    if let Ok(at) = chrono::DateTime::parse_from_rfc3339(value) {
+        return Some(at.timestamp_millis());
+    }
+    value
+        .parse::<chrono::NaiveDateTime>()
+        .ok()
+        .map(|at| at.and_utc().timestamp_millis())
 }
 
 impl From<ApiFriendsFriendUser> for FriendsFriendUser {
     fn from(api: ApiFriendsFriendUser) -> Self {
+        let norisk_plus = api.norisk_user.is_norisk_plus();
         Self {
             uuid: api.norisk_user.uuid,
             username: api.norisk_user.ign,
             state: api.online_state,
             server: api.server,
             ping_enabled: api.other_user.has_ping_notification,
+            last_seen_at: api.norisk_user.last_seen.as_deref().and_then(parse_last_seen),
+            rank: api.norisk_user.rank,
+            norisk_plus,
+            login_streak: api
+                .norisk_user
+                .login_streak
+                .and_then(|value| serde_json::from_value(value).ok()),
         }
     }
 }
@@ -203,14 +230,6 @@ impl From<ApiFriendsFriendRequestResponse> for FriendRequestWithUsers {
                 .collect(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "UPPERCASE")]
-pub enum MessageStatus {
-    Sent,
-    Received,
-    Read,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -276,6 +295,26 @@ pub struct ChatMessage {
     pub reactions: Vec<ChatMessageReaction>,
     #[serde(default)]
     pub timestamp: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<ChatCard>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ChatCard {
+    #[serde(rename_all = "camelCase")]
+    Call {
+        call_id: String,
+        started_at: i64,
+        #[serde(default)]
+        ended_at: Option<i64>,
+        #[serde(default)]
+        participants: Vec<Uuid>,
+        #[serde(default)]
+        missed: Vec<Uuid>,
+    },
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -307,12 +346,6 @@ pub struct CreateChatMessageRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct EditChatMessageRequest {
-    pub content: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct OnlineStateChangeEvent {
     pub new_state: OnlineState,
     pub user: OnlineStateChangeUser,
@@ -331,13 +364,6 @@ pub struct FriendOnlineEvent {
     pub uuid: Uuid,
     pub username: String,
     pub server: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MessageReceivedEvent {
-    pub chat_id: String,
-    pub message: ChatMessage,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

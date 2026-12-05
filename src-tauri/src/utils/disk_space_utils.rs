@@ -1,6 +1,7 @@
 use crate::error::{AppError, Result};
-use log::{debug, error, info, warn};
+use log::{debug, error};
 use std::path::Path;
+#[cfg(desktop)]
 use sysinfo::Disks;
 
 /// Disk space information
@@ -10,24 +11,12 @@ pub struct DiskSpaceInfo {
     pub available_bytes: u64,
     /// Total space in bytes
     pub total_bytes: u64,
-    /// Used space in bytes (calculated)
-    pub used_bytes: u64,
 }
 
 impl DiskSpaceInfo {
     /// Get available space in human readable format
     pub fn available_human(&self) -> String {
         format_bytes(self.available_bytes)
-    }
-
-    /// Get total space in human readable format
-    pub fn total_human(&self) -> String {
-        format_bytes(self.total_bytes)
-    }
-
-    /// Get used space in human readable format
-    pub fn used_human(&self) -> String {
-        format_bytes(self.used_bytes)
     }
 
     /// Check if there's enough space for the required bytes with a buffer
@@ -47,6 +36,7 @@ impl DiskSpaceUtils {
         let path = path.as_ref();
         debug!("Getting disk space for path: {:?}", path);
 
+        #[cfg(desktop)]
         if let Some(info) = Self::try_sysinfo(path) {
             return Ok(info);
         }
@@ -62,6 +52,7 @@ impl DiskSpaceUtils {
         Err(AppError::Other(error_msg))
     }
 
+    #[cfg(desktop)]
     fn try_sysinfo(path: &Path) -> Option<DiskSpaceInfo> {
         let disks = Disks::new_with_refreshed_list();
 
@@ -105,7 +96,6 @@ impl DiskSpaceUtils {
         Some(DiskSpaceInfo {
             available_bytes: available,
             total_bytes: total,
-            used_bytes: total.saturating_sub(available),
         })
     }
 
@@ -152,8 +142,6 @@ impl DiskSpaceUtils {
 
         let total_bytes = (stat.f_blocks as u64).saturating_mul(block_size);
         let available_bytes = (stat.f_bavail as u64).saturating_mul(block_size);
-        let free_bytes = (stat.f_bfree as u64).saturating_mul(block_size);
-        let used_bytes = total_bytes.saturating_sub(free_bytes);
 
         if total_bytes == 0 {
             debug!("statvfs returned 0 total bytes for {:?}", path);
@@ -163,41 +151,12 @@ impl DiskSpaceUtils {
         Some(DiskSpaceInfo {
             available_bytes,
             total_bytes,
-            used_bytes,
         })
     }
 
     #[cfg(not(unix))]
     fn statvfs_single(_path: &Path) -> Option<DiskSpaceInfo> {
         None
-    }
-
-    /// Check if there's enough space for a download with buffer
-    pub async fn check_space_for_download<P: AsRef<Path>>(
-        path: P,
-        required_bytes: u64,
-        buffer_percentage: f64,
-    ) -> Result<bool> {
-        let space_info = Self::get_disk_space(path).await?;
-        let has_space = space_info.has_enough_space(required_bytes, buffer_percentage);
-
-        if has_space {
-            info!(
-                "Disk space check passed: {} available, {} required (+{}% buffer)",
-                space_info.available_human(),
-                format_bytes(required_bytes),
-                (buffer_percentage * 100.0) as u32
-            );
-        } else {
-            warn!(
-                "Insufficient disk space: {} available, {} required (+{}% buffer)",
-                space_info.available_human(),
-                format_bytes(required_bytes),
-                (buffer_percentage * 100.0) as u32
-            );
-        }
-
-        Ok(has_space)
     }
 
     /// Check space and return detailed error if insufficient

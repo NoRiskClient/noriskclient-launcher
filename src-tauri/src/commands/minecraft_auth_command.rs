@@ -5,29 +5,16 @@ use crate::minecraft::minecraft_auth::Credentials;
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::state_manager::State;
 use crate::utils::referral_utils;
+#[cfg(desktop)]
 use crate::utils::updater_utils;
 use chrono::{Duration, Utc};
 use log::{error, info, warn};
-use tauri::plugin::TauriPlugin;
 use tauri::Manager;
-use tauri::{Runtime, UserAttentionType};
+use tauri::Runtime;
+#[cfg(desktop)]
+use tauri::UserAttentionType;
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
-
-//TODO das wäre geiler aber habs noch nicht hinbekommen
-//Error during login: minecraft_auth.begin_login not allowed. Plugin not found
-pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    tauri::plugin::Builder::<R>::new("minecraft_auth")
-        .invoke_handler(tauri::generate_handler![
-            begin_login,
-            cancel_login,
-            remove_account,
-            get_active_account,
-            set_active_account,
-            get_accounts
-        ])
-        .build()
-}
 
 /// Begin the Minecraft login flow
 /// Returns a URL that the user needs to visit to sign in
@@ -37,9 +24,20 @@ pub async fn begin_login<R: Runtime>(
 ) -> Result<Option<Credentials>, CommandError> {
     let state = State::get().await?;
     let config = state.config_manager.get_config().await;
-    let use_browser_based_login = updater_utils::is_flatpak() || config.use_browser_based_login;
+    #[cfg(desktop)]
+    if !(updater_utils::is_flatpak() || config.use_browser_based_login) {
+        return begin_webview_login(app).await;
+    }
+    #[cfg(mobile)]
+    {
+        let _ = config;
+        crate::commands::in_app_login::begin(app).await?;
+        return Ok(None);
+    }
 
-    if use_browser_based_login {
+    #[cfg(desktop)]
+
+    {
         // Flatpak: Use external browser with local HTTP server
         info!("[Login] Using external browser flow (Flatpak detected)");
 
@@ -231,7 +229,14 @@ pub async fn begin_login<R: Runtime>(
 
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
-    } else {
+    }
+}
+
+#[cfg(desktop)]
+async fn begin_webview_login<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<Credentials>, CommandError> {
+    {
         // Non-Flatpak: Use Tauri webview window (existing behavior)
         info!("[Login] Using Tauri webview flow (non-Flatpak)");
 
@@ -242,7 +247,7 @@ pub async fn begin_login<R: Runtime>(
             .await?;
 
         // Close any existing sign-in window
-        if let Some(window) = app.get_webview_window("signin") {
+        if let Some(window) = app.get_webview_window(crate::ipc_guard::MINECRAFT_SIGN_IN_LABEL) {
             window.close().map_err(|e| AppError::Other(e.to_string()))?;
         }
 
@@ -250,7 +255,7 @@ pub async fn begin_login<R: Runtime>(
         let window =
             tauri::WebviewWindowBuilder::new(
                 &app,
-                "signin",
+                crate::ipc_guard::MINECRAFT_SIGN_IN_LABEL,
                 tauri::WebviewUrl::External(flow.redirect_uri.parse().map_err(|_| {
                     AppError::AccountError("Error parsing auth redirect URL".to_string())
                 })?),
@@ -336,6 +341,16 @@ pub async fn remove_account(account_id: Uuid) -> Result<(), CommandError> {
     Ok(())
 }
 
+#[tauri::command]
+pub async fn move_account(account_id: Uuid, to_index: usize) -> Result<(), CommandError> {
+    let state = State::get().await?;
+    state
+        .minecraft_account_manager_v2
+        .move_account(account_id, to_index)
+        .await?;
+    Ok(())
+}
+
 /// Cancel an ongoing browser-based login
 #[tauri::command]
 pub async fn cancel_login() -> Result<(), CommandError> {
@@ -354,7 +369,10 @@ pub async fn cancel_login() -> Result<(), CommandError> {
 /// Check if the application is running in a Flatpak environment
 #[tauri::command]
 pub fn is_flatpak() -> bool {
-    updater_utils::is_flatpak()
+    #[cfg(desktop)]
+    return updater_utils::is_flatpak();
+    #[cfg(mobile)]
+    false
 }
 
 /// Get the currently active Minecraft account

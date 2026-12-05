@@ -1,5 +1,3 @@
-"use client";
-
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +10,7 @@ interface ModalProps {
   title: string;
   titleIcon?: React.ReactNode;
   titleSubtitle?: React.ReactNode;
+  titleClassName?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -28,6 +27,7 @@ export function Modal({
   title,
   titleIcon,
   titleSubtitle,
+  titleClassName,
   onClose,
   children,
   footer,
@@ -46,9 +46,6 @@ export function Modal({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const mouseDownTargetRef = useRef<EventTarget | null>(null);
   const accentColor = useThemeStore((state) => state.accentColor);
-  const isBackgroundAnimationEnabled = useThemeStore(
-    (state) => state.isBackgroundAnimationEnabled,
-  );
   const [isClosing, setIsClosing] = useState(false);
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -161,7 +158,7 @@ export function Modal({
               </span>
             )}
             <div className="flex flex-col">
-              <h2 className="text-lg font-smallcaps text-white">
+              <h2 className={cn("text-lg font-smallcaps text-white", titleClassName)}>
                 {title}
               </h2>
               {titleSubtitle && <div className="mt-0.5">{titleSubtitle}</div>}

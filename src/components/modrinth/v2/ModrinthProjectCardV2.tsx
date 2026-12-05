@@ -1,25 +1,19 @@
-"use client";
-
 import React, { useEffect } from "react";
 import type {
   ModrinthGameVersion,
 } from "../../../types/modrinth";
 import type { UnifiedModSearchResult, UnifiedVersion } from "../../../types/unified";
 
-// Unified project card supporting both Modrinth and CurseForge
-type CompatibleProject = UnifiedModSearchResult;
 import type { AccentColor } from "../../../store/useThemeStore";
 import type { ContentInstallStatus } from "../../../types/profile";
 import { ActionButton } from "../../ui/ActionButton";
 import { Icon } from "@iconify/react";
 import { TagBadge } from "../../ui/TagBadge";
-import { cn } from "../../../lib/utils";
 import { ModrinthVersionListV2 } from "./ModrinthVersionListV2";
 import { openExternalUrl } from "../../../services/tauri-service";
 import { toast } from "react-hot-toast";
 import { preloadIcons } from "../../../lib/icon-utils";
 import { useTranslation } from "react-i18next";
-import { ThemedSurface } from "../../ui/ThemedSurface";
 import { Tooltip } from "../../ui/Tooltip";
 import { useNavigate } from "react-router-dom";
 
@@ -37,14 +31,8 @@ interface VersionListPassthroughProps {
     showAllGameVersions: boolean;
     gameVersionSearchTerm: string;
   };
-  openVersionDropdowns: {
-    type: boolean;
-    gameVersion: boolean;
-    loader: boolean;
-  };
   installedVersions: Record<string, ContentInstallStatus | null>;
   selectedProfile: Profile | null;
-  hoveredVersionId: string | null;
   gameVersionsData: ModrinthGameVersion[];
   showAllGameVersionsSidebar: boolean;
   selectedGameVersionsSidebar: string[];
@@ -58,17 +46,11 @@ interface VersionListPassthroughProps {
     field: "showAllGameVersions" | "gameVersionSearchTerm",
     value: boolean | string,
   ) => void;
-  onToggleVersionDropdown: (
-    projectId: string,
-    dropdownType: "type" | "gameVersion" | "loader",
-  ) => void;
-  onCloseAllVersionDropdowns: (projectId: string) => void;
   onLoadMoreVersions: (projectId: string) => void;
   onInstallVersionClick: (
     project: UnifiedModSearchResult | any,
     version: UnifiedVersion,
   ) => void;
-  onHoverVersion: (versionId: string | null) => void;
   selectedProfileId?: string | null;
   onDeleteVersionClick?: (
     profileId: string,
@@ -111,14 +93,8 @@ export interface ModrinthProjectCardV2Props
     showAllGameVersions: boolean;
     gameVersionSearchTerm: string;
   };
-  openVersionDropdowns: {
-    type: boolean;
-    gameVersion: boolean;
-    loader: boolean;
-  };
   installedVersions: Record<string, ContentInstallStatus | null>;
   selectedProfile: Profile | null;
-  hoveredVersionId: string | null;
   gameVersionsData: ModrinthGameVersion[];
   showAllGameVersionsSidebar: boolean;
   selectedGameVersionsSidebar: string[];
@@ -132,17 +108,11 @@ export interface ModrinthProjectCardV2Props
     field: "showAllGameVersions" | "gameVersionSearchTerm",
     value: boolean | string,
   ) => void;
-  onToggleVersionDropdown: (
-    projectId: string,
-    dropdownType: "type" | "gameVersion" | "loader",
-  ) => void;
-  onCloseAllVersionDropdowns: (projectId: string) => void;
   onLoadMoreVersions: (projectId: string) => void;
   onInstallVersionClick: (
     project: UnifiedModSearchResult | any,
     version: UnifiedVersion,
   ) => void;
-  onHoverVersion: (versionId: string | null) => void;
   selectedProfileId?: string | null;
   onDeleteVersionClick?: (
     profileId: string,
@@ -188,20 +158,15 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
     displayedCount,
     versionFilters,
     versionDropdownUIState,
-    openVersionDropdowns,
     installedVersions,
     selectedProfile,
-    hoveredVersionId,
     gameVersionsData,
     showAllGameVersionsSidebar,
     selectedGameVersionsSidebar,
     onVersionFilterChange,
     onVersionUiStateChange,
-    onToggleVersionDropdown,
-    onCloseAllVersionDropdowns,
     onLoadMoreVersions,
     onInstallVersionClick,
-    onHoverVersion,
     selectedProfileId,
     onDeleteVersionClick,
     onToggleEnableClick,
@@ -240,18 +205,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         {/* Main Card */}
         <div
           onClick={handleTitleClick}
-          className={cn(
-            "relative flex items-center gap-4 p-3 rounded-lg bg-black/20 border border-white/10 hover:border-white/20 transition-all duration-200 cursor-pointer",
-          installStatus?.is_installed &&
-            !installStatus?.is_included_in_norisk_pack &&
-            "border-l-green-500",
-          !installStatus?.is_installed &&
-            installStatus?.is_included_in_norisk_pack &&
-            "border-l-blue-500",
-          installStatus?.is_installed &&
-            installStatus?.is_included_in_norisk_pack &&
-            "border-l-blue-500",
-        )}
+          className="relative flex items-center gap-4 p-3 rounded-lg bg-black/20 border border-white/10 hover:border-white/20 transition-all duration-200 cursor-pointer"
       >
         {/* Blocked Mod Warning Icon - Top Left */}
         {projectNoRiskStatus === 'blocked' && (
@@ -488,27 +442,21 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
               displayedCount={displayedCount}
               filters={versionFilters}
               uiState={versionDropdownUIState}
-              openDropdowns={openVersionDropdowns}
               installedVersions={installedVersions}
               installingVersionStates={installingVersionStates}
               installingModpackVersionStates={installingModpackVersionStates}
               selectedProfile={selectedProfile}
               selectedProfileId={selectedProfileId}
-              hoveredVersionId={hoveredVersionId}
               gameVersionsData={gameVersionsData}
               showAllGameVersionsSidebar={showAllGameVersionsSidebar}
               selectedGameVersionsSidebar={selectedGameVersionsSidebar}
-              accentColor={accentColor}
               onFilterChange={onVersionFilterChange}
               onUiStateChange={onVersionUiStateChange}
-              onToggleDropdown={onToggleVersionDropdown}
-              onCloseAllDropdowns={onCloseAllVersionDropdowns}
               onLoadMore={onLoadMoreVersions}
               onInstallClick={onInstallVersionClick}
               onInstallModpackVersionAsProfileClick={
                 onInstallModpackVersionAsProfileClick
               }
-              onHoverVersion={onHoverVersion}
               onDeleteClick={onDeleteVersionClick}
                 onToggleEnableClick={onToggleEnableClick}
                 isProjectBlocked={isBlocked}

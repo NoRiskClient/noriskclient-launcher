@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SkinRenderer } from '@noriskclient/nrc-skin-renderer/react';
@@ -9,7 +7,7 @@ import type { SnapshotCosmetic } from '@noriskclient/nrc-skin-renderer/snapshot'
 import { SkinViewer } from './SkinViewer';
 import { WebGLBoundary } from '../WebGLBoundary';
 import { isWebGLAvailable } from '@noriskclient/nrc-skin-renderer';
-import { useActiveSkinTexture } from '../../hooks/useActiveSkinTexture';
+import { useActiveSkinTexture, usePlayerSkinTexture } from '../../hooks/useActiveSkinTexture';
 import { useEquippedCosmetics } from '../../hooks/useEquippedCosmetics';
 import { useIdleEmote } from '../../hooks/useIdleEmote';
 import { useSelectedIcon } from '../../hooks/useSelectedIcon';
@@ -22,6 +20,8 @@ import { useThemeStore } from '../../store/useThemeStore';
 const NO_ACCOUNT_SKIN_URL = "/skins/steve.png";
 const RIG_SHADOW = 'drop-shadow(5px 10px 5px rgba(0,0,0,0.75))';
 const NO_COSMETICS: SnapshotCosmetic[] = [];
+
+export const PLAY_RIG_OUTLINE = { strength: 4, thickness: 3, sensitivity: 0.1 };
 
 export const PLAYER_RIG_WIDTH = 225;
 export const PLAYER_RIG_HEIGHT = 450;
@@ -52,6 +52,7 @@ const flatStyle: React.CSSProperties = {
 
 interface PlayerRigProps {
   playerName: string | null | undefined;
+  playerId?: string;
   outline?: Partial<PromoOutlineConfig>;
 }
 
@@ -72,20 +73,23 @@ function useMinLoading(active: boolean, minMs: number): boolean {
   return active || !done;
 }
 
-export function PlayerRig({ playerName, outline }: PlayerRigProps) {
+export function PlayerRig({ playerName, playerId, outline }: PlayerRigProps) {
   const { t } = useTranslation();
   const accentColor = useThemeStore((state) => state.accentColor);
   const activeAccount = useMinecraftAuthStore((state) => state.activeAccount);
-  const { textureUrl, variant, loading: skinLoading } = useActiveSkinTexture();
+  const shownId = playerId ?? activeAccount?.id;
+  const ownSkin = useActiveSkinTexture();
+  const otherSkin = usePlayerSkinTexture(playerId);
+  const { textureUrl, variant, loading: skinLoading } = playerId ? otherSkin : ownSkin;
   const { cosmetics: equippedCosmetics, loading: cosmeticsLoading } =
-    useEquippedCosmetics(activeAccount?.id);
-  const selectedIcon = useSelectedIcon(activeAccount?.id);
+    useEquippedCosmetics(shownId);
+  const selectedIcon = useSelectedIcon(shownId);
   const idleEmote = useIdleEmote();
   const wants3d = useQualitySettingsStore((s) => s.cosmeticRenderer3d);
   const webglOk = isWebGLAvailable();
   const animated = wants3d && webglOk;
   const isWindowFocused = useWindowFocus();
-  const hasAccount = !!activeAccount;
+  const hasAccount = !!shownId;
   const loading = useMinLoading(
     hasAccount && (skinLoading || cosmeticsLoading),
     450,

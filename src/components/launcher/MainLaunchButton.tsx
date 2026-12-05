@@ -1,5 +1,3 @@
-"use client";
-
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +9,6 @@ import { Button } from "../ui/buttons/Button";
 import { IconButton } from "../ui/buttons/IconButton";
 import { RolloutIndicator } from "./RolloutIndicator";
 
-import { useThemeStore } from "../../store/useThemeStore";
 import { useVersionSelectionStore } from "../../store/version-selection-store";
 import { useProfileLaunch } from "../../hooks/useProfileLaunch";
 
@@ -111,26 +108,12 @@ export function MainLaunchButton({
     await hookHandleLaunch();
   };
 
-  const handleVersionChange = (version: string) => {
-    if (isButtonLaunching) return;
-    if (onVersionChange) {
-      onVersionChange(version);
-    }
-  };
-
   const handleOpenModal = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isButtonLaunching) return;
 
     // Navigate to profiles tab instead of opening modal
     navigate("/profiles");
-  };
-
-  const getMainButtonIcon = () => {
-    if (isButtonLaunching) {
-      return <Icon icon="solar:stop-bold" width="24" height="24" />;
-    }
-    return <Icon icon="solar:play-bold" width="24" height="24" />;
   };
 
   const renderLaunchButtonContent = () => {
@@ -197,7 +180,7 @@ export function MainLaunchButton({
       style={{ maxWidth }}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center relative">
+        <div className="launch-split flex items-center relative">
           <Button
             onClick={handleLaunch}
             disabled={
@@ -207,7 +190,7 @@ export function MainLaunchButton({
             size="xl"
             icon={undefined}
             variant={getButtonVariant()}
-            className={cn("flex-1 rounded-r-none", mainButtonWidth)}
+            className={cn("flex-1", mainButtonWidth)}
             heightClassName={mainButtonHeight}
           >
             {renderLaunchButtonContent()}
@@ -217,7 +200,7 @@ export function MainLaunchButton({
             onClick={handleOpenModal}
             disabled={isButtonLaunching || !versions || versions.length === 0}
             size="xl"
-            className={cn("rounded-l-none border-l-0", mainButtonHeight)}
+            className={mainButtonHeight}
             icon={
               <Icon icon="solar:alt-arrow-down-bold" width="24" height="24" />
             }

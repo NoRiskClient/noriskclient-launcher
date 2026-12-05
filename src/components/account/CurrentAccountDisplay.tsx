@@ -1,5 +1,3 @@
-"use client";
-
 import { Icon } from "@iconify/react";
 import { cn } from "../../lib/utils";
 import { useThemeStore } from "../../store/useThemeStore";
@@ -49,22 +47,6 @@ export function CurrentAccountDisplay({
     return `0 8px 0 rgba(0,0,0,0.3), 0 10px 15px rgba(0,0,0,0.35), inset 0 1px 0 ${accentColor.value}40, inset 0 0 0 1px ${accentColor.value}20`;
   };
 
-  // Get hover box shadow based on variant
-  const getHoverBoxShadow = () => {
-    if (variant === "flat") {
-      return "none";
-    }
-    return "0 10px 0 rgba(0,0,0,0.25), 0 12px 20px rgba(0,0,0,0.4)";
-  };
-
-  // Get active box shadow based on variant
-  const getActiveBoxShadow = () => {
-    if (variant === "flat") {
-      return "none";
-    }
-    return "0 2px 0 rgba(0,0,0,0.2), 0 3px 5px rgba(0,0,0,0.3)";
-  };
-
   // Get hover transform based on variant
   const getHoverTransform = () => {
     if (variant === "flat") {
@@ -103,10 +85,8 @@ export function CurrentAccountDisplay({
             "shadow-[0_8px_0_rgba(0,0,0,0.3),0_10px_15px_rgba(0,0,0,0.35)]",
           "cursor-pointer",
           getHoverTransform(),
-          variant !== "flat" && `hover:shadow-[${getHoverBoxShadow()}]`,
           "hover:brightness-110",
           getActiveTransform(),
-          variant !== "flat" && `active:shadow-[${getActiveBoxShadow()}]`,
           "active:brightness-90",
           className,
         )}
@@ -174,10 +154,8 @@ export function CurrentAccountDisplay({
           "shadow-[0_8px_0_rgba(0,0,0,0.3),0_10px_15px_rgba(0,0,0,0.35)]",
         "cursor-pointer",
         getHoverTransform(),
-        variant !== "flat" && `hover:shadow-[${getHoverBoxShadow()}]`,
         "hover:brightness-110",
         getActiveTransform(),
-        variant !== "flat" && `active:shadow-[${getActiveBoxShadow()}]`,
         "active:brightness-90",
         className,
       )}
@@ -205,13 +183,7 @@ export function CurrentAccountDisplay({
 
       <span className="absolute inset-0 opacity-0 hover:opacity-30 transition-opacity duration-300 bg-gradient-radial from-white/30 via-transparent to-transparent" />
 
-      <div
-        className="relative w-7 h-7 overflow-hidden border-2 rounded-sm flex-shrink-0 flex items-center justify-center"
-        style={{
-          borderColor: `${accentColor.value}60`,
-          backgroundColor: `${accentColor.value}20`,
-        }}
-      >
+      <div className="relative w-6 h-6 flex-shrink-0 flex items-center justify-center">
         <PlayerHead
           uuid={activeAccount.id}
           username={username}

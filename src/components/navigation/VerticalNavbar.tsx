@@ -1,6 +1,5 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
+import { withAlpha } from "../../lib/color";
 import { gsap } from "gsap";
 import { Icon } from "@iconify/react";
 import { cn } from "../../lib/utils";
@@ -8,7 +7,6 @@ import { Logo } from "../ui/Logo";
 import { NavButton } from "../ui/nav/NavButton";
 import { NavTooltip } from "../ui/nav/NavTooltip";
 import { CreditsModal } from "../modals/CreditsModal";
-import * as ConfigService from "../../services/launcher-config-service";
 import { useThemeStore } from "../../store/useThemeStore";
 import { createPortal } from "react-dom";
 
@@ -39,7 +37,6 @@ export function VerticalNavbar({
   const [showTooltip, setShowTooltip] = useState<string | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [appVersion, setAppVersion] = useState<string | null>(null);
   const accentColor = useThemeStore((state) => state.accentColor);
   const showNavLabels = useThemeStore((state) => state.showNavLabels);
   const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
@@ -56,19 +53,6 @@ export function VerticalNavbar({
       setActive(activeItem);
     }
   }, [activeItem]);
-
-  useEffect(() => {
-    const fetchVersion = async () => {
-      try {
-        const fetchedVersion = await ConfigService.getAppVersion();
-        setAppVersion(`v${fetchedVersion}`);
-      } catch (error) {
-        console.error("Failed to fetch app version:", error);
-        setAppVersion("v?.?.?");
-      }
-    };
-    fetchVersion();
-  }, []);
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -147,7 +131,7 @@ export function VerticalNavbar({
           className,
         )}
         style={{
-          backgroundColor: `rgba(${parseInt(accentColor.value.slice(1, 3), 16)}, ${parseInt(accentColor.value.slice(3, 5), 16)}, ${parseInt(accentColor.value.slice(5, 7), 16)}, 0.4)`,
+          backgroundColor: withAlpha(accentColor.value, 0.4),
           borderRight: `2px solid ${accentColor.value}60`,
           borderLeft: `2px solid ${accentColor.value}60`,
           boxShadow: `0 0 10px ${accentColor.value}30 inset`,

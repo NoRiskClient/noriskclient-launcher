@@ -5,13 +5,13 @@ import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen, emitTo, type UnlistenFn } from "@tauri-apps/api/event";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useProcessStore, getProcessStatus, ProcessMetrics } from "../../store/useProcessStore";
-import { useLaunchStateStore, LaunchState } from "../../store/launch-state-store";
-import { ProcessMetadata, ProcessState } from "../../types/processState";
+import { useLaunchStateStore } from "../../store/launch-state-store";
+import { ProcessMetadata } from "../../types/processState";
 import { EventType } from "../../types/events";
 import * as ProcessService from "../../services/process-service";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
 import { requireMinecraftAccount } from "../../lib/require-account";
-import { handleIconImgLoad } from "../profiles/IconPicker";
+import { handleIconImgLoad } from "../../lib/texture-image";
 
 type InstanceStatus = "running" | "idle" | "crashed" | "starting" | "stopping";
 
@@ -95,9 +95,6 @@ function processToInstance(process: ProcessMetadata, metrics?: ProcessMetrics, e
     accountName: process.account_name || undefined,
   };
 }
-
-import { loaderIconSrc } from "../../lib/loader-icons";
-const getLoaderIcon = loaderIconSrc;
 
 // Get status color
 const getStatusColor = (status: InstanceStatus): string => {
@@ -455,7 +452,7 @@ export function InstanceSidebar({
       </div>
 
       {/* Instance List */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
         {isLoading && instances.length === 0 ? (
           <div className="flex items-center justify-center py-8 text-white/50 text-sm font-minecraft">
             <Icon icon="svg-spinners:pulse-3" className="w-6 h-6 mr-2" />
@@ -494,7 +491,7 @@ export function InstanceSidebar({
 
       {/* Actions Footer - for selected instance */}
       {selectedInstance && (
-        <div className="px-3 py-3 bg-black/30 rounded-lg mx-3 mb-3">
+        <div className="shrink-0 px-3 py-3 bg-black/30 rounded-lg mx-3 mb-3">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-minecraft text-white/50 truncate">
               {selectedInstance.name}

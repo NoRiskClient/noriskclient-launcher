@@ -43,6 +43,13 @@ function fetchDeduplicated<T>(key: string | undefined, fetcher: () => Promise<T>
   return promise;
 }
 
+export function prefetchAsyncResource<T>(key: string, fetcher: () => Promise<T>): void {
+  if (cache.has(key)) return;
+  fetchDeduplicated(key, fetcher)
+    .then((data) => cache.set(key, data))
+    .catch(() => undefined);
+}
+
 export function invalidateAsyncResource(keyPrefix: string): void {
   for (const map of [cache, inflight]) {
     for (const key of map.keys()) {

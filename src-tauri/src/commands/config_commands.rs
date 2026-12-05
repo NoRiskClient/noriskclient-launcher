@@ -13,8 +13,9 @@ pub async fn get_launcher_config() -> Result<LauncherConfig> {
 }
 
 #[command]
-pub async fn set_launcher_config(config: LauncherConfig) -> Result<LauncherConfig> {
+pub async fn set_launcher_config(app: AppHandle, config: LauncherConfig) -> Result<LauncherConfig> {
     let state = State::get().await?;
+    let was_experimental = state.config_manager.is_experimental_mode().await;
 
     // Validate concurrent downloads value
     if config.concurrent_downloads == 0 || config.concurrent_downloads > 10 {
@@ -24,11 +25,35 @@ pub async fn set_launcher_config(config: LauncherConfig) -> Result<LauncherConfi
         ))));
     }
 
+    #[cfg(desktop)]
+    let previous_clips = state.config_manager.get_config().await.clips.resolved_output_dir();
+
     // Set the entire configuration
     state.config_manager.set_config(config.clone()).await?;
 
+    #[cfg(desktop)]
+    {
+        let next_clips = config.clips.resolved_output_dir();
+        if previous_clips != next_clips {
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::utils::clip_library::adopt_folder(&next_clips, &previous_clips)
+            });
+        }
+    }
+
+    if was_experimental != config.is_experimental {
+        if let Err(e) = state.live.connect(app, std::sync::Arc::new(crate::live::app::ActiveAccount)).await {
+            log::warn!("[Live] Could not follow the experimental switch: {e}");
+        }
+    }
+
     // Return the updated config
     Ok(config)
+}
+
+#[command]
+pub fn is_streaming_detected() -> Option<bool> {
+    crate::utils::streaming_detect::streaming_detected()
 }
 
 #[command]

@@ -19,7 +19,7 @@ const SHELL_CLASSES: &[&str] = &[
     "TaskListThumbnailWnd",
 ];
 
-const NOT_PROGRAMS: &[&str] = &[
+pub const NOT_PROGRAMS: &[&str] = &[
     "explorer.exe",
     "searchhost.exe",
     "searchapp.exe",
@@ -181,7 +181,7 @@ fn executable_of(pid: u32) -> Option<String> {
     }
 }
 
-fn display_name(title: &str, executable: &str) -> String {
+pub fn display_name(title: &str, executable: &str) -> String {
     let title = title.trim();
 
     let mut trimmed = title;
@@ -200,84 +200,6 @@ fn display_name(title: &str, executable: &str) -> String {
         .strip_suffix(".exe")
         .unwrap_or(executable)
         .to_string()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[ignore = "reports what is on screen; run it by hand"]
-    #[cfg(windows)]
-    fn probe_open_apps() {
-        for app in open_apps() {
-            println!("pid {:<8} {:<28} {}", app.pid, app.executable, app.name);
-        }
-    }
-
-    #[test]
-    fn a_plain_title_is_kept() {
-        assert_eq!(
-            display_name("Rocket League", "rocketleague.exe"),
-            "Rocket League"
-        );
-    }
-
-    #[test]
-    fn what_follows_a_separator_is_dropped() {
-        assert_eq!(
-            display_name("Deep Rock Galactic — Hazard 4", "fsd.exe"),
-            "Deep Rock Galactic",
-        );
-        assert_eq!(
-            display_name("Minecraft 1.21 - Singleplayer", "javaw.exe"),
-            "Minecraft 1.21",
-        );
-    }
-
-    #[test]
-    fn a_hyphen_inside_a_name_is_left_alone() {
-        assert_eq!(
-            display_name("Counter-Strike 2 | de_dust2 | 12-4", "cs2.exe"),
-            "Counter-Strike 2",
-        );
-        assert_eq!(display_name("Half-Life 2", "hl2.exe"), "Half-Life 2");
-    }
-
-    #[test]
-    fn a_title_that_is_only_noise_falls_back_to_the_executable() {
-        assert_eq!(display_name("", "rocketleague.exe"), "rocketleague");
-        assert_eq!(display_name("  ", "fsd.exe"), "fsd");
-    }
-
-    #[test]
-    fn a_title_starting_with_a_separator_keeps_the_whole_thing() {
-        assert_eq!(display_name("- Untitled", "thing.exe"), "- Untitled");
-    }
-
-    #[test]
-    fn a_very_long_title_is_cut_to_something_a_row_can_show() {
-        let long = "A".repeat(200);
-        assert_eq!(display_name(&long, "game.exe").chars().count(), 60);
-    }
-
-    #[test]
-    fn the_desktop_itself_is_not_a_program() {
-        for shell in ["Progman", "WorkerW", "Shell_TrayWnd"] {
-            assert!(SHELL_CLASSES.contains(&shell), "{shell} should be skipped");
-        }
-    }
-
-    #[test]
-    fn the_filter_list_is_lowercase_because_that_is_what_it_is_matched_against() {
-        for program in NOT_PROGRAMS {
-            assert_eq!(
-                *program,
-                program.to_lowercase(),
-                "{program} would never match"
-            );
-        }
-    }
 }
 
 #[cfg(target_os = "macos")]

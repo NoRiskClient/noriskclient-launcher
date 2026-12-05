@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { listen } from "@tauri-apps/api/event";
@@ -24,6 +22,7 @@ interface CaptureError {
   code: string;
   message: string;
   recoverable: boolean;
+  destination?: string;
 }
 
 type Shown =
@@ -70,7 +69,7 @@ export function ClipOverlay() {
     });
 
     const failed = listen<CaptureError>("clip_error", (event) => {
-      if (event.payload.code === "audio_device") return;
+      if (event.payload.code === "audio_device" || event.payload.destination) return;
       present({ kind: "error", error: event.payload });
     });
 

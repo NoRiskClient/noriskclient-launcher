@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { setProfileGroupingPreference } from "../services/launcher-config-service";
 import { ModPlatform } from "../types/unified";
 import type { SupportedLanguage } from "../i18n";
 
@@ -145,7 +144,7 @@ export const ACCENT_COLORS: Record<string, AccentColor> = {
   },
 };
 
-const calculateColorVariants = (baseColor: string): Partial<AccentColor> => {
+export const calculateColorVariants = (baseColor: string): Partial<AccentColor> => {
   const hexToRgb = (hex: string) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     return result
@@ -213,14 +212,9 @@ interface ThemeState {
   applyAccentColorToDOM: () => void;
   customColorHistory: string[];
   addToCustomColorHistory: (hexColor: string) => void;
-  clearCustomColorHistory: () => void;
   isBackgroundAnimationEnabled: boolean;
   showNavLabels: boolean;
   toggleNavLabels: () => void;
-  isDetailViewSidebarOnLeft: boolean;
-  toggleDetailViewSidebarPosition: () => void;
-  profileGroupingCriterion: string;
-  setProfileGroupingCriterion: (criterion: string) => Promise<void>;
   staticBackground: boolean;
   toggleStaticBackground: () => void;
   toggleBackgroundAnimation: () => void;
@@ -230,9 +224,6 @@ interface ThemeState {
   borderRadius: number;
   setBorderRadius: (radius: number) => void;
   applyBorderRadiusToDOM: () => void;
-  collapsedProfileGroups: string[];
-  setCollapsedProfileGroups: (groups: string[]) => void;
-  toggleCollapsedProfileGroup: (groupKey: string) => void;
   // ProfilesTabV2 persistent filters
   profilesTabActiveGroup: string;
   profilesTabSortBy: string;
@@ -250,8 +241,6 @@ interface ThemeState {
   modSource: ModPlatform;
   setModSource: (source: ModPlatform) => void;
   // News section width
-  newsSectionWidth: number;
-  setNewsSectionWidth: (width: number) => void;
   // Featured HugoSMP card on Play tab
   featureMode: boolean;
   setFeatureMode: (enabled: boolean) => void;
@@ -272,20 +261,19 @@ interface ThemeState {
   shouldShowAnalyticsBanner: () => boolean;
 }
 
+const THEME_STORAGE_KEY = "norisk-theme-storage";
+
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set, get) => ({
       accentColor: ACCENT_COLORS.blue,
       isBackgroundAnimationEnabled: false,
       showNavLabels: true,
-      isDetailViewSidebarOnLeft: true,
-      profileGroupingCriterion: "group",
       staticBackground: true,
       hasAcceptedTermsOfService: false,
       hasAcceptedCapeGuidelines: false,
       customColorHistory: [],
       borderRadius: DEFAULT_BORDER_RADIUS,
-      collapsedProfileGroups: [],
       // ProfilesTabV2 persistent filters - defaults
       profilesTabActiveGroup: "all",
       profilesTabSortBy: "last_played",
@@ -296,7 +284,6 @@ export const useThemeStore = create<ThemeState>()(
       // Mod source selection - defaults
       modSource: ModPlatform.Modrinth,
       // News section width - defaults
-      newsSectionWidth: 375,
       // Featured HugoSMP card - defaults
       featureMode: false,
       // Language - defaults
@@ -367,10 +354,6 @@ export const useThemeStore = create<ThemeState>()(
         });
       },
 
-      clearCustomColorHistory: () => {
-        set({ customColorHistory: [] });
-      },
-
       toggleBackgroundAnimation: () => {
         set((state) => ({
           isBackgroundAnimationEnabled: !state.isBackgroundAnimationEnabled,
@@ -379,23 +362,6 @@ export const useThemeStore = create<ThemeState>()(
 
       toggleNavLabels: () => {
         set((state) => ({ showNavLabels: !state.showNavLabels }));
-      },
-
-      toggleDetailViewSidebarPosition: () => {
-        set((state) => ({
-          isDetailViewSidebarOnLeft: !state.isDetailViewSidebarOnLeft,
-        }));
-      },
-
-      setProfileGroupingCriterion: async (criterion: string) => {
-        try {
-          await setProfileGroupingPreference(criterion);
-          set({ profileGroupingCriterion: criterion });
-        } catch (error) {
-          console.error("Failed to save grouping preference:", error);
-          set({ profileGroupingCriterion: criterion });
-          throw error;
-        }
       },
 
       toggleStaticBackground: () => {
@@ -451,20 +417,6 @@ export const useThemeStore = create<ThemeState>()(
         }
       },
 
-      setCollapsedProfileGroups: (groups: string[]) => {
-        set({ collapsedProfileGroups: [...groups] });
-      },
-
-      toggleCollapsedProfileGroup: (groupKey: string) => {
-        set((state) => {
-          const isCollapsed = state.collapsedProfileGroups.includes(groupKey);
-          const next = isCollapsed
-            ? state.collapsedProfileGroups.filter((g) => g !== groupKey)
-            : [...state.collapsedProfileGroups, groupKey];
-          return { collapsedProfileGroups: next };
-        });
-      },
-
       // ProfilesTabV2 persistent filters setters
       setProfilesTabActiveGroup: (group: string) => {
         set({ profilesTabActiveGroup: group });
@@ -505,9 +457,6 @@ export const useThemeStore = create<ThemeState>()(
       },
 
       // News section width
-      setNewsSectionWidth: (width: number) => {
-        set({ newsSectionWidth: width });
-      },
 
       // Featured HugoSMP card
       setFeatureMode: (enabled: boolean) => {
@@ -554,23 +503,14 @@ export const useThemeStore = create<ThemeState>()(
         return true;
       },
     }),    {
-      name: "norisk-theme-storage",
+      name: THEME_STORAGE_KEY,
       onRehydrateStorage: () => (state) => {
         if (state) {
-          // Migration: Replace old "none" grouping criterion with "group"
-          if (state.profileGroupingCriterion === "none") {
-            state.profileGroupingCriterion = "group";
-          }
-          
           state.applyAccentColorToDOM();
           state.applyBorderRadiusToDOM();
           // Apply language on rehydrate
           if (state.language) {
             import("../i18n/i18n").then((mod) => mod.default.changeLanguage(state.language));
-          }
-          // Ensure collapsedProfileGroups exists after rehydrate
-          if (!Array.isArray(state.collapsedProfileGroups)) {
-            state.collapsedProfileGroups = [];
           }
 
           // Migration: version filter went from single string to multi-select array

@@ -1,14 +1,28 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useBackgroundEffectStore } from "../../store/background-effect-store";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { backgroundMediaSrc } from "../../services/background-media-service";
 import { logError } from "../../utils/logging-utils";
+import type { ThemeBackground } from "../../lib/launcher-themes";
 
 interface Props {
   activeTab: string;
+  media?: ThemeBackground | null;
 }
 
-export default function CustomMediaBackground({ activeTab }: Props) {
-  const { customMediaUrl, customMediaType, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay } = useBackgroundEffectStore();
+const themeMediaSettings = (media: ThemeBackground) => ({
+  customMediaUrl: media.url,
+  customMediaType: media.type,
+  customMediaOpacity: 1,
+  customMediaBlur: 0,
+  customMediaQuality: "high" as const,
+  customMediaOnlyOnPlay: true,
+});
+
+export default function CustomMediaBackground({ activeTab, media }: Props) {
+  const custom = useBackgroundEffectStore();
+  const { customMediaUrl, customMediaType, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay } =
+    media ? themeMediaSettings(media) : custom;
+  const mediaSrc = !customMediaUrl ? "" : /^https?:\/\//i.test(customMediaUrl) ? customMediaUrl : backgroundMediaSrc(customMediaUrl);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [mediaError, setMediaError] = useState(false);
 
@@ -95,7 +109,7 @@ export default function CustomMediaBackground({ activeTab }: Props) {
       {customMediaType === "video" ? (
         <video
           ref={videoRef}
-          src={convertFileSrc(customMediaUrl)}
+          src={mediaSrc}
           autoPlay
           loop
           muted
@@ -106,7 +120,7 @@ export default function CustomMediaBackground({ activeTab }: Props) {
         />
       ) : (
         <img
-          src={convertFileSrc(customMediaUrl)}
+          src={mediaSrc}
           alt="Custom Background"
           onError={handleMediaError}
           className="object-cover"

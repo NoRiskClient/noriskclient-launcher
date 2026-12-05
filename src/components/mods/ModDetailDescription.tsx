@@ -1,13 +1,21 @@
-"use client";
-
-import React from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { Icon } from "@iconify/react";
 import { ModPlatform } from "../../types/unified";
-import { sanitizeRichHtml } from "../../utils/html-sanitize";
+import { sanitizeRichHtml, UNTRUSTED_HTML_BOX } from "../../utils/html-sanitize";
+
+const MODRINTH_SCHEMA: SanitizeSchema = {
+  ...defaultSchema,
+  tagNames: [...defaultSchema.tagNames!, "center", "iframe"],
+  strip: [...defaultSchema.strip!, "style"],
+  attributes: {
+    ...defaultSchema.attributes,
+    iframe: [["src", /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//], "allowFullScreen"],
+  },
+};
 
 interface ModDetailDescriptionProps {
   body: string;
@@ -42,7 +50,7 @@ export function ModDetailDescription({ body, source }: ModDetailDescriptionProps
         {source === ModPlatform.CurseForge ? (
           // Render HTML for CurseForge (sanitized)
           <div
-            className="prose prose-invert prose-sm max-w-none font-sans [overflow-wrap:anywhere]
+            className={`${UNTRUSTED_HTML_BOX} prose prose-invert prose-sm max-w-none font-sans [overflow-wrap:anywhere]
               [&_*]:font-sans
               [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-3 [&_h1]:mt-6 [&_h1]:first:mt-0 [&_h1]:normal-case [&_h1]:tracking-normal
               [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:normal-case [&_h2]:tracking-normal
@@ -65,15 +73,15 @@ export function ModDetailDescription({ body, source }: ModDetailDescriptionProps
               [&_hr]:border-white/20 [&_hr]:my-6
               [&_table]:w-full [&_table]:border-collapse [&_table]:mb-3
               [&_th]:bg-black/30 [&_th]:p-2 [&_th]:border [&_th]:border-white/20 [&_th]:text-left
-              [&_td]:p-2 [&_td]:border [&_td]:border-white/20"
+              [&_td]:p-2 [&_td]:border [&_td]:border-white/20`}
             dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(body) }}
           />
         ) : (
           // Render Markdown for Modrinth (with HTML support via rehype-raw)
-          <div className="prose prose-invert prose-sm max-w-none font-sans [overflow-wrap:anywhere]">
+          <div className={`${UNTRUSTED_HTML_BOX} prose prose-invert prose-sm max-w-none font-sans [overflow-wrap:anywhere]`}>
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeRaw]}
+              rehypePlugins={[rehypeRaw, [rehypeSanitize, MODRINTH_SCHEMA]]}
               components={{
                 h1: ({ children }) => (
                   <h1 className="text-xl font-bold text-white mb-3 mt-6 first:mt-0 font-sans normal-case tracking-normal">

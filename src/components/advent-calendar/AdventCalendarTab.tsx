@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
@@ -158,7 +156,7 @@ export function AdventCalendarTab() {
   const [claimingDay, setClaimingDay] = useState<number | null>(null);
   const [debugFlag, setDebugFlag] = useState(false);
   const { showModal, hideModal } = useGlobalModal();
-  const { markAdventDoorOpened } = useLauncherTheme();
+  const { refreshOwnedThemes } = useLauncherTheme();
 
   // Get current day in December (1-24)
   const getCurrentAdventDay = (): number => {
@@ -227,9 +225,6 @@ export function AdventCalendarTab() {
 
     // If already claimed, just show the reward
     if (dayData && dayData.status === "CLAIMED" && dayData.reward) {
-      // Mark door as opened in launcher theme store (hardcoded - always mark when clicked)
-      markAdventDoorOpened(day);
-      
       const modalId = `advent-reward-${day}`;
       showModal(
         modalId,
@@ -274,8 +269,7 @@ export function AdventCalendarTab() {
     try {
       const claimedDay = await claimAdventCalendarDay(day);
       
-      // Mark door as opened in launcher theme store
-      markAdventDoorOpened(day);
+      refreshOwnedThemes();
       
       // Refresh calendar data after claiming
       const updatedData = await getAdventCalendar();

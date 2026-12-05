@@ -1,8 +1,5 @@
 use crate::{
     error::{AppError, Result},
-    minecraft::dto::afkpoints::{
-        AfkShopCatalogResponse, AfkShopPurchaseRequest, AfkShopPurchaseResponse,
-    },
     utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put},
 };
 use log::{debug, error};
@@ -37,6 +34,8 @@ pub struct CosmeticCape {
     /// BlurHash for the cape image
     #[serde(default, rename = "blurHash")]
     pub blur_hash: Option<String>,
+    #[serde(default, rename = "creatorName", skip_serializing_if = "Option::is_none")]
+    pub creator_name: Option<String>,
 }
 
 impl CosmeticCape {
@@ -90,6 +89,17 @@ pub struct CapeBrowsePage {
     pub capes: Vec<CosmeticCape>,
     #[serde(default)]
     pub next_cursor: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub names: HashMap<String, String>,
+}
+
+impl CapeBrowsePage {
+    pub fn with_creator_names(mut self) -> Self {
+        for cape in &mut self.capes {
+            cape.creator_name = self.names.get(&cape.first_seen.to_string()).cloned();
+        }
+        self
+    }
 }
 
 #[derive(Debug, Default)]
@@ -228,7 +238,7 @@ impl CapeApi {
                 self.browse_legacy(norisk_token, query, 0, limit, request_uuid, is_experimental)
                     .await
             }
-            None => Ok(CapeBrowsePage { capes: Vec::new(), next_cursor: None }),
+            None => Ok(CapeBrowsePage { capes: Vec::new(), next_cursor: None, names: HashMap::new() }),
         }
     }
 
@@ -270,7 +280,7 @@ impl CapeApi {
         }
         crate::utils::api_utils::parse_response_with_logging::<CapeBrowsePage>(response, "Cape browse v2")
             .await
-            .map(Some)
+            .map(|page| Some(page.with_creator_names()))
     }
 
     #[allow(deprecated)]
@@ -299,6 +309,7 @@ impl CapeApi {
         Ok(CapeBrowsePage {
             next_cursor: legacy_next(page, response.pagination.total_pages),
             capes: response.capes,
+            names: HashMap::new(),
         })
     }
 
@@ -662,34 +673,4 @@ impl CapeApi {
             .await
     }
 
-    pub async fn get_afk_shop_catalog(
-        &self,
-        norisk_token: &str,
-        is_experimental: bool,
-    ) -> Result<AfkShopCatalogResponse> {
-        let url = format!("{}/afk-shop", Self::get_api_base(is_experimental));
-        nrc_get(&url)
-            .bearer(norisk_token)
-            .json::<AfkShopCatalogResponse>("AFK shop catalog")
-            .await
-    }
-
-    pub async fn purchase_afk_shop_item(
-        &self,
-        norisk_token: &str,
-        item_id: &str,
-        purchase_id: &str,
-        is_experimental: bool,
-    ) -> Result<AfkShopPurchaseResponse> {
-        let url = format!("{}/afk-shop/purchase", Self::get_api_base(is_experimental));
-        let body = AfkShopPurchaseRequest {
-            item_id: item_id.to_string(),
-            purchase_id: purchase_id.to_string(),
-        };
-        nrc_post(&url)
-            .bearer(norisk_token)
-            .json_body(&body)
-            .json::<AfkShopPurchaseResponse>("AFK shop purchase")
-            .await
-    }
 }

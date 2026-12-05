@@ -1,5 +1,3 @@
-"use client";
-
 import type React from "react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useThemeStore } from "../../store/useThemeStore";
@@ -117,7 +115,7 @@ export function RangeSlider({
     }
   }, [getPercentage, unit]);
 
-  const calculateValueFromMouseEvent = useCallback((e: MouseEvent | React.MouseEvent) => {
+  const calculateValueFromPointer = useCallback((e: PointerEvent | React.PointerEvent) => {
     if (!trackRef.current) return localValue;
     
     const rect = trackRef.current.getBoundingClientRect();
@@ -143,11 +141,11 @@ export function RangeSlider({
     setIsHovered(false);
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
+  const handlePointerDown = (e: React.PointerEvent) => {
     if (disabled) return;
     
     setIsDragging(true);
-    const newValue = calculateValueFromMouseEvent(e);
+    const newValue = calculateValueFromPointer(e);
     
     setLocalValue(newValue);
     updateVisualPosition(newValue);
@@ -164,7 +162,7 @@ export function RangeSlider({
     e.preventDefault();
   };
 
-  const handleMouseUp = useCallback(() => {
+  const handlePointerUp = useCallback(() => {
     if (!isDragging) return;
     
     setIsDragging(false);
@@ -182,10 +180,10 @@ export function RangeSlider({
   };
 
   useEffect(() => {
-    const handleGlobalMouseMove = (e: MouseEvent) => {
+    const handleGlobalPointerMove = (e: PointerEvent) => {
       if (!isDragging) return;
 
-      const newValue = calculateValueFromMouseEvent(e);
+      const newValue = calculateValueFromPointer(e);
       setLocalValue(newValue);
       updateVisualPosition(newValue);
       
@@ -196,22 +194,24 @@ export function RangeSlider({
       }
     };
 
-    const handleGlobalMouseUp = () => {
+    const handleGlobalPointerUp = () => {
       if (isDragging) {
-        handleMouseUp();
+        handlePointerUp();
       }
     };
 
     if (isDragging) {
-      document.addEventListener("mousemove", handleGlobalMouseMove);
-      document.addEventListener("mouseup", handleGlobalMouseUp);
+      document.addEventListener("pointermove", handleGlobalPointerMove);
+      document.addEventListener("pointerup", handleGlobalPointerUp);
+      document.addEventListener("pointercancel", handleGlobalPointerUp);
     }
 
     return () => {
-      document.removeEventListener("mousemove", handleGlobalMouseMove);
-      document.removeEventListener("mouseup", handleGlobalMouseUp);
+      document.removeEventListener("pointermove", handleGlobalPointerMove);
+      document.removeEventListener("pointerup", handleGlobalPointerUp);
+      document.removeEventListener("pointercancel", handleGlobalPointerUp);
     };
-  }, [isDragging, calculateValueFromMouseEvent, onChange, handleMouseUp]);
+  }, [isDragging, calculateValueFromPointer, onChange, handlePointerUp]);
 
   return (
     <div
@@ -294,8 +294,8 @@ export function RangeSlider({
         )}
 
         <div
-          className="relative pt-4 pb-4 cursor-pointer"
-          onMouseDown={handleMouseDown}
+          className="relative touch-none pt-4 pb-4 cursor-pointer"
+          onPointerDown={handlePointerDown}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >          <div
@@ -359,7 +359,7 @@ export function RangeSlider({
         step={step}
         value={localValue}
         onChange={handleChange}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        className="pointer-events-none absolute inset-0 w-full h-full opacity-0"
         disabled={disabled}
         aria-valuemin={min}
         aria-valuemax={max}

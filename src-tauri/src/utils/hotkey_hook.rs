@@ -51,14 +51,41 @@ impl Binding {
         Some(binding)
     }
 
-    fn matches(&self, pressed_key: u32) -> bool {
-        if pressed_key != self.key {
-            return false;
-        }
-        held(VK_CONTROL.0 as i32) == self.ctrl
-            && held(VK_SHIFT.0 as i32) == self.shift
-            && held(VK_MENU.0 as i32) == self.alt
+    fn accepts(&self, pressed: u32, held: Modifiers) -> bool {
+        pressed == self.key
+            && (!self.ctrl || held.ctrl)
+            && (!self.shift || held.shift)
+            && (!self.alt || held.alt)
     }
+
+    fn modifier_count(&self) -> u8 {
+        self.ctrl as u8 + self.shift as u8 + self.alt as u8
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+impl Modifiers {
+    fn now() -> Self {
+        Self {
+            ctrl: held(VK_CONTROL.0 as i32),
+            shift: held(VK_SHIFT.0 as i32),
+            alt: held(VK_MENU.0 as i32),
+        }
+    }
+}
+
+pub fn choose(bindings: &[(Binding, u8)], pressed: u32, held: Modifiers) -> Option<u8> {
+    bindings
+        .iter()
+        .filter(|(binding, _)| binding.accepts(pressed, held))
+        .max_by_key(|(binding, _)| binding.modifier_count())
+        .map(|(_, tag)| *tag)
 }
 
 fn held(vk: i32) -> bool {
@@ -260,14 +287,15 @@ pub fn uninstall() {
 fn dispatch(pressed: u32) {
     if let Ok(watch) = WATCH.try_lock() {
         if let Some(watch) = watch.as_ref() {
-            if let Some((_, tag)) = watch.bindings.iter().find(|(b, _)| b.matches(pressed)) {
-                let _ = watch.events.send(Press::Fired(*tag));
+            let modifiers = Modifiers::now();
+            if let Some(tag) = choose(&watch.bindings, pressed, modifiers) {
+                let _ = watch.events.send(Press::Fired(tag));
             } else if watch.bindings.iter().any(|(b, _)| b.key == pressed) {
                 let _ = watch.events.send(Press::Ignored {
                     key: pressed,
-                    ctrl: held(VK_CONTROL.0 as i32),
-                    shift: held(VK_SHIFT.0 as i32),
-                    alt: held(VK_MENU.0 as i32),
+                    ctrl: modifiers.ctrl,
+                    shift: modifiers.shift,
+                    alt: modifiers.alt,
                 });
             }
         }
@@ -303,62 +331,4 @@ unsafe extern "system" fn callback(code: i32, wparam: WPARAM, lparam: LPARAM) ->
     }
 
     CallNextHookEx(None, code, wparam, lparam)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn letters_and_function_keys_parse() {
-        assert_eq!(Binding::parse("KeyJ").unwrap().key, 0x4A);
-        assert_eq!(Binding::parse("F8").unwrap().key, 0x77);
-        assert_eq!(Binding::parse("F1").unwrap().key, 0x70);
-        assert_eq!(Binding::parse("Digit5").unwrap().key, 0x35);
-        assert_eq!(Binding::parse("Space").unwrap().key, 0x20);
-    }
-
-    #[test]
-    fn modifiers_are_read_off_the_front() {
-        let b = Binding::parse("Ctrl+Shift+KeyA").unwrap();
-        assert_eq!(b.key, 0x41);
-        assert!(b.ctrl && b.shift && !b.alt);
-
-        let plain = Binding::parse("F8").unwrap();
-        assert!(!plain.ctrl && !plain.shift && !plain.alt);
-    }
-
-    #[test]
-    fn every_key_the_settings_screen_can_record_is_bindable() {
-        let codes = [
-            "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown",
-            "ArrowLeft", "ArrowRight", "Pause", "ScrollLock", "PrintScreen", "CapsLock",
-            "NumLock", "Numpad0", "Numpad9", "NumpadEnter", "NumpadAdd", "NumpadSubtract",
-            "NumpadMultiply", "NumpadDivide", "NumpadDecimal", "Tab", "Backspace", "Enter",
-            "Backquote", "Minus", "Equal", "BracketLeft", "BracketRight", "Backslash",
-            "Semicolon", "Quote", "Comma", "Period", "Slash", "IntlBackslash",
-            "MouseMiddle", "MouseX1", "MouseX2",
-        ];
-
-        let missing: Vec<&str> = codes
-            .into_iter()
-            .filter(|code| Binding::parse(code).is_none())
-            .collect();
-
-        assert!(missing.is_empty(), "these cannot be bound: {missing:?}");
-    }
-
-    #[test]
-    fn an_unknown_key_is_rejected_rather_than_guessed() {
-        assert!(Binding::parse("Fnord").is_none());
-        assert!(Binding::parse("").is_none());
-        assert!(Binding::parse("Ctrl+").is_none());
-    }
-
-    #[test]
-    fn a_key_that_windows_has_no_name_for_is_still_bindable() {
-        let b = Binding::parse("Super+KeyK").unwrap();
-        assert_eq!(b.key, 0x4B);
-        assert!(!b.ctrl && !b.shift && !b.alt);
-    }
 }

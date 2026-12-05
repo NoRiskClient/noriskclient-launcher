@@ -1,16 +1,13 @@
-"use client";
-
 import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
 import { Icon } from "@iconify/react";
 import { Modal } from "../ui/Modal";
-import { Button } from "../ui/buttons/Button";
 import { useThemeStore } from "../../store/useThemeStore";
 import type { Reward } from "../../types/advent";
 import { CosmeticPreview } from "./CosmeticPreview";
 import { getOrDownloadAssetModel } from "../../services/assets-service";
-import { LAUNCHER_THEMES } from "../../store/launcher-theme-store";
+import { themeBackground, useLauncherThemeStore } from "../../store/launcher-theme-store";
 import { logInfo, logError } from "../../utils/logging-utils";
 
 interface AdventRewardModalProps {
@@ -26,6 +23,7 @@ interface AdventRewardModalProps {
 function RewardDisplay({ reward, shopItemName, shopItemModelUrl }: { reward: Reward; shopItemName?: string | null; shopItemModelUrl?: string | null }) {
   const { t } = useTranslation();
   const accentColor = useThemeStore((state) => state.accentColor);
+  const ownedThemes = useLauncherThemeStore((state) => state.ownedThemes);
   const [modelUrl, setModelUrl] = useState<string | null>(null);
   const [isLoadingModel, setIsLoadingModel] = useState(false);
   const [themeImageError, setThemeImageError] = useState(false);
@@ -203,9 +201,9 @@ function RewardDisplay({ reward, shopItemName, shopItemModelUrl }: { reward: Rew
         );
 
       case "Theme":
-        const theme = LAUNCHER_THEMES[reward.themeId];
-        const themeImage = theme?.backgroundImage;
-        console.log("[AdventRewardModal] Theme reward:", { themeId: reward.themeId, theme, themeImage, themeImageError });
+        const theme = ownedThemes.find((owned) => owned.id === reward.themeId);
+        const background = themeBackground(theme ?? null);
+        const themeImage = background?.type === "image" ? background.url : undefined;
         
         return (
           <div className="flex flex-col items-center gap-4">

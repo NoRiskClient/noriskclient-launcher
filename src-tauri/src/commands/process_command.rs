@@ -25,18 +25,6 @@ pub async fn get_process(process_id: Uuid) -> Result<Option<ProcessMetadata>, Co
 }
 
 #[tauri::command]
-pub async fn get_processes_by_profile(
-    profile_id: Uuid,
-) -> Result<Vec<ProcessMetadata>, CommandError> {
-    let state = State::get().await?;
-    let processes = state
-        .process_manager
-        .get_process_metadata_by_profile(profile_id)
-        .await;
-    Ok(processes)
-}
-
-#[tauri::command]
 pub async fn stop_process(process_id: Uuid) -> Result<(), CommandError> {
     let state = State::get().await?;
     state.process_manager.stop_process(process_id).await?;
@@ -180,6 +168,7 @@ pub async fn fetch_crash_report(profile_id: Uuid, process_id: Option<Uuid>, proc
     Ok(crash_content)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn set_discord_state(
     state_type: String,
@@ -191,14 +180,17 @@ pub async fn set_discord_state(
     Ok(())
 }
 
+pub const MINECRAFT_LOG_WINDOW: &str = "minecraft_log_window";
+
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn open_minecraft_log_window<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     crashed_process: Option<String>, // JSON-encoded ProcessMetadata for crashed process
 ) -> Result<(), CommandError> {
-    let window_label = "minecraft_log_window";
+    let window_label = MINECRAFT_LOG_WINDOW;
 
-    if let Some(window) = app.get_webview_window(window_label) {
+    if let Some(window) = app.get_window(window_label) {
         crate::utils::window_focus::bring_to_front(&window).map_err(|e| {
             CommandError::from(crate::error::AppError::Other(format!(
                 "Failed to bring minecraft log window to front: {}",
@@ -226,12 +218,18 @@ pub async fn open_minecraft_log_window<R: tauri::Runtime>(
     .decorations(false)
     .center()
     .visible(false)
+    .on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Started {
+            crate::ads::host_page_reloaded(webview.app_handle(), MINECRAFT_LOG_WINDOW);
+        }
+    })
     .build()
     .map_err(|e| CommandError::from(crate::error::AppError::Other(e.to_string())))?;
 
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn open_single_log_window<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -293,11 +291,12 @@ pub async fn open_single_log_window<R: tauri::Runtime>(
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn focus_main_window<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<(), CommandError> {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = crate::utils::main_window::window(&app) {
         crate::utils::window_focus::bring_to_front(&window).map_err(|e| {
             CommandError::from(crate::error::AppError::Other(format!(
                 "Failed to bring main window to front: {}",

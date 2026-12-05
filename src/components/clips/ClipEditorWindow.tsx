@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
@@ -77,6 +75,9 @@ export function ClipEditorWindow() {
         if (!sure) return;
       }
       editor.current = { dirty: false, busy: false };
+      setDuration(0);
+      setDetails(null);
+      setBroken(false);
       setClip(next);
     };
 

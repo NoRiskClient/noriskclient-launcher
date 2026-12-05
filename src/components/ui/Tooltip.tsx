@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useThemeStore } from "../../store/useThemeStore";
@@ -28,7 +26,7 @@ export function Tooltip({
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
   const triggerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
-  const timeoutRef = useRef<NodeJS.Timeout>();
+  const timeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const isHoveringRef = useRef(false);
 
   // Theme values
@@ -130,6 +128,8 @@ export function Tooltip({
 
     return `${baseClasses} ${className}`;
   };
+
+  if (content === null || content === undefined || content === "") return <>{children}</>;
 
   return (
     <>

@@ -36,8 +36,8 @@ export function PlayerHead({
         src={avatarUrl}
         alt={username ? `${username}'s head` : "Player head"}
         draggable={false}
-        className={cn("object-cover select-none", className)}
-        style={{ imageRendering: "pixelated", ...sizeStyle, ...style }}
+        className={cn("mc-head object-cover select-none", className)}
+        style={{ ...sizeStyle, ...style }}
         onError={() => setHasError(true)}
       />
     );

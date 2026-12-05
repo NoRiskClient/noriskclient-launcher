@@ -9,16 +9,19 @@ import { openExternalUrl } from "../../services/tauri-service";
 import { useThemeStore } from "../../store/useThemeStore";
 import { formatLegalDate, legalDocumentUrl, legalLocale } from "../../config/legal";
 import { useLegalStore } from "../../store/legal-store";
+import { useLauncherPrompt } from "../../store/launcher-prompts-store";
 import type { PendingLegalDocument } from "../../services/legal-service";
 
 export function LegalAcceptanceModal() {
   const { t, i18n } = useTranslation();
   const accentColor = useThemeStore((s) => s.accentColor);
   const prompt = useLegalStore((s) => s.prompt);
+  const checked = useLegalStore((s) => s.checked);
+  const visible = useLauncherPrompt("legal", checked ? prompt !== null : undefined);
   const acknowledge = useLegalStore((s) => s.acknowledge);
   const [saving, setSaving] = useState(false);
 
-  if (!prompt) return null;
+  if (!prompt || !visible) return null;
 
   const { firstTime, documents } = prompt;
 
@@ -107,6 +110,7 @@ export function LegalAcceptanceModal() {
         <p className="text-sm font-minecraft text-white/70 leading-relaxed">
           {firstTime ? t("legal.first_time") : t("legal.updated", { count: documents.length })}
         </p>
+        {firstTime && <p className="text-sm font-minecraft text-white leading-relaxed">{t("legal.zero_tolerance")}</p>}
         <div
           className="rounded-md border divide-y overflow-hidden"
           style={{ borderColor: `${accentColor.value}40`, backgroundColor: `${accentColor.value}0d` }}
