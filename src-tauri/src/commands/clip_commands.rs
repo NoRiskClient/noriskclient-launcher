@@ -305,6 +305,22 @@ pub async fn capture_notify(summary: String, body: String) -> Result<(), Command
 }
 
 #[tauri::command]
+pub async fn capture_native_toast(
+    app: tauri::AppHandle,
+    summary: String,
+    body: String,
+    failed: bool,
+    accent: String,
+) -> Result<(), CommandError> {
+    #[cfg(target_os = "linux")]
+    app.run_on_main_thread(move || crate::utils::clip_toast_x11::show(&summary, &body, failed, &accent))
+        .map_err(|e| CommandError::from(crate::error::AppError::Other(e.to_string())))?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, summary, body, failed, accent);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn capture_hide_overlay(app: tauri::AppHandle) -> Result<(), CommandError> {
     crate::utils::clip_overlay::hide(&app);
     Ok(())

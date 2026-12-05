@@ -16,6 +16,7 @@ const TOP_MARGIN: f64 = 110.0;
 #[serde(rename_all = "snake_case")]
 pub enum Presentation {
     Window,
+    Native,
     Notification,
 }
 
@@ -68,8 +69,12 @@ pub fn create(app: &AppHandle) -> Result<()> {
     #[cfg(target_os = "linux")]
     {
         let overlay = window.clone();
+        let handle = app.clone();
         window.run_on_main_thread(move || {
             let chosen = linux::prepare(&overlay);
+            if chosen == Presentation::Native {
+                super::clip_toast_x11::install_fonts(&handle);
+            }
             let _ = PRESENTATION.set(chosen);
         })?;
     }
@@ -219,7 +224,7 @@ pub async fn notify(summary: &str, body: &str) -> Result<()> {
         .await
         .map_err(|e| crate::error::AppError::Other(format!("no session bus: {e}")))?;
     let hints: std::collections::HashMap<&str, zbus::zvariant::Value> =
-        [("urgency", zbus::zvariant::Value::U8(0)), ("transient", zbus::zvariant::Value::Bool(true))].into();
+        [("urgency", zbus::zvariant::Value::U8(1)), ("transient", zbus::zvariant::Value::Bool(true))].into();
     connection
         .call_method(
             Some("org.freedesktop.Notifications"),
@@ -261,6 +266,10 @@ mod linux {
             Ok(()) => {
                 log::info!("The clip overlay floats above games through the layer shell");
                 Presentation::Window
+            }
+            Err(reason) if super::super::clip_toast_x11::available() => {
+                log::info!("The clip overlay is drawn through XWayland because {reason}");
+                Presentation::Native
             }
             Err(reason) => {
                 log::info!("Clip toasts become desktop notifications because {reason}");

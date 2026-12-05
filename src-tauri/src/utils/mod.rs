@@ -64,6 +64,8 @@ pub mod clip_trigger;
 pub mod media_server;
 #[cfg(target_os = "linux")]
 pub mod webkit_video_linux;
+#[cfg(target_os = "linux")]
+pub mod clip_toast_x11;
 #[cfg(desktop)]
 pub mod import_safety; // Strips execution/path primitives out of untrusted imported packs
 #[cfg(desktop)]

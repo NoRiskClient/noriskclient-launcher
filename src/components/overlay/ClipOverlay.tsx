@@ -44,7 +44,7 @@ export function ClipOverlay() {
 
   const notifyInstead = useCallback(async () => {
     notifying.current ??= invoke<string>("capture_overlay_presentation")
-      .then((presentation) => presentation === "notification")
+      .then((presentation) => presentation !== "window")
       .catch(() => false);
     return notifying.current;
   }, []);

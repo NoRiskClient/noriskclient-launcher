@@ -4,16 +4,15 @@ import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 
 import { isLinux } from "../../utils/platform";
+import { useThemeStore } from "../../store/useThemeStore";
 import { failedText, playChime, savedText, type ClipFailure, type SavedClip } from "./clip-toast";
 
 interface ClipError extends ClipFailure {
   destination?: string;
 }
 
-async function notifies(): Promise<boolean> {
-  return invoke<string>("capture_overlay_presentation")
-    .then((presentation) => presentation === "notification")
-    .catch(() => false);
+async function presentation(): Promise<string> {
+  return invoke<string>("capture_overlay_presentation").catch(() => "window");
 }
 
 export function ClipNotifier() {
@@ -22,8 +21,15 @@ export function ClipNotifier() {
   useEffect(() => {
     if (!isLinux()) return;
     const send = async ([summary, body]: [string, string], failed: boolean) => {
-      if (!(await notifies())) return;
-      invoke("capture_notify", { summary, body }).catch(() => {});
+      const mode = await presentation();
+      if (mode === "native") {
+        const accent = useThemeStore.getState().accentColor.value;
+        invoke("capture_native_toast", { summary, body, failed, accent }).catch(() => {});
+      } else if (mode === "notification") {
+        invoke("capture_notify", { summary, body }).catch(() => {});
+      } else {
+        return;
+      }
       playChime(failed);
     };
     const saved = listen<SavedClip>("clip_saved", (event) => {

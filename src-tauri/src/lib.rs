@@ -1090,6 +1090,7 @@ pub fn run() {
             commands::clip_commands::capture_hide_overlay,
             commands::clip_commands::capture_overlay_presentation,
             commands::clip_commands::capture_notify,
+            commands::clip_commands::capture_native_toast,
             #[cfg(desktop)]
             commands::clip_commands::clip_list,
             #[cfg(desktop)]
