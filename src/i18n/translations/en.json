@@ -2302,6 +2302,7 @@
   "settings.clips.hotkeys.warning": "The launcher watches these keys system-wide, so they also fire while you type in chat. In Minecraft they keep working as usual, so nothing is taken away from the game.",
   "settings.clips.hotkeys.linux.hyprland": "Hyprland does not assign these keys on its own. Add these lines to your Hyprland config so they reach the launcher:",
   "settings.clips.hotkeys.linux.manual": "Your desktop does not let apps claim global keys. Bind the keys to these commands in your desktop settings or config:",
+  "settings.clips.hotkeys.linux.xwayland": "Your desktop does not let apps claim global keys, so the clip keys only work while the game window is focused. To use them anywhere, add a custom keyboard shortcut in your desktop settings that runs:",
   "settings.clips.hotkeys.linux.copy": "Copy",
   "settings.clips.hotkeys.linux.copied": "Copied to the clipboard",
   "settings.clips.hotkeys.linux.unassigned": "Your desktop registered the clip shortcuts but gave them no key, so pressing it does nothing. Open the shortcut settings and assign a key to \"Save a clip\".",

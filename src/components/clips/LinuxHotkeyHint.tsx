@@ -7,7 +7,7 @@ import { toast } from "react-hot-toast";
 import { isLinux } from "../../utils/platform";
 
 interface HotkeySetup {
-  backend: "portal" | "x11" | "unavailable" | null;
+  backend: "portal" | "x11" | "xwayland" | "unavailable" | null;
   desktop: string;
   needs_manual_binding: boolean;
   bind_lines: string[];
@@ -85,7 +85,13 @@ export function LinuxHotkeyHint({ hotkeys }: LinuxHotkeyHintProps) {
     <div className="mt-3 rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-2">
       <p className="flex items-start gap-2 font-minecraft text-xs leading-relaxed text-sky-100">
         <Icon icon="solar:keyboard-bold" className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
-        {t(hyprland ? "settings.clips.hotkeys.linux.hyprland" : "settings.clips.hotkeys.linux.manual")}
+        {t(
+          hyprland
+            ? "settings.clips.hotkeys.linux.hyprland"
+            : setup.backend === "xwayland"
+              ? "settings.clips.hotkeys.linux.xwayland"
+              : "settings.clips.hotkeys.linux.manual",
+        )}
       </p>
       <div className="mt-2 flex items-start gap-2">
         <pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-black/40 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-white/90">

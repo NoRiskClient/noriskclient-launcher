@@ -13,19 +13,17 @@ use crate::utils::clip_trigger::{fire, ClipAction};
 const SAVE_ID: &str = "save-clip";
 const TOGGLE_ID: &str = "toggle-buffering";
 
-enum Stop {
-    Portal(oneshot::Sender<()>),
-    X11(Arc<AtomicBool>),
+struct Stop {
+    portal: Option<oneshot::Sender<()>>,
+    x11: Arc<AtomicBool>,
 }
 
 impl Stop {
     fn send(self) {
-        match self {
-            Stop::Portal(sender) => {
-                let _ = sender.send(());
-            }
-            Stop::X11(flag) => flag.store(true, Ordering::Relaxed),
+        if let Some(sender) = self.portal {
+            let _ = sender.send(());
         }
+        self.x11.store(true, Ordering::Relaxed);
     }
 }
 
@@ -39,6 +37,7 @@ struct Registration {
 pub enum Backend {
     Portal,
     X11,
+    XWayland,
     Unavailable,
 }
 
@@ -112,32 +111,45 @@ pub fn apply(app: &tauri::AppHandle, config: &ClipConfig) -> Result<Vec<String>>
         return Ok(Vec::new());
     }
     let (save, toggle) = (wanted[0].clone(), wanted[1].clone());
+    let x11_stop = Arc::new(AtomicBool::new(false));
     let stop = if x11_session() {
-        let flag = Arc::new(AtomicBool::new(false));
-        let stopped = flag.clone();
-        std::thread::Builder::new()
-            .name("nrc-x11-hotkeys".into())
-            .spawn(move || match x11::listen(&save, &toggle, &stopped, |action| fire(action, "hotkey")) {
-                Ok(()) => {}
-                Err(error) => {
-                    set_backend(Backend::Unavailable);
-                    log::warn!("Clip hotkeys could not be grabbed on X11: {error:#}");
-                }
-            })?;
-        Stop::X11(flag)
+        grab_on_x11(save, toggle, x11_stop.clone(), Backend::X11)?;
+        Stop { portal: None, x11: x11_stop }
     } else {
         let (stop, stopped) = oneshot::channel();
         let app_id = app.config().identifier.clone();
+        let fallback_stop = x11_stop.clone();
         tauri::async_runtime::spawn(async move {
             if let Err(error) = listen(&app_id, &save, &toggle, stopped).await {
-                set_backend(Backend::Unavailable);
-                log::warn!("Clip hotkeys are unavailable because the desktop has no global shortcut portal: {error}");
+                if std::env::var_os("DISPLAY").is_none() || fallback_stop.load(Ordering::Relaxed) {
+                    set_backend(Backend::Unavailable);
+                    log::warn!("Clip hotkeys are unavailable because the desktop has no global shortcut portal: {error}");
+                    return;
+                }
+                log::warn!("The desktop has no global shortcut portal ({error}), so clip hotkeys only work in XWayland windows like the game");
+                if let Err(error) = grab_on_x11(save, toggle, fallback_stop, Backend::XWayland) {
+                    set_backend(Backend::Unavailable);
+                    log::warn!("Clip hotkeys could not be grabbed through XWayland: {error:#}");
+                }
             }
         });
-        Stop::Portal(stop)
+        Stop { portal: Some(stop), x11: x11_stop }
     };
     *current = Some(Registration { wanted: wanted.clone(), stop });
     Ok(live(&wanted))
+}
+
+fn grab_on_x11(save: String, toggle: String, stop: Arc<AtomicBool>, backend: Backend) -> std::io::Result<()> {
+    std::thread::Builder::new().name("nrc-x11-hotkeys".into()).spawn(move || {
+        match x11::listen(&save, &toggle, &stop, backend, |action| fire(action, "hotkey")) {
+            Ok(()) => {}
+            Err(error) => {
+                set_backend(Backend::Unavailable);
+                log::warn!("Clip hotkeys could not be grabbed on X11: {error:#}");
+            }
+        }
+    })?;
+    Ok(())
 }
 
 pub fn clear() {
@@ -188,7 +200,9 @@ pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
     let backend = *BACKEND.lock().unwrap_or_else(|e| e.into_inner());
     let desktop = desktop();
     let hyprland = desktop == "Hyprland";
-    let needs_manual_binding = hyprland || backend == Some(Backend::Unavailable);
+    let sway = desktop == "sway";
+    let fallback = matches!(backend, Some(Backend::Unavailable | Backend::XWayland));
+    let needs_manual_binding = hyprland || fallback;
     let mut bind_lines = Vec::new();
     for (id, action, binding) in
         [(SAVE_ID, "save", &config.hotkey_save), (TOGGLE_ID, "toggle", &config.hotkey_toggle)]
@@ -197,7 +211,9 @@ pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
         if hyprland {
             let mods = chord.modifiers.iter().map(|m| m.hyprland()).collect::<Vec<_>>().join(" ");
             bind_lines.push(format!("bind = {mods}, {}, global, {app_id}:{id}", chord.key.xkb));
-        } else if backend == Some(Backend::Unavailable) {
+        } else if fallback && !sway {
+            bind_lines.push(format!("{} clip {action}", launcher_command()));
+        } else if fallback {
             let combo = chord
                 .modifiers
                 .iter()
@@ -209,7 +225,7 @@ pub fn setup(app_id: &str, config: &ClipConfig) -> HotkeySetup {
         }
     }
     let unassigned = !hyprland && backend == Some(Backend::Portal) && UNASSIGNED.load(Ordering::Relaxed);
-    let taken = if backend == Some(Backend::X11) {
+    let taken = if matches!(backend, Some(Backend::X11 | Backend::XWayland)) {
         let wanted = [config.hotkey_save.as_str(), config.hotkey_toggle.as_str()];
         TAKEN
             .lock()
@@ -451,7 +467,13 @@ mod x11 {
 
     const LOCKS: [u16; 4] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)];
 
-    pub fn listen(save: &str, toggle: &str, stop: &AtomicBool, on_press: impl Fn(ClipAction)) -> Result<()> {
+    pub fn listen(
+        save: &str,
+        toggle: &str,
+        stop: &AtomicBool,
+        backend: super::Backend,
+        on_press: impl Fn(ClipAction),
+    ) -> Result<()> {
         let (connection, screen) = x11rb::connect(None).context("could not reach the X server")?;
         let root = connection.setup().roots[screen].root;
         let setup = connection.setup();
@@ -499,7 +521,7 @@ mod x11 {
         if grabs.is_empty() {
             return Err(anyhow!("every clip shortcut is already used by another program"));
         }
-        super::set_backend(super::Backend::X11);
+        super::set_backend(backend);
 
         while !stop.load(Ordering::Relaxed) {
             match connection.poll_for_event()? {
@@ -560,7 +582,7 @@ mod tests {
         let listener = {
             let (stop, seen) = (stop.clone(), seen.clone());
             std::thread::spawn(move || {
-                x11::listen("Ctrl+Alt+F11", "Ctrl+Alt+KeyJ", &stop, |action| seen.lock().unwrap().push(action))
+                x11::listen("Ctrl+Alt+F11", "Ctrl+Alt+KeyJ", &stop, Backend::X11, |action| seen.lock().unwrap().push(action))
             })
         };
         std::thread::sleep(std::time::Duration::from_millis(500));
