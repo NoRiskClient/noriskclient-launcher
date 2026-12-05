@@ -26,8 +26,8 @@ export function UnplayableVideoHint() {
       <p className="max-w-md font-minecraft text-sm text-white">{t("clips.player.no_decoder")}</p>
       <div className="flex max-w-md flex-col gap-1 text-left font-mono text-[11px] text-white/80">
         <span>Fedora: sudo dnf swap noopenh264 openh264</span>
-        <span>Ubuntu / Debian: sudo apt install gstreamer1.0-libav</span>
-        <span>Arch: sudo pacman -S gst-libav</span>
+        <span>Ubuntu / Debian: sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad</span>
+        <span>Arch: sudo pacman -S gst-libav gst-plugins-bad</span>
       </div>
       <p className="max-w-md font-minecraft text-xs text-white/60">{t("clips.player.no_decoder_restart")}</p>
     </div>
