@@ -62,6 +62,8 @@ pub mod hotkey_manager;
 pub mod clip_trigger;
 #[cfg(target_os = "linux")]
 pub mod media_server;
+#[cfg(target_os = "linux")]
+pub mod webkit_video_linux;
 #[cfg(desktop)]
 pub mod import_safety; // Strips execution/path primitives out of untrusted imported packs
 #[cfg(desktop)]

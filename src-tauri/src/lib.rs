@@ -223,6 +223,8 @@ use commands::friends_command::{open_chat_window, open_friends_window};
 pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    #[cfg(target_os = "linux")]
+    let webkit_video_note = utils::webkit_video_linux::prepare();
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
@@ -235,6 +237,10 @@ pub fn run() {
     });
 
     info!("Starting NoRiskClient Launcher...");
+    #[cfg(target_os = "linux")]
+    if let Some(note) = webkit_video_note {
+        info!("{note}");
+    }
 
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
