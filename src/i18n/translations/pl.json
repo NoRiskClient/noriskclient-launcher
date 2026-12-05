@@ -3439,6 +3439,7 @@
   "voice.settings.system_default": "Domyślne systemowe",
   "voice.settings.input_volume": "Głośność wejścia",
   "voice.settings.output_volume": "Głośność wyjścia",
+  "voice.settings.sound_volume": "Głośność dźwięków połączeń",
   "voice.settings.mic_test": "Test mikrofonu",
   "voice.settings.mic_test_long": "Mów i słuchaj siebie. Pasek pokazuje poziom, linia czułość.",
   "voice.settings.mic_test_busy": "Niedostępne podczas rozmowy.",

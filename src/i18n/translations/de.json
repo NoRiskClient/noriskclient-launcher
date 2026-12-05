@@ -3444,6 +3444,7 @@
   "voice.settings.system_default": "Systemstandard",
   "voice.settings.input_volume": "Eingabelautstärke",
   "voice.settings.output_volume": "Ausgabelautstärke",
+  "voice.settings.sound_volume": "Lautstärke der Anruftöne",
   "voice.settings.mic_test": "Mikrofon testen",
   "voice.settings.mic_test_long": "Sprich und hör dich selbst. Der Balken zeigt deinen Pegel, die Linie die Empfindlichkeit.",
   "voice.settings.mic_test_busy": "Während eines Anrufs nicht verfügbar.",

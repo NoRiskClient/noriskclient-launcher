@@ -3406,6 +3406,7 @@
   "voice.settings.system_default": "Sistem varsayılanı",
   "voice.settings.input_volume": "Giriş ses düzeyi",
   "voice.settings.output_volume": "Çıkış ses düzeyi",
+  "voice.settings.sound_volume": "Arama sesleri ses düzeyi",
   "voice.settings.mic_test": "Mikrofon testi",
   "voice.settings.mic_test_long": "Konuş ve kendini dinle. Çubuk seviyeni, çizgi hassasiyeti gösterir.",
   "voice.settings.mic_test_busy": "Arama sırasında kullanılamaz.",

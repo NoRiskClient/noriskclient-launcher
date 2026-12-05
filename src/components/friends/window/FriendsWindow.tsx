@@ -14,6 +14,7 @@ import { useBackgroundEffectStore } from "../../../store/background-effect-store
 import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
 import { IncomingCallPopup } from "../../voice/IncomingCallPopup";
+import { VoiceSounds } from "../../voice/VoiceSounds";
 import { useVoiceStore } from "../../../store/voice-store";
 import "./friends-window.css";
 
@@ -79,7 +80,12 @@ export function FriendsWindow() {
           <BackgroundEffect />
         </div>
       )}
-      {!POPOUT_CHAT_UUID && <IncomingCallPopup />}
+      {!POPOUT_CHAT_UUID && (
+        <>
+          <IncomingCallPopup />
+          <VoiceSounds />
+        </>
+      )}
       <FriendsTitlebar onRefresh={() => void refreshAll({ manual: true })} refreshing={refreshing} />
 
       {POPOUT_CHAT_UUID && unavailableReason ? (

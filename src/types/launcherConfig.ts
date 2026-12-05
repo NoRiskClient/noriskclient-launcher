@@ -184,6 +184,7 @@ export interface VoiceConfig {
   output_volume: number;
   noise_suppression: boolean;
   threshold_db: number;
+  sound_volume: number;
 }
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";

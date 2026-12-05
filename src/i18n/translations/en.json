@@ -3439,6 +3439,7 @@
   "voice.settings.system_default": "System default",
   "voice.settings.input_volume": "Input volume",
   "voice.settings.output_volume": "Output volume",
+  "voice.settings.sound_volume": "Call sound volume",
   "voice.settings.mic_test": "Mic test",
   "voice.settings.mic_test_long": "Speak and hear yourself back. The bar shows your level, the line the sensitivity.",
   "voice.settings.mic_test_busy": "Not available during a call.",

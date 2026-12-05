@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { saveVoiceSetting, useVoiceStore } from "../../store/voice-store";
+import { playVoiceCue } from "./VoiceSounds";
 import { commandErrorKey, isLinked, METER_FLOOR_DB, meterPercent, type AudioDevice } from "../../lib/voice-call";
 import { RangeSlider } from "../ui/RangeSlider";
 import { FilterDropdown } from "../ui/FilterDropdown";
@@ -78,6 +79,7 @@ export function VoiceSettings() {
   const devices = useVoiceStore((s) => s.devices);
   const loadDevices = useVoiceStore((s) => s.loadDevices);
   const pickDevice = useVoiceStore((s) => s.pickDevice);
+  const setSoundVolume = useVoiceStore((s) => s.setSoundVolume);
   const [tuning, setTuning] = useState<Tuning | null>(null);
   const test = useMicTest();
 
@@ -90,6 +92,7 @@ export function VoiceSettings() {
     if (!tuning) return;
     const next = { ...tuning, ...patch };
     setTuning(next);
+    setSoundVolume(next.sound_volume);
     if (save) void saveVoiceSetting("voice_set_tuning", { tuning: next });
   };
 
@@ -129,6 +132,21 @@ export function VoiceSettings() {
               showValue
               onChange={(v) => tune({ output_volume: v }, false)}
               onChangeEnd={(v) => tune({ output_volume: v }, true)}
+            />
+          </SettingRow>
+          <SettingRow label={t("voice.settings.sound_volume")} vertical>
+            <RangeSlider
+              value={tuning.sound_volume}
+              min={0}
+              max={100}
+              step={5}
+              unit="%"
+              showValue
+              onChange={(v) => tune({ sound_volume: v }, false)}
+              onChangeEnd={(v) => {
+                tune({ sound_volume: v }, true);
+                playVoiceCue("call_join");
+              }}
             />
           </SettingRow>
           <SettingRow label={t("voice.settings.mic_test")} description={inCall ? t("voice.settings.mic_test_busy") : t("voice.settings.mic_test_long")} vertical>

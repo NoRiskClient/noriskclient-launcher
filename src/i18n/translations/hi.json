@@ -3418,6 +3418,7 @@
   "voice.settings.system_default": "सिस्टम डिफ़ॉल्ट",
   "voice.settings.input_volume": "इनपुट वॉल्यूम",
   "voice.settings.output_volume": "आउटपुट वॉल्यूम",
+  "voice.settings.sound_volume": "कॉल ध्वनि वॉल्यूम",
   "voice.settings.mic_test": "माइक टेस्ट",
   "voice.settings.mic_test_long": "बोलें और खुद को सुनें। बार आपका लेवल दिखाता है, लाइन संवेदनशीलता।",
   "voice.settings.mic_test_busy": "कॉल के दौरान उपलब्ध नहीं।",

@@ -3440,6 +3440,7 @@
   "voice.settings.system_default": "Системное по умолчанию",
   "voice.settings.input_volume": "Громкость ввода",
   "voice.settings.output_volume": "Громкость вывода",
+  "voice.settings.sound_volume": "Громкость звуков звонка",
   "voice.settings.mic_test": "Проверка микрофона",
   "voice.settings.mic_test_long": "Говорите и слушайте себя. Полоса показывает уровень, линия — чувствительность.",
   "voice.settings.mic_test_busy": "Недоступно во время звонка.",

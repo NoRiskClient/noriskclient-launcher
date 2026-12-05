@@ -34,6 +34,8 @@ interface VoiceState {
   devices: AudioDevices | null;
   loadDevices: () => void;
   pickDevice: (kind: "input" | "output", id: string | null) => void;
+  soundVolume: number;
+  setSoundVolume: (volume: number) => void;
 }
 
 let devicePicks = 0;
@@ -97,12 +99,17 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       set({ devices: next });
       void saveVoiceSetting("voice_set_devices", { input: next.input, output: next.output });
     },
+    soundVolume: 100,
+    setSoundVolume: (soundVolume) => set({ soundVolume }),
     setAnnouncing: (announcing) => set({ announcing }),
     init: ({ announcing }) => {
       set({ announcing });
       if (isMobile) return () => {};
       void invoke<VoiceView>("voice_state").then(applyView).catch(() => {});
       get().loadDevices();
+      void invoke<{ sound_volume: number }>("voice_tuning")
+        .then(({ sound_volume }) => set({ soundVolume: sound_volume }))
+        .catch(() => {});
       const unlisteners = [
         listen<VoiceView>("voice:state", ({ payload }) => applyView(payload)),
         listen<Speaking>("voice:speaking", ({ payload }) => set({ speaking: payload })),

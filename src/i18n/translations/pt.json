@@ -3406,6 +3406,7 @@
   "voice.settings.system_default": "Padrão do sistema",
   "voice.settings.input_volume": "Volume de entrada",
   "voice.settings.output_volume": "Volume de saída",
+  "voice.settings.sound_volume": "Volume dos sons de chamada",
   "voice.settings.mic_test": "Testar microfone",
   "voice.settings.mic_test_long": "Fale e ouça a si mesmo. A barra mostra seu nível, a linha a sensibilidade.",
   "voice.settings.mic_test_busy": "Indisponível durante uma chamada.",
