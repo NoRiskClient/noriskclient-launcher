@@ -521,7 +521,7 @@ export function ModDetailVersions({ project, targetProfile, installTarget }: Mod
             backgroundColor: `${accentColor.value}15`,
           }}
         >
-          No versions match the selected filters.
+          {t("mod_detail.no_versions_match_filters")}
         </div>
       )}
     </div>

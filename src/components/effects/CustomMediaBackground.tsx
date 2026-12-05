@@ -121,7 +121,7 @@ export default function CustomMediaBackground({ activeTab, media }: Props) {
       ) : (
         <img
           src={mediaSrc}
-          alt="Custom Background"
+          alt=""
           onError={handleMediaError}
           className="object-cover"
           style={mediaStyles}
