@@ -44,6 +44,11 @@ export function Popover({ open, onClose, anchorRef, width, side = "bottom", alig
       return;
     }
     place();
+    const panel = panelRef.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(place);
+    observer.observe(panel);
+    return () => observer.disconnect();
   }, [open, place]);
 
   useEffect(() => {
