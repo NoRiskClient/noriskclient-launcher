@@ -40,6 +40,7 @@ import { VerticalExport } from "./VerticalExport";
 import { clipFailure, useClipEngineEvents } from "./useClipEngineEvents";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { trackEvent } from "../../services/analytics-service";
+import { SeekFreezeFrame, useSeekFreeze } from "./SeekFreeze";
 
 export type ClipSort = "newest" | "oldest" | "largest";
 
@@ -609,6 +610,7 @@ function ClipPlayer({
 }) {
   const src = useMemo(() => mediaSrc(clip.path), [clip.path]);
   const { unplayable, onError, onTimeUpdate } = useUnplayableVideo();
+  const freeze = useSeekFreeze();
 
   const [duration, setDuration] = useState(0);
   const [ratio, setRatio] = useState(16 / 9);
@@ -687,6 +689,9 @@ function ClipPlayer({
             playsInline
             onError={onError}
             onTimeUpdate={onTimeUpdate}
+            onSeeking={freeze.onSeeking}
+            onSeeked={freeze.onSeeked}
+            onPlaying={freeze.onPlaying}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;
               setDuration(video.duration);
@@ -696,6 +701,7 @@ function ClipPlayer({
             }}
             className="block h-full w-full object-contain"
           />
+          <SeekFreezeFrame canvasRef={freeze.canvasRef} controlsInset={56} />
           {unplayable && <UnplayableVideoHint />}
         </div>
       </div>
