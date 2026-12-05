@@ -1,4 +1,4 @@
-use norisk_voice::audio::{TransmitMode, VoiceEngine, FRAME_SAMPLES};
+use norisk_voice::audio::{MicTest, TransmitMode, VoiceEngine, FRAME_SAMPLES};
 use norisk_voice::codec::{Decoder, Encoder};
 use uuid::Uuid;
 
@@ -90,4 +90,95 @@ fn noise_suppression_is_on_by_default_and_sends_less_noise() {
     let raw = self::engine().capture(&noise).len();
     assert_eq!(raw, 100);
     assert!(suppressed < raw, "{suppressed} noisy frames sent");
+}
+
+#[test]
+fn input_gain_zero_sends_nothing_and_meters_silence() {
+    let mut engine = engine();
+    engine.controls().set_input_gain(0.0);
+    assert!(engine.capture(&tone(FRAME_SAMPLES * 3, 8000.0)).is_empty());
+    assert!(engine.controls().level_db() <= -99.0);
+}
+
+#[test]
+fn threshold_gates_quiet_speech() {
+    let mut engine = engine();
+    engine.controls().set_threshold_db(-3.0);
+    assert!(engine.capture(&tone(FRAME_SAMPLES * 3, 2000.0)).is_empty());
+    engine.controls().set_threshold_db(-60.0);
+    assert_eq!(engine.capture(&tone(FRAME_SAMPLES * 3, 2000.0)).len(), 3);
+}
+
+#[test]
+fn level_follows_loudness() {
+    let mut engine = engine();
+    engine.capture(&tone(FRAME_SAMPLES, 1000.0));
+    let quiet = engine.controls().level_db();
+    engine.capture(&tone(FRAME_SAMPLES, 16000.0));
+    let loud = engine.controls().level_db();
+    assert!(loud > quiet + 20.0, "{quiet} -> {loud}");
+}
+
+#[test]
+fn output_gain_scales_what_is_heard() {
+    let mut sender = engine();
+    let frames = sender.capture(&tone(FRAME_SAMPLES * 6, 8000.0));
+    let heard = |gain: f32| {
+        let mut engine = engine();
+        engine.controls().set_output_gain(gain);
+        for (seq, f) in frames.iter().enumerate() {
+            engine.receive(Uuid::from_u128(1), seq as i64, f.clone());
+        }
+        let mut out = vec![0i16; FRAME_SAMPLES * 5];
+        engine.render(&mut out);
+        energy(&out)
+    };
+    let full = heard(1.0);
+    let half = heard(0.5);
+    assert!((half / full - 0.5).abs() < 0.05, "{full} {half}");
+    assert_eq!(heard(0.0), 0.0);
+}
+
+fn mic_test() -> MicTest {
+    let test = MicTest::new();
+    test.controls().set_noise_suppression(false);
+    test
+}
+
+#[test]
+fn mic_test_plays_the_microphone_back() {
+    let mut test = mic_test();
+    let input = tone(FRAME_SAMPLES * 2, 8000.0);
+    test.capture(&input);
+    let mut out = vec![0i16; FRAME_SAMPLES * 2];
+    test.render(&mut out);
+    assert_eq!(out, input);
+    assert!(test.controls().level_db() > -20.0);
+}
+
+#[test]
+fn mic_test_applies_gains_and_threshold() {
+    let mut test = mic_test();
+    test.controls().set_input_gain(0.5);
+    test.controls().set_output_gain(0.5);
+    test.capture(&tone(FRAME_SAMPLES, 8000.0));
+    let mut out = vec![0i16; FRAME_SAMPLES];
+    test.render(&mut out);
+    assert!((energy(&out) / energy(&tone(FRAME_SAMPLES, 8000.0)) - 0.25).abs() < 0.02);
+
+    let mut gated = mic_test();
+    gated.controls().set_threshold_db(-3.0);
+    gated.capture(&tone(FRAME_SAMPLES, 2000.0));
+    let mut out = vec![1i16; FRAME_SAMPLES];
+    gated.render(&mut out);
+    assert!(out.iter().all(|&s| s == 0));
+}
+
+#[test]
+fn mic_test_keeps_latency_bounded() {
+    let mut test = mic_test();
+    test.capture(&tone(FRAME_SAMPLES * 100, 8000.0));
+    let mut out = vec![0i16; FRAME_SAMPLES * 20];
+    test.render(&mut out);
+    assert!(out[FRAME_SAMPLES * 10..].iter().all(|&s| s == 0));
 }

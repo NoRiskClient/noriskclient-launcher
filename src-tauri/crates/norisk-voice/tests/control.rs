@@ -1,6 +1,6 @@
 mod support;
 
-use norisk_voice::control::{self, ClientControl, GatewayTransport, GroupKind, ServerControl, VoiceControl};
+use norisk_voice::control::{self, CallEndReason, CallMember, CallSnapshot, Ringing, ClientControl, GatewayTransport, GroupKind, PlayerState, ServerControl, VoiceControl};
 use std::sync::Mutex;
 use support::*;
 use uuid::Uuid;
@@ -100,7 +100,7 @@ fn decodes_group_frames_and_denied() {
     assert_eq!(ServerControl::decode(&removed).unwrap(), Some(ServerControl::RemoveGroup(id)));
     let denied = frame("nrc:denied", |o| mc_string(o, "banned"));
     assert_eq!(ServerControl::decode(&denied).unwrap(), Some(ServerControl::Denied("banned".into())));
-    assert_eq!(ServerControl::decode(&frame("voicechat:states", |_| {})).unwrap(), None);
+    assert_eq!(ServerControl::decode(&frame("voicechat:add_category", |_| {})).unwrap(), None);
 }
 
 #[test]
@@ -131,23 +131,187 @@ impl GatewayTransport for Recorder {
 fn voice_control_sends_through_transport() {
     let transport = Recorder::default();
     let voice = VoiceControl::new(&transport);
+    let friend = Uuid::from_u128(9);
     assert!(voice.join("Steve"));
     assert!(voice.request_secret());
-    assert!(voice.start_private_call("secret-pw"));
+    assert!(voice.call(&[friend]));
     let sent = transport.0.lock().unwrap();
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[0], control::gateway_binary_frame(&ClientControl::Join { name: "Steve" }.encode()));
+    assert_eq!(sent[2], control::gateway_binary_frame(&ClientControl::Call(&[friend]).encode()));
+}
+
+#[test]
+fn invalid_frames_are_not_sent() {
+    let transport = Recorder::default();
+    let voice = VoiceControl::new(&transport);
+    assert!(!voice.join("no spaces"));
+    assert!(!voice.call(&[]));
+    assert!(!voice.call(&[Uuid::from_u128(1); 10]));
+    assert!(!voice.invite(Uuid::from_u128(7), &[]));
+    assert!(!voice.call_chat("not-a-chat-id"));
+    assert!(transport.0.lock().unwrap().is_empty());
+}
+
+fn uuid_bytes(o: &mut Vec<u8>, id: Uuid) {
+    o.extend(id.as_u128().to_be_bytes());
+}
+
+#[test]
+fn call_bodies_match_the_server() {
+    let (a, b, group) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(7));
     assert_eq!(
-        sent[2],
-        control::gateway_binary_frame(&ClientControl::CreateGroup { name: "Call", password: Some("secret-pw"), kind: GroupKind::Isolated }.encode())
+        ClientControl::Call(&[a, b]).encode(),
+        frame("nrc:call", |o| {
+            varint(o, 2);
+            uuid_bytes(o, a);
+            uuid_bytes(o, b);
+        })
+    );
+    assert_eq!(ClientControl::CallAccept(group).encode(), frame("nrc:call_accept", |o| uuid_bytes(o, group)));
+    assert_eq!(ClientControl::CallDecline(group).encode(), frame("nrc:call_decline", |o| uuid_bytes(o, group)));
+}
+
+#[test]
+fn call_helpers_send_accept_decline_and_hang_up() {
+    let transport = Recorder::default();
+    let voice = VoiceControl::new(&transport);
+    let group = Uuid::from_u128(7);
+    assert!(voice.accept_call(group));
+    assert!(voice.decline_call(group));
+    assert!(voice.hang_up());
+    let sent = transport.0.lock().unwrap();
+    let bodies: Vec<Vec<u8>> = [ClientControl::CallAccept(group), ClientControl::CallDecline(group), ClientControl::LeaveGroup]
+        .iter()
+        .map(|c| control::gateway_binary_frame(&c.encode()))
+        .collect();
+    assert_eq!(*sent, bodies);
+}
+
+#[test]
+fn decodes_call_frames() {
+    let (group, caller, x, y) = (Uuid::from_u128(7), Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
+    let started = frame("nrc:call_started", |o| {
+        uuid_bytes(o, group);
+        varint(o, 2);
+        uuid_bytes(o, x);
+        uuid_bytes(o, y);
+    });
+    assert_eq!(ServerControl::decode(&started).unwrap(), Some(ServerControl::CallStarted { group, invited: vec![x, y] }));
+    let ring = frame("nrc:call_ring", |o| {
+        uuid_bytes(o, group);
+        uuid_bytes(o, caller);
+        mc_string(o, "Steve");
+        o.extend(30_000i32.to_be_bytes());
+    });
+    assert_eq!(
+        ServerControl::decode(&ring).unwrap(),
+        Some(ServerControl::CallRing { group, from: caller, from_name: "Steve".into(), ring_ms: 30_000 })
+    );
+    let end = frame("nrc:call_end", |o| {
+        uuid_bytes(o, Uuid::nil());
+        mc_string(o, "not_allowed");
+    });
+    assert_eq!(ServerControl::decode(&end).unwrap(), Some(ServerControl::CallEnd { group: Uuid::nil(), reason: CallEndReason::NotAllowed }));
+    let moved = frame("nrc:voice_moved", |o| mc_string(o, "game"));
+    assert_eq!(ServerControl::decode(&moved).unwrap(), Some(ServerControl::VoiceMoved("game".into())));
+}
+
+#[test]
+fn every_end_reason_round_trips_and_unknown_ones_stay_readable() {
+    for reason in ["answered", "declined", "timeout", "cancelled", "ended", "unavailable", "not_allowed", "rate_limited", "full", "no_response"] {
+        assert_eq!(CallEndReason::parse(reason).as_str(), reason);
+    }
+    assert_eq!(CallEndReason::parse("something_new"), CallEndReason::Other);
+}
+
+#[test]
+fn decodes_player_states() {
+    let (player, group) = (Uuid::from_u128(5), Uuid::from_u128(7));
+    let state = |o: &mut Vec<u8>, grouped: bool| {
+        o.extend([0, 0]);
+        uuid_bytes(o, player);
+        mc_string(o, "Alex");
+        o.push(u8::from(grouped));
+        if grouped {
+            uuid_bytes(o, group);
+        }
+    };
+    let expected = |grouped: bool| PlayerState { player, name: "Alex".into(), disabled: false, disconnected: false, group: grouped.then_some(group) };
+    assert_eq!(ServerControl::decode(&frame("voicechat:state", |o| state(o, true))).unwrap(), Some(ServerControl::States(vec![expected(true)])));
+    let many = frame("voicechat:states", |o| {
+        o.extend(2i32.to_be_bytes());
+        state(o, true);
+        state(o, false);
+    });
+    assert_eq!(ServerControl::decode(&many).unwrap(), Some(ServerControl::States(vec![expected(true), expected(false)])));
+    let removed = frame("voicechat:remove_state", |o| uuid_bytes(o, player));
+    assert_eq!(ServerControl::decode(&removed).unwrap(), Some(ServerControl::RemoveState(player)));
+}
+
+#[test]
+fn private_call_bodies_match_the_server() {
+    let (group, a, b) = (Uuid::from_u128(7), Uuid::from_u128(1), Uuid::from_u128(2));
+    let chat = "65f0c0ffee0000000000abcd";
+    assert_eq!(ClientControl::CallChat(chat).encode(), frame("nrc:call_chat", |o| mc_string(o, chat)));
+    assert_eq!(ClientControl::CallJoin(group).encode(), frame("nrc:call_join", |o| uuid_bytes(o, group)));
+    assert_eq!(
+        ClientControl::CallInvite { group, players: &[a, b] }.encode(),
+        frame("nrc:call_invite", |o| {
+            uuid_bytes(o, group);
+            varint(o, 2);
+            uuid_bytes(o, a);
+            uuid_bytes(o, b);
+        })
+    );
+    assert_eq!(ClientControl::VoiceStatus { muted: true, deafened: false }.encode(), frame("nrc:voice_status", |o| o.extend([1, 0])));
+}
+
+#[test]
+fn calls_reach_up_to_nine_friends_and_chat_ids_are_checked() {
+    let transport = Recorder::default();
+    let voice = VoiceControl::new(&transport);
+    assert!(voice.call(&[Uuid::from_u128(1); 9]));
+    assert!(voice.call_chat("65f0c0ffee0000000000abcd"));
+    assert!(voice.invite(Uuid::from_u128(7), &[Uuid::from_u128(2)]));
+    assert!(voice.join_call(Uuid::from_u128(7)));
+    assert!(voice.set_status(false, true));
+    assert_eq!(transport.0.lock().unwrap().len(), 5);
+}
+
+#[test]
+fn decodes_the_call_state_snapshot() {
+    let (group, caller, ringing) = (Uuid::from_u128(7), Uuid::from_u128(1), Uuid::from_u128(3));
+    let body = frame("nrc:call_state", |o| {
+        uuid_bytes(o, group);
+        uuid_bytes(o, caller);
+        o.extend(1_700_000_000_000i64.to_be_bytes());
+        varint(o, 1);
+        uuid_bytes(o, caller);
+        o.extend([1, 0]);
+        varint(o, 1);
+        uuid_bytes(o, ringing);
+        o.extend(12_000i32.to_be_bytes());
+    });
+    assert_eq!(
+        ServerControl::decode(&body).unwrap(),
+        Some(ServerControl::CallState(CallSnapshot {
+            group,
+            caller,
+            started_at: 1_700_000_000_000,
+            members: vec![CallMember { player: caller, muted: true, deafened: false }],
+            ringing: vec![Ringing { player: ringing, ms_left: 12_000 }],
+        }))
     );
 }
 
 #[test]
-fn invalid_names_are_not_sent() {
-    let transport = Recorder::default();
-    let voice = VoiceControl::new(&transport);
-    assert!(!voice.join("no spaces"));
-    assert!(!voice.start_private_call(" leading"));
-    assert!(transport.0.lock().unwrap().is_empty());
+fn a_snapshot_with_too_many_members_is_rejected() {
+    let body = frame("nrc:call_state", |o| {
+        uuid_bytes(o, Uuid::from_u128(7));
+        uuid_bytes(o, Uuid::from_u128(1));
+        o.extend(0i64.to_be_bytes());
+        varint(o, 11);
+    });
+    assert!(ServerControl::decode(&body).is_err());
 }

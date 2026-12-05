@@ -21,11 +21,12 @@ import { useReportFlow } from "../../../moderation/useReportFlow";
 import { useActionMenu, type ActionMenuItem } from "../../../ui/useActionMenu";
 import { useFriendActions } from "../useFriendActions";
 import { sameUuid } from "../../../../lib/uuid";
+import { CallStrip } from "../../../voice/CallStrip";
 
 const NEAR_BOTTOM_PX = 120;
 const SKELETON_DELAY_MS = 300;
 
-export function ChatView({ friend }: { friend: FriendsFriendUser }) {
+export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUser; withRail?: boolean }) {
   const { t } = useTranslation();
   const currentUserUuid = useFriendsStore((s) => s.currentUser?.uuid);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -153,6 +154,7 @@ export function ChatView({ friend }: { friend: FriendsFriendUser }) {
   const conversation = (
     <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <ChatHeader friend={friend} onOpenProfile={openProfile} />
+      {!withRail && <CallStrip peer={friend.uuid} />}
 
       <div className={cn("flex min-h-0 flex-1 flex-col", isMobile && "keyboard-lift")}>
         <div ref={scrollRef} className="fw-scroll flex min-h-0 flex-1 flex-col">

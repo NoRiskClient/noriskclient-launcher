@@ -393,6 +393,47 @@ pub struct LauncherConfig {
     pub log_level: LogLevel,
     #[serde(default)]
     pub streamer_mode: StreamerMode,
+    #[serde(default)]
+    pub voice: VoiceConfig,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct VoiceConfig {
+    #[serde(default)]
+    pub input_device: Option<String>,
+    #[serde(default)]
+    pub output_device: Option<String>,
+    #[serde(default, flatten)]
+    pub tuning: VoiceTuning,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(default)]
+pub struct VoiceTuning {
+    pub input_volume: u16,
+    pub output_volume: u16,
+    pub noise_suppression: bool,
+    pub threshold_db: i16,
+}
+
+impl VoiceTuning {
+    pub const MAX_VOLUME: u16 = 200;
+    pub const MIN_THRESHOLD_DB: i16 = -60;
+
+    pub fn clamped(self) -> Self {
+        Self {
+            input_volume: self.input_volume.min(Self::MAX_VOLUME),
+            output_volume: self.output_volume.min(Self::MAX_VOLUME),
+            threshold_db: self.threshold_db.clamp(Self::MIN_THRESHOLD_DB, 0),
+            ..self
+        }
+    }
+}
+
+impl Default for VoiceTuning {
+    fn default() -> Self {
+        Self { input_volume: 100, output_volume: 100, noise_suppression: true, threshold_db: norisk_voice::audio::DEFAULT_THRESHOLD_DB as i16 }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -537,6 +578,7 @@ impl Default for LauncherConfig {
             clips: ClipConfig::default(),
             log_level: LogLevel::default(),
             streamer_mode: StreamerMode::default(),
+            voice: VoiceConfig::default(),
         }
     }
 }
@@ -930,6 +972,7 @@ impl ConfigManager {
                     },
                     log_level: new_config.log_level,
                     streamer_mode: new_config.streamer_mode,
+                    voice: new_config.voice.clone(),
                 };
 
                 true

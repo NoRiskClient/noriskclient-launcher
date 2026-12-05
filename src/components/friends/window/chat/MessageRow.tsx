@@ -7,6 +7,8 @@ import { PlayerAvatar } from "../PlayerAvatar";
 import { formatClock, formatDayLabel } from "../time";
 import { isMobile } from "../../../../lib/platform";
 import { useLongPress } from "../../../../hooks/useLongPress";
+import { isCallCard } from "../../../../lib/voice-call";
+import { CallCardLine } from "../../../voice/CallCardLine";
 
 export function ConversationStart({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
@@ -48,13 +50,24 @@ export const MessageRow = memo(function MessageRow({
   const menu = !deleted && onMenu ? (event?: MouseEvent) => onMenu(message, event) : undefined;
   const longPress = useLongPress(isMobile && menu ? () => menu() : undefined);
 
+  const dayDivider = newDay && ts > 0 && (
+    <div className="fw-divider" role="separator">
+      <span className="fw-label">{formatDayLabel(ts, t)}</span>
+    </div>
+  );
+
+  if (isCallCard(message.card)) {
+    return (
+      <>
+        {dayDivider}
+        <CallCardLine card={message.card} chatId={message.chatId} caller={message.senderId} ts={ts} />
+      </>
+    );
+  }
+
   return (
     <>
-      {newDay && ts > 0 && (
-        <div className="fw-divider" role="separator">
-          <span className="fw-label">{formatDayLabel(ts, t)}</span>
-        </div>
-      )}
+      {dayDivider}
       <div className={`group ${first ? "fw-bubble-row fw-bubble-row-first" : "fw-bubble-row"}`} data-own={own}>
         {!own && (
           <span className="fw-bubble-avatar" aria-hidden={!last}>

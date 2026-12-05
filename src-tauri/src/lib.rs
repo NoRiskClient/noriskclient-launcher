@@ -40,6 +40,10 @@ pub mod live;
 #[cfg(not(feature = "test-api"))]
 mod live;
 #[cfg(feature = "test-api")]
+pub mod voice;
+#[cfg(not(feature = "test-api"))]
+mod voice;
+#[cfg(feature = "test-api")]
 pub mod integrations;
 #[cfg(not(feature = "test-api"))]
 mod integrations;
@@ -272,6 +276,9 @@ pub fn run() {
             }
             if matches!(event, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {
                 ads::host_closing(window.app_handle(), window.label());
+            }
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                utils::friends_window::destroyed(window.app_handle(), window.label());
             }
         })
         .plugin(tauri_plugin_deep_link::init())
@@ -1027,6 +1034,38 @@ pub fn run() {
             edit_chat_message,
             delete_chat_message,
             commands::live_commands::send_typing_indicator,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_call,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_call_chat,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_join,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_invite,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_decline,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_hang_up,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_take_over,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_set_muted,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_set_deafened,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_state,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_devices,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_set_devices,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_tuning,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_set_tuning,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_start_mic_test,
+            #[cfg(desktop)]
+            commands::voice_commands::voice_stop_mic_test,
             add_message_reaction,
             remove_message_reaction,
             #[cfg(desktop)]
@@ -1140,6 +1179,7 @@ pub fn run() {
                 #[cfg(desktop)]
                 if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
                     ads::shut_down(app_handle);
+                    voice::service::shut_down();
                 }
                 if matches!(event, tauri::RunEvent::Exit) {
                     utils::screen_time::report_before_exit();

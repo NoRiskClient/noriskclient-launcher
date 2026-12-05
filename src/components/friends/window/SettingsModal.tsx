@@ -10,9 +10,10 @@ import { translateApiError } from "../../../utils/nrc-error-translations";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { StatusOptions } from "./SelfBar";
 import { statusMeta } from "./status";
+import { VoiceSettings } from "../../voice/VoiceSettings";
 
 type PrivacyKey = keyof FriendsUser["privacy"];
-type Tab = "status" | "privacy";
+type Tab = "status" | "privacy" | "voice";
 
 const PRIVACY: { key: PrivacyKey; labelKey: string; descKey: string }[] = [
   { key: "showServer", labelKey: "friends.settings.show_server", descKey: "friends.settings.show_server_long" },
@@ -30,6 +31,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const tabs = [
     { id: "status", label: t("friends.settings.status"), icon: "solar:user-circle-bold" },
     { id: "privacy", label: t("friends.settings.privacy"), icon: "solar:shield-user-bold" },
+    { id: "voice", label: t("voice.settings.title"), icon: "solar:microphone-bold" },
   ];
 
   const toggle = async (key: PrivacyKey) => {
@@ -89,6 +91,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 ))}
               </SettingsSection>
             )}
+            {id === "voice" && <VoiceSettings />}
           </>
         )
       }

@@ -4136,6 +4136,7 @@ dependencies = [
  "norisk-capture",
  "norisk-ipc",
  "norisk-logging",
+ "norisk-voice",
  "noriskclient-launcher-v3",
  "objc2 0.6.5",
  "once_cell",

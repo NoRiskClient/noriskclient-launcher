@@ -13,6 +13,8 @@ import { BackgroundEffect } from "../../effects/BackgroundEffect";
 import { useBackgroundEffectStore } from "../../../store/background-effect-store";
 import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
+import { IncomingCallPopup } from "../../voice/IncomingCallPopup";
+import { useVoiceStore } from "../../../store/voice-store";
 import "./friends-window.css";
 
 const SYNCED_STORES = [useThemeStore, useBackgroundEffectStore, useQualitySettingsStore];
@@ -42,6 +44,8 @@ export function FriendsWindow() {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  useEffect(() => useVoiceStore.getState().init({ announcing: !POPOUT_CHAT_UUID }), []);
 
   useEffect(() => {
     const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -75,6 +79,7 @@ export function FriendsWindow() {
           <BackgroundEffect />
         </div>
       )}
+      {!POPOUT_CHAT_UUID && <IncomingCallPopup />}
       <FriendsTitlebar onRefresh={() => void refreshAll({ manual: true })} refreshing={refreshing} />
 
       {POPOUT_CHAT_UUID && unavailableReason ? (

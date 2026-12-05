@@ -295,6 +295,26 @@ pub struct ChatMessage {
     pub reactions: Vec<ChatMessageReaction>,
     #[serde(default)]
     pub timestamp: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<ChatCard>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ChatCard {
+    #[serde(rename_all = "camelCase")]
+    Call {
+        call_id: String,
+        started_at: i64,
+        #[serde(default)]
+        ended_at: Option<i64>,
+        #[serde(default)]
+        participants: Vec<Uuid>,
+        #[serde(default)]
+        missed: Vec<Uuid>,
+    },
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

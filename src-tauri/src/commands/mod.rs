@@ -61,6 +61,8 @@ pub mod support_profile_command;
 pub mod sync_pack_command;
 pub mod twitch_command;
 pub mod vanilla_cape_command;
+#[cfg(desktop)]
+pub mod voice_commands;
 pub mod analytics_command;
 pub mod font_command;
 #[cfg(desktop)]

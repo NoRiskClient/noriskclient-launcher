@@ -12,6 +12,9 @@ import { PlayerAvatar } from "./PlayerAvatar";
 import { useFriendActions } from "./useFriendActions";
 import { CountBadge } from "./CountBadge";
 import { SelfBar } from "./SelfBar";
+import { VoicePanel } from "../../voice/VoicePanel";
+import { CallIndicator } from "../../voice/CallIndicator";
+import { isCallCard } from "../../../lib/voice-call";
 import { isOnlineState, statusMeta } from "./status";
 import { formatListStamp } from "./time";
 import { buildPeopleSections, type PeopleSection, type SectionKey } from "./people-sections";
@@ -63,6 +66,7 @@ export const FriendsListPane = forwardRef<HTMLInputElement, FriendsListPaneProps
         {scroller && <PeopleList query={query} scroller={scroller} />}
       </div>
 
+      <VoicePanel />
       <SelfBar />
     </aside>
   );
@@ -267,6 +271,7 @@ const FriendRow = memo(function FriendRow({
             : t(statusMeta(friend.state).labelKey)}
         </span>
       </span>
+      <CallIndicator friendUuid={friend.uuid} />
       <CountBadge count={unread} />
     </button>
   );
@@ -308,8 +313,15 @@ const ChatRow = memo(function ChatRow({
         <span className="flex items-center gap-2">
           <span className={`fw-meta block min-w-0 flex-1 truncate ${unread > 0 ? "fw-muted" : "fw-faint"}`}>
             {own && <span className="fw-faint">{t("chat.you_prefix")} </span>}
-            {latest?.deletedAt ? <span className="italic">{t("chat.message_deleted")}</span> : latest?.content}
+            {latest?.deletedAt ? (
+              <span className="italic">{t("chat.message_deleted")}</span>
+            ) : isCallCard(latest?.card) ? (
+              t("voice.card.preview")
+            ) : (
+              latest?.content
+            )}
           </span>
+          <CallIndicator friendUuid={friend.uuid} />
           <CountBadge count={unread} />
         </span>
       </span>
