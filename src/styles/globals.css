@@ -806,3 +806,15 @@ html.no-backdrop-blur .glass-scrim {
   from { transform: translate3d(0, 0, 0); opacity: 1; }
   to { transform: translate3d(0, -130%, 0); opacity: 0; }
 }
+
+.launch-split > button:first-of-type {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.launch-split > button:nth-of-type(2) {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  border-left-width: 1px !important;
+  border-left-color: rgba(255, 255, 255, 0.12) !important;
+  margin-left: -1px;
+}

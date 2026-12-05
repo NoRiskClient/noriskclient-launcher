@@ -175,7 +175,7 @@ export function MainLaunchButton({
       style={{ maxWidth }}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center relative">
+        <div className="launch-split flex items-center relative">
           <Button
             onClick={handleLaunch}
             disabled={
@@ -185,7 +185,7 @@ export function MainLaunchButton({
             size="xl"
             icon={undefined}
             variant={getButtonVariant()}
-            className={cn("flex-1 rounded-r-none", mainButtonWidth)}
+            className={cn("flex-1", mainButtonWidth)}
             heightClassName={mainButtonHeight}
           >
             {renderLaunchButtonContent()}
@@ -195,7 +195,7 @@ export function MainLaunchButton({
             onClick={handleOpenModal}
             disabled={isButtonLaunching || !versions || versions.length === 0}
             size="xl"
-            className={cn("rounded-l-none border-l-0", mainButtonHeight)}
+            className={mainButtonHeight}
             icon={
               <Icon icon="solar:alt-arrow-down-bold" width="24" height="24" />
             }
