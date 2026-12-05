@@ -68,15 +68,17 @@ export function useAddMinecraftAccount() {
           />
         );
       }
-      await addAccount();
+      const added = await addAccount();
       if (useBrowserLogin) {
         hideModal(BROWSER_LOGIN_MODAL_ID);
       }
+      return added;
     } catch (err) {
       console.error("Error adding account:", err);
       if (useBrowserLogin) {
         hideModal(BROWSER_LOGIN_MODAL_ID);
       }
+      return false;
     }
   }, [useBrowserLogin, showModal, hideModal, addAccount, t]);
 

@@ -2243,6 +2243,19 @@ pub fn keep_cached_credentials_reason(err: &AppError) -> Option<&'static str> {
     }
 }
 
+pub fn credentials_unavailable_error(err: &AppError) -> AppError {
+    let service_unreachable = keep_cached_credentials_reason(err).is_some()
+        || matches!(
+            err,
+            AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::Request { .. })
+        );
+    if service_unreachable {
+        AppError::AuthServiceUnavailable
+    } else {
+        AppError::NoCredentialsError
+    }
+}
+
 pub fn is_offline_error(err: &AppError) -> bool {
     matches!(
         err,

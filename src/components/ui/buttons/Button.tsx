@@ -20,6 +20,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   shadowDepth?: "default" | "short" | "none";
   widthClassName?: string;
   heightClassName?: string;
+  contentClassName?: string;
   label?: string;
   description?: string;
 }
@@ -38,6 +39,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       onClick,
       widthClassName,
       heightClassName,
+      contentClassName,
       label,
       description,
       ...props
@@ -242,7 +244,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             transform: isHovered && !disabled ? "scale(1.05)" : "scale(1)",
           }}>{icon}</span>
         )}
-        <span className="transition-transform duration-200" style={{
+        <span className={cn("transition-transform duration-200", contentClassName)} style={{
           transform: isHovered && !disabled ? "scale(1.05)" : "scale(1)",
         }}>
           {children}

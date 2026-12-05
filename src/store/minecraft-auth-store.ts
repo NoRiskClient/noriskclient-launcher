@@ -24,7 +24,7 @@ interface MinecraftAuthState {
   error: string | null;
 
   initializeAccounts: () => Promise<void>;
-  addAccount: () => Promise<void>;
+  addAccount: () => Promise<boolean>;
   removeAccount: (accountId: string) => Promise<void>;
   setActiveAccount: (accountId: string) => Promise<void>;
   moveAccount: (accountId: string, toIndex: number) => Promise<void>;
@@ -90,7 +90,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
 
     if (isMobile) {
       await MinecraftAuthService.beginLogin().catch((err) => set({ isLoading: false, error: String(err) }));
-      return;
+      return false;
     }
 
     // Check if browser-based login is enabled
@@ -165,6 +165,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
         error: null,
       });
+      return true;
     } catch (error) {
       const errorMessage =
         parseErrorMessage(error);
@@ -188,6 +189,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         console.log("Account add cancelled by user.");
         set({ isLoading: false, error: null });
       }
+      return false;
     }
   },
 
