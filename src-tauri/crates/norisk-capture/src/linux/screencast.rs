@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context, Result};
 use ashpd::desktop::screencast::{CursorMode, Screencast, SourceType};
@@ -143,8 +143,34 @@ async fn stopped(stop: &AtomicBool) {
 }
 
 fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest>>, stop: &AtomicBool) -> Result<()> {
-    let runtime = runtime()?;
     let token_key = format!("{}:{key}", kind.prefix());
+    let mut attempts = 0;
+    loop {
+        let started = Instant::now();
+        let outcome = share(kind, &token_key, width, height, latest, stop);
+        let Err(error) = outcome else { return Ok(()) };
+        if started.elapsed() > Duration::from_secs(60) {
+            attempts = 0;
+        }
+        let remembered = load_tokens().contains_key(&token_key);
+        if stop.load(Ordering::Relaxed) || error.is::<NotShared>() || !remembered || attempts >= 3 {
+            return Err(error);
+        }
+        attempts += 1;
+        log::warn!("The shared {} ended ({error:#}), so it is asked for again", kind.prefix());
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+fn share(
+    kind: Kind,
+    token_key: &str,
+    width: u32,
+    height: u32,
+    latest: &Arc<Mutex<Latest>>,
+    stop: &AtomicBool,
+) -> Result<()> {
+    let runtime = runtime()?;
     let (proxy, session) = runtime.block_on(async {
         if let Ok(app) = norisk_ipc::LINUX_APP_ID.parse::<ashpd::AppID>() {
             if let Err(error) = ashpd::register_host_app(app).await {
@@ -162,7 +188,7 @@ fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest
                 Ok(modes) if modes.contains(CursorMode::Embedded) => CursorMode::Embedded,
                 _ => CursorMode::Hidden,
             };
-            let token = load_tokens().remove(&token_key);
+            let token = load_tokens().remove(token_key);
             log::info!(
                 "Asking the desktop to share a {} ({})",
                 kind.prefix(),
@@ -184,11 +210,11 @@ fn run(kind: Kind, key: &str, width: u32, height: u32, latest: &Arc<Mutex<Latest
                 stream.size()
             );
             if stream.source_type() == Some(SourceType::Virtual) {
-                forget_token(&token_key);
+                forget_token(token_key);
                 return Err(anyhow!("the desktop shared a new virtual screen, which shows nothing, so pick a real screen instead"));
             }
             if let Some(token) = response.restore_token() {
-                save_token(&token_key, token);
+                save_token(token_key, token);
             }
             let fd = proxy.open_pipe_wire_remote(&session).await?;
             log::info!("Sharing PipeWire node {} at {:?}", stream.pipe_wire_node_id(), stream.size());
