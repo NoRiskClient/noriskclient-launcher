@@ -7,7 +7,6 @@ use futures::stream::{iter, StreamExt};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const LIBRARIES_DIR: &str = "libraries";
 const DEFAULT_CONCURRENT_DOWNLOADS: usize = 12;
 
 pub struct MinecraftLibrariesDownloadService {
@@ -19,7 +18,7 @@ pub struct MinecraftLibrariesDownloadService {
 
 impl MinecraftLibrariesDownloadService {
     pub fn new() -> Self {
-        let base_path = LAUNCHER_DIRECTORY.meta_dir().join(LIBRARIES_DIR);
+        let base_path = LAUNCHER_DIRECTORY.libraries_dir();
         Self {
             base_path,
             concurrent_downloads: DEFAULT_CONCURRENT_DOWNLOADS,

@@ -109,7 +109,7 @@ export function ModDetailGallery({ images }: ModDetailGalleryProps) {
               {/* Featured Badge */}
               {image.featured && (
                 <div className="absolute top-2 left-2 bg-yellow-500/90 text-black text-xs font-minecraft px-2 py-0.5 rounded">
-                  {t("applixir.shop.featured")}
+                  {t("mod_detail.featured")}
                 </div>
               )}
 

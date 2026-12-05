@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withAlpha } from "../../lib/color";
 import { gsap } from "gsap";
 import { Icon } from "@iconify/react";
 import { cn } from "../../lib/utils";
@@ -130,7 +131,7 @@ export function VerticalNavbar({
           className,
         )}
         style={{
-          backgroundColor: `rgba(${parseInt(accentColor.value.slice(1, 3), 16)}, ${parseInt(accentColor.value.slice(3, 5), 16)}, ${parseInt(accentColor.value.slice(5, 7), 16)}, 0.4)`,
+          backgroundColor: withAlpha(accentColor.value, 0.4),
           borderRight: `2px solid ${accentColor.value}60`,
           borderLeft: `2px solid ${accentColor.value}60`,
           boxShadow: `0 0 10px ${accentColor.value}30 inset`,

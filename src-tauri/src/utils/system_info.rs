@@ -120,8 +120,13 @@ pub fn total_ram_mb() -> u64 {
     static RAM_MB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 
     *RAM_MB.get_or_init(|| {
-        let mut sys = sysinfo::System::new();
-        sys.refresh_memory();
-        sys.total_memory() / (1024 * 1024)
+        #[cfg(desktop)]
+        {
+            let mut sys = sysinfo::System::new();
+            sys.refresh_memory();
+            sys.total_memory() / (1024 * 1024)
+        }
+        #[cfg(mobile)]
+        0
     })
 }

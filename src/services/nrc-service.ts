@@ -1,30 +1,17 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { BlogPost } from '../types/wordPress';
+import type { LauncherNewsPage } from '../types/launcherNews';
 import type { LauncherUpdate, UpdateInfo } from '../types/updater';
 import type { Profile } from '../types/profile';
 import type { AdventCalendarDay } from '../types/advent';
 import type { UserNotification } from '../types/notification';
-import type {
-  AfkPointsBalance,
-  AfkShopCatalogResponse,
-  AfkShopPurchaseResponse,
-  DailyClaimResult,
-  DailyClaimState,
-} from '../types/afkpoints';
+import type { LauncherTheme } from '../types/launcherTheme';
 import { useProfileStore } from '../store/profile-store';
-import { getBlockedModsConfig, getPackRolloutConfig, getPackFallbackConfig } from './flagsmith-service';
+import { getBlockedModsConfig, getPackRolloutConfig, getPackFallbackConfig } from './feature-flags-service';
 import { refreshPermissions } from './permission-service';
 import { logInfo, logError } from '../utils/logging-utils';
 
-/**
- * Fetches the latest news and changelog posts from the backend.
- *
- * @returns A promise that resolves to an array of BlogPost objects.
- * @throws If the backend command fails.
- */
-export const fetchNewsAndChangelogs = (): Promise<BlogPost[]> => {
-  // Directly invoke and return the promise. Errors will propagate to the caller.
-  return invoke('get_news_and_changelogs_command');
+export const fetchLauncherNews = (page: number, limit: number): Promise<LauncherNewsPage> => {
+  return invoke('get_launcher_news_command', { page, limit });
 };
 
 /**
@@ -70,7 +57,6 @@ export const refreshNrcDataOnMount = async (): Promise<void> => {
   //console.log("[TEST] 5-second delay finished.");
 
   try {
-    // Fire and forget: Load blocked mods config from Flagsmith
     getBlockedModsConfig()
       .then((config) => {
         logInfo(`Blocked mods config loaded: ${JSON.stringify(config)}`);
@@ -79,7 +65,6 @@ export const refreshNrcDataOnMount = async (): Promise<void> => {
         logError(`Failed to load blocked mods config: ${error}`);
       });
 
-    // Fire and forget: Load pack rollout aliases from Flagsmith
     getPackRolloutConfig()
       .then((config) => {
         logInfo(`Pack rollout config loaded: ${JSON.stringify(config)}`);
@@ -88,7 +73,6 @@ export const refreshNrcDataOnMount = async (): Promise<void> => {
         logError(`Failed to load pack rollout config: ${error}`);
       });
 
-    // Fire and forget: Load pack fallback id from Flagsmith
     getPackFallbackConfig()
       .then((config) => {
         logInfo(`Pack fallback config loaded: ${JSON.stringify(config)}`);
@@ -135,37 +119,6 @@ export const refreshNrcDataOnMount = async (): Promise<void> => {
   }
   // Kein expliziter finally-Block hier nötig, um loading auf false zu setzen,
   // da dies entweder durch fetchProfiles() oder den catch-Block oben abgedeckt wird.
-};
-
-export const showApplixirAd = (resetConsent = false): Promise<void> => {
-  return invoke('applixir_show_ad', { resetConsent });
-};
-
-export const mintApplixirSession = (): Promise<string | null> => {
-  return invoke('applixir_mint_session');
-};
-
-export const getAfkPointsBalance = (): Promise<AfkPointsBalance | null> => {
-  return invoke('get_afkpoints_balance');
-};
-
-export const getAfkDailyState = (): Promise<DailyClaimState | null> => {
-  return invoke('afk_daily_state');
-};
-
-export const claimAfkDaily = (): Promise<DailyClaimResult> => {
-  return invoke('afk_daily_claim');
-};
-
-export const getAfkShopCatalog = (): Promise<AfkShopCatalogResponse | null> => {
-  return invoke('afk_shop_catalog');
-};
-
-export const purchaseAfkShopItem = (
-  itemId: string,
-  purchaseId: string,
-): Promise<AfkShopPurchaseResponse> => {
-  return invoke('afk_shop_purchase', { itemId, purchaseId });
 };
 
 /**
@@ -294,6 +247,10 @@ export const getAdventCalendar = (): Promise<AdventCalendarDay[]> => {
  */
 export const claimAdventCalendarDay = (tag: number): Promise<AdventCalendarDay> => {
   return invoke('claim_advent_calendar_day_command', { tag });
+};
+
+export const getOwnedThemes = (): Promise<LauncherTheme[]> => {
+  return invoke('get_owned_themes_command');
 };
 
 /**

@@ -1,35 +1,19 @@
 import { create } from "zustand";
+import { isMobile } from "../lib/platform";
 import { MinecraftAuthService } from "../services/minecraft-auth-service";
 import type { MinecraftAccount } from "../types/minecraft";
-import flagsmith from 'flagsmith';
 import { toast } from "react-hot-toast";
 import { getLauncherConfig } from "../services/launcher-config-service";
 import { refreshPermissions } from "../services/permission-service";
+import { useLauncherThemeStore } from "./launcher-theme-store";
 import i18n from '../i18n/i18n';
 import { parseErrorMessage } from "../utils/error-utils";
 
-const setMojangTraits = (account: MinecraftAccount | null) => {
-  const uuid = account?.id ?? null;
-  const username = account?.username ?? null;
-  Promise.all([
-    flagsmith.setTrait('mojang_uuid', uuid),
-    flagsmith.setTrait('mojang_username', username),
-  ])
-    .then(() => {
-      if (uuid) {
-        console.log(`[AuthStore] Flagsmith mojang traits set for ${uuid}`);
-      } else {
-        console.log("[AuthStore] Flagsmith mojang traits cleared (no active account).");
-      }
-    })
-    .catch((error) => {
-      console.error("[AuthStore] Error updating Flagsmith mojang traits:", error);
-    });
-
-  // Re-fetch permissions whenever the active account changes (token & uuid differ).
+const refreshAccountData = () => {
   refreshPermissions().catch((error) => {
     console.error("[AuthStore] Error refreshing permissions:", error);
   });
+  useLauncherThemeStore.getState().refreshOwnedThemes();
 };
 
 interface MinecraftAuthState {
@@ -40,9 +24,10 @@ interface MinecraftAuthState {
   error: string | null;
 
   initializeAccounts: () => Promise<void>;
-  addAccount: () => Promise<void>;
+  addAccount: () => Promise<boolean>;
   removeAccount: (accountId: string) => Promise<void>;
   setActiveAccount: (accountId: string) => Promise<void>;
+  moveAccount: (accountId: string, toIndex: number) => Promise<void>;
 }
 
 export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
@@ -88,7 +73,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         activeAccount,
         isLoading: false,
       });
-      setMojangTraits(activeAccount);
+      refreshAccountData();
     } catch (error) {
       console.error("Failed to initialize accounts:", error);
       set({
@@ -96,12 +81,17 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
         accountsLoaded: true,
       });
-      setMojangTraits(null);
+      refreshAccountData();
     }
   },
 
   addAccount: async () => {
     set({ isLoading: true, error: null });
+
+    if (isMobile) {
+      await MinecraftAuthService.beginLogin().catch((err) => set({ isLoading: false, error: String(err) }));
+      return false;
+    }
 
     // Check if browser-based login is enabled
     const [config, isFlatpak] = await Promise.all([
@@ -122,7 +112,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       const accounts = await MinecraftAuthService.getAccounts();
       const activeAccount = await MinecraftAuthService.getActiveAccount();
 
-      setMojangTraits(activeAccount);
+      refreshAccountData();
 
       // Return a payload with all data needed for the success toast and the final state update
       return { newAccount, accounts, activeAccount };
@@ -175,6 +165,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
         error: null,
       });
+      return true;
     } catch (error) {
       const errorMessage =
         parseErrorMessage(error);
@@ -198,6 +189,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         console.log("Account add cancelled by user.");
         set({ isLoading: false, error: null });
       }
+      return false;
     }
   },
 
@@ -222,7 +214,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
       });
       if (wasActive) {
-        setMojangTraits(activeAccount);
+        refreshAccountData();
       }
     } catch (error) {
       console.error("Failed to remove account:", error);
@@ -253,7 +245,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         activeAccount,
         isLoading: false,
       });
-      setMojangTraits(activeAccount);
+      refreshAccountData();
     } catch (error) {
       console.error("Failed to set active account:", error);
       const errorMsg = error instanceof Error ? error.message : String((error as any).message ?? error);
@@ -274,7 +266,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
             isLoading: false,
             error: null,
           });
-          setMojangTraits(activeAccount);
+          refreshAccountData();
         } catch (removeErr) {
           console.error("Failed to remove expired account:", removeErr);
           set({ accounts: previousAccounts, activeAccount: previousAccount, isLoading: false });
@@ -296,6 +288,27 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         });
         toast.error(i18n.t('auth.errors.switch_failed', { error: errorMsg }), { duration: 3000 });
       }
+    }
+  },
+
+  moveAccount: async (accountId: string, toIndex: number) => {
+    const previousAccounts = get().accounts;
+    const from = previousAccounts.findIndex((account) => account.id === accountId);
+    if (from < 0 || toIndex < 0 || toIndex >= previousAccounts.length || from === toIndex) return;
+
+    const accounts = [...previousAccounts];
+    const [moved] = accounts.splice(from, 1);
+    accounts.splice(toIndex, 0, moved);
+    set({ accounts });
+
+    try {
+      await MinecraftAuthService.moveAccount(accountId, toIndex);
+    } catch (error) {
+      console.error("Failed to move account:", error);
+      set({
+        accounts: previousAccounts,
+        error: i18n.t('auth.errors.move_account', { error: parseErrorMessage(error) }),
+      });
     }
   },
 }));

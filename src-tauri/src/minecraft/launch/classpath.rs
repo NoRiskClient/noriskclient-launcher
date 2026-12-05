@@ -265,7 +265,7 @@ fn coordinate_key(group: &str, artifact: &str, classifier: Option<&str>) -> Stri
 /// This replaces the old "split the file name at the last dash" guess, which could not tell a
 /// classifier from a version.
 fn coordinate_from_maven_path(path: &Path) -> Option<(String, String)> {
-    let libraries_root = LAUNCHER_DIRECTORY.meta_dir().join("libraries");
+    let libraries_root = LAUNCHER_DIRECTORY.libraries_dir();
     let relative = path.strip_prefix(&libraries_root).ok()?;
 
     let components: Vec<&str> = relative

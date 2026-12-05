@@ -639,7 +639,7 @@ export function LogViewerCore({
         ref={logContainerRef}
         tabIndex={0}
         role="region"
-        aria-label={t("logs.viewer_region", { defaultValue: "Log output" })}
+        aria-label={t("logs.viewer_region")}
         onMouseDown={() => logContainerRef.current?.focus({ preventScroll: true })}
         onWheel={markUserScroll}
         onTouchMove={markUserScroll}

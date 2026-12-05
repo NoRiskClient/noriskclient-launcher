@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Icon } from "@iconify/react";
 import { useThemeStore } from "../../store/useThemeStore";
-import { handleIconImgLoad } from "../profiles/IconPicker";
+import { handleIconImgLoad } from "../../lib/texture-image";
 import { BLOCK_ICONS } from "../../data/block-icons";
 
 function fallbackBlockUrl(packId: string): string {

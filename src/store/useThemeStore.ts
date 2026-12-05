@@ -144,7 +144,7 @@ export const ACCENT_COLORS: Record<string, AccentColor> = {
   },
 };
 
-const calculateColorVariants = (baseColor: string): Partial<AccentColor> => {
+export const calculateColorVariants = (baseColor: string): Partial<AccentColor> => {
   const hexToRgb = (hex: string) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     return result
@@ -241,8 +241,6 @@ interface ThemeState {
   modSource: ModPlatform;
   setModSource: (source: ModPlatform) => void;
   // News section width
-  newsSectionWidth: number;
-  setNewsSectionWidth: (width: number) => void;
   // Featured HugoSMP card on Play tab
   featureMode: boolean;
   setFeatureMode: (enabled: boolean) => void;
@@ -262,6 +260,8 @@ interface ThemeState {
   incrementLaunchCount: () => void;
   shouldShowAnalyticsBanner: () => boolean;
 }
+
+const THEME_STORAGE_KEY = "norisk-theme-storage";
 
 export const useThemeStore = create<ThemeState>()(
   persist(
@@ -284,7 +284,6 @@ export const useThemeStore = create<ThemeState>()(
       // Mod source selection - defaults
       modSource: ModPlatform.Modrinth,
       // News section width - defaults
-      newsSectionWidth: 375,
       // Featured HugoSMP card - defaults
       featureMode: false,
       // Language - defaults
@@ -458,9 +457,6 @@ export const useThemeStore = create<ThemeState>()(
       },
 
       // News section width
-      setNewsSectionWidth: (width: number) => {
-        set({ newsSectionWidth: width });
-      },
 
       // Featured HugoSMP card
       setFeatureMode: (enabled: boolean) => {
@@ -507,7 +503,7 @@ export const useThemeStore = create<ThemeState>()(
         return true;
       },
     }),    {
-      name: "norisk-theme-storage",
+      name: THEME_STORAGE_KEY,
       onRehydrateStorage: () => (state) => {
         if (state) {
           state.applyAccentColorToDOM();

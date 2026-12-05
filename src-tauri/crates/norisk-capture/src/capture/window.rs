@@ -69,9 +69,11 @@ const FALLBACK_PATIENCE: Duration = Duration::from_secs(5);
 
 pub struct WindowSearch {
     pid: u32,
+    timeout: Duration,
     deadline: Instant,
     fallback: Option<(GameWindow, Instant)>,
     patient: bool,
+    minimized: bool,
 }
 
 fn runs_java(pid: u32) -> bool {
@@ -124,9 +126,11 @@ impl WindowSearch {
         }
         Self {
             pid,
+            timeout,
             deadline: Instant::now() + timeout,
             fallback: None,
             patient,
+            minimized: false,
         }
     }
 
@@ -160,6 +164,14 @@ impl WindowSearch {
             }
         }
 
+        if has_minimized_window(self.pid) {
+            if !self.minimized {
+                log::info!("Process {}'s window is minimized; waiting for it to come back", self.pid);
+                self.minimized = true;
+            }
+            self.deadline = Instant::now() + self.timeout;
+        }
+
         if Instant::now() >= self.deadline {
             return match self.fallback.take() {
                 Some((window, _)) => SearchStep::Found(window),
@@ -171,13 +183,29 @@ impl WindowSearch {
     }
 }
 
+fn has_minimized_window(pid: u32) -> bool {
+    top_level_windows()
+        .into_iter()
+        .any(|hwnd| is_shown_top_level(hwnd) && unsafe { IsIconic(hwnd).as_bool() } && pid_of(hwnd) == pid)
+}
+
 pub fn enumerate() -> Vec<GameWindow> {
+    top_level_windows().into_iter().filter_map(describe).collect()
+}
+
+fn top_level_windows() -> Vec<HWND> {
     let mut handles: Vec<HWND> = Vec::with_capacity(256);
     unsafe {
         let _ = EnumWindows(Some(collect), LPARAM(&mut handles as *mut _ as isize));
     }
+    handles
+}
 
-    handles.into_iter().filter_map(describe).collect()
+fn is_shown_top_level(hwnd: HWND) -> bool {
+    unsafe {
+        IsWindowVisible(hwnd).as_bool()
+            && GetWindow(hwnd, GW_OWNER).map_or(true, |owner| owner.0.is_null())
+    }
 }
 
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -188,16 +216,7 @@ unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
 fn describe(hwnd: HWND) -> Option<GameWindow> {
     unsafe {
-        if !IsWindowVisible(hwnd).as_bool() {
-            return None;
-        }
-        if IsIconic(hwnd).as_bool() {
-            return None;
-        }
-        if GetWindow(hwnd, GW_OWNER)
-            .map(|owner| !owner.0.is_null())
-            .unwrap_or(false)
-        {
+        if !is_shown_top_level(hwnd) || IsIconic(hwnd).as_bool() {
             return None;
         }
 

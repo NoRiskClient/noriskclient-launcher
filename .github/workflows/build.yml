@@ -23,7 +23,7 @@ jobs:
       - name: install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev
 
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -37,13 +37,54 @@ jobs:
         working-directory: ./src-tauri
         run: cargo test --workspace
 
+  # --- JOB 0a: decide whether the macOS icon catalog must be recompiled ---
+  # Keeps the scarce macos-26 job off branch pushes that did not touch the icon.
+  detect-icon-changes:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      icon_changed: ${{ steps.decide.outputs.icon_changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether the icon catalog must be recompiled
+        id: decide
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "push" ] || [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "icon_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BEFORE="${{ github.event.before }}"
+          ZERO="0000000000000000000000000000000000000000"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "$ZERO" ]; then
+            echo "icon_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- src-tauri/icons/NoRiskLauncher.icon src-tauri/icons/build-macos-icon.sh 2>/dev/null); then
+            if [ -n "$CHANGED" ]; then
+              echo "icon_changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "icon_changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "icon_changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # --- JOB 0b: compile the macOS 26 app icon ---
   # actool only understands Icon Composer .icon documents when it comes from
   # Xcode 26, which macos-latest does not carry yet. Compiling here keeps
   # NoRiskLauncher.icon as the single source of truth and keeps the rest of the
   # matrix on macos-latest.
   macos-icon:
-    needs: test
+    needs: [test, detect-icon-changes]
+    if: needs.detect-icon-changes.outputs.icon_changed == 'true'
     runs-on: macos-26
     permissions:
       contents: read
@@ -67,7 +108,14 @@ jobs:
 
   # --- JOB 1: Build & Rename ---
   build:
-    needs: [test, macos-icon]
+    needs: [test, detect-icon-changes, macos-icon]
+    # macos-icon is skipped when the catalog did not change; a skipped dependency
+    # would skip this job too, so run on an explicit result check instead.
+    if: >-
+      always() &&
+      needs.test.result == 'success' &&
+      needs.detect-icon-changes.result == 'success' &&
+      (needs.macos-icon.result == 'success' || needs.macos-icon.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -107,20 +155,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Replaces the committed placeholder with the catalog built from
-      # NoRiskLauncher.icon, so the shipped icon always matches the .icon source.
       - name: Fetch the compiled macOS icon catalog
-        if: matrix.platform == 'macos-latest'
+        if: matrix.platform == 'macos-latest' && needs.detect-icon-changes.outputs.icon_changed == 'true'
         uses: actions/download-artifact@v4
         with:
           name: macos-assets-car
           path: ./src-tauri
 
+      - name: Verify the macOS icon catalog carries the bolt
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          if ! grep -q 'norisk-bolt' src-tauri/Assets.car; then
+            echo "src-tauri/Assets.car does not carry the NoRisk bolt icon" >&2
+            exit 1
+          fi
+
       - name: install dependencies (ubuntu only)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm libasound2-dev
 
       - name: setup node
         uses: actions/setup-node@v4
@@ -246,6 +301,22 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
         run: yarn tauri bundle --verbose
 
+      - name: Prepare macOS notarization credentials
+        if: matrix.platform == 'macos-latest' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/apple_api_key.p8"
+          printf '%s' "$APPLE_API_KEY_P8_BASE64" | openssl base64 -d -A > "$KEY_PATH"
+          {
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            echo "APPLE_API_KEY=$APPLE_API_KEY_ID"
+            echo "APPLE_API_KEY_PATH=$KEY_PATH"
+          } >> "$GITHUB_ENV"
+
       # Tauri Action now handles build and sign
       - name: Build and Sign Tauri App
         if: ${{ !(matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')) }}
@@ -255,6 +326,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           RUSTFLAGS: ${{ matrix.platform == 'ubuntu-22.04' && '-C link-arg=-Wl,--no-as-needed -C link-arg=-layatana-appindicator3 -C link-arg=-Wl,--as-needed' || '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         with:
           # Revert to using packageManager and args
           args: --verbose ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }} # Füge --target hinzu, wenn es gesetzt ist

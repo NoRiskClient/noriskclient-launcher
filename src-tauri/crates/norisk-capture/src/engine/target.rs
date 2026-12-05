@@ -1,7 +1,7 @@
 use crate::capture::window;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Aim {
+pub enum Aim {
     Process(u32),
     Screen(String),
 }

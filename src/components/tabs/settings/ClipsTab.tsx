@@ -27,6 +27,8 @@ import { MacCapturePermissions } from "../../clips/MacCapturePermissions";
 import { GamePicker } from "../../clips/GamePicker";
 import { useClipsStore } from "../../../store/clips-store";
 import { useSettingsModalStore } from "../../../store/settings-modal-store";
+import { useStreamerMode } from "../../../store/streamer-mode-store";
+import { redactUserPath } from "../../../lib/streamer-mode";
 import {
   getCaptureStatus,
   getEncoderCapabilities,
@@ -100,6 +102,7 @@ export function ClipsTab() {
   const { tempConfig, setTempConfig, saving } = useSettingsConfig();
   const supported = supportsClips();
   const permissionsReady = useCapturePermissionsReady();
+  const streamerMode = useStreamerMode();
 
   const [status, setStatus] = useState<CaptureStatus | null>(null);
   const [capabilities, setCapabilities] = useState<EncoderCapability[] | null>(null);
@@ -732,6 +735,19 @@ export function ClipsTab() {
                     disabled={!clips.enabled || saving}
                   />
                 </SettingRow>
+
+                <SettingRow
+                  label={t("settings.clips.audio.microphone_mono")}
+                  description={t("settings.clips.audio.microphone_mono.description")}
+                  searchKeywords={kw("settings.clips.audio.microphone_mono", "mono", "stereo", "links", "left", "ohr", "ear")}
+                  disabled={!clips.enabled}
+                >
+                  <ToggleSwitch
+                    checked={clips.microphone_mono}
+                    onChange={(microphone_mono) => patch({ microphone_mono })}
+                    disabled={!clips.enabled || saving}
+                  />
+                </SettingRow>
               </>
             )}
           </>
@@ -749,7 +765,7 @@ export function ClipsTab() {
           label={t("settings.clips.storage.folder")}
           description={
             clips.output_dir
-              ? `${clips.output_dir} ${t("settings.clips.storage.change_hint")}`
+              ? `${redactUserPath(clips.output_dir, streamerMode)} ${t("settings.clips.storage.change_hint")}`
               : t("settings.clips.storage.default")
           }
           searchKeywords={kw("settings.clips.storage.folder", "ordner", "folder", "oeffnen", "open", "speicherort", "pfad", "path", "aendern", "change")}

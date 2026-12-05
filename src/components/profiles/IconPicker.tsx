@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { handleIconImgLoad } from "../../lib/texture-image";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
@@ -27,19 +28,6 @@ const GRID_STYLE: React.CSSProperties = {
   gridTemplateColumns: "repeat(auto-fill, minmax(72px, 1fr))",
   gap: "10px",
 };
-
-// Tunes how an icon image renders once its real dimensions are known:
-//  - tiny textures (<=64px) render crisp (pixelated) instead of blurry
-//  - animated MC textures are vertical sprite sheets (height > width) — anchor
-//    to the top so only the first animation frame shows instead of two halves
-export function handleIconImgLoad(e: React.SyntheticEvent<HTMLImageElement>) {
-  const img = e.currentTarget;
-  if (img.naturalWidth === 0) return;
-  // Assigned definitively (with defaults) so a reused <img> element resets
-  // correctly when its src changes from e.g. a block texture to a photo.
-  img.style.imageRendering = img.naturalWidth <= 64 ? "pixelated" : "auto";
-  img.style.objectPosition = img.naturalHeight > img.naturalWidth ? "top" : "center";
-}
 
 export function IconPicker({ selected, onSelect, onClose }: IconPickerProps) {
   const { t } = useTranslation();
@@ -116,37 +104,6 @@ export function IconPicker({ selected, onSelect, onClose }: IconPickerProps) {
       width="lg"
     >
       <div className="p-6 space-y-6">
-        {/* Blocks */}
-        <section className="space-y-3">
-          <h3 className="font-smallcaps text-base text-white">
-            {t("profiles.iconPicker.blocks")}
-          </h3>
-          <div style={GRID_STYLE}>
-            {BLOCK_ICONS.map((block) => {
-              const active = isSelected({ url: block.url });
-              return (
-                <button
-                  key={block.id}
-                  type="button"
-                  title={block.name}
-                  className={cn(tileClass(active), "bg-black/30 hover:scale-105")}
-                  style={activeStyle(active)}
-                  onClick={() => pick({ url: block.url })}
-                >
-                  <img
-                    src={block.url}
-                    alt={block.name}
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                    onLoad={handleIconImgLoad}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Custom */}
         <section className="space-y-3">
           <h3 className="font-smallcaps text-base text-white">
             {t("profiles.iconPicker.custom")}
@@ -233,6 +190,35 @@ export function IconPicker({ selected, onSelect, onClose }: IconPickerProps) {
                     <Icon icon="solar:trash-bin-trash-bold" className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="font-smallcaps text-base text-white">
+            {t("profiles.iconPicker.blocks")}
+          </h3>
+          <div style={GRID_STYLE}>
+            {BLOCK_ICONS.map((block) => {
+              const active = isSelected({ url: block.url });
+              return (
+                <button
+                  key={block.id}
+                  type="button"
+                  title={block.name}
+                  className={cn(tileClass(active), "bg-black/30 hover:scale-105")}
+                  style={activeStyle(active)}
+                  onClick={() => pick({ url: block.url })}
+                >
+                  <img
+                    src={block.url}
+                    alt={block.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                    onLoad={handleIconImgLoad}
+                  />
+                </button>
               );
             })}
           </div>

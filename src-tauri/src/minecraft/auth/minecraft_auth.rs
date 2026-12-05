@@ -13,6 +13,7 @@ use log::error;
 use log::info;
 use log::trace;
 use log::warn;
+#[cfg(desktop)]
 use machineid_rs::{Encryption, HWIDComponent, IdBuilder};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
@@ -169,12 +170,6 @@ pub enum MinecraftAuthenticationError {
         #[source]
         source: reqwest::Error,
     },
-    #[error("Error creating signed request buffer {step:?}: {source}")]
-    ConstructingSignedRequest {
-        step: MinecraftAuthStep,
-        #[source]
-        source: std::io::Error,
-    },
     #[error("Error reading XBOX Session ID header")]
     NoSessionId,
     #[error("Error reading user hash")]
@@ -328,6 +323,7 @@ impl MinecraftAuthStore {
 
         let data = serde_json::to_string_pretty(&store)?;
         write_atomic(&self.store_path, data).await?;
+        crate::feature_flags::check_in_background();
 
         debug!("[Storage] Save operation completed successfully");
         Ok(())
@@ -548,11 +544,6 @@ impl MinecraftAuthStore {
         });
     }
 
-    /// Completes the direct OAuth2 flow (for Flatpak/localhost redirect)
-    pub async fn login_finish_direct_oauth(&self, code: &str, flow: DirectOAuthFlow) -> Result<Credentials> {
-        self.login_finish_direct_oauth_with_events(code, flow, Uuid::new_v4()).await
-    }
-
     /// Completes the direct OAuth2 flow with event emission (for Flatpak/localhost redirect)
     pub async fn login_finish_direct_oauth_with_events(&self, code: &str, flow: DirectOAuthFlow, event_id: Uuid) -> Result<Credentials> {
         info!("[Direct OAuth Flow] Starting login_finish_direct_oauth");
@@ -753,6 +744,45 @@ impl MinecraftAuthStore {
         Ok(credentials)
     }
 
+    fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
+        let mut maybe_update = false;
+        // Choose token based on experimental mode
+        let token_ref = if experimental_mode {
+            &creds.norisk_credentials.experimental
+        } else {
+            &creds.norisk_credentials.production
+        };
+
+        if let Some(token) = token_ref {
+            let key = DecodingKey::from_secret(&[]);
+            let mut validation = Validation::new(Algorithm::HS256);
+            validation.insecure_disable_signature_validation();
+            match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
+                Ok(data) => {
+                    trace!(
+                        "[Token Refresh] Token expiration check - Expires at: {}",
+                        data.claims.exp
+                    );
+                    if data.claims.username != creds.username {
+                        info!(
+                            "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
+                            data.claims.username, creds.username
+                        );
+                        maybe_update = true;
+                    }
+                }
+                Err(error) => {
+                    maybe_update = true;
+                    info!("[Token Refresh] Error decoding token: {:?}", error);
+                }
+            };
+        } else {
+            debug!("[Token Refresh] No token found for the selected mode");
+            maybe_update = true;
+        }
+        maybe_update
+    }
+
     /// Returns the (possibly refreshed) credentials plus whether they actually changed,
     /// so callers can skip redundant persistence when nothing was updated.
     pub(crate) async fn refresh_norisk_token_if_necessary(
@@ -765,52 +795,27 @@ impl MinecraftAuthStore {
             "[Token Refresh] Starting NoRisk token refresh check for user: {}",
             creds.username
         );
-        let mut maybe_update = false;
-
-        if !force_update {
-            // Choose token based on experimental mode
-            let token_ref = if experimental_mode {
-                &creds.norisk_credentials.experimental
-            } else {
-                &creds.norisk_credentials.production
-            };
-
-            if let Some(token) = token_ref {
-                let key = DecodingKey::from_secret(&[]);
-                let mut validation = Validation::new(Algorithm::HS256);
-                validation.insecure_disable_signature_validation();
-                match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
-                    Ok(data) => {
-                        trace!(
-                            "[Token Refresh] Token expiration check - Expires at: {}",
-                            data.claims.exp
-                        );
-                        if data.claims.username != creds.username {
-                            info!(
-                                "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
-                                data.claims.username, creds.username
-                            );
-                            maybe_update = true;
-                        }
-                    }
-                    Err(error) => {
-                        maybe_update = true;
-                        info!("[Token Refresh] Error decoding token: {:?}", error);
-                    }
-                };
-            } else {
-                debug!("[Token Refresh] No token found for the selected mode");
-                maybe_update = true;
-            }
-        }
+        let maybe_update = !force_update && Self::norisk_token_needs_refresh(creds, experimental_mode);
 
         if force_update || maybe_update {
+            let _refreshing = NORISK_TOKEN_REFRESH.lock().await;
+            if !force_update {
+                if let Some(stored) = self.get_account_by_id(creds.id).await? {
+                    if !Self::norisk_token_needs_refresh(&stored, experimental_mode) {
+                        return Ok((stored, true));
+                    }
+                }
+            }
+
             // Generate privacy-friendly hashed system identifier
             // Hash a salt string with HWID for consistent but anonymous identification
+            #[cfg(desktop)]
             let hwid = IdBuilder::new(Encryption::SHA256)
                 .add_component(HWIDComponent::SystemID)
                 .build("NRC")
                 .map_err(|e| AppError::Other(format!("HWID Error {:?}", e)))?;
+            #[cfg(mobile)]
+            let hwid = mobile_install_id().await?;
 
             // Create deterministic hash by combining salt with HWID
             use sha2::{Sha256, Digest};
@@ -1390,6 +1395,22 @@ impl MinecraftAuthStore {
         Ok(())
     }
 
+    pub async fn move_account(&self, id: Uuid, to_index: usize) -> Result<()> {
+        {
+            let mut accounts = self.accounts.write().await;
+            let Some(from) = accounts.iter().position(|acc| acc.id == id) else {
+                return Ok(());
+            };
+            let to = to_index.min(accounts.len() - 1);
+            if from == to {
+                return Ok(());
+            }
+            let account = accounts.remove(from);
+            accounts.insert(to, account);
+        }
+        self.save().await
+    }
+
     pub async fn get_all_accounts(&self) -> Result<Vec<Credentials>> {
         trace!("[Account Manager] Starting get_all_accounts operation");
 
@@ -1455,6 +1476,7 @@ const AUTH_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 const REFRESH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
 
 static MC_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
+static NORISK_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
 static REFRESH_UNREACHABLE: std::sync::Mutex<Option<(Uuid, std::time::Instant)>> =
     std::sync::Mutex::new(None);
 
@@ -2221,6 +2243,19 @@ pub fn keep_cached_credentials_reason(err: &AppError) -> Option<&'static str> {
     }
 }
 
+pub fn credentials_unavailable_error(err: &AppError) -> AppError {
+    let service_unreachable = keep_cached_credentials_reason(err).is_some()
+        || matches!(
+            err,
+            AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::Request { .. })
+        );
+    if service_unreachable {
+        AppError::AuthServiceUnavailable
+    } else {
+        AppError::NoCredentialsError
+    }
+}
+
 pub fn is_offline_error(err: &AppError) -> bool {
     matches!(
         err,
@@ -2541,4 +2576,16 @@ pub async fn start_oauth_callback_server(
     });
 
     Ok((handle, rx))
+}
+
+#[cfg(mobile)]
+async fn mobile_install_id() -> Result<String> {
+    let path = LAUNCHER_DIRECTORY.root_dir().join("install_id");
+    if let Ok(id) = tokio::fs::read_to_string(&path).await {
+        return Ok(id.trim().to_string());
+    }
+    let id = Uuid::new_v4().to_string();
+    tokio::fs::create_dir_all(LAUNCHER_DIRECTORY.root_dir()).await?;
+    tokio::fs::write(&path, &id).await?;
+    Ok(id)
 }

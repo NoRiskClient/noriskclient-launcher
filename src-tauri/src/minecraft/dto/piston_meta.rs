@@ -3,24 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[derive(Debug, Deserialize, Serialize)]
-pub struct VersionManifest {
-    pub latest: LatestVersions,
-    pub versions: Vec<Version>,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-pub struct LatestVersions {
-    pub release: String,
-    pub snapshot: String,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-pub struct Version {
-    pub id: String,
-    pub url: String,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
 pub struct PistonMeta {
     pub id: String,
     #[serde(rename = "mainClass")]
@@ -67,6 +49,15 @@ impl PistonMeta {
 pub struct Arguments {
     pub game: Vec<GameArgument>,
     pub jvm: Vec<GameArgument>,
+}
+
+impl Arguments {
+    pub fn simple_jvm(&self) -> impl Iterator<Item = &str> {
+        self.jvm.iter().filter_map(|argument| match argument {
+            GameArgument::Simple(value) => Some(value.as_str()),
+            GameArgument::Complex(_) => None,
+        })
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

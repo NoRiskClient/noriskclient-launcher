@@ -11,6 +11,7 @@ export interface CosmeticCape {
   creationDate: number; // i64 in Rust, renamed from "creationDate" in JSON
   elytra: boolean; // bool in Rust
   blurHash?: string; // Optional blur hash for the cape image
+  creatorName?: string;
 }
 
 export type CapeReviewState = 'ACCEPTED' | 'IN_REVIEW' | 'DENIED';

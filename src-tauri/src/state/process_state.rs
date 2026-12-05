@@ -4,7 +4,7 @@ use crate::minecraft::downloads::mod_resolver::{
     ModOutcome, ModResolutionReport, ModResolutionStatus,
 };
 use crate::state::event_state::{
-    EventPayload, EventType, MinecraftProcessExitedPayload,
+    publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
 use crate::state::{self, post_init::PostInitializationHandler, State};
 use async_trait::async_trait;
@@ -17,7 +17,6 @@ use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
-use tauri::Manager;
 use tokio::fs::{self as async_fs};
 use tokio::sync::Mutex;
 use tokio::sync::RwLock;
@@ -578,6 +577,7 @@ impl ProcessManager {
                     "Notifying Discord manager about game process {} start.",
                     process_id
                 );
+                #[cfg(desktop)]
                 state.discord_manager.notify_game_start(process_id, metadata.profile_name.clone(), metadata.minecraft_version.clone()).await;
             }
             Err(e) => {
@@ -587,6 +587,7 @@ impl ProcessManager {
         }
         // --- END Discord State Update ---
 
+        #[cfg(desktop)]
         if let Ok(state) = State::get().await {
             let clips = state.config_manager.get_config().await.clips;
             if clips.enabled {
@@ -609,11 +610,12 @@ impl ProcessManager {
         }
 
         // Hide main window if configured to do so
+        #[cfg(desktop)]
         if let Ok(global_state) = State::get().await {
             let launcher_config = global_state.config_manager.get_config().await;
             if launcher_config.hide_on_process_start {
                 log::info!("Hiding main window as configured (hide_on_process_start = true)");
-                if let Some(main_window) = self.app_handle.get_webview_window("main") {
+                if let Some(main_window) = crate::utils::main_window::window(&self.app_handle) {
                     if let Err(e) = main_window.hide() {
                         log::error!("Failed to hide main window: {}", e);
                     } else {
@@ -628,6 +630,8 @@ impl ProcessManager {
         } else {
             log::error!("Could not get global state to check hide_on_process_start setting");
         }
+
+        #[cfg(desktop)]
 
         self.schedule_auto_open_log_window(process_id);
 
@@ -788,9 +792,11 @@ impl ProcessManager {
                     process_id,
                     exit_code,
                     success,
+                    was_intentionally_stopped,
                     process_metadata: exiting_process_metadata_clone,
                     crash_report_content: crash_content_for_payload,
                 };
+                publish_process_exit(&specific_payload);
                 let specific_payload_json = serde_json::to_string(&specific_payload)
                     .unwrap_or_else(|e| {
                         log::error!(
@@ -833,8 +839,11 @@ impl ProcessManager {
                 );
             }
 
+            #[cfg(desktop)]
             if let Ok(global_state) = State::get().await {
-                if global_state.config_manager.get_config().await.clips.enabled {
+                if global_state.config_manager.get_config().await.clips.enabled
+                    && global_state.capture_supervisor.attached() == Some(pid)
+                {
                     let _ = global_state
                         .capture_supervisor
                         .send(norisk_ipc::LauncherToCapture::DetachWindow);
@@ -842,6 +851,7 @@ impl ProcessManager {
             }
 
             // Show main window again if it was hidden (hide_on_process_start setting)
+            #[cfg(desktop)]
             if let Ok(global_state) = State::get().await {
                 let launcher_config = global_state.config_manager.get_config().await;
                 if launcher_config.hide_on_process_start {
@@ -886,6 +896,7 @@ impl ProcessManager {
                 .await;
 
                 // Notify Discord that game has stopped
+                #[cfg(desktop)]
                 state.discord_manager.notify_game_stop(process_id).await;
             } else {
                 log::error!("Monitor task for process {} could not get state to save processes.", process_id);
@@ -961,15 +972,6 @@ impl ProcessManager {
         processes_map
             .get(&process_id)
             .map(|entry| entry.metadata.clone())
-    }
-
-    pub async fn get_process_metadata_by_profile(&self, profile_id: Uuid) -> Vec<ProcessMetadata> {
-        let processes_map = self.processes.read().await;
-        processes_map
-            .values()
-            .filter(|entry| entry.metadata.profile_id == profile_id)
-            .map(|entry| entry.metadata.clone())
-            .collect()
     }
 
     pub async fn list_processes(&self) -> Vec<ProcessMetadata> {
@@ -1426,6 +1428,7 @@ impl ProcessManager {
     }
 
     // Private helper to schedule the auto-opening of the log window
+    #[cfg(desktop)]
     fn schedule_auto_open_log_window(&self, process_id: Uuid) {
         let app_handle_clone = Arc::clone(&self.app_handle);
 

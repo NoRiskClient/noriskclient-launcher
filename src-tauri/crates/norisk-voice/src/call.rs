@@ -1,0 +1,325 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use uuid::Uuid;
+
+use crate::control::{CallEndReason, CallSnapshot, SecretInfo, ServerControl};
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Link {
+    #[default]
+    Idle,
+    Dialing,
+    Joining(Uuid),
+    InCall(Uuid),
+    Moved { group: Uuid, to: String },
+}
+
+impl Link {
+    pub fn group(&self) -> Option<Uuid> {
+        match self {
+            Self::Joining(group) | Self::InCall(group) | Self::Moved { group, .. } => Some(*group),
+            Self::Idle | Self::Dialing => None,
+        }
+    }
+
+    pub fn holds_voice(&self) -> bool {
+        matches!(self, Self::Dialing | Self::Joining(_) | Self::InCall(_))
+    }
+
+    fn holds(&self, group: Uuid) -> bool {
+        self.holds_voice() && self.group() == Some(group)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ring {
+    pub group: Uuid,
+    pub from: Uuid,
+    pub from_name: Option<String>,
+    pub ring_ms: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CallEffect {
+    Join,
+    RequestSecret,
+    Call(Vec<Uuid>),
+    CallChat(String),
+    Accept(Uuid),
+    JoinCall(Uuid),
+    Decline(Uuid),
+    Invite(Uuid, Vec<Uuid>),
+    Status { muted: bool, deafened: bool },
+    LeaveGroup,
+    Leave,
+    StartAudio(SecretInfo),
+    StopAudio,
+    Ended(CallEndReason),
+    WatchDial(u64),
+}
+
+#[derive(Debug, Default)]
+pub struct CallMachine {
+    me: Uuid,
+    link: Link,
+    calls: BTreeMap<Uuid, CallSnapshot>,
+    rings: BTreeMap<Uuid, Ring>,
+    declined: BTreeSet<Uuid>,
+    dial: u64,
+    muted: bool,
+    deafened: bool,
+}
+
+impl CallMachine {
+    pub fn set_me(&mut self, me: Uuid) {
+        self.me = me;
+    }
+
+    pub fn switch_account(&mut self, me: Uuid) -> Vec<CallEffect> {
+        if self.me == me || self.me.is_nil() {
+            self.me = me;
+            return Vec::new();
+        }
+        let effects = self.disconnected();
+        self.me = me;
+        effects
+    }
+
+    pub fn disconnected(&mut self) -> Vec<CallEffect> {
+        let held = self.link.holds_voice();
+        self.link = Link::Idle;
+        self.calls.clear();
+        self.rings.clear();
+        self.declined.clear();
+        if held {
+            vec![CallEffect::StopAudio]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn me(&self) -> Uuid {
+        self.me
+    }
+
+    pub fn link(&self) -> &Link {
+        &self.link
+    }
+
+    pub fn status(&self) -> (bool, bool) {
+        (self.muted || self.deafened, self.deafened)
+    }
+
+    pub fn calls(&self) -> impl Iterator<Item = &CallSnapshot> {
+        self.calls.values()
+    }
+
+    pub fn current_call(&self) -> Option<&CallSnapshot> {
+        self.link.group().and_then(|group| self.calls.get(&group))
+    }
+
+    pub fn rings(&self) -> Vec<&Ring> {
+        self.rings.values().collect()
+    }
+
+    pub fn is_waiting_for_answer(&self) -> bool {
+        self.current_call().is_some_and(|call| !call.ringing.is_empty() && call.members.iter().all(|m| m.player == self.me))
+    }
+
+    fn status_effect(&self) -> CallEffect {
+        let (muted, deafened) = self.status();
+        CallEffect::Status { muted, deafened }
+    }
+
+    fn connect(&mut self, link: Link, request: CallEffect) -> Vec<CallEffect> {
+        let mut effects = if self.link.holds_voice() { vec![CallEffect::LeaveGroup] } else { vec![CallEffect::Join, CallEffect::RequestSecret] };
+        effects.push(request);
+        effects.push(self.status_effect());
+        if link == Link::Dialing {
+            self.dial += 1;
+            effects.push(CallEffect::WatchDial(self.dial));
+        }
+        self.link = link;
+        effects
+    }
+
+    pub fn call(&mut self, mut players: Vec<Uuid>) -> Vec<CallEffect> {
+        players.retain(|p| *p != self.me);
+        if players.is_empty() {
+            return Vec::new();
+        }
+        self.connect(Link::Dialing, CallEffect::Call(players))
+    }
+
+    pub fn call_chat(&mut self, chat: String) -> Vec<CallEffect> {
+        self.connect(Link::Dialing, CallEffect::CallChat(chat))
+    }
+
+    pub fn join(&mut self, group: Uuid) -> Vec<CallEffect> {
+        if self.link.holds(group) {
+            return Vec::new();
+        }
+        let request = if self.rings.remove(&group).is_some() { CallEffect::Accept(group) } else { CallEffect::JoinCall(group) };
+        self.connect(Link::Joining(group), request)
+    }
+
+    pub fn decline(&mut self, group: Uuid) -> Vec<CallEffect> {
+        if self.rings.remove(&group).is_none() {
+            return Vec::new();
+        }
+        self.declined.insert(group);
+        vec![CallEffect::Decline(group)]
+    }
+
+    pub fn invite(&mut self, players: Vec<Uuid>) -> Vec<CallEffect> {
+        match self.link {
+            Link::InCall(group) if !players.is_empty() => vec![CallEffect::Invite(group, players)],
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn hang_up(&mut self) -> Vec<CallEffect> {
+        let held = self.link.holds_voice();
+        self.link = Link::Idle;
+        if held {
+            vec![CallEffect::StopAudio, CallEffect::Leave]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn dial_timed_out(&mut self, dial: u64) -> Vec<CallEffect> {
+        if self.link != Link::Dialing || dial != self.dial {
+            return Vec::new();
+        }
+        self.end(CallEndReason::NoResponse)
+    }
+
+    pub fn take_over(&mut self) -> Vec<CallEffect> {
+        let Link::Moved { group, .. } = self.link else { return Vec::new() };
+        self.link = Link::InCall(group);
+        vec![CallEffect::Join, CallEffect::RequestSecret, self.status_effect()]
+    }
+
+    pub fn set_muted(&mut self, muted: bool) -> Vec<CallEffect> {
+        self.muted = muted;
+        self.status_update()
+    }
+
+    pub fn set_deafened(&mut self, deafened: bool) -> Vec<CallEffect> {
+        self.deafened = deafened;
+        self.status_update()
+    }
+
+    fn status_update(&self) -> Vec<CallEffect> {
+        if self.link.holds_voice() {
+            vec![self.status_effect()]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn reconnected(&mut self) -> Vec<CallEffect> {
+        let current = self.link.group();
+        self.calls.retain(|group, _| Some(*group) == current);
+        self.rings.clear();
+        self.declined.clear();
+        if self.link.holds_voice() {
+            vec![CallEffect::Join, CallEffect::RequestSecret, self.status_effect()]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn server(&mut self, message: ServerControl) -> Vec<CallEffect> {
+        match message {
+            ServerControl::Secret(info) if self.link.holds_voice() => vec![CallEffect::StartAudio(info)],
+            ServerControl::CallStarted { group, .. } => {
+                if self.link == Link::Dialing {
+                    self.link = Link::InCall(group);
+                }
+                Vec::new()
+            }
+            ServerControl::CallRing { group, from, from_name, ring_ms } => {
+                self.declined.remove(&group);
+                if !self.link.holds(group) {
+                    self.rings.insert(group, Ring { group, from, from_name: Some(from_name), ring_ms });
+                }
+                Vec::new()
+            }
+            ServerControl::CallState(snapshot) => {
+                self.on_snapshot(snapshot);
+                Vec::new()
+            }
+            ServerControl::JoinedGroup { group: Some(group), .. } => {
+                if self.link == Link::Joining(group) {
+                    self.link = Link::InCall(group);
+                }
+                Vec::new()
+            }
+            ServerControl::CallEnd { group, reason } => self.on_end(group, reason),
+            ServerControl::VoiceMoved(to) => {
+                if !self.link.holds_voice() {
+                    return Vec::new();
+                }
+                self.link = match self.link.group() {
+                    Some(group) => Link::Moved { group, to },
+                    None => Link::Idle,
+                };
+                vec![CallEffect::StopAudio]
+            }
+            ServerControl::Denied(_) if self.link.holds_voice() => self.end(CallEndReason::Unavailable),
+            _ => Vec::new(),
+        }
+    }
+
+    fn on_snapshot(&mut self, snapshot: CallSnapshot) {
+        let group = snapshot.group;
+        let member = snapshot.has_member(self.me);
+        match self.link {
+            Link::Dialing if member && snapshot.caller == self.me => self.link = Link::InCall(group),
+            Link::Joining(joining) if member && joining == group => self.link = Link::InCall(group),
+            _ => {}
+        }
+        let ring_left = snapshot.ringing.iter().find(|r| r.player == self.me).map(|r| r.ms_left);
+        match ring_left {
+            Some(ms_left) if !member && !self.declined.contains(&group) && !self.link.holds(group) => {
+                let caller = snapshot.caller;
+                self.rings.entry(group).or_insert(Ring { group, from: caller, from_name: None, ring_ms: ms_left });
+            }
+            _ => {
+                self.rings.remove(&group);
+            }
+        }
+        self.calls.insert(group, snapshot);
+    }
+
+    fn on_end(&mut self, group: Uuid, reason: CallEndReason) -> Vec<CallEffect> {
+        let ours = if group.is_nil() { self.link == Link::Dialing } else { self.link.holds(group) };
+        self.rings.remove(&group);
+        let over = matches!(reason, CallEndReason::Ended | CallEndReason::Cancelled);
+        if over {
+            self.calls.remove(&group);
+            self.declined.remove(&group);
+            if matches!(&self.link, Link::Moved { group: parked, .. } if *parked == group) {
+                self.link = Link::Idle;
+            }
+        }
+        let refused = matches!(
+            reason,
+            CallEndReason::Unavailable | CallEndReason::Full | CallEndReason::NotAllowed | CallEndReason::RateLimited | CallEndReason::Other
+        );
+        if ours && (over || refused) {
+            self.end(reason)
+        } else if group.is_nil() {
+            vec![CallEffect::Ended(reason)]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn end(&mut self, reason: CallEndReason) -> Vec<CallEffect> {
+        self.link = Link::Idle;
+        vec![CallEffect::StopAudio, CallEffect::Leave, CallEffect::Ended(reason)]
+    }
+}

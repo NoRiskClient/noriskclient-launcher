@@ -74,3 +74,62 @@ fn offline_toast_only_on_true_unreachable() {
     )));
     assert!(!is_offline_error(&AppError::NoCredentialsError));
 }
+
+#[test]
+fn transient_auth_failures_become_service_unavailable() {
+    for status in [
+        StatusCode::OK,
+        StatusCode::TOO_MANY_REQUESTS,
+        StatusCode::BAD_GATEWAY,
+    ] {
+        assert!(matches!(
+            credentials_unavailable_error(&deserialize_failure(status)),
+            AppError::AuthServiceUnavailable
+        ));
+    }
+}
+
+#[test]
+fn rejected_or_unknown_auth_failures_stay_no_credentials() {
+    for err in [
+        deserialize_failure(StatusCode::BAD_REQUEST),
+        deserialize_failure(StatusCode::UNAUTHORIZED),
+        AppError::NoCredentialsError,
+        AppError::Other("boom".to_string()),
+    ] {
+        assert!(matches!(
+            credentials_unavailable_error(&err),
+            AppError::NoCredentialsError
+        ));
+    }
+}
+
+#[tokio::test]
+async fn unreachable_auth_host_becomes_service_unavailable() {
+    let source = reqwest::Client::new()
+        .get("http://127.0.0.1:1")
+        .send()
+        .await
+        .unwrap_err();
+    let err = AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::Request {
+        step: MinecraftAuthStep::RefreshOAuthToken,
+        source,
+    });
+    assert!(matches!(
+        credentials_unavailable_error(&err),
+        AppError::AuthServiceUnavailable
+    ));
+}
+
+#[test]
+fn frontend_sees_distinct_error_kinds() {
+    use noriskclient_launcher_v3_lib::error::CommandError;
+    assert_eq!(
+        CommandError::from(AppError::AuthServiceUnavailable).kind,
+        "AuthServiceUnavailable"
+    );
+    assert_eq!(
+        CommandError::from(AppError::NoCredentialsError).kind,
+        "NoCredentialsError"
+    );
+}

@@ -242,6 +242,7 @@ impl Engine {
                 self.audio_plan(target.pid()),
                 Arc::clone(&epoch_for_audio),
                 self.config.microphone_denoise,
+                self.config.microphone_mono,
             ) {
                 Ok(pipeline) => Some(pipeline),
                 Err(e) => {
@@ -389,6 +390,7 @@ fn encode_loop(
 
     let mut last: Option<PoolFrame> = None;
     let mut last_pts = i64::MIN;
+    let mut last_at = Instant::now();
     let mut repeats: u64 = 0;
     let mut reported = false;
 
@@ -442,12 +444,14 @@ fn encode_loop(
                     return;
                 }
                 last_pts = pts;
+                last_at = Instant::now();
                 last = Some(frame);
             }
             Err(RecvTimeoutError::Timeout) => {
                 let Some(frame) = last.as_mut() else { continue };
 
-                last_pts += step;
+                last_pts += elapsed_ticks(last_at.elapsed()).max(step);
+                last_at = Instant::now();
                 let shown = match black.as_mut() {
                     Some(black) if hidden.load(Ordering::Relaxed) => black,
                     _ => frame,
@@ -473,6 +477,10 @@ fn encode_loop(
             guard.push(packet);
         }
     }
+}
+
+fn elapsed_ticks(elapsed: std::time::Duration) -> i64 {
+    (elapsed.as_nanos() * TIME_BASE_DEN as u128 / 1_000_000_000) as i64
 }
 
 fn rebase_pts(timestamp_100ns: i64, epoch_100ns: i64) -> i64 {
@@ -557,7 +565,7 @@ fn open_encoder(
     Err(last.unwrap_or_else(|| anyhow::anyhow!("no encoder could be opened")))
 }
 
-fn encoders_to_try(
+pub fn encoders_to_try(
     matrix: &[norisk_ipc::EncoderCapability],
     first: (norisk_ipc::ClipCodec, norisk_ipc::EncoderPreference),
 ) -> Vec<(norisk_ipc::ClipCodec, norisk_ipc::EncoderPreference)> {
@@ -624,68 +632,5 @@ fn hook_handshake(
                 std::thread::sleep(Duration::from_millis(25));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failing_newer_codec_falls_back_to_h264_hardware_and_never_to_its_own_software_encoder() {
-        use norisk_ipc::{ClipCodec, EncoderCapability, EncoderPreference};
-
-        let capability = |codec, encoder, hardware| EncoderCapability {
-            codec,
-            encoder,
-            available: true,
-            hardware,
-            detail: None,
-            driver_too_old: false,
-        };
-        let matrix = [
-            capability(ClipCodec::H264, EncoderPreference::Nvenc, true),
-            capability(ClipCodec::H264, EncoderPreference::Software, false),
-            capability(ClipCodec::H265, EncoderPreference::Nvenc, true),
-            capability(ClipCodec::H265, EncoderPreference::Amf, true),
-            capability(ClipCodec::H265, EncoderPreference::Software, false),
-            capability(ClipCodec::Av1, EncoderPreference::Nvenc, true),
-            capability(ClipCodec::Av1, EncoderPreference::Software, false),
-        ];
-
-        assert_eq!(
-            encoders_to_try(&matrix, (ClipCodec::H265, EncoderPreference::Nvenc)),
-            vec![
-                (ClipCodec::H265, EncoderPreference::Nvenc),
-                (ClipCodec::H265, EncoderPreference::Amf),
-                (ClipCodec::H264, EncoderPreference::Nvenc),
-                (ClipCodec::H264, EncoderPreference::Software),
-            ]
-        );
-        assert_eq!(
-            encoders_to_try(&matrix, (ClipCodec::Av1, EncoderPreference::Nvenc)),
-            vec![
-                (ClipCodec::Av1, EncoderPreference::Nvenc),
-                (ClipCodec::H264, EncoderPreference::Nvenc),
-                (ClipCodec::H264, EncoderPreference::Software),
-            ]
-        );
-        assert_eq!(
-            encoders_to_try(&matrix, (ClipCodec::H265, EncoderPreference::Software)),
-            vec![
-                (ClipCodec::H265, EncoderPreference::Software),
-                (ClipCodec::H265, EncoderPreference::Nvenc),
-                (ClipCodec::H265, EncoderPreference::Amf),
-                (ClipCodec::H264, EncoderPreference::Nvenc),
-                (ClipCodec::H264, EncoderPreference::Software),
-            ]
-        );
-        assert_eq!(
-            encoders_to_try(&matrix, (ClipCodec::H264, EncoderPreference::Software)),
-            vec![
-                (ClipCodec::H264, EncoderPreference::Software),
-                (ClipCodec::H264, EncoderPreference::Nvenc),
-            ]
-        );
     }
 }

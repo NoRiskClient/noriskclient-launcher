@@ -8,6 +8,38 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tokio::fs::File;
 
+pub const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+pub async fn remove_older_than(dir: &Path, max_age: std::time::Duration) -> u32 {
+    let mut removed = 0;
+    let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
+        return removed;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let Ok(meta) = entry.metadata().await else {
+            continue;
+        };
+        let stale = meta
+            .modified()
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= max_age);
+        if !stale {
+            continue;
+        }
+        let outcome = if meta.is_dir() {
+            tokio::fs::remove_dir_all(entry.path()).await
+        } else {
+            tokio::fs::remove_file(entry.path()).await
+        };
+        match outcome {
+            Ok(()) => removed += 1,
+            Err(e) => warn!("Could not remove stale {}: {}", entry.path().display(), e),
+        }
+    }
+    removed
+}
+
 /// Writes `contents` to `path` atomically: readers see either the previous file or the
 /// complete new one, never a half-written mix.
 ///
@@ -44,14 +76,14 @@ pub fn write_atomic_sync(path: &Path, contents: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub async fn scan_files(root: &Path) -> HashMap<PathBuf, u64> {
+pub async fn scan_object_store(root: &Path) -> HashMap<String, u64> {
     let root = root.to_path_buf();
-    tokio::task::spawn_blocking(move || scan_files_sync(root))
+    tokio::task::spawn_blocking(move || scan_object_store_sync(root))
         .await
         .unwrap_or_default()
 }
 
-fn scan_files_sync(root: PathBuf) -> HashMap<PathBuf, u64> {
+fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     let mut files = HashMap::new();
     let mut pending = vec![root];
     while let Some(dir) = pending.pop() {
@@ -67,23 +99,14 @@ fn scan_files_sync(root: PathBuf) -> HashMap<PathBuf, u64> {
             let Ok(metadata) = entry.metadata() else {
                 continue;
             };
-            let path = entry.path();
             if metadata.is_dir() {
-                pending.push(path);
+                pending.push(entry.path());
             } else {
-                files.insert(path, metadata.len());
+                files.insert(entry.file_name().to_string_lossy().into_owned(), metadata.len());
             }
         }
     }
     files
-}
-
-pub async fn scan_object_store(objects_dir: &Path) -> HashMap<String, u64> {
-    scan_files(objects_dir)
-        .await
-        .into_iter()
-        .filter_map(|(path, size)| Some((path.file_name()?.to_string_lossy().into_owned(), size)))
-        .collect()
 }
 
 /// Helper function to read a specific zip entry by index and encode it as Base64

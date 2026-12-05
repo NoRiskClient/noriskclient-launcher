@@ -183,13 +183,7 @@ export function CurrentAccountDisplay({
 
       <span className="absolute inset-0 opacity-0 hover:opacity-30 transition-opacity duration-300 bg-gradient-radial from-white/30 via-transparent to-transparent" />
 
-      <div
-        className="relative w-7 h-7 overflow-hidden border-2 rounded-sm flex-shrink-0 flex items-center justify-center"
-        style={{
-          borderColor: `${accentColor.value}60`,
-          backgroundColor: `${accentColor.value}20`,
-        }}
-      >
+      <div className="relative w-6 h-6 flex-shrink-0 flex items-center justify-center">
         <PlayerHead
           uuid={activeAccount.id}
           username={username}

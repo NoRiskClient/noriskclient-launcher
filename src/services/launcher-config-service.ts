@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+
+export const LAUNCHER_CONFIG_SAVED = "launcher-config-saved";
 import type { LauncherConfig, MemorySettings } from "../types/launcherConfig";
 
 /**
@@ -30,6 +32,7 @@ export async function setLauncherConfig(config: LauncherConfig): Promise<Launche
     const updatedConfig = await invoke<LauncherConfig>("set_launcher_config", {
       config: config, // Ensure this matches the argument name in the Rust command handler
     });
+    window.dispatchEvent(new CustomEvent<LauncherConfig>(LAUNCHER_CONFIG_SAVED, { detail: updatedConfig }));
     return updatedConfig;
   } catch (error) {
     console.error("[LauncherConfigService] Failed to set launcher config:", error);
@@ -92,40 +95,14 @@ export async function setGlobalMemorySettings(memorySettings: MemorySettings): P
   }
 }
 
-/**
- * Gets the global custom JVM arguments from the launcher configuration.
- * @returns A promise that resolves with the global custom JVM arguments string or null.
- */
-export async function getGlobalCustomJvmArgs(): Promise<string | null> {
-  console.log("[LauncherConfigService] Getting global custom JVM args");
-  try {
-    const config = await getLauncherConfig();
-    console.log("[LauncherConfigService] Retrieved global custom JVM args:", config.global_custom_jvm_args);
-    return config.global_custom_jvm_args;
-  } catch (error) {
-    console.error("[LauncherConfigService] Failed to get global custom JVM args:", error);
-    throw error;
-  }
+type GlobalJvmArgs = Pick<LauncherConfig, "use_global_jvm_args" | "global_jvm_args">;
+
+export async function getGlobalJvmArgs(): Promise<GlobalJvmArgs> {
+  const { use_global_jvm_args, global_jvm_args } = await getLauncherConfig();
+  return { use_global_jvm_args, global_jvm_args };
 }
 
-/**
- * Sets the global custom JVM arguments in the launcher configuration.
- * @param jvmArgs The new JVM arguments string to save, or null to clear.
- * @returns A promise that resolves when the settings are successfully set.
- * @throws If fetching or setting the config fails.
- */
-export async function setGlobalCustomJvmArgs(jvmArgs: string | null): Promise<void> {
-  console.log(`[LauncherConfigService] Setting global custom JVM args:`, jvmArgs);
-  try {
-    const currentConfig = await getLauncherConfig();
-    const newConfig: LauncherConfig = {
-      ...currentConfig,
-      global_custom_jvm_args: jvmArgs,
-    };
-    await setLauncherConfig(newConfig);
-    console.log("[LauncherConfigService] Successfully set global custom JVM args.");
-  } catch (error) {
-    console.error("[LauncherConfigService] Failed to set global custom JVM args:", error);
-    throw error;
-  }
+export async function setGlobalJvmArgs(patch: Partial<GlobalJvmArgs>): Promise<void> {
+  const currentConfig = await getLauncherConfig();
+  await setLauncherConfig({ ...currentConfig, ...patch });
 }

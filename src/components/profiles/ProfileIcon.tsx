@@ -9,7 +9,8 @@ import * as ProfileService from "../../services/profile-service";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useGlobalModal } from "../../hooks/useGlobalModal";
-import { IconPicker, handleIconImgLoad, type ChosenIcon } from "./IconPicker";
+import { IconPicker, type ChosenIcon } from "./IconPicker";
+import { handleIconImgLoad } from "../../lib/texture-image";
 
 // Global cache for resolved image URLs to prevent flickering on tab switches
 const imageUrlCache = new Map<string, { url: string; timestamp: number }>();

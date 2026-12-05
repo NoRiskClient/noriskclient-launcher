@@ -23,7 +23,7 @@ pub struct NeoForgePatcher {
 
 impl NeoForgePatcher {
     pub fn new(java_path: PathBuf, minecraft_version: &str) -> Self {
-        let library_path = LAUNCHER_DIRECTORY.meta_dir().join("libraries");
+        let library_path = LAUNCHER_DIRECTORY.libraries_dir();
         let root_path = LAUNCHER_DIRECTORY.meta_dir().to_path_buf();
         let minecraft_jar_path = LAUNCHER_DIRECTORY
             .meta_dir()

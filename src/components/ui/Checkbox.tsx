@@ -20,6 +20,7 @@ interface CheckboxProps {
   indeterminate?: boolean;
   size?: ComponentSize;
   label?: string;
+  labelFont?: string;
   description?: string;
   descriptionClassName?: string;
   error?: string;
@@ -40,6 +41,7 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(  ({
     indeterminate = false,
     size = "md",
     label,
+    labelFont = "font-smallcaps",
     description,
     descriptionClassName,
     error,
@@ -150,8 +152,11 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(  ({
 
           {(label || description) && (
             <div className="flex flex-col gap-1">
-              {label && (                <label                  className={cn(
-                    "text-white font-smallcaps cursor-pointer select-none",
+              {label && (
+                <label
+                  className={cn(
+                    "text-white cursor-pointer select-none",
+                    labelFont,
                     getTextSizeClass((effectiveSize as ComponentSize) || "md", "checkbox"),
                     disabled && "opacity-50 cursor-not-allowed"
                   )}
@@ -160,7 +165,8 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(  ({
                   {label}
                   {required && <span className="text-red-400 ml-1">*</span>}
                 </label>
-              )}              {description && (
+              )}
+              {description && (
                 <span className={cn(
                   "text-white text-opacity-70",
                   getTextSizeClass((effectiveSize === "sm" ? "xs" : "sm") as ComponentSize, "checkbox"),

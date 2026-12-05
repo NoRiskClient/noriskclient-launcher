@@ -1,6 +1,8 @@
 // This file is auto-generated from the Rust sources. Do not edit manually.
 // Corresponding Rust file: src-tauri/src/state/config_state.rs
 
+import type { StreamerModeSetting } from "../lib/streamer-mode";
+
 export interface Hooks {
   pre_launch: string | null; // Option<String>
   wrapper: string | null; // Option<String>
@@ -89,6 +91,7 @@ export interface ClipConfig {
   microphone_device_id: string | null;
   microphone_volume: number;
   microphone_denoise: boolean;
+  microphone_mono: boolean;
   excluded_audio_executable: string | null;
   output_dir: string | null;
   max_storage_gb: number;
@@ -159,7 +162,8 @@ export interface LauncherConfig {
   hide_on_process_start: boolean;
   close_to_tray: boolean;
   global_memory_settings: MemorySettings;
-  global_custom_jvm_args: string | null; // Option<String> - Global JVM args for standard profiles
+  use_global_jvm_args: boolean;
+  global_jvm_args: string;
   custom_game_directory: string | null; // Option<PathBuf>
   enable_analytics: boolean;
   use_browser_based_login: boolean;
@@ -169,6 +173,18 @@ export interface LauncherConfig {
   pack_rollout_override: "auto" | "off" | "on";
   clips: ClipConfig;
   log_level: LogLevel;
+  streamer_mode: StreamerModeSetting;
+  voice: VoiceConfig;
+}
+
+export interface VoiceConfig {
+  input_device: string | null;
+  output_device: string | null;
+  input_volume: number;
+  output_volume: number;
+  noise_suppression: boolean;
+  threshold_db: number;
+  sound_volume: number;
 }
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";

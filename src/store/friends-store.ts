@@ -10,6 +10,16 @@ export interface FriendsFriendUser {
   state: OnlineState;
   server: string | null;
   pingEnabled: boolean | null;
+  lastSeenAt?: number | null;
+  rank?: string | null;
+  noriskPlus?: boolean;
+  loginStreak?: LoginStreak | null;
+}
+
+export interface LoginStreak {
+  days: number;
+  maxDays: number;
+  lastDay?: string | null;
 }
 
 export interface FriendsUser {
@@ -29,6 +39,8 @@ export interface FriendRequestUser {
   username: string;
 }
 
+export type FriendsView = "chat" | "requests" | null;
+
 export interface FriendRequestWithUsers {
   id: string;
   sender: string;
@@ -38,37 +50,35 @@ export interface FriendRequestWithUsers {
   users: FriendRequestUser[];
 }
 
+const involves = (request: FriendRequestWithUsers, uuid: string) => request.users.some((u) => u.uuid === uuid);
+const requestsOf = (requests: FriendRequestWithUsers[], uuid: string) => requests.filter((r) => involves(r, uuid));
+const withoutRequestsOf = (requests: FriendRequestWithUsers[], uuid: string) =>
+  requests.filter((r) => !involves(r, uuid));
+
 interface FriendsState {
   friends: FriendsFriendUser[];
   pendingRequests: FriendRequestWithUsers[];
   currentUser: FriendsUser | null;
   isLoading: boolean;
-  isSidebarOpen: boolean;
-  isSettingsOpen: boolean;
-  wsConnected: boolean;
-  notificationsEnabled: boolean;
+  hasLoadedFriends: boolean;
+  activeView: FriendsView;
+  liveConnected: boolean;
   error: string | null;
   activeChatFriend: FriendsFriendUser | null;
   lastFetchedAt: number | null;
-
-  openSidebar: () => void;
-  closeSidebar: () => void;
-  toggleSidebar: () => void;
 
   loadFriends: (force?: boolean) => Promise<void>;
   loadPendingRequests: () => Promise<void>;
   loadCurrentUser: () => Promise<void>;
 
   sendRequest: (name: string) => Promise<void>;
-  acceptRequest: (name: string) => Promise<void>;
-  denyRequest: (name: string) => Promise<void>;
-  removeFriend: (name: string, uuid: string) => Promise<void>;
+  acceptRequest: (uuid: string) => Promise<void>;
+  denyRequest: (uuid: string) => Promise<void>;
+  removeFriend: (uuid: string) => Promise<void>;
 
   setStatus: (state: OnlineState) => Promise<void>;
-  togglePing: (friendName: string) => Promise<boolean>;
+  togglePing: (uuid: string) => Promise<boolean>;
 
-  connectWebSocket: () => Promise<void>;
-  disconnectWebSocket: () => Promise<void>;
 
   updateFriendStatus: (uuid: string, state: OnlineState) => void;
   updateFriendServer: (uuid: string, server: string | null) => void;
@@ -76,14 +86,11 @@ interface FriendsState {
   addFriend: (friend: FriendsFriendUser) => void;
   removeFriendFromList: (uuid: string) => void;
   removeFriendByUuid: (uuid: string) => void;
-  setWsConnected: (connected: boolean) => void;
+  setLiveConnected: (connected: boolean) => void;
   addPendingRequest: (request: FriendRequestWithUsers) => void;
   removePendingRequest: (id: string) => void;
   openChat: (friend: FriendsFriendUser) => void;
-  closeChat: () => void;
-  toggleNotifications: () => void;
-  openSettings: () => void;
-  closeSettings: () => void;
+  openView: (view: Exclude<FriendsView, "chat">) => void;
   updatePrivacySetting: (setting: string, value: boolean) => Promise<void>;
 }
 
@@ -92,17 +99,12 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   pendingRequests: [],
   currentUser: null,
   isLoading: false,
-  isSidebarOpen: false,
-  isSettingsOpen: false,
-  wsConnected: false,
-  notificationsEnabled: true,
+  hasLoadedFriends: false,
+  activeView: null,
+  liveConnected: false,
   error: null,
   activeChatFriend: null,
   lastFetchedAt: null,
-
-  openSidebar: () => set({ isSidebarOpen: true }),
-  closeSidebar: () => set({ isSidebarOpen: false }),
-  toggleSidebar: () => set((state) => ({ isSidebarOpen: !state.isSidebarOpen })),
 
   loadFriends: async (force = false) => {
     const state = get();
@@ -114,10 +116,18 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
       return;
     }
 
-    set({ isLoading: true, error: null });
+    set({ isLoading: !state.hasLoadedFriends, error: null });
     try {
       const friends = await invoke<FriendsFriendUser[]>('get_friends');
-      set({ friends, isLoading: false, lastFetchedAt: now });
+      set((s) => ({
+        friends,
+        isLoading: false,
+        hasLoadedFriends: true,
+        lastFetchedAt: now,
+        activeChatFriend: s.activeChatFriend
+          ? friends.find((f) => f.uuid === s.activeChatFriend?.uuid) ?? s.activeChatFriend
+          : null,
+      }));
     } catch (e) {
       set({ error: String(e), isLoading: false });
     }
@@ -150,43 +160,53 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }
   },
 
-  acceptRequest: async (name: string) => {
+  acceptRequest: async (uuid: string) => {
+    const removed = requestsOf(get().pendingRequests, uuid);
+    const user = removed.flatMap((r) => r.users).find((u) => u.uuid === uuid);
+    const alreadyFriend = get().friends.some((f) => f.uuid === uuid);
+    set((state) => ({
+      pendingRequests: withoutRequestsOf(state.pendingRequests, uuid),
+      friends:
+        user && !alreadyFriend
+          ? [...state.friends, { uuid, username: user.username, state: 'OFFLINE', server: null, pingEnabled: true }]
+          : state.friends,
+    }));
     try {
-      await invoke('accept_friend_request', { targetName: name });
-      set((state) => ({
-        pendingRequests: state.pendingRequests.filter(
-          (r) => !r.users.some((u) => u.username === name)
-        ),
-      }));
-      await get().loadFriends();
+      await invoke('accept_friend_request', { targetUuid: uuid });
     } catch (e) {
-      set({ error: translateApiError(e) });
+      set((state) => ({
+        pendingRequests: [...state.pendingRequests, ...removed],
+        friends: alreadyFriend ? state.friends : state.friends.filter((f) => f.uuid !== uuid),
+        error: translateApiError(e),
+      }));
       throw e;
     }
   },
 
-  denyRequest: async (name: string) => {
+  denyRequest: async (uuid: string) => {
+    const removed = requestsOf(get().pendingRequests, uuid);
+    set((state) => ({ pendingRequests: withoutRequestsOf(state.pendingRequests, uuid) }));
     try {
-      await invoke('deny_friend_request', { targetName: name });
-      set((state) => ({
-        pendingRequests: state.pendingRequests.filter(
-          (r) => !r.users.some((u) => u.username === name)
-        ),
-      }));
+      await invoke('deny_friend_request', { targetUuid: uuid });
     } catch (e) {
-      set({ error: translateApiError(e) });
+      set((state) => ({ pendingRequests: [...state.pendingRequests, ...removed], error: translateApiError(e) }));
       throw e;
     }
   },
 
-  removeFriend: async (name: string, uuid: string) => {
+  removeFriend: async (uuid: string) => {
+    const removed = get().friends.find((f) => f.uuid === uuid);
+    set((state) => ({
+      friends: state.friends.filter((f) => f.uuid !== uuid),
+      ...(state.activeChatFriend?.uuid === uuid ? { activeChatFriend: null, activeView: null } : {}),
+    }));
     try {
-      await invoke('remove_friend', { targetName: name, targetUuid: uuid });
-      set((state) => ({
-        friends: state.friends.filter((f) => f.uuid !== uuid),
-      }));
+      await invoke('remove_friend', { targetUuid: uuid });
     } catch (e) {
-      set({ error: translateApiError(e) });
+      set((state) => ({
+        friends: removed && !state.friends.some((f) => f.uuid === uuid) ? [...state.friends, removed] : state.friends,
+        error: translateApiError(e),
+      }));
       throw e;
     }
   },
@@ -205,35 +225,22 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }
   },
 
-  togglePing: async (friendName: string) => {
+  togglePing: async (uuid: string) => {
     try {
-      const enabled = await invoke<boolean>('toggle_friend_ping', { friendName });
+      const enabled = await invoke<boolean>('toggle_friend_ping', { friendUuid: uuid });
       set((state) => ({
         friends: state.friends.map((f) =>
-          f.username === friendName ? { ...f, pingEnabled: enabled } : f
+          f.uuid === uuid ? { ...f, pingEnabled: enabled } : f
         ),
+        activeChatFriend:
+          state.activeChatFriend?.uuid === uuid
+            ? { ...state.activeChatFriend, pingEnabled: enabled }
+            : state.activeChatFriend,
       }));
       return enabled;
     } catch (e) {
       set({ error: translateApiError(e) });
       throw e;
-    }
-  },
-
-  connectWebSocket: async () => {
-    try {
-      await invoke('connect_friends_websocket');
-    } catch (e) {
-      set({ error: translateApiError(e) });
-    }
-  },
-
-  disconnectWebSocket: async () => {
-    try {
-      await invoke('disconnect_friends_websocket');
-      set({ wsConnected: false });
-    } catch (e) {
-      set({ error: translateApiError(e) });
     }
   },
 
@@ -279,8 +286,8 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }));
   },
 
-  setWsConnected: (connected: boolean) => {
-    set({ wsConnected: connected });
+  setLiveConnected: (connected: boolean) => {
+    set({ liveConnected: connected });
   },
 
   addPendingRequest: (request: FriendRequestWithUsers) => {
@@ -295,11 +302,8 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }));
   },
 
-  openChat: (friend: FriendsFriendUser) => set({ activeChatFriend: friend, isSettingsOpen: false }),
-  closeChat: () => set({ activeChatFriend: null }),
-  toggleNotifications: () => set((s) => ({ notificationsEnabled: !s.notificationsEnabled })),
-  openSettings: () => set((s) => ({ isSettingsOpen: !s.isSettingsOpen, activeChatFriend: null })),
-  closeSettings: () => set({ isSettingsOpen: false }),
+  openChat: (friend: FriendsFriendUser) => set({ activeChatFriend: friend, activeView: "chat" }),
+  openView: (view) => set({ activeView: view, activeChatFriend: null }),
   updatePrivacySetting: async (setting: string, value: boolean) => {
     try {
       await invoke('update_privacy_setting', { setting, value });

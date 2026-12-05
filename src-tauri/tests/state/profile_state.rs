@@ -323,6 +323,17 @@ fn the_corpus_round_trips_through_serde_without_loss() {
         {
             info.remove("keep_local_assets");
         }
+        if let Some(background) = expected.get_mut("background").and_then(|v| v.as_object_mut()) {
+            if !background.contains_key("type") {
+                background.insert("type".into(), "image".into());
+            }
+        }
+        if let Some(settings) = expected.get_mut("settings").and_then(|v| v.as_object_mut()) {
+            let legacy = settings.remove("custom_jvm_args").and_then(|v| v.as_str().map(str::to_string));
+            let args = legacy.filter(|args| !args.trim().is_empty()).unwrap_or_default();
+            settings.insert("use_custom_jvm_args".into(), (!args.is_empty()).into());
+            settings.insert("jvm_args".into(), args.into());
+        }
 
         assert_eq!(
             canonical(&profile),
@@ -351,10 +362,11 @@ fn the_corpus_covers_every_tagged_variant() {
         for entry in &profile.mods {
             sources.insert(std::mem::discriminant(&entry.source));
         }
-        for slot in [&profile.banner, &profile.background] {
-            if let Some(banner) = slot {
-                images.insert(std::mem::discriminant(&banner.source));
-            }
+        if let Some(banner) = &profile.banner {
+            images.insert(std::mem::discriminant(&banner.source));
+        }
+        if let Some(CardBackground::Image { source }) = &profile.background {
+            images.insert(std::mem::discriminant(source));
         }
     }
 

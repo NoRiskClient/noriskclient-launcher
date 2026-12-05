@@ -143,9 +143,19 @@ impl AudioEncoder {
             return Ok(Vec::new());
         }
 
-        let converted = self.resample(samples)?;
+        let mut converted = self.resample(samples)?;
         if self.pending.is_empty() {
-            self.pending_timestamp = Some(timestamp_100ns);
+            let mut start = timestamp_100ns;
+            if let Some(next) = self.pending_timestamp.filter(|next| start < *next) {
+                let overlap = ((next - start) * OUTPUT_SAMPLE_RATE as i64 / 10_000_000) as usize
+                    * OUTPUT_CHANNELS as usize;
+                if overlap >= converted.len() {
+                    return Ok(Vec::new());
+                }
+                converted.drain(..overlap);
+                start = next;
+            }
+            self.pending_timestamp = Some(start);
         }
         self.pending.extend_from_slice(&converted);
 

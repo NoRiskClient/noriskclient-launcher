@@ -1,27 +1,20 @@
 import { useEffect, useState } from "react";
+import { isMobile } from "../lib/platform";
 
-/**
- * Hook to track whether the window is currently focused.
- * Used to pause expensive animations/effects when the window is not in focus
- * to save CPU and GPU resources.
- */
+const isActive = () => (isMobile ? !document.hidden : !document.hidden && document.hasFocus());
+
 export function useWindowFocus(): boolean {
   const [isWindowFocused, setIsWindowFocused] = useState<boolean>(true);
 
   useEffect(() => {
-    // Set initial state
-    setIsWindowFocused(document.hasFocus());
+    setIsWindowFocused(isActive());
 
     const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => setIsWindowFocused(false);
-    const handleVisibilityChange = () => {
-      setIsWindowFocused(!document.hidden && document.hasFocus());
-    };
+    const handleBlur = () => setIsWindowFocused(isMobile && !document.hidden);
+    const handleVisibilityChange = () => setIsWindowFocused(isActive());
 
-    // Listen for focus/blur events on the window
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
-    // Also listen for visibility changes (tab switching)
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
@@ -32,4 +25,4 @@ export function useWindowFocus(): boolean {
   }, []);
 
   return isWindowFocused;
-} 
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { RailPanel } from "../ads/AdRail";
 import { Virtuoso } from "react-virtuoso";
 import type { Profile } from "../../types/profile";
 import { useProfileStore } from "../../store/profile-store";
@@ -7,13 +8,11 @@ import { EmptyState } from "../ui/EmptyState";
 import { Button } from "../ui/buttons/Button";
 
 import { ProfileCardV2 } from "../profiles/ProfileCardV2";
-import { toast } from "react-hot-toast";
 import { SearchWithFilters } from "../ui/SearchWithFilters";
 import { MultiVersionFilter } from "../ui/MultiVersionFilter";
 import { GroupTabs, type GroupTab } from "../ui/GroupTabs";
 import { ActionButtons, type ActionButton } from "../ui/ActionButtons";
 import { useNavigate } from "react-router-dom";
-import * as ProfileService from "../../services/profile-service";
 import { useDeleteProfile } from "../../hooks/useDeleteProfile";
 import { useProfileWizardStore } from "../../store/profile-wizard-store";
 import { useThemeStore } from "../../store/useThemeStore";
@@ -21,13 +20,19 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { usePinnedProfilesStore } from "../../store/usePinnedProfilesStore";
 import { setDiscordState } from "../../utils/discordRpc";
-import { parseErrorMessage } from "../../utils/error-utils";
 import { compareByLastPlayed } from "../../utils/profile-sort";
+import { openProfileFolder } from "../../utils/open-profile-folder";
 
 // A vertical virtualizer row: a version-section divider header, or a row of up to N cards.
 type VirtualRow =
   | { type: "cards"; profiles: Profile[] }
   | { type: "header"; version: string };
+
+const LAYOUT_ICONS = {
+  list: "solar:list-bold",
+  grid: "solar:widget-2-bold",
+  compact: "solar:widget-4-bold",
+} as const;
 
 export function ProfilesTabV2() {
   const { t } = useTranslation();
@@ -144,10 +149,10 @@ export function ProfilesTabV2() {
   // Create groups array with default groups + dynamic groups
   const createGroups = (): GroupTab[] => {
     const defaultGroups: GroupTab[] = [
-      { id: "all", name: t("profiles.v3.filter.all"), count: getFilteredCountForGroup("all") },
-      { id: "nrc", name: "NRC", count: getFilteredCountForGroup("nrc") },
-      { id: "server", name: "SERVER", count: getFilteredCountForGroup("server") },
-      { id: "modpacks", name: "MODPACKS", count: getFilteredCountForGroup("modpacks") },
+      { id: "all", name: "All", icon: "solar:widget-bold", count: getFilteredCountForGroup("all") },
+      { id: "nrc", name: "NRC", icon: "solar:bolt-bold", count: getFilteredCountForGroup("nrc") },
+      { id: "server", name: "SERVER", icon: "solar:server-bold", count: getFilteredCountForGroup("server") },
+      { id: "modpacks", name: "MODPACKS", icon: "solar:box-bold", count: getFilteredCountForGroup("modpacks") },
     ];
 
     // Get unique profile groups and convert to GroupTab format
@@ -178,19 +183,7 @@ export function ProfilesTabV2() {
     if (profile) requestDelete(profile);
   };
 
-  const handleOpenFolder = async (profile: Profile) => {
-    console.log("[ProfilesTabV2] handleOpenFolder called for:", profile.name);
-    const openPromise = ProfileService.openProfileFolder(profile.id);
-    toast.promise(openPromise, {
-      loading: t('profiles.openingFolder', { name: profile.name }),
-      success: t('profiles.openFolderSuccess', { name: profile.name }),
-      error: (err) => {
-        const message = parseErrorMessage(err);
-        console.error(`Failed to open folder for ${profile.name}:`, err);
-        return t('profiles.openFolderError', { error: message });
-      },
-    });
-  };
+  const handleOpenFolder = (profile: Profile) => openProfileFolder(profile.id);
 
   // Note: Launch functionality is now handled directly in ProfileCardV2
 
@@ -208,7 +201,7 @@ export function ProfilesTabV2() {
   };
 
   // Columns per layout mode (also used by the virtual grid).
-  const columnCount = layoutMode === "grid" ? 2 : layoutMode === "compact" ? 3 : 1;
+  const columnCount = layoutMode === "grid" ? 2 : layoutMode === "compact" ? 5 : 1;
 
   // Filter -> sort (memoized; avoids re-running on unrelated re-renders like hover).
   const filteredProfiles = useMemo(
@@ -289,7 +282,7 @@ export function ProfilesTabV2() {
     return out;
   }, [sortedProfiles, selectedVersions, columnCount]);
 
-  const gridColsClass = columnCount === 3 ? "grid-cols-3" : columnCount === 2 ? "grid-cols-2" : "grid-cols-1";
+  const gridColsClass = columnCount === 5 ? "grid-cols-5" : columnCount === 2 ? "grid-cols-2" : "grid-cols-1";
 
   if (loading) {
     return <LoadingState message={t('profiles.loadingProfiles')} />;
@@ -325,13 +318,17 @@ export function ProfilesTabV2() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden p-4 relative">
-      {/* Group Tabs */}
-      <GroupTabs
-        groups={groups}
-        activeGroup={activeGroup}
-        onGroupChange={setProfilesTabActiveGroup}
-        showAddButton={false}
-      />
+      <RailPanel>
+        <h2 className="font-smallcaps text-base text-white/70 mb-2">{t('profiles.groups_title')}</h2>
+        <GroupTabs
+          vertical
+          className="flex-1 min-h-0 overflow-y-auto no-scrollbar"
+          groups={groups}
+          activeGroup={activeGroup}
+          onGroupChange={setProfilesTabActiveGroup}
+          showAddButton={false}
+        />
+      </RailPanel>
 
       {/* Search & Filter Header */}
       <div className="mb-6 pb-4 border-b border-white/10">
@@ -378,8 +375,8 @@ export function ProfilesTabV2() {
               }
             >
               <div className="w-4 h-8 flex items-center justify-center">
-                <Icon 
-                  icon="solar:list-bold"
+                <Icon
+                  icon={LAYOUT_ICONS[layoutMode]}
                   className="w-8 h-8"
                 />
               </div>

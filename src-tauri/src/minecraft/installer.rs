@@ -15,7 +15,10 @@ use crate::minecraft::downloads::NoriskPackDownloadService;
 use crate::minecraft::downloads::{ModDownloadService, NoriskClientAssetsDownloadService};
 use crate::minecraft::dto::JavaDistribution;
 use crate::minecraft::launch::launch_summary::LaunchSummary;
-use crate::minecraft::{MinecraftLaunchParameters, MinecraftLauncher};
+use crate::minecraft::{
+    base64_intrinsics_mitigation, parse_jvm_rules, plan_jvm_rules, sets_gc, JvmContext, MinecraftLaunchParameters,
+    MinecraftLauncher,
+};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::profile_state::{ModLoader, Profile};
 use crate::state::state_manager::State;
@@ -281,6 +284,7 @@ pub async fn install_minecraft_version(
     // Check if profile uses a custom Java path
     let step_start = Instant::now();
     let mut custom_java_valid = false;
+    let mut java_major = java_version;
     let java_path = if profile.settings.use_custom_java_path && profile.settings.java_path.is_some()
     {
         // Try to use the custom Java path
@@ -319,6 +323,7 @@ pub async fn install_minecraft_version(
                             java_info.major_version, java_version
                         );
                         custom_java_valid = true;
+                        java_major = java_info.major_version;
                         path
                     } else {
                         info!(
@@ -618,24 +623,21 @@ pub async fn install_minecraft_version(
     let custom_jvm_args_str = if profile.is_standard_version {
         let state = State::get().await?;
         let config = state.config_manager.get_config().await;
-        config.global_custom_jvm_args.clone()
+        config.enabled_global_jvm_args().map(str::to_string)
     } else {
-        profile.settings.custom_jvm_args.clone()
+        profile.settings.enabled_jvm_args().map(str::to_string)
     };
 
     if let Some(jvm_args_str) = custom_jvm_args_str {
-        if !jvm_args_str.trim().is_empty() {
-            let mut current_jvm_args = launch_params.additional_jvm_args.clone();
-            let custom_args: Vec<String> =
-                jvm_args_str.split_whitespace().map(String::from).collect();
-            info!(
-                "Adding custom JVM arguments from {}: {:?}",
-                if profile.is_standard_version { "global settings" } else { "profile" },
-                custom_args
-            );
-            current_jvm_args.extend(custom_args);
-            launch_params = launch_params.with_additional_jvm_args(current_jvm_args);
-        }
+        let mut current_jvm_args = launch_params.additional_jvm_args.clone();
+        let custom_args: Vec<String> = jvm_args_str.split_whitespace().map(String::from).collect();
+        info!(
+            "Adding custom JVM arguments from {}: {:?}",
+            if profile.is_standard_version { "global settings" } else { "profile" },
+            custom_args
+        );
+        current_jvm_args.extend(custom_args);
+        launch_params = launch_params.with_additional_jvm_args(current_jvm_args);
     }
 
     if !extra_jvm_args.is_empty() {
@@ -643,6 +645,27 @@ pub async fn install_minecraft_version(
         let mut current_jvm_args = launch_params.additional_jvm_args.clone();
         current_jvm_args.extend(extra_jvm_args);
         launch_params = launch_params.with_additional_jvm_args(current_jvm_args);
+    }
+
+    if let Some(rules) = norisk_pack.as_ref().and_then(|pack| pack.jvm.as_ref()) {
+        let context = JvmContext {
+            java_major,
+            minecraft: version_id.to_string(),
+            loader: modloader_str.to_string(),
+            os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            ram_mb: crate::utils::system_info::total_ram_mb(),
+            heap_mb: memory_max,
+            user_gc: sets_gc(launch_params.additional_jvm_args.iter().map(String::as_str)),
+            player: credentials.as_ref().map(|creds| creds.id),
+        };
+        let plan = plan_jvm_rules(&parse_jvm_rules(rules), &context);
+        if !plan.applied.is_empty() {
+            let pack_args = plan.jvm_args();
+            info!("Pack JVM rules applied {:?}: {:?}", plan.applied, pack_args);
+            let jvm_args = pack_args.into_iter().chain(launch_params.additional_jvm_args.clone()).collect();
+            launch_params = launch_params.with_additional_jvm_args(jvm_args);
+        }
     }
 
     // Combine Game arguments from modloader (if any) and profile settings (extra_game_args)
@@ -975,6 +998,22 @@ pub async fn install_minecraft_version(
         info!("Adding log4j configuration: {}", log4j_argument);
         let mut jvm_args = launch_params.additional_jvm_args.clone();
         jvm_args.push(log4j_argument);
+        launch_params = launch_params.with_additional_jvm_args(jvm_args);
+    }
+
+    let mitigation_args = base64_intrinsics_mitigation(
+        java_major,
+        piston_meta
+            .arguments
+            .iter()
+            .flat_map(|arguments| arguments.simple_jvm())
+            .chain(launch_params.additional_jvm_args.iter().map(String::as_str)),
+    );
+    if !mitigation_args.is_empty() {
+        let jvm_args = mitigation_args
+            .into_iter()
+            .chain(launch_params.additional_jvm_args.clone())
+            .collect();
         launch_params = launch_params.with_additional_jvm_args(jvm_args);
     }
 
