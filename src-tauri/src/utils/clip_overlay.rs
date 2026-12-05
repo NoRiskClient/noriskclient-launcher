@@ -274,7 +274,7 @@ mod linux {
             return Err("the overlay window was realised too early".into());
         }
         unsafe {
-            let library = libc::dlopen(LIBRARY.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            let library = libc::dlopen(LIBRARY.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL | libc::RTLD_NODELETE);
             if library.is_null() {
                 return Err("gtk-layer-shell is not installed".into());
             }
@@ -290,12 +290,10 @@ mod linux {
                 symbol(c"gtk_layer_set_anchor"),
                 symbol(c"gtk_layer_set_margin"),
             ) else {
-                libc::dlclose(library);
                 return Err("the installed gtk-layer-shell is too old".into());
             };
             let supported: unsafe extern "C" fn() -> c_int = std::mem::transmute(supported);
             if supported() == 0 {
-                libc::dlclose(library);
                 return Err("this desktop has no layer shell".into());
             }
             let init: unsafe extern "C" fn(*mut c_void) = std::mem::transmute(init);
