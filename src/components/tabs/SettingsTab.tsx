@@ -49,7 +49,7 @@ const applyChangedClips = async (before: LauncherConfig | null, saved: LauncherC
   }
 };
 
-const MOBILE_SETTINGS_TABS: SettingsTabId[] = ["general", "appearance"];
+const MOBILE_SETTINGS_TABS: SettingsTabId[] = ["general", "appearance", "legal"];
 
 export function SettingsTab({ onClose }: SettingsTabProps) {
   const { t } = useTranslation();
