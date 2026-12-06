@@ -217,24 +217,26 @@ export function GeneralTab() {
             />
           </SettingRow>
         )}
-        <SettingRow
-          label={t("settings.streamer_mode")}
-          description={
-            streamingDetected
-              ? `${t("settings.streamer_mode.tooltip")} ${t("settings.streamer_mode.detected")}`
-              : t("settings.streamer_mode.tooltip")
-          }
-          searchKeywords={kw("settings.streamer_mode", "streamer", "stream", "obs", "privacy", "datenschutz", "hide", "verstecken")}
-          disabled={saving}
-        >
-          <SegmentedControl
-            options={STREAMER_MODE_SETTINGS.map((value) => ({ value, label: t(`settings.streamer_mode.${value}`) }))}
-            value={tempConfig?.streamer_mode ?? "auto"}
-            onChange={handleStreamerModeChange}
+        {!isMobile && (
+          <SettingRow
+            label={t("settings.streamer_mode")}
+            description={
+              streamingDetected
+                ? `${t("settings.streamer_mode.tooltip")} ${t("settings.streamer_mode.detected")}`
+                : t("settings.streamer_mode.tooltip")
+            }
+            searchKeywords={kw("settings.streamer_mode", "streamer", "stream", "obs", "privacy", "datenschutz", "hide", "verstecken")}
             disabled={saving}
-            ariaLabel={t("settings.streamer_mode")}
-          />
-        </SettingRow>
+          >
+            <SegmentedControl
+              options={STREAMER_MODE_SETTINGS.map((value) => ({ value, label: t(`settings.streamer_mode.${value}`) }))}
+              value={tempConfig?.streamer_mode ?? "auto"}
+              onChange={handleStreamerModeChange}
+              disabled={saving}
+              ariaLabel={t("settings.streamer_mode")}
+            />
+          </SettingRow>
+        )}
         {!isMobile && (
           <SettingRow
             label={t("settings.beta_updates")}
