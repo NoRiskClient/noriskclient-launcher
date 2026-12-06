@@ -36,6 +36,8 @@ import { useGlobalModal } from "./hooks/useGlobalModal";
 import { Modal } from "./components/ui/Modal";
 import { refreshNrcDataOnMount } from "./services/nrc-service";
 import * as ConfigService from "./services/launcher-config-service";
+import { getAdsChoice } from "./services/ads-service";
+import { adsChoiceAnalyticsValue } from "./lib/ads-optin";
 import { useGlobalDragAndDrop } from './hooks/useGlobalDragAndDrop';
 import { loadIcons } from '@iconify/react';
 import { setScreenTimeTab, trackEvent } from "./services/analytics-service";
@@ -333,6 +335,12 @@ export function App() {
         const osInfo = await invoke<{ os: string; os_version: string; arch: string }>(
           'get_system_os_info',
         ).catch(() => ({ os: 'unknown', os_version: 'unknown', arch: 'unknown' }));
+        const betaChannel = await ConfigService.getLauncherConfig()
+          .then((config) => String(config.check_beta_channel))
+          .catch(() => 'unknown');
+        const adsChoice = await getAdsChoice()
+          .then(adsChoiceAnalyticsValue)
+          .catch(() => 'unknown');
         await trackEvent('launcher_started', {
           launcher_version: launcherVersion,
           java_version: javaInfo?.version ?? 'unknown',
@@ -340,6 +348,8 @@ export function App() {
           os_version: osInfo.os_version,
           arch: osInfo.arch,
           language,
+          beta_channel: betaChannel,
+          ads_choice: adsChoice,
         });
       } catch (error) {
         launcherStartTracked = false;
