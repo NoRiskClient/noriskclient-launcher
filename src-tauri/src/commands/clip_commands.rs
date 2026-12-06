@@ -371,8 +371,9 @@ pub async fn clip_reveal(app: tauri::AppHandle, path: std::path::PathBuf) -> Res
         .into());
     }
 
-    app.opener()
-        .reveal_item_in_dir(&canonical)
+    tokio::task::spawn_blocking(move || app.opener().reveal_item_in_dir(&canonical))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("could not reveal the clip: {e}")))?
         .map_err(|e| crate::error::AppError::Other(format!("could not reveal the clip: {e}")))?;
     Ok(())
 }
