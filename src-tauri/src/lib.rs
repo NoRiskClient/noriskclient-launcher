@@ -75,6 +75,9 @@ mod support;
 #[cfg(target_os = "ios")]
 mod ios;
 
+#[cfg(target_os = "android")]
+mod android;
+
 use futures::FutureExt;
 use log::{error, info, trace};
 use std::sync::Arc;
@@ -225,6 +228,9 @@ use commands::friends_command::{open_chat_window, open_friends_window};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    android::ensure_home_dir();
+
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
 

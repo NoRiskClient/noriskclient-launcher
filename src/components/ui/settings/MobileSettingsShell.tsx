@@ -7,6 +7,7 @@ import { withAlpha } from "../../../lib/color";
 import { tapHaptic } from "../../../lib/haptics";
 import { SearchWithFilters } from "../SearchWithFilters";
 import { SettingsSearchContext } from "./SettingsSearchContext";
+import { useBackHandler } from "../../../mobile/useBackHandler";
 import { useSettingsShellSearch, type SettingsShellProps, type SettingsShellTab } from "./settings-shell-model";
 
 export function MobileSettingsShell<T extends SettingsShellTab>({
@@ -36,6 +37,7 @@ export function MobileSettingsShell<T extends SettingsShellTab>({
   };
 
   const back = () => (tabs.length > 1 && openTab ? setOpenTab(null) : onClose());
+  useBackHandler(true, back);
 
   return (
     <div

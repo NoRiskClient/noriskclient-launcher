@@ -11,6 +11,7 @@ import type { McRealImageSlot, McRealPost } from "../../types/mcreal";
 import { McRealHeartBursts, useHeartBursts } from "./reel/McRealHeartBursts";
 import { McRealRollingNumber } from "./reel/McRealRollingNumber";
 import { useMcRealImage } from "./useMcRealImage";
+import { useBackHandler } from "../../mobile/useBackHandler";
 
 const TAP_MOVE_PX = 8;
 const CLOSE_MS = 200;
@@ -56,11 +57,13 @@ export function McRealLightbox({ post: initial, slot, onClose, onLike, onToggleL
   };
 
   const close = () => {
+    if (closing) return;
     setSettling(true);
     setClosing(true);
     setPull(height);
     window.setTimeout(onClose, CLOSE_MS);
   };
+  useBackHandler(true, close);
 
   const like = (point: Point) => {
     if (!onLike) return;

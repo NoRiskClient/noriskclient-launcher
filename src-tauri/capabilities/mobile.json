@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Main window on iOS (no updater, deep-link or extra windows there)",
+  "description": "Main window on iOS and Android (no updater, deep-link or extra windows there)",
   "platforms": [
-    "iOS"
+    "iOS",
+    "android"
   ],
   "windows": [
     "main"

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useLauncherSurface } from "../components/layout/LauncherBackdrop";
 import { closesOnRelease, startsEdgeSwipe } from "./stack-gesture";
+import { useBackHandler } from "./useBackHandler";
 
 export const STACK_SLIDE_MS = 320;
 const VELOCITY_WINDOW_MS = 80;
@@ -21,6 +22,7 @@ export function MobileStack({ open, base, onClose, children, topStyle }: MobileS
   const [pull, setPull] = useState<number | null>(null);
   const width = useRef(1);
   const samples = useRef<{ at: number; x: number }[]>([]);
+  useBackHandler(open, onClose);
 
   useEffect(() => {
     if (open) {
