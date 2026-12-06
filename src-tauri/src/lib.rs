@@ -1188,13 +1188,14 @@ pub fn run() {
             |app_handle, event| {
                 #[cfg(desktop)]
                 if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
-                    ads::shut_down(app_handle);
-                    voice::service::shut_down();
+                    utils::exit_guard::begin(app_handle);
+                    utils::exit_guard::step("Closing the ad view", || ads::shut_down(app_handle));
+                    utils::exit_guard::step("Hanging up voice", voice::service::shut_down);
                 }
                 if matches!(event, tauri::RunEvent::Exit) {
-                    utils::screen_time::report_before_exit();
+                    utils::exit_guard::step("Reporting screen time", utils::screen_time::report_before_exit);
                     #[cfg(desktop)]
-                    utils::background_updater::install_on_exit();
+                    utils::exit_guard::step("Installing a pending update", utils::background_updater::install_on_exit);
                 }
 
                 #[cfg(target_os = "macos")]
