@@ -265,7 +265,7 @@ export function ModDetailSidebar({ project, accentColor }: ModDetailSidebarProps
         <div className="pb-4 border-b border-white/10 last:border-b-0">
           <h3 className="text-xs font-minecraft text-white/60 mb-2.5 uppercase tracking-wider flex items-center gap-2">
             <Icon icon="solar:widget-add-bold" className="w-4 h-4" />
-            Dependencies ({project.dependencies.length})
+            {t("mod_detail.dependencies_count", { count: project.dependencies.length })}
           </h3>
 
           <div className="space-y-2">
@@ -295,7 +295,7 @@ export function ModDetailSidebar({ project, accentColor }: ModDetailSidebarProps
                       ? 'text-red-400/80'
                       : 'text-yellow-400/80'
                   }`}>
-                    {dep.dependency_type === UnifiedDependencyType.Required ? 'Required' : 'Optional'}
+                    {dep.dependency_type === UnifiedDependencyType.Required ? t("mod_detail.support.required") : t("mod_detail.support.optional")}
                   </span>
                 </div>
                 <Icon
@@ -313,7 +313,7 @@ export function ModDetailSidebar({ project, accentColor }: ModDetailSidebarProps
         <div className="pb-4 border-b border-white/10 last:border-b-0">
           <h3 className="text-xs font-minecraft text-white/60 mb-2.5 uppercase tracking-wider flex items-center gap-2">
             <Icon icon="solar:users-group-rounded-bold" className="w-4 h-4" />
-            Team ({project.team_members.length})
+            {t("mod_detail.team_count", { count: project.team_members.length })}
           </h3>
 
           <div className="space-y-2 max-h-64 overflow-y-auto pr-1">

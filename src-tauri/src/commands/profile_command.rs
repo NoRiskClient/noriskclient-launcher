@@ -3,7 +3,7 @@ use crate::error::{AppError, CommandError};
 use crate::integrations::curseforge;
 use crate::integrations::mrpack;
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
-use crate::minecraft::auth::minecraft_auth::Credentials;
+use crate::minecraft::auth::minecraft_auth::{credentials_unavailable_error, Credentials};
 use crate::minecraft::installer;
 use crate::minecraft::modloader::{ModloaderFactory, ResolvedLoaderVersion};
 use crate::state::event_state::{EventPayload, EventType};
@@ -2113,7 +2113,7 @@ pub(crate) async fn resolve_credentials_for_profile(
             Ok(None) => Err(CommandError::from(AppError::NoCredentialsError)),
             Err(e) => {
                 log::info!("Error getting active account: {}", e);
-                Err(CommandError::from(AppError::NoCredentialsError))
+                Err(CommandError::from(credentials_unavailable_error(&e)))
             }
         }
     };

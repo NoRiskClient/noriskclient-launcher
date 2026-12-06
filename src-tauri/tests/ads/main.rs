@@ -5,22 +5,8 @@ use url::Url;
 
 const PAGE: &str = "https://ads.norisk.gg/launcher.html";
 
-fn flag(page_url: &str, slots: serde_json::Value) -> String {
-    json!({"pageUrl": page_url, "slots": slots}).to_string()
-}
-
-fn play_news(placement: &str, size: &str) -> serde_json::Value {
-    json!({"play-news": {"enabled": true, "placement": placement, "size": size}})
-}
-
-fn from_flag(value: &str) -> Option<AdsConfig> {
-    serde_json::from_str::<RawAdsConfig>(value)
-        .ok()
-        .and_then(AdsConfig::from_flag)
-}
-
 fn valid() -> AdsConfig {
-    from_flag(&flag(PAGE, play_news("right-rail-1", "300x250"))).unwrap()
+    builtin_config()
 }
 
 fn url(value: &str) -> Url {
@@ -28,147 +14,36 @@ fn url(value: &str) -> Url {
 }
 
 #[test]
-fn a_valid_flag_points_each_slot_at_our_page_with_its_placement_and_size() {
+fn each_slot_points_at_our_page_with_its_placement_and_size() {
     let config = valid();
     assert_eq!(
-        config.ad_url("play-news").unwrap().as_str(),
+        config.ad_url(MAIN_AD_SLOT).unwrap().as_str(),
         "https://ads.norisk.gg/launcher.html?placement=right-rail-1&size=300x250"
     );
-    assert_eq!(
-        config.sizes().get("play-news"),
-        Some(&AdSize { width: 300, height: 250 })
-    );
-    assert!(!config.dev);
+    assert_eq!(config.sizes().get(MAIN_AD_SLOT), Some(&AdSize { width: 300, height: 250 }));
 }
 
 #[test]
 fn the_consent_view_uses_a_configured_slot() {
     let config = valid();
-    assert_eq!(config.ad_url(CONSENT_SLOT), config.ad_url("play-news"));
+    assert!(config.ad_url(CONSENT_SLOT).is_some());
 }
 
 #[test]
-fn unknown_slot_names_are_ignored() {
-    let mut slots = play_news("right-rail-1", "300x250");
-    slots["sidebar-top"] = json!({"enabled": true, "placement": "left-rail-1", "size": "300x600"});
-    let config = from_flag(&flag(PAGE, slots)).unwrap();
-    assert_eq!(config.ad_url("sidebar-top"), None);
-    assert_eq!(config.sizes().len(), 1);
-
-    let only_unknown =
-        json!({"sidebar-top": {"enabled": true, "placement": "left-rail-1", "size": "300x600"}});
-    assert_eq!(from_flag(&flag(PAGE, only_unknown)), None);
-}
-
-#[test]
-fn a_disabled_slot_or_one_without_enabled_stays_hidden() {
-    let disabled =
-        json!({"play-news": {"enabled": false, "placement": "right-rail-1", "size": "300x250"}});
-    let missing = json!({"play-news": {"placement": "right-rail-1", "size": "300x250"}});
-    for slots in [disabled, missing] {
-        assert_eq!(from_flag(&flag(PAGE, slots.clone())), None, "{slots}");
-    }
-}
-
-#[test]
-fn a_slot_with_a_bad_placement_or_size_is_rejected() {
-    for (placement, size) in [
-        ("Bad Name", "300x250"),
-        ("a&b=c", "300x250"),
-        ("", "300x250"),
-        ("right-rail-1", "301x250"),
-        ("right-rail-1", "300X250"),
-        ("right-rail-1", "big"),
-    ] {
-        assert_eq!(
-            from_flag(&flag(PAGE, play_news(placement, size))),
-            None,
-            "{placement} {size}"
-        );
-    }
-}
-
-#[test]
-fn every_allowed_size_is_accepted() {
-    for size in ["300x250", "300x600", "728x90", "320x50"] {
-        let config = from_flag(&flag(PAGE, play_news("right-rail-1", size))).unwrap();
-        let shown = config.sizes()["play-news"];
-        assert_eq!(format!("{}x{}", shown.width, shown.height), size);
-    }
-}
-
-#[test]
-fn an_ad_page_outside_our_https_domain_turns_ads_off() {
-    for page in [
-        "http://ads.norisk.gg/launcher.html",
-        "https://evil.example/launcher.html",
-        "https://ads.norisk.gg.evil.example/launcher.html",
-        "https://user:pw@ads.norisk.gg/launcher.html",
-        "https://ads.norisk.gg:8443/launcher.html",
-        "javascript:alert(1)",
-        "not a url",
-    ] {
-        assert_eq!(
-            from_flag(&flag(page, play_news("right-rail-1", "300x250"))),
-            None,
-            "{page}"
-        );
-    }
-}
-
-#[test]
-fn a_broken_flag_value_turns_ads_off() {
-    for value in ["", "true", "{}", r#"{"pageUrl":"https://ads.norisk.gg/launcher.html"}"#] {
-        assert_eq!(from_flag(value), None, "{value}");
-    }
+fn unknown_slot_names_get_no_ad() {
+    assert_eq!(valid().ad_url("sidebar-top"), None);
 }
 
 #[test]
 fn only_confirmed_free_users_on_windows_see_ads() {
     let config = valid();
-    assert!(shows_ads(Some(&config), Some(false), "windows"));
+    assert!(shows_ads(Some(&config), Some(false), false, "windows"));
 
-    assert!(!shows_ads(None, Some(false), "windows"));
-    assert!(!shows_ads(Some(&config), Some(true), "windows"));
-    assert!(!shows_ads(Some(&config), None, "windows"));
-    assert!(!shows_ads(Some(&config), Some(false), "macos"));
-    assert!(!shows_ads(Some(&config), Some(false), "linux"));
-}
-
-#[test]
-fn the_flag_can_show_ads_to_norisk_plus_players_too() {
-    let config = from_flag(
-        &json!({"pageUrl": PAGE, "plusSeesAds": true, "slots": play_news("right-rail-1", "300x250")})
-            .to_string(),
-    )
-    .unwrap();
-
-    assert!(shows_ads(Some(&config), Some(true), "windows"));
-    assert!(shows_ads(Some(&config), Some(false), "windows"));
-    assert!(!shows_ads(Some(&config), Some(true), "macos"));
-}
-
-#[test]
-fn reviq_placement_names_are_accepted() {
-    for placement in ["right-rail-1", "left-rail-1", "launcher-home"] {
-        let config = from_flag(&flag(PAGE, play_news(placement, "300x250"))).unwrap();
-        let ad_url = config.ad_url("play-news").unwrap();
-        assert!(ad_url.as_str().contains(&format!("placement={placement}")));
-    }
-}
-
-#[test]
-fn the_dev_switch_asks_the_ad_page_for_test_ads() {
-    let value = json!({
-        "pageUrl": "https://ads.norisk.gg/launcher.html?old=1#top",
-        "dev": true,
-        "slots": play_news("right-rail-1", "300x250")
-    });
-    let config = from_flag(&value.to_string()).unwrap();
-    assert_eq!(
-        config.ad_url("play-news").unwrap().as_str(),
-        "https://ads.norisk.gg/launcher.html?placement=right-rail-1&size=300x250&dev=1"
-    );
+    assert!(!shows_ads(None, Some(false), false, "windows"));
+    assert!(!shows_ads(Some(&config), Some(true), false, "windows"));
+    assert!(!shows_ads(Some(&config), None, false, "windows"));
+    assert!(!shows_ads(Some(&config), Some(false), false, "macos"));
+    assert!(!shows_ads(Some(&config), Some(false), false, "linux"));
 }
 
 #[test]
@@ -391,31 +266,62 @@ fn a_reloaded_ad_page_closes_a_privacy_dialog_it_no_longer_shows() {
     assert!(!dialog_lost_on_load(ConsentMode::Closed, false));
 }
 
+fn id(slot: &str, window: &str) -> SlotId {
+    SlotId { slot: slot.to_string(), window: window.to_string() }
+}
+
 #[test]
-fn the_friends_rail_lives_in_the_friends_window() {
-    assert_eq!(slot_window(FRIENDS_AD_SLOT), FRIENDS_WINDOW);
-    assert_eq!(slot_window("play-news"), MAIN_WINDOW);
-    assert!(AD_SLOTS.contains(&FRIENDS_AD_SLOT));
+fn each_slot_is_only_accepted_from_its_own_window() {
+    assert!(hosts_slot(MAIN_WINDOW, MAIN_AD_SLOT));
+    assert!(hosts_slot(FRIENDS_WINDOW, FRIENDS_AD_SLOT));
+    assert!(hosts_slot(LOG_WINDOW, LOG_AD_SLOT));
+    assert!(!hosts_slot(MAIN_WINDOW, FRIENDS_AD_SLOT));
+    assert!(!hosts_slot(FRIENDS_WINDOW, LOG_AD_SLOT));
+    assert!(!hosts_slot("updater", LOG_AD_SLOT));
+    assert!(!hosts_slot(MAIN_WINDOW, "unknown-slot"));
+}
+
+#[test]
+fn only_windows_with_a_slot_can_host_the_ad() {
+    for window in [MAIN_WINDOW, FRIENDS_WINDOW, LOG_WINDOW] {
+        assert!(is_ad_host(window), "{window}");
+    }
+    for window in ["updater", "clip-overlay", "single_log_window_1", "chat_0f3c9a1b"] {
+        assert!(!is_ad_host(window), "{window}");
+    }
 }
 
 #[test]
 fn the_ad_follows_the_focused_window() {
-    let both = ["friends-rail", "play-news"];
-    assert_eq!(pick_slot(&both, Some(FRIENDS_WINDOW), Some("play-news")), Some("friends-rail"));
-    assert_eq!(pick_slot(&both, Some(MAIN_WINDOW), Some("friends-rail")), Some("play-news"));
+    let friends = id(FRIENDS_AD_SLOT, FRIENDS_WINDOW);
+    let main = id(MAIN_AD_SLOT, MAIN_WINDOW);
+    let both = [&friends, &main];
+    assert_eq!(pick_slot(&both, Some(FRIENDS_WINDOW), Some(&main)), Some(&friends));
+    assert_eq!(pick_slot(&both, Some(MAIN_WINDOW), Some(&friends)), Some(&main));
+}
+
+#[test]
+fn a_popped_out_chat_window_hosts_no_ad_slot() {
+    for slot in AD_SLOTS {
+        assert!(!hosts_slot("chat_0f3c9a1b", slot), "{slot}");
+    }
 }
 
 #[test]
 fn without_a_focused_candidate_the_ad_stays_where_it_is() {
-    let both = ["friends-rail", "play-news"];
-    assert_eq!(pick_slot(&both, None, Some("friends-rail")), Some("friends-rail"));
-    assert_eq!(pick_slot(&both, Some("minecraft_log_window"), Some("friends-rail")), Some("friends-rail"));
+    let friends = id(FRIENDS_AD_SLOT, FRIENDS_WINDOW);
+    let main = id(MAIN_AD_SLOT, MAIN_WINDOW);
+    let both = [&friends, &main];
+    assert_eq!(pick_slot(&both, None, Some(&friends)), Some(&friends));
+    assert_eq!(pick_slot(&both, Some("updater"), Some(&friends)), Some(&friends));
 }
 
 #[test]
 fn the_launcher_slot_comes_first_when_nothing_decides() {
-    assert_eq!(pick_slot(&["friends-rail", "play-news"], None, None), Some("play-news"));
-    assert_eq!(pick_slot(&["friends-rail"], None, None), Some("friends-rail"));
+    let friends = id(FRIENDS_AD_SLOT, FRIENDS_WINDOW);
+    let main = id(MAIN_AD_SLOT, MAIN_WINDOW);
+    assert_eq!(pick_slot(&[&friends, &main], None, None), Some(&main));
+    assert_eq!(pick_slot(&[&friends], None, None), Some(&friends));
     assert_eq!(pick_slot(&[], Some(FRIENDS_WINDOW), None), None);
 }
 
@@ -444,4 +350,42 @@ fn a_long_google_click_link_still_opens() {
     gate.record_click(now);
     let link = format!("https://www.googleadservices.com/pagead/aclk?sa=L&ai={}&adurl=https://shop.example/", "x".repeat(3000));
     assert!(gate.admit(&link, now).is_ok());
+}
+
+fn switch(value: serde_json::Value) -> Option<AdsSwitch> {
+    serde_json::from_value(value).ok()
+}
+
+#[test]
+fn ads_run_unless_the_server_switches_them_off() {
+    assert!(ads_config(None).is_some());
+    assert!(ads_config(switch(json!({"enabled": true}))).is_some());
+    assert!(ads_config(switch(json!({"enabled": false}))).is_none());
+}
+
+#[test]
+fn an_old_server_config_without_the_switch_keeps_ads_on() {
+    assert!(ads_config(switch(json!({"pageUrl": PAGE, "slots": {}}))).is_some());
+}
+
+#[test]
+fn norisk_plus_players_only_see_ads_with_the_local_debug_switch() {
+    let config = builtin_config();
+    assert!(!shows_ads(Some(&config), Some(true), false, "windows"));
+    assert!(shows_ads(Some(&config), Some(true), true, "windows"));
+    assert!(!shows_ads(None, Some(true), true, "windows"));
+}
+
+#[test]
+fn every_window_has_its_own_builtin_placement() {
+    let config = valid();
+    let placement = |slot: &str| {
+        config
+            .ad_url(slot)
+            .and_then(|url| url.query_pairs().find(|(key, _)| key == "placement").map(|(_, value)| value.into_owned()))
+    };
+    assert_eq!(placement(MAIN_AD_SLOT).as_deref(), Some("right-rail-1"));
+    assert_eq!(placement(FRIENDS_AD_SLOT).as_deref(), Some("right-rail-1"));
+    assert_eq!(placement(LOG_AD_SLOT).as_deref(), Some("left-rail-1"));
+    assert_eq!(config.sizes().len(), AD_SLOTS.len());
 }

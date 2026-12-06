@@ -61,6 +61,9 @@ import { useSettingsModalStore } from "./store/settings-modal-store";
 import { useSkinStore } from "./store/useSkinStore";
 import { invalidatePlayerAppearance } from "./services/cosmetic-cache";
 import { useTranslation } from "react-i18next";
+import { IncomingCallPopup } from "./components/voice/IncomingCallPopup";
+import { useVoiceStore } from "./store/voice-store";
+import { useAnnounceWhileFriendsHidden } from "./components/voice/hooks";
 
 export function App() {
   const { t } = useTranslation();
@@ -313,6 +316,9 @@ export function App() {
     if (!isMobile) drainPendingDeepLinks();
   }, []);
 
+  useEffect(() => useVoiceStore.getState().init({ announcing: true }), []);
+  useAnnounceWhileFriendsHidden();
+
   useEffect(() => {
     if (!isMobile) refreshNrcDataOnMount();
   }, []);
@@ -525,6 +531,7 @@ export function App() {
       <ThemeInitializer />
       <ScrollbarProvider />
       <GlobalToaster />
+      {!isMobile && <IncomingCallPopup />}
       <LauncherNoticeBanner />
       <GlobalCrashReportModal />
       <ImportPackConfirmModal />

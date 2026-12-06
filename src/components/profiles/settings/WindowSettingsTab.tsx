@@ -18,7 +18,7 @@ const DEFAULT_WIDTH = 854;
 const DEFAULT_HEIGHT = 480;
 
 const RESOLUTION_PRESETS = [
-  { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, label: "Default" },
+  { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, label: null },
   { width: 1280, height: 720, label: "720p" },
   { width: 1920, height: 1080, label: "1080p" },
   { width: 2560, height: 1440, label: "1440p" },
@@ -59,13 +59,13 @@ export function WindowSettingsTab({ editedProfile, updateProfile }: WindowSettin
           <div className="flex flex-wrap gap-1.5">
             {RESOLUTION_PRESETS.map((preset) => (
               <Chip
-                key={preset.label}
+                key={preset.label ?? "default"}
                 active={preset.width === width && preset.height === height}
                 accent={accent}
                 onClick={() => setResolution(preset.width, preset.height)}
                 className="flex flex-col items-center px-3 py-1.5"
               >
-                <span className="text-sm">{preset.label}</span>
+                <span className="text-sm">{preset.label ?? t("common.default")}</span>
                 <span className="text-[10px] text-white/40">
                   {preset.width}×{preset.height}
                 </span>

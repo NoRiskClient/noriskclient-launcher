@@ -40,19 +40,14 @@ pub struct ReferralState {
     pub redeemed_by_account: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum QualityPreset {
     Low,
+    #[default]
     Standard,
     High,
     Custom,
-}
-
-impl Default for QualityPreset {
-    fn default() -> Self {
-        QualityPreset::Standard
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -393,6 +388,86 @@ pub struct LauncherConfig {
     pub log_level: LogLevel,
     #[serde(default)]
     pub streamer_mode: StreamerMode,
+    #[serde(default)]
+    pub voice: VoiceConfig,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+pub struct VoiceConfig {
+    #[serde(default)]
+    pub input_device: Option<String>,
+    #[serde(default)]
+    pub output_device: Option<String>,
+    #[serde(default, flatten)]
+    pub tuning: VoiceTuning,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub peers: std::collections::HashMap<Uuid, PeerVoice>,
+}
+
+impl VoiceConfig {
+    pub fn set_peer(&mut self, player: Uuid, peer: PeerVoice) {
+        let peer = peer.clamped();
+        if peer == PeerVoice::default() {
+            self.peers.remove(&player);
+        } else {
+            self.peers.insert(player, peer);
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(default)]
+pub struct PeerVoice {
+    pub volume: u16,
+    pub muted: bool,
+}
+
+impl PeerVoice {
+    pub fn clamped(self) -> Self {
+        Self { volume: self.volume.min(VoiceTuning::MAX_VOLUME), ..self }
+    }
+
+    pub fn gain(self) -> f32 {
+        if self.muted { 0.0 } else { f32::from(self.volume) / 100.0 }
+    }
+}
+
+impl Default for PeerVoice {
+    fn default() -> Self {
+        Self { volume: 100, muted: false }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(default)]
+pub struct VoiceTuning {
+    pub input_volume: u16,
+    pub output_volume: u16,
+    pub noise_suppression: bool,
+    pub threshold_db: i16,
+    pub sound_volume: u16,
+}
+
+impl VoiceTuning {
+    pub const MAX_VOLUME: u16 = 200;
+    pub const MAX_SOUND_VOLUME: u16 = 100;
+    pub const MIN_THRESHOLD_DB: i16 = -60;
+
+    pub fn clamped(self) -> Self {
+        Self {
+            input_volume: self.input_volume.min(Self::MAX_VOLUME),
+            output_volume: self.output_volume.min(Self::MAX_VOLUME),
+            threshold_db: self.threshold_db.clamp(Self::MIN_THRESHOLD_DB, 0),
+            sound_volume: self.sound_volume.min(Self::MAX_SOUND_VOLUME),
+            ..self
+        }
+    }
+}
+
+impl Default for VoiceTuning {
+    fn default() -> Self {
+        Self { input_volume: 100, output_volume: 100, noise_suppression: true, threshold_db: norisk_voice::audio::DEFAULT_THRESHOLD_DB as i16, sound_volume: Self::MAX_SOUND_VOLUME }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -537,6 +612,7 @@ impl Default for LauncherConfig {
             clips: ClipConfig::default(),
             log_level: LogLevel::default(),
             streamer_mode: StreamerMode::default(),
+            voice: VoiceConfig::default(),
         }
     }
 }
@@ -930,6 +1006,7 @@ impl ConfigManager {
                     },
                     log_level: new_config.log_level,
                     streamer_mode: new_config.streamer_mode,
+                    voice: new_config.voice.clone(),
                 };
 
                 true

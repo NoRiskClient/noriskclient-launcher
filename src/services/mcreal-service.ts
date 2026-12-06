@@ -7,7 +7,6 @@ import type {
   McRealImageSlot,
   McRealMe,
   McRealPost,
-  McRealReportReason,
   McRealSort,
 } from "../types/mcreal";
 import type { Vote } from "../lib/mcreal-votes";
@@ -35,11 +34,3 @@ export const deleteMcRealComment = (commentId: string): Promise<void> => invoke(
 
 export const voteMcRealComment = (commentId: string, vote: Vote): Promise<void> =>
   invoke("mcreal_vote_comment", { commentId, vote });
-
-export const reportMcReal = (
-  accused: string,
-  postId: string,
-  commentId: string | null,
-  reasons: McRealReportReason[],
-  note: string,
-): Promise<void> => invoke("mcreal_report", { accused, postId, commentId, reasons, note });

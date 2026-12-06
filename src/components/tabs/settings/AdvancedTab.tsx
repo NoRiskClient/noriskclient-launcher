@@ -8,7 +8,6 @@ import { SettingsSection } from "../../ui/settings/SettingsSection";
 import { SettingRow } from "../../ui/settings/SettingRow";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
-import { openExternalUrl } from "../../../services/tauri-service";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { useStreamerMode } from "../../../store/streamer-mode-store";
 import { redactUserPath } from "../../../lib/streamer-mode";
@@ -347,37 +346,15 @@ export function AdvancedTab() {
                     {t("settings.hooks.examples.title")}
                   </h4>
                   <div className="space-y-2 text-sm text-blue-200/80 font-minecraft">
-                    <p><strong>Pre-Launch:</strong> <code>echo "Starting game..."</code></p>
-                    <p><strong>Wrapper:</strong> <code>firejail</code> or <code>gamemoderun</code></p>
-                    <p><strong>Post-Exit:</strong> <code>notify-send "Game finished"</code></p>
+                    <p><strong>{t("settings.hooks.pre_launch.title")}:</strong> <code>{t("settings.hooks.examples.pre_launch")}</code></p>
+                    <p><strong>{t("settings.hooks.wrapper.title")}:</strong> <code>{t("settings.hooks.examples.wrapper")}</code> {t("common.or")} <code>{t("settings.hooks.examples.wrapper_alt")}</code></p>
+                    <p><strong>{t("settings.hooks.post_exit.title")}:</strong> <code>{t("settings.hooks.examples.post_exit")}</code></p>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         )}
-      </SettingsSection>
-
-      <SettingsSection
-        id="settings-section-licenses"
-        title={t("settings.licenses.title")}
-        icon="solar:document-text-bold"
-        keywords={kw("settings.licenses.title", "license", "licenses", "lizenz", "lizenzen", "credits")}
-        description={t("settings.licenses.description")}
-        headerActions={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              openExternalUrl("https://norisk.gg/licenses")
-            }}
-            icon={<Icon icon="solar:arrow-right-up-bold" className="w-5 h-5" />}
-          >
-            {t("settings.licenses.view")}
-          </Button>
-        }
-      >
-        <div className="py-1" />
       </SettingsSection>
 
       {confirmDialog}

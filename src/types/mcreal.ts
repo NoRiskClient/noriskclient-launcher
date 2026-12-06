@@ -67,23 +67,3 @@ export interface McRealCommentPage {
   comments: McRealComment[];
 }
 
-export type McRealReportReason =
-  | "OBSCENITY"
-  | "HATE_SPEECH"
-  | "COPYRIGHT_INFRINGEMENT"
-  | "PRIVACY_VIOLATION"
-  | "SPAM_OR_FRAUD"
-  | "INAPPROPRIATE_FOR_MINORS"
-  | "OTHER";
-
-export const MCREAL_REPORT_REASONS: McRealReportReason[] = [
-  "OBSCENITY",
-  "HATE_SPEECH",
-  "COPYRIGHT_INFRINGEMENT",
-  "PRIVACY_VIOLATION",
-  "SPAM_OR_FRAUD",
-  "INAPPROPRIATE_FOR_MINORS",
-  "OTHER",
-];
-
-export const MCREAL_REPORT_NOTE_MAX_LENGTH = 200;

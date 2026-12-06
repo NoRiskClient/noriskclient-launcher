@@ -129,7 +129,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
           : null,
       }));
     } catch (e) {
-      set({ error: String(e), isLoading: false });
+      set({ error: translateApiError(e), isLoading: false });
     }
   },
 

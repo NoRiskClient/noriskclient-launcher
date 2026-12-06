@@ -1,4 +1,6 @@
+use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
+use norisk_voice::control::GatewayTransport;
 use noriskclient_launcher_v3_lib::error::Result;
 use noriskclient_launcher_v3_lib::live::connection::{LiveAccess, LiveConnection, LiveEvents, LiveTarget};
 use serde_json::Value;
@@ -13,11 +15,23 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
 #[derive(Default, Clone)]
-struct Recorded(Arc<Mutex<Vec<String>>>);
+struct Recorded(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<Vec<u8>>>>, Arc<Mutex<usize>>, Arc<Mutex<usize>>);
 
 impl LiveEvents for Recorded {
     fn emit(&self, event: &str, _payload: Value) {
         self.0.lock().unwrap().push(event.to_string());
+    }
+
+    fn voice(&self, body: Vec<u8>) {
+        self.1.lock().unwrap().push(body);
+    }
+
+    fn connected(&self) {
+        *self.2.lock().unwrap() += 1;
+    }
+
+    fn signed_out(&self) {
+        *self.3.lock().unwrap() += 1;
     }
 }
 
@@ -43,6 +57,7 @@ impl LiveAccess for Access {
 enum Seen {
     Connected(String),
     Frame(String),
+    Binary(Vec<u8>),
     Closed,
 }
 
@@ -75,6 +90,9 @@ async fn fake_gateway(script: impl Fn(usize) -> Vec<Message> + Send + Sync + 'st
                     match message {
                         Message::Text(text) => {
                             let _ = seen.send(Seen::Frame(text.to_string()));
+                        }
+                        Message::Binary(data) => {
+                            let _ = seen.send(Seen::Binary(data.to_vec()));
                         }
                         Message::Close(_) => break,
                         _ => {}
@@ -199,7 +217,7 @@ async fn switching_accounts_moves_the_connection_to_the_new_account() {
                 assert_eq!(header, "Bearer token-7");
                 saw_new = true;
             }
-            Seen::Frame(_) => {}
+            Seen::Frame(_) | Seen::Binary(_) => {}
         }
     }
 }
@@ -245,4 +263,51 @@ async fn leaving_experimental_mode_drops_the_connection_and_tells_the_app() {
     assert!(matches!(next(&mut gateway).await, Seen::Closed));
     assert!(app.has("live:disconnected"));
     assert!(!live.is_connected().await);
+    assert_eq!(*app.3.lock().unwrap(), 1, "voice hangs up when nobody is signed in any more");
+}
+
+#[tokio::test]
+async fn voice_frames_from_the_gateway_reach_the_voice_module_and_not_the_app_events() {
+    let body = vec![1u8, 2, 3];
+    let text = format!("nrc_voice:svc {}", base64::engine::general_purpose::STANDARD.encode(&body));
+    let (address, _gateway) = fake_gateway(move |_| vec![Message::Text(text.clone().into())]).await;
+    let recorded = Recorded::default();
+    let live = LiveConnection::default();
+    live.connect(recorded.clone(), access(Some(address))).await.unwrap();
+
+    eventually(|| recorded.1.lock().unwrap().as_slice() == [vec![1u8, 2, 3]]).await;
+    assert_eq!(*recorded.0.lock().unwrap(), vec!["live:connected".to_string()]);
+}
+
+#[tokio::test]
+async fn voice_frames_are_sent_as_binary() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let live = LiveConnection::default();
+    assert!(!live.send_binary(vec![9]), "nothing to send through before connecting");
+    live.connect(Recorded::default(), access(Some(address))).await.unwrap();
+    let _ = next(&mut gateway).await;
+
+    assert!(live.send_binary(vec![9, 8]));
+
+    match next(&mut gateway).await {
+        Seen::Binary(data) => assert_eq!(data, vec![9, 8]),
+        _ => panic!("expected the binary voice frame"),
+    }
+}
+
+#[tokio::test]
+async fn every_reconnect_tells_voice_so_it_can_rejoin() {
+    let (address, _gateway) = fake_gateway(|index| {
+        if index == 0 {
+            vec![Message::Close(Some(CloseFrame { code: CloseCode::Policy, reason: "token_expired".into() }))]
+        } else {
+            vec![]
+        }
+    })
+    .await;
+    let recorded = Recorded::default();
+    let live = LiveConnection::default();
+    live.connect(recorded.clone(), access(Some(address))).await.unwrap();
+
+    eventually(|| *recorded.2.lock().unwrap() == 2).await;
 }

@@ -26,6 +26,11 @@ pub async fn reset_ads_choice() -> Result<(), CommandError> {
 
 #[command]
 pub async fn launcher_used_since() -> Result<Option<i64>, CommandError> {
-    let oldest = crate::state::profile_store::oldest_profile_created(&launcher_pool().await?).await?;
-    Ok(oldest.map(|created| created.timestamp_millis()))
+    #[cfg(desktop)]
+    {
+        let oldest = crate::state::profile_store::oldest_profile_created(&launcher_pool().await?).await?;
+        Ok(oldest.map(|created| created.timestamp_millis()))
+    }
+    #[cfg(not(desktop))]
+    Ok(None)
 }

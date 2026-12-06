@@ -12,6 +12,7 @@
 		3375FF13352D8C1D021B58AD /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1593FDCAD7B0FB765931831 /* main.mm */; };
 		34E777BAC5CEF72BE87E2B5E /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8F133CCEBCA5072D94A3A62 /* UIKit.framework */; };
 		38770D15BA1778AF8B1B1ABC /* NoRiskLauncher.icon in Resources */ = {isa = PBXBuildFile; fileRef = E6498A5FE72FBCD59EBD8349 /* NoRiskLauncher.icon */; };
+		6A7B8C9D0E1F2A3B4C5D6E7F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5F1D2C3B4A59687786950A1B /* PrivacyInfo.xcprivacy */; };
 		6CB4EDEEE8D737763318D09C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A33DBBE6BE07679D9A7EDF3 /* Assets.xcassets */; };
 		711A32B9A22A4E165A232B6F /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5C8381A2735F49785E5DB10 /* CoreGraphics.framework */; };
 		A7DD1E4C995544341B278383 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7CF217BC20BB06DFB8B55617 /* LaunchScreen.storyboard */; };
@@ -148,6 +149,7 @@
 		67075F520AE6E90E4524CDFD /* nrc_profile.rs */ = {isa = PBXFileReference; path = nrc_profile.rs; sourceTree = "<group>"; };
 		6806A5F3170FECA04067EBCA /* shaderpack_utils.rs */ = {isa = PBXFileReference; path = shaderpack_utils.rs; sourceTree = "<group>"; };
 		6937B1284B08724234920827 /* api.rs */ = {isa = PBXFileReference; path = api.rs; sourceTree = "<group>"; };
+		5F1D2C3B4A59687786950A1B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		6952BDBAF10AB07F82D25BF7 /* noriskclient-launcher-v3_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "noriskclient-launcher-v3_iOS.entitlements"; sourceTree = "<group>"; };
 		698B5E01EEB5E2C95BBCF3D0 /* buckets.rs */ = {isa = PBXFileReference; path = buckets.rs; sourceTree = "<group>"; };
 		69CA81021036E0E308FDFBE5 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
@@ -669,6 +671,7 @@
 			children = (
 				19033C531C60FB20CB9EC98B /* Info.plist */,
 				6952BDBAF10AB07F82D25BF7 /* noriskclient-launcher-v3_iOS.entitlements */,
+				5F1D2C3B4A59687786950A1B /* PrivacyInfo.xcprivacy */,
 			);
 			path = "noriskclient-launcher-v3_iOS";
 			sourceTree = "<group>";
@@ -976,6 +979,7 @@
 				A7DD1E4C995544341B278383 /* LaunchScreen.storyboard in Resources */,
 				38770D15BA1778AF8B1B1ABC /* NoRiskLauncher.icon in Resources */,
 				30A050C8232D34CED3C36482 /* assets in Resources */,
+				6A7B8C9D0E1F2A3B4C5D6E7F /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -11,6 +11,7 @@ import { PlayerAvatar } from "./PlayerAvatar";
 import { Popover } from "./Popover";
 import { SettingsModal } from "./SettingsModal";
 import { SELECTABLE_STATUSES, statusMeta } from "./status";
+import { VoiceSelfButtons } from "../../voice/VoicePanel";
 
 export function SelfBar() {
   const { t } = useTranslation();
@@ -45,6 +46,7 @@ export function SelfBar() {
         </span>
         <Icon icon="solar:sort-vertical-linear" className="fw-faint h-3.5 w-3.5 shrink-0" />
       </button>
+      <VoiceSelfButtons />
       <button
         type="button"
         className="fw-icon-btn"

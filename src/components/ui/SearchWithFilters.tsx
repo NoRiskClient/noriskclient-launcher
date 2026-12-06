@@ -1,4 +1,5 @@
 import { Icon } from "@iconify/react";
+import { useTranslation } from "react-i18next";
 import { useImperativeHandle, useRef } from "react";
 import { StableIcon } from "./IconWrapper";
 import { CustomDropdown } from "./CustomDropdown";
@@ -41,7 +42,7 @@ export interface SearchWithFiltersProps {
 }
 
 export function SearchWithFilters({
-  placeholder = "Search...",
+  placeholder,
   searchValue = "",
   onSearchChange,
   onSearchEnter,
@@ -60,6 +61,7 @@ export function SearchWithFilters({
   compact = false,
   inputRef: outerInputRef,
 }: SearchWithFiltersProps) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(outerInputRef, () => inputRef.current as HTMLInputElement);
 
@@ -101,7 +103,7 @@ export function SearchWithFilters({
           <input
             ref={inputRef}
             type="text"
-            placeholder={placeholder}
+            placeholder={placeholder ?? t("common.search")}
             value={searchValue}
             onChange={handleSearchChange}
             onKeyDown={handleSearchKeyDown}
@@ -111,7 +113,7 @@ export function SearchWithFilters({
             <button
               type="button"
               onClick={handleClearSearch}
-              aria-label="Clear search"
+              aria-label={t("common.clear_search")}
               className="text-white/60 hover:text-white transition-colors duration-200 shrink-0"
             >
               <Icon icon="lucide:x" className="w-4 h-4" />

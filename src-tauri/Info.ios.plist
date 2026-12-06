@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>NoRisk Launcher does not use the camera on its own. Access is only requested if content inside the app asks for it, and you can decline.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>NoRisk Launcher does not use the microphone on its own. Access is only requested if content inside the app asks for it, and you can decline.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

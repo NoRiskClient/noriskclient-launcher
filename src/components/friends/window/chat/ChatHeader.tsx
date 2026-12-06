@@ -7,15 +7,25 @@ import { isOnlineState, statusMeta } from "../status";
 import { useFriendActions } from "../useFriendActions";
 import { POPOUT_CHAT_UUID } from "../popout";
 import { isMobile } from "../../../../lib/platform";
+import { cn } from "../../../../lib/utils";
+import { CallButton } from "../../../voice/CallButton";
+import { useChatCallState } from "../../../voice/hooks";
+import "../../../voice/voice-call.css";
 
 export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUser; onOpenProfile: () => void }) {
   const { t } = useTranslation();
   const { busy, togglePing, remove, popOut, confirmDialog } = useFriendActions();
   const online = isOnlineState(friend.state);
   const status = statusMeta(friend.state);
+  const { shown, ringing } = useChatCallState(friend.uuid);
+  const inCall = !isMobile && shown;
 
   return (
-    <header className="fw-line-b relative z-10 flex h-14 shrink-0 items-center gap-3 px-5" style={{ backgroundColor: "var(--fw-bg)" }}>
+    <header
+      className={cn("vc-header fw-line-b relative z-10 flex h-14 shrink-0 items-center gap-3 px-5", inCall && "vc-surface")}
+      data-call={inCall}
+      style={inCall ? undefined : { backgroundColor: "var(--fw-bg)" }}
+    >
       <BackButton />
       <button
         type="button"
@@ -32,18 +42,26 @@ export function ChatHeader({ friend, onOpenProfile }: { friend: FriendsFriendUse
         />
         <div className="min-w-0 flex-1">
           <h2 className="fw-name-lg fw-ink truncate">{friend.username}</h2>
-          <p className="fw-meta fw-faint flex items-center gap-1.5 truncate">
-            <span>{t(status.labelKey)}</span>
-            {online && friend.server && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="fw-muted truncate">{t("friends.playing_on", { server: friend.server })}</span>
-              </>
-            )}
-          </p>
+          {inCall ? (
+            <p className="fw-meta flex items-center gap-1.5 truncate text-[var(--fw-success)]">
+              <Icon icon="solar:phone-calling-bold" className="h-3.5 w-3.5 shrink-0" />
+              <span>{ringing ? t("voice.calling") : t("voice.in_call")}</span>
+            </p>
+          ) : (
+            <p className="fw-meta fw-faint flex items-center gap-1.5 truncate">
+              <span>{t(status.labelKey)}</span>
+              {online && friend.server && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="fw-muted truncate">{t("friends.playing_on", { server: friend.server })}</span>
+                </>
+              )}
+            </p>
+          )}
         </div>
       </button>
       <div className="flex items-center gap-0.5">
+        <CallButton friendUuid={friend.uuid} name={friend.username} />
         <button
           type="button"
           className="fw-icon-btn"

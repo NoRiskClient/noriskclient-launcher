@@ -174,6 +174,17 @@ export interface LauncherConfig {
   clips: ClipConfig;
   log_level: LogLevel;
   streamer_mode: StreamerModeSetting;
+  voice: VoiceConfig;
+}
+
+export interface VoiceConfig {
+  input_device: string | null;
+  output_device: string | null;
+  input_volume: number;
+  output_volume: number;
+  noise_suppression: boolean;
+  threshold_db: number;
+  sound_volume: number;
 }
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";

@@ -1,9 +1,10 @@
 use crate::commands::request_context::{account_ctx, AccountCtx};
 use crate::error::CommandError;
 use crate::minecraft::api::mcreal_api::McRealApi;
+use crate::minecraft::dto::report::ReportReason;
 use crate::minecraft::dto::mcreal::{
     McRealAuthored, McRealComment, McRealCommentPage, McRealCommentText, McRealFeed, McRealId,
-    McRealImageSlot, McRealMe, McRealPost, McRealProfile, McRealReport, McRealReportReason, McRealSort,
+    McRealImageSlot, McRealMe, McRealPost, McRealProfile, McRealReport, McRealSort,
 };
 use crate::state::state_manager::State;
 use crate::utils::mcreal_image_cache::McRealImageCache;
@@ -200,7 +201,7 @@ pub async fn mcreal_report(
     accused: Uuid,
     post_id: String,
     comment_id: Option<String>,
-    reasons: Vec<McRealReportReason>,
+    reasons: Vec<ReportReason>,
     note: String,
 ) -> Result<(), CommandError> {
     let report = McRealReport::new(

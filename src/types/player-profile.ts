@@ -18,5 +18,6 @@ export interface WishlistCard {
   priceCents: number;
   image: string | null;
   pieces: string[];
+  shopPath: string | null;
   cosmetics: ResolvedCosmeticDto[];
 }

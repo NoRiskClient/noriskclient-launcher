@@ -110,6 +110,7 @@ export function LegalAcceptanceModal() {
         <p className="text-sm font-minecraft text-white/70 leading-relaxed">
           {firstTime ? t("legal.first_time") : t("legal.updated", { count: documents.length })}
         </p>
+        {firstTime && <p className="text-sm font-minecraft text-white leading-relaxed">{t("legal.zero_tolerance")}</p>}
         <div
           className="rounded-md border divide-y overflow-hidden"
           style={{ borderColor: `${accentColor.value}40`, backgroundColor: `${accentColor.value}0d` }}

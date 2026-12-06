@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import i18n from "../../i18n/i18n";
 import { Icon } from "@iconify/react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen, emitTo, type UnlistenFn } from "@tauri-apps/api/event";
@@ -79,8 +80,8 @@ function processToInstance(process: ProcessMetadata, metrics?: ProcessMetrics, e
   return {
     id: process.id,
     profileId: process.profile_id,
-    name: process.profile_name || "Unknown Profile",
-    version: process.minecraft_version || "Unknown",
+    name: process.profile_name || i18n.t("instances.unknown_profile"),
+    version: process.minecraft_version || i18n.t("common.unknown"),
     loader: process.modloader?.toLowerCase() || "vanilla",
     loaderVersion: process.modloader_version || undefined,
     status: getProcessStatus(process.state),
@@ -433,7 +434,7 @@ export function InstanceSidebar({
       // Launch initiated successfully - status updates will come from events
     } catch (error) {
       console.error("Failed to launch profile:", error);
-      const errorMsg = typeof error === "string" ? error : (error as Error).message || "Launch failed";
+      const errorMsg = typeof error === "string" ? error : (error as Error).message || t("instances.launch_failed");
       finalizeButtonLaunch(profileId, errorMsg);
     }
   };
@@ -452,7 +453,7 @@ export function InstanceSidebar({
       </div>
 
       {/* Instance List */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
         {isLoading && instances.length === 0 ? (
           <div className="flex items-center justify-center py-8 text-white/50 text-sm font-minecraft">
             <Icon icon="svg-spinners:pulse-3" className="w-6 h-6 mr-2" />
@@ -491,7 +492,7 @@ export function InstanceSidebar({
 
       {/* Actions Footer - for selected instance */}
       {selectedInstance && (
-        <div className="px-3 py-3 bg-black/30 rounded-lg mx-3 mb-3">
+        <div className="shrink-0 px-3 py-3 bg-black/30 rounded-lg mx-3 mb-3">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-minecraft text-white/50 truncate">
               {selectedInstance.name}

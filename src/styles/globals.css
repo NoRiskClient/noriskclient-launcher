@@ -322,6 +322,18 @@
     background-color: rgba(var(--accent-rgb, 79, 142, 255), 0.8);
 }
 
+.custom-scrollbar.scrollbar-reserved {
+    scrollbar-gutter: stable;
+    scrollbar-color: transparent transparent;
+}
+.custom-scrollbar.scrollbar-reserved:hover,
+.custom-scrollbar.scrollbar-reserved:focus-within {
+    scrollbar-color: rgba(var(--accent-rgb, 79, 142, 255), 0.4) transparent;
+}
+.custom-scrollbar.scrollbar-reserved:not(:hover):not(:focus-within)::-webkit-scrollbar-thumb {
+    background-color: transparent;
+}
+
 /* Scrollbar hidden by default, revealed (accent-tinted) only while hovering the area */
 .scrollbar-hover {
     scrollbar-width: none;
@@ -793,4 +805,16 @@ html.no-backdrop-blur .glass-scrim {
 @keyframes toast-lift-out {
   from { transform: translate3d(0, 0, 0); opacity: 1; }
   to { transform: translate3d(0, -130%, 0); opacity: 0; }
+}
+
+.launch-split > button:first-of-type {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.launch-split > button:nth-of-type(2) {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  border-left-width: 1px !important;
+  border-left-color: rgba(255, 255, 255, 0.12) !important;
+  margin-left: -1px;
 }

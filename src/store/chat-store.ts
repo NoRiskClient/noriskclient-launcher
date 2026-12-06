@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
+import type { CallCard } from '../lib/voice-call';
 
 export interface ChatParticipant {
   userId: string;
@@ -26,6 +27,7 @@ export interface ChatMessage {
   deletedAt?: number;
   reactions: ChatMessageReaction[];
   timestamp?: number;
+  card?: CallCard | { type: string };
 }
 
 export interface ComputedChat {

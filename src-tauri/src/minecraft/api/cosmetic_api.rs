@@ -20,12 +20,18 @@ pub fn parse_wishlist(json: &str) -> serde_json::Result<Vec<Uuid>> {
 struct ShopProduct {
     id: Uuid,
     name: String,
+    #[serde(default)]
+    slug: Option<String>,
+    #[serde(default)]
+    category: Option<String>,
     #[serde(rename = "type", default)]
     cosmetic_type: Option<String>,
     #[serde(default)]
     rarity: Option<String>,
     #[serde(default)]
     price: i64,
+    #[serde(default)]
+    price_cents: Option<i64>,
     #[serde(default)]
     thumbnail_url: Option<String>,
     #[serde(default)]
@@ -53,6 +59,7 @@ pub struct WishlistCard {
     pub price_cents: i64,
     pub image: Option<String>,
     pub pieces: Vec<Uuid>,
+    pub shop_path: Option<String>,
 }
 
 impl WishlistCard {
@@ -68,11 +75,15 @@ impl WishlistCard {
                     Some(bundle) if !bundle.items.is_empty() => bundle.items,
                     _ => vec![product.id],
                 },
+                shop_path: product.slug.map(|slug| match product.category {
+                    Some(category) => format!("/shop/{category}/{slug}"),
+                    None => format!("/shop/{slug}"),
+                }),
                 id: product.id,
                 name: product.name,
                 cosmetic_type: product.cosmetic_type,
                 rarity: product.rarity.unwrap_or_else(|| "COMMON".to_string()),
-                price_cents: product.price,
+                price_cents: product.price_cents.unwrap_or(product.price),
                 image: product.thumbnail_url.map(|url| {
                     if url.starts_with("http://") || url.starts_with("https://") {
                         url

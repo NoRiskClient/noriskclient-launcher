@@ -15,8 +15,10 @@ import { MigrationInfo } from "../types/profile";
 import * as SyncPackService from "../services/sync-pack-service";
 import { needsAdoptConfirm } from "../types/syncPacks";
 import { AdoptPreviewModal } from "../components/sync-packs/AdoptPreviewModal";
-import { requireMinecraftAccount } from "../lib/require-account";
+import { openLoginRequiredPrompt, requireMinecraftAccount } from "../lib/require-account";
 import { useProfileStore } from "../store/profile-store";
+import { launchFailureAction } from "../lib/launch-failure";
+import { translateApiError } from "../utils/nrc-error-translations";
 
 interface UseProfileLaunchOptions {
   profileId: string;
@@ -130,7 +132,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
               if (currentProfileStateAfterPoll.isButtonLaunching) {
                 finalizeButtonLaunch(
                   profileId,
-                  currentProfileStateAfterPoll.error || "Unknown error after completion."
+                  currentProfileStateAfterPoll.error || i18n.t("launch.errors.unknown_after_completion")
                 );
               }
             } else {
@@ -143,7 +145,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
         } catch (err: any) {
           console.error(`[useProfileLaunch] Error during polling is_profile_launching:`, err);
           const pollErrorMsg =
-            err.message || err.toString() || "Error while checking profile status.";
+            err.message || err.toString() || i18n.t("launch.errors.status_check_failed");
           toast.error(i18n.t('launch.polling_error', { error: pollErrorMsg }), { id: `launch-error-${profileId}` });
           finalizeButtonLaunch(profileId, pollErrorMsg);
           clearPolling();
@@ -195,14 +197,31 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
     }
   };
 
-  // Sign-in gate. Without an account the backend aborts the launch with a bare
-  // NoCredentialsError, so catch it here and offer the sign-in instead; the
-  // prompt calls `retry` once an account is active so the click still lands.
+  const getProfileName = () =>
+    useProfileStore.getState().profiles.find((p) => p.id === profileId)?.name;
+
   const hasAccountOrPrompt = (retry: () => void): boolean =>
-    requireMinecraftAccount({
-      profileName: useProfileStore.getState().profiles.find((p) => p.id === profileId)?.name,
-      onAuthenticated: retry,
-    });
+    requireMinecraftAccount({ profileName: getProfileName(), onAuthenticated: retry });
+
+  const handleLaunchFailure = (err: unknown, retry: () => void) => {
+    console.error("Failed to launch profile:", err);
+    const action = launchFailureAction(err);
+    if (action === "prompt-sign-in") {
+      finalizeButtonLaunch(profileId);
+      openLoginRequiredPrompt({ profileName: getProfileName(), onAuthenticated: retry });
+      return;
+    }
+    if (action === "retry-later") {
+      finalizeButtonLaunch(profileId);
+      toast.error(i18n.t('launch.auth_service_unavailable'), { id: `launch-error-${profileId}` });
+      setButtonStatusMessage(profileId, i18n.t('launch.auth_service_unavailable_short'));
+      return;
+    }
+    const launchErrorMsg = translateApiError(err);
+    toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
+    setLaunchError(profileId, launchErrorMsg);
+    onLaunchError?.(launchErrorMsg);
+  };
 
   // Actual launch function
   const performLaunch = async (migrationInfo?: MigrationInfo) => {
@@ -211,14 +230,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
     try {
       await ProcessService.launch(profileId, quickPlaySingleplayer, quickPlayMultiplayer, migrationInfo, skipLastPlayedUpdate);
     } catch (err: any) {
-      console.error("Failed to launch profile:", err);
-      const launchErrorMsg =
-        typeof err === "string"
-          ? err
-          : err.message || err.toString() || "Unknown error during launch.";
-      toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
-      setLaunchError(profileId, launchErrorMsg);
-      onLaunchError?.(launchErrorMsg);
+      handleLaunchFailure(err, () => handleLaunch());
     }
   };
 
@@ -248,7 +260,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
         const abortErrorMsg =
           typeof err === "string"
             ? err
-            : err.message || err.toString() || "Error during abort.";
+            : err.message || err.toString() || i18n.t("launch.errors.abort_failed");
         toast.error(i18n.t('launch.stop_failed', { message: abortErrorMsg }), { id: `launch-error-${profileId}` });
         finalizeButtonLaunch(profileId, abortErrorMsg);
       }
@@ -309,14 +321,15 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
           const abortErrorMsg =
             typeof err === "string"
               ? err
-              : err.message || err.toString() || "Error during abort.";
+              : err.message || err.toString() || i18n.t("launch.errors.abort_failed");
           toast.error(i18n.t('launch.stop_failed', { message: abortErrorMsg }), { id: `launch-error-${profileId}` });
           finalizeButtonLaunch(profileId, abortErrorMsg);
         }
         return;
       }
 
-      if (!hasAccountOrPrompt(() => handleQuickPlayLaunch(singleplayer, multiplayer, overrides))) return;
+      const retry = () => handleQuickPlayLaunch(singleplayer, multiplayer, overrides);
+      if (!hasAccountOrPrompt(retry)) return;
       if (!(await ensureSyncConfirmed())) return;
 
       if (overrides) {
@@ -331,14 +344,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
             overrides,
           );
         } catch (err: any) {
-          console.error("Failed to launch profile with overrides:", err);
-          const launchErrorMsg =
-            typeof err === "string"
-              ? err
-              : err.message || err.toString() || "Unknown error during launch.";
-          toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
-          setLaunchError(profileId, launchErrorMsg);
-          onLaunchError?.(launchErrorMsg);
+          handleLaunchFailure(err, retry);
         }
         return;
       }
@@ -353,14 +359,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
           try {
             await ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate);
           } catch (err: any) {
-            console.error("Failed to launch profile:", err);
-            const launchErrorMsg =
-              typeof err === "string"
-                ? err
-                : err.message || err.toString() || "Unknown error during launch.";
-            toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
-            setLaunchError(profileId, launchErrorMsg);
-            onLaunchError?.(launchErrorMsg);
+            handleLaunchFailure(err, retry);
           }
           return;
         }
@@ -374,19 +373,8 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
             onLaunch={() => {
               hideModal(`group-migration-${profileId}-quickplay`);
               initiateButtonLaunch(profileId);
-
-              try {
-                ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate);
-              } catch (err: any) {
-                console.error("Failed to launch profile:", err);
-                const launchErrorMsg =
-                  typeof err === "string"
-                    ? err
-                    : err.message || err.toString() || "Unknown error during launch.";
-                toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
-                setLaunchError(profileId, launchErrorMsg);
-                onLaunchError?.(launchErrorMsg);
-              }
+              ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate)
+                .catch((err) => handleLaunchFailure(err, retry));
             }}
             onMigrate={() => {
               console.log(`[useProfileLaunch] Starting migration for quickplay ${profileId}`, migrationInfo);
@@ -399,7 +387,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
                 initiateButtonLaunch(profileId);
                 await ProcessService.launch(profileId, singleplayer, multiplayer, migrationInfo, skipLastPlayedUpdate);
               };
-              performQuickPlayLaunch();
+              performQuickPlayLaunch().catch((err) => handleLaunchFailure(err, retry));
             }}
             profileId={profileId}
           />
@@ -411,14 +399,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
         try {
           await ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate);
         } catch (err: any) {
-          console.error("Failed to launch profile:", err);
-          const launchErrorMsg =
-            typeof err === "string"
-              ? err
-              : err.message || err.toString() || "Unknown error during launch.";
-          toast.error(i18n.t('launch.failed', { error: launchErrorMsg }), { id: `launch-error-${profileId}` });
-          setLaunchError(profileId, launchErrorMsg);
-          onLaunchError?.(launchErrorMsg);
+          handleLaunchFailure(err, retry);
         }
       }
     };

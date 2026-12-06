@@ -5,13 +5,14 @@ import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { SettingsSection } from "../../ui/settings/SettingsSection";
 import { SettingRow } from "../../ui/settings/SettingRow";
 import { getAdStatus, onAdConsentMode, onAdStatusChanged } from "../../../services/ads-service";
+import { AdPlaces, useAdPlaces } from "../../ads/AdPlaces";
 import { useLauncherAdsStore } from "../../../store/launcher-ads-store";
 import { useSettingsKeywords } from "./settings-context";
 import { useOpenAdPause } from "../../ads/AdPauseDialog";
 import { trackEvent } from "../../../services/analytics-service";
 
 export function useAdSettings() {
-  return useLauncherAdsStore((state) => state.active);
+  return useLauncherAdsStore((state) => state.active || state.noriskPlus);
 }
 
 function usePersonalizedAds(enabled: boolean) {
@@ -40,12 +41,13 @@ export function AdsTab() {
   const kw = useSettingsKeywords();
   const available = useAdSettings();
   const openConsent = useLauncherAdsStore((state) => state.openConsent);
-  const pausedUntil = useLauncherAdsStore((state) => state.pausedUntil);
-  const resumeAds = useLauncherAdsStore((state) => state.resume);
-  const resume = () => {
-    resumeAds();
-    void trackEvent("ads_pause_resumed");
-  };
+  const places = useAdPlaces();
+  const active = useLauncherAdsStore((state) => state.active);
+  const noriskPlus = useLauncherAdsStore((state) => state.noriskPlus);
+  const plusSeesAds = useLauncherAdsStore((state) => state.plusSeesAds);
+  const setPlusSeesAds = useLauncherAdsStore((state) => state.setPlusSeesAds);
+  const blocked = noriskPlus && !plusSeesAds;
+  const shown = active || noriskPlus;
   const openPause = useOpenAdPause("settings");
   const enabled = useLauncherAdsStore((state) => state.record?.choice === "on");
   const choose = useLauncherAdsStore((state) => state.choose);
@@ -67,47 +69,48 @@ export function AdsTab() {
         icon="solar:play-circle-bold"
         keywords={kw("settings.sections.ads", "ads", "werbung", "consent", "privacy", "gdpr", "dsgvo")}
       >
-        <SettingRow
-          label={t("settings.ads.enabled")}
-          description={t("settings.ads.enabled.tooltip")}
-          searchKeywords={kw("settings.ads.enabled", "ads", "werbung", "an", "aus", "support", "unterstützen")}
-        >
-          <ToggleSwitch
-            checked={enabled}
-            onChange={(checked) => {
-              choose(checked ? "on" : "off");
-              void trackEvent(checked ? "ads_optin_accepted" : "ads_optin_declined", { source: "settings" });
-            }}
-            size="md"
-          />
-        </SettingRow>
-        {enabled && (
+        {shown && (
           <SettingRow
-            label={t("settings.ads.pause")}
-            description={
-              pausedUntil
-                ? t("settings.ads.pause.until", { date: new Date(pausedUntil).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) })
-                : t("settings.ads.pause.off")
-            }
-            searchKeywords={kw("settings.ads.pause", "pause", "pausieren", "werbung", "ads", "timer")}
+            disabled={blocked}
+            label={t("settings.ads.enabled")}
+            description={t("settings.ads.enabled.tooltip")}
+            searchKeywords={kw("settings.ads.enabled", "ads", "werbung", "an", "aus", "support", "unterstützen")}
           >
-            <AccentButton className="w-auto" onClick={pausedUntil ? resume : openPause}>
-              {pausedUntil ? t("settings.ads.pause.resume") : t("settings.ads.pause.button")}
-            </AccentButton>
+            <ToggleSwitch
+              disabled={blocked}
+              checked={enabled}
+              onChange={(checked) => {
+                choose(checked ? "on" : "off");
+                void trackEvent(checked ? "ads_optin_accepted" : "ads_optin_declined", { source: "settings" });
+              }}
+              size="md"
+            />
           </SettingRow>
         )}
-        {enabled && (
+        {active && enabled && places.length > 0 && (
+          <SettingRow
+            vertical
+            label={t("settings.ads.pause")}
+            description={t("settings.ads.pause.description")}
+            searchKeywords={kw("settings.ads.pause", "pause", "pausieren", "werbung", "ads", "timer", "chat", "logs", "freunde")}
+          >
+            <AdPlaces onPause={openPause} />
+          </SettingRow>
+        )}
+        {shown && enabled && (
           <>
             <SettingRow
+              disabled={blocked}
               label={t("settings.ads.privacy")}
               description={t("settings.ads.privacy.tooltip")}
               searchKeywords={kw("settings.ads.privacy", "consent", "werbung", "privacy", "datenschutz")}
             >
-              <AccentButton className="w-auto" onClick={openConsent}>
+              <AccentButton className="w-auto" disabled={blocked} onClick={openConsent}>
                 {t("settings.ads.privacy.button")}
               </AccentButton>
             </SettingRow>
             <SettingRow
+              disabled={blocked}
               label={t("settings.ads.personalized")}
               description={t("settings.ads.personalized.tooltip")}
               searchKeywords={kw("settings.ads.personalized", "personalized", "personalisiert", "tracking", "consent")}
@@ -115,6 +118,15 @@ export function AdsTab() {
               <span className="font-minecraft text-sm text-white/70">{personalizedLabel}</span>
             </SettingRow>
           </>
+        )}
+        {noriskPlus && (
+          <SettingRow
+            label={t("settings.ads.plus")}
+            description={t("settings.ads.plus.description")}
+            searchKeywords={kw("settings.ads.plus", "norisk+", "plus", "werbung", "ads", "test")}
+          >
+            <ToggleSwitch checked={plusSeesAds} onChange={setPlusSeesAds} size="md" />
+          </SettingRow>
         )}
       </SettingsSection>
     </div>

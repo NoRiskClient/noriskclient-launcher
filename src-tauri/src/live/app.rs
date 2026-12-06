@@ -19,4 +19,19 @@ impl LiveEvents for AppHandle {
     fn emit(&self, event: &str, payload: Value) {
         let _ = Emitter::emit(self, event, payload);
     }
+
+    #[cfg(desktop)]
+    fn voice(&self, body: Vec<u8>) {
+        crate::voice::service::deliver(self, body);
+    }
+
+    #[cfg(desktop)]
+    fn connected(&self) {
+        crate::voice::service::reconnected(self);
+    }
+
+    #[cfg(desktop)]
+    fn signed_out(&self) {
+        crate::voice::service::signed_out(self);
+    }
 }

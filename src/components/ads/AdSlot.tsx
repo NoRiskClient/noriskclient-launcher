@@ -16,8 +16,10 @@ const visibleRect = (element: HTMLElement): AdRect | null => {
   if (room && (rect.left < room.left - 0.5 || rect.right > room.right + 0.5)) return null;
   const uncovered = SAMPLE_POINTS.every((fx) =>
     SAMPLE_POINTS.every((fy) => {
-      const hit = document.elementFromPoint(rect.left + rect.width * fx, rect.top + rect.height * fy);
-      return hit !== null && (element.contains(hit) || hit.closest("[data-ad-passthrough]") !== null);
+      const hit = document
+        .elementsFromPoint(rect.left + rect.width * fx, rect.top + rect.height * fy)
+        .find((candidate) => candidate.closest("[data-ad-passthrough]") === null);
+      return hit !== undefined && element.contains(hit);
     }),
   );
   if (!uncovered) return null;

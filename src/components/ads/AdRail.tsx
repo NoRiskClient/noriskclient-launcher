@@ -59,7 +59,7 @@ export function AdRailLayout({ children }: { children: ReactNode }) {
                 {railAd ? (
                   <>
                     <AdFrame slot={MAIN_AD_SLOT} size={railAd} />
-                    <AdCaption />
+                    <AdCaption slot={MAIN_AD_SLOT} />
                   </>
                 ) : askForAds ? (
                   <AdOptInWidget {...RAIL_SLOT} />

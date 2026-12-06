@@ -1,7 +1,8 @@
 use crate::error::{AppError, Result};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "friends";
+pub const OPEN_EVENT: &str = "friends-window:open";
 
 static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -29,7 +30,14 @@ pub async fn open(app: &AppHandle) -> Result<()> {
         .build()
         .map_err(|e| AppError::Other(format!("Failed to open the friends window: {e}")))?;
 
+    let _ = app.emit(OPEN_EVENT, true);
     Ok(())
+}
+
+pub fn destroyed(app: &AppHandle, label: &str) {
+    if label == LABEL {
+        let _ = app.emit(OPEN_EVENT, false);
+    }
 }
 
 pub async fn open_chat(app: &AppHandle, friend_uuid: uuid::Uuid) -> Result<()> {

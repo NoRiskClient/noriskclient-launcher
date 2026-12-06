@@ -87,6 +87,9 @@ pub enum AppError {
     #[error("User is not logged in, no credentials available!")]
     NoCredentialsError,
 
+    #[error("The sign-in service is temporarily unreachable, please try again shortly")]
+    AuthServiceUnavailable,
+
     #[error("Process spawn failed: {0}")]
     ProcessSpawnFailed(String),
 

@@ -9,8 +9,12 @@ pub async fn connect_live(app: tauri::AppHandle) -> Result<bool, CommandError> {
 }
 
 #[tauri::command]
-pub async fn disconnect_live() -> Result<(), CommandError> {
+pub async fn disconnect_live(app: tauri::AppHandle) -> Result<(), CommandError> {
     State::get().await?.live.disconnect().await;
+    #[cfg(desktop)]
+    crate::voice::service::signed_out(&app);
+    #[cfg(not(desktop))]
+    let _ = app;
     Ok(())
 }
 

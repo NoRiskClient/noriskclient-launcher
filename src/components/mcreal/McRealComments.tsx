@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { PlayerAvatar } from "../friends/window/PlayerAvatar";
@@ -7,8 +7,7 @@ import { likeHaptic } from "../../lib/haptics";
 import { cn } from "../../lib/utils";
 import { sameUuid } from "../../lib/uuid";
 import type { McRealComment } from "../../types/mcreal";
-import { MobileSheet } from "../../mobile/MobileSheet";
-import { SheetAction } from "../../mobile/SheetAction";
+import { useActionMenu, type ActionMenuItem } from "../ui/useActionMenu";
 import { McRealCommentRow } from "./McRealCommentRow";
 import { McRealNotice } from "./McRealNotice";
 import { useMcRealComments } from "./useMcRealComments";
@@ -35,7 +34,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<McRealComment | null>(null);
   const [sending, setSending] = useState(false);
-  const [actionsFor, setActionsFor] = useState<McRealComment | null>(null);
+  const actionMenu = useActionMenu();
   const inputRef = useRef<HTMLInputElement>(null);
 
   if (locked) {
@@ -44,6 +43,23 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
 
   const nameOf = (comment: McRealComment) =>
     sameUuid(me, comment.author) ? t("mcreal.you") : comment.authorName ?? comment.author.slice(0, 8);
+
+  const openMenu = (comment: McRealComment, event?: MouseEvent) => {
+    const own = sameUuid(me, comment.author);
+    const items: ActionMenuItem[] = [
+      { id: "reply", label: t("mcreal.comments.reply"), icon: "solar:reply-bold", onClick: () => reply(comment) },
+      {
+        id: "down",
+        label: t("mcreal.vote.down"),
+        icon: comment.myVote === false ? "solar:dislike-bold" : "solar:dislike-linear",
+        onClick: () => vote(comment, "down"),
+      },
+      own
+        ? { id: "delete", label: t("mcreal.comments.delete"), icon: "solar:trash-bin-trash-bold", destructive: true, separator: true, onClick: () => void remove(comment) }
+        : { id: "report", label: t("mcreal.report.action"), icon: "solar:flag-bold", destructive: true, separator: true, onClick: () => onReport(comment) },
+    ];
+    actionMenu.open(nameOf(comment), items, event);
+  };
 
   const send = async () => {
     if (!canSendComment(text) || sending) return;
@@ -101,12 +117,12 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
             const replies = comments.replies[thread.id];
             return (
               <div key={thread.id}>
-                <McRealCommentRow comment={thread} name={nameOf(thread)} onReply={reply} onLike={like} onVote={vote} onHold={setActionsFor} onOpenProfile={onOpenProfile} />
+                <McRealCommentRow comment={thread} name={nameOf(thread)} onReply={reply} onLike={like} onVote={vote} onMenu={openMenu} onOpenProfile={onOpenProfile} />
                 {(thread.replies > 0 || replies?.open) && (
                   <div className="ml-11 mt-3 space-y-4">
                     {replies?.open &&
                       replies.comments.map((item) => (
-                        <McRealCommentRow key={item.id} comment={item} name={nameOf(item)} small onReply={reply} onLike={like} onVote={vote} onHold={setActionsFor} onOpenProfile={onOpenProfile} />
+                        <McRealCommentRow key={item.id} comment={item} name={nameOf(item)} small onReply={reply} onLike={like} onVote={vote} onMenu={openMenu} onOpenProfile={onOpenProfile} />
                       ))}
                     {thread.replies > 0 && (
                       <button
@@ -193,50 +209,7 @@ export function McRealComments({ postId, locked, me, onCountChange, confirmDelet
         )}
       </div>
 
-      {actionsFor && (
-        <MobileSheet title={nameOf(actionsFor)} onClose={() => setActionsFor(null)}>
-          <div className="space-y-1 pb-1">
-            <SheetAction
-              icon="solar:reply-bold"
-              label={t("mcreal.comments.reply")}
-              onClick={() => {
-                reply(actionsFor);
-                setActionsFor(null);
-              }}
-            />
-            <SheetAction
-              icon={actionsFor.myVote === false ? "solar:dislike-bold" : "solar:dislike-linear"}
-              label={t("mcreal.vote.down")}
-              onClick={() => {
-                vote(actionsFor, "down");
-                setActionsFor(null);
-              }}
-            />
-            {sameUuid(me, actionsFor.author) ? (
-              <SheetAction
-                icon="solar:trash-bin-trash-bold"
-                label={t("mcreal.comments.delete")}
-                danger
-                onClick={() => {
-                  const target = actionsFor;
-                  setActionsFor(null);
-                  void remove(target);
-                }}
-              />
-            ) : (
-              <SheetAction
-                icon="solar:flag-bold"
-                label={t("mcreal.report.action")}
-                danger
-                onClick={() => {
-                  onReport(actionsFor);
-                  setActionsFor(null);
-                }}
-              />
-            )}
-          </div>
-        </MobileSheet>
-      )}
+      {actionMenu.element}
     </div>
   );
 }

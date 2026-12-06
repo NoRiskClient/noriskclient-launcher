@@ -13,6 +13,9 @@ import { BackgroundEffect } from "../../effects/BackgroundEffect";
 import { useBackgroundEffectStore } from "../../../store/background-effect-store";
 import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
+import { IncomingCallPopup } from "../../voice/IncomingCallPopup";
+import { VoiceSounds } from "../../voice/VoiceSounds";
+import { useVoiceStore } from "../../../store/voice-store";
 import "./friends-window.css";
 
 const SYNCED_STORES = [useThemeStore, useBackgroundEffectStore, useQualitySettingsStore];
@@ -33,7 +36,7 @@ export function FriendsWindow() {
     theme.applyBorderRadiusToDOM();
     useFontStore.getState().applyFontToDOM();
     void useMinecraftAuthStore.getState().initializeAccounts();
-    if (!POPOUT_CHAT_UUID) void useLauncherAdsStore.getState().refresh();
+    void useLauncherAdsStore.getState().refresh();
 
     const onStorage = (e: StorageEvent) => {
       const store = SYNCED_STORES.find((s) => s.persist.getOptions().name === e.key);
@@ -42,6 +45,8 @@ export function FriendsWindow() {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  useEffect(() => useVoiceStore.getState().init({ announcing: !POPOUT_CHAT_UUID }), []);
 
   useEffect(() => {
     const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -74,6 +79,12 @@ export function FriendsWindow() {
         <div className="pointer-events-none absolute inset-0">
           <BackgroundEffect />
         </div>
+      )}
+      {!POPOUT_CHAT_UUID && (
+        <>
+          <IncomingCallPopup />
+          <VoiceSounds />
+        </>
       )}
       <FriendsTitlebar onRefresh={() => void refreshAll({ manual: true })} refreshing={refreshing} />
 

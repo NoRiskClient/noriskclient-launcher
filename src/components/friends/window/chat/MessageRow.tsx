@@ -1,9 +1,14 @@
-import { memo } from "react";
+import { memo, type MouseEvent } from "react";
+import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import type { FriendsFriendUser } from "../../../../store/friends-store";
 import type { ChatMessage } from "../../../../store/chat-store";
 import { PlayerAvatar } from "../PlayerAvatar";
 import { formatClock, formatDayLabel } from "../time";
+import { isMobile } from "../../../../lib/platform";
+import { useLongPress } from "../../../../hooks/useLongPress";
+import { isCallCard } from "../../../../lib/voice-call";
+import { CallCardLine } from "../../../voice/CallCardLine";
 
 export function ConversationStart({ friend }: { friend: FriendsFriendUser }) {
   const { t } = useTranslation();
@@ -24,6 +29,7 @@ interface MessageRowProps {
   friendUuid: string;
   friendName: string;
   onOpenProfile: () => void;
+  onMenu?: (message: ChatMessage, event?: MouseEvent) => void;
 }
 
 export const MessageRow = memo(function MessageRow({
@@ -36,19 +42,33 @@ export const MessageRow = memo(function MessageRow({
   friendUuid,
   friendName,
   onOpenProfile,
+  onMenu,
 }: MessageRowProps) {
   const { t } = useTranslation();
   const clock = formatClock(ts);
   const deleted = !!message.deletedAt;
+  const menu = !deleted && onMenu ? (event?: MouseEvent) => onMenu(message, event) : undefined;
+  const longPress = useLongPress(isMobile && menu ? () => menu() : undefined);
+
+  const dayDivider = newDay && ts > 0 && (
+    <div className="fw-divider" role="separator">
+      <span className="fw-label">{formatDayLabel(ts, t)}</span>
+    </div>
+  );
+
+  if (isCallCard(message.card)) {
+    return (
+      <>
+        {dayDivider}
+        <CallCardLine card={message.card} chatId={message.chatId} caller={message.senderId} ts={ts} />
+      </>
+    );
+  }
 
   return (
     <>
-      {newDay && ts > 0 && (
-        <div className="fw-divider" role="separator">
-          <span className="fw-label">{formatDayLabel(ts, t)}</span>
-        </div>
-      )}
-      <div className={first ? "fw-bubble-row fw-bubble-row-first" : "fw-bubble-row"} data-own={own}>
+      {dayDivider}
+      <div className={`group ${first ? "fw-bubble-row fw-bubble-row-first" : "fw-bubble-row"}`} data-own={own}>
         {!own && (
           <span className="fw-bubble-avatar" aria-hidden={!last}>
             {last && (
@@ -65,6 +85,8 @@ export const MessageRow = memo(function MessageRow({
           data-last={last}
           data-deleted={deleted}
           title={clock}
+          onContextMenu={menu && !isMobile ? menu : undefined}
+          {...longPress}
         >
           {deleted ? (
             <span className="italic">{t("chat.message_deleted")}</span>
@@ -75,6 +97,17 @@ export const MessageRow = memo(function MessageRow({
             </>
           )}
         </div>
+        {menu && !isMobile && (
+          <button
+            type="button"
+            onClick={menu}
+            className="fw-faint self-center bg-transparent opacity-0 transition-opacity hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+            aria-label={t("moderation.more_options")}
+            title={t("moderation.more_options")}
+          >
+            <Icon icon="solar:menu-dots-bold" className="h-4 w-4" />
+          </button>
+        )}
       </div>
       {last && clock && (
         <p className="fw-bubble-time fw-meta fw-faint fw-num" data-own={own}>

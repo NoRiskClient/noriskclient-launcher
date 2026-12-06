@@ -6,6 +6,9 @@ import type { EmoteAssetUrls } from "@noriskclient/nrc-skin-renderer/core";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/buttons/Button";
 import { FieldLabel, SegmentedControl } from "../ui/SegmentedControl";
+import { Checkbox } from "../ui/Checkbox";
+import { AD_SLOTS } from "../../services/ads-service";
+import { isPaused } from "../../lib/ads-pause";
 import { PLAIN_TEXT } from "../ui/typography";
 import { WebGLBoundary } from "../WebGLBoundary";
 import { useLauncherAdsStore } from "../../store/launcher-ads-store";
@@ -38,16 +41,24 @@ type AdPauseSource = "rail" | "settings";
 
 export function useOpenAdPause(source: AdPauseSource) {
   const { showModal, hideModal } = useGlobalModal();
-  return () => {
+  return (slot?: string) => {
     void trackEvent("ads_pause_opened", { source });
-    showModal(MODAL_ID, <AdPauseDialog onClose={() => hideModal(MODAL_ID)} />);
+    showModal(MODAL_ID, <AdPauseDialog initialSlot={slot} onClose={() => hideModal(MODAL_ID)} />);
   };
 }
 
-function AdPauseDialog({ onClose }: { onClose: () => void }) {
+function AdPauseDialog({ initialSlot, onClose }: { initialSlot?: string; onClose: () => void }) {
   const { t } = useTranslation();
   const pause = useLauncherAdsStore((state) => state.pause);
+  const shownSlots = useLauncherAdsStore((state) => state.slots);
+  const places = AD_SLOTS.filter((slot) => shownSlots[slot]);
   const [option, setOption] = useState<PauseOption>("today");
+  const pauses = useLauncherAdsStore((state) => state.pauses);
+  const [picked, setPicked] = useState<string[]>(() =>
+    initialSlot ? [initialSlot] : places.filter((slot) => !isPaused(pauses, slot, Date.now())),
+  );
+  const toggle = (slot: string, on: boolean) =>
+    setPicked((current) => (on ? [...current, slot] : current.filter((entry) => entry !== slot)));
   const skin = useActiveSkinTexture();
 
   return (
@@ -73,9 +84,10 @@ function AdPauseDialog({ onClose }: { onClose: () => void }) {
           <Button
             variant="success"
             className={`ml-auto ${PLAIN_TEXT}`}
+            disabled={picked.length === 0}
             onClick={() => {
-              pause(pauseEnd(option));
-              void trackEvent("ads_paused", { option });
+              pause(picked, pauseEnd(option));
+              void trackEvent("ads_paused", { option, places: picked.join(",") });
               onClose();
             }}
           >
@@ -116,6 +128,22 @@ function AdPauseDialog({ onClose }: { onClose: () => void }) {
               options={PAUSE_OPTIONS.map((value) => ({ value, label: t(`ads.pause.option.${value}`) }))}
             />
           </div>
+          {places.length > 1 && (
+            <div className="space-y-2">
+              <FieldLabel>{t("ads.pause.where")}</FieldLabel>
+              <div className="grid grid-cols-2 gap-2">
+                {places.map((slot) => (
+                  <Checkbox
+                    key={slot}
+                    checked={picked.includes(slot)}
+                    onChange={(event) => toggle(slot, event.target.checked)}
+                    label={t(`ads.pause.place.${slot}`)}
+                    labelFont="font-minecraft text-sm normal-case"
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Modal>
