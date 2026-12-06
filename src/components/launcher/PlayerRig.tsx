@@ -29,17 +29,17 @@ export const PLAYER_RIG_HEIGHT = 450;
 const CANVAS_WIDTH = 1040;
 const CANVAS_HEIGHT = 860;
 
-const canvasStyle: React.CSSProperties = {
+const canvasStyle = (scale: number): React.CSSProperties => ({
   position: "absolute",
   left: "50%",
   top: "50%",
   transform: "translate(-50%, -50%)",
-  width: `${CANVAS_WIDTH}px`,
-  height: `${CANVAS_HEIGHT}px`,
+  width: `${CANVAS_WIDTH * scale}px`,
+  height: `${CANVAS_HEIGHT * scale}px`,
   maxWidth: "none",
   pointerEvents: "none",
   filter: RIG_SHADOW,
-};
+});
 
 const flatStyle: React.CSSProperties = {
   position: "absolute",
@@ -54,6 +54,7 @@ interface PlayerRigProps {
   playerName: string | null | undefined;
   playerId?: string;
   outline?: Partial<PromoOutlineConfig>;
+  scale?: number;
 }
 
 function useMinLoading(active: boolean, minMs: number): boolean {
@@ -73,7 +74,7 @@ function useMinLoading(active: boolean, minMs: number): boolean {
   return active || !done;
 }
 
-export function PlayerRig({ playerName, playerId, outline }: PlayerRigProps) {
+export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRigProps) {
   const { t } = useTranslation();
   const accentColor = useThemeStore((state) => state.accentColor);
   const activeAccount = useMinecraftAuthStore((state) => state.activeAccount);
@@ -143,7 +144,7 @@ export function PlayerRig({ playerName, playerId, outline }: PlayerRigProps) {
       width={webglOk ? CANVAS_WIDTH : PLAYER_RIG_WIDTH}
       height={webglOk ? CANVAS_HEIGHT : PLAYER_RIG_HEIGHT}
       className="bg-transparent"
-      style={webglOk ? canvasStyle : flatStyle}
+      style={webglOk ? canvasStyle(scale) : flatStyle}
     />
   );
 
@@ -151,8 +152,8 @@ export function PlayerRig({ playerName, playerId, outline }: PlayerRigProps) {
     <div
       className="relative flex-shrink-0"
       style={{
-        width: `${PLAYER_RIG_WIDTH}px`,
-        height: `${PLAYER_RIG_HEIGHT}px`,
+        width: `${PLAYER_RIG_WIDTH * scale}px`,
+        height: `${PLAYER_RIG_HEIGHT * scale}px`,
       }}
     >
       {animated ? (
@@ -173,7 +174,7 @@ export function PlayerRig({ playerName, playerId, outline }: PlayerRigProps) {
           maxDpr={1.5}
           skeletonColor={accentColor.value}
           className="bg-transparent"
-          style={canvasStyle}
+          style={canvasStyle(scale)}
         />
         </WebGLBoundary>
       ) : stillUrl ? (
