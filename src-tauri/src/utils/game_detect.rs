@@ -51,7 +51,7 @@ pub fn foreground_app() -> Option<OpenApp> {
 pub use linux::{foreground_app, open_apps, running};
 
 #[cfg(target_os = "linux")]
-mod linux {
+pub mod linux {
     use std::collections::HashSet;
     use std::process::Command;
 
@@ -82,7 +82,7 @@ mod linux {
             || std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland")
     }
 
-    mod x11 {
+    pub mod x11 {
         use x11rb::connection::Connection;
         use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt, Window};
         use x11rb::rust_connection::RustConnection;
@@ -284,19 +284,6 @@ mod linux {
 
     pub fn foreground_known() -> bool {
         compositor().is_some_and(|kind| kind != "x11" || x11::windows().is_some())
-    }
-
-    #[cfg(test)]
-    mod tests {
-        #[test]
-        #[ignore = "needs an X server with a window manager"]
-        fn lists_x11_windows_with_their_owner() {
-            let windows = super::x11::windows().expect("an X server");
-            for (pid, title, focused) in &windows {
-                println!("{pid} {focused} {}", title.replace('\u{1f}', " | "));
-            }
-            assert!(windows.iter().all(|(pid, _, _)| *pid > 0));
-        }
     }
 
     pub fn running(executable: &str) -> Option<OpenApp> {

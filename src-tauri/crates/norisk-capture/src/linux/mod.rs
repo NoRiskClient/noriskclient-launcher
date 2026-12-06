@@ -1,10 +1,10 @@
-mod app_audio;
-mod audio;
-mod devices;
-mod encoder;
+pub mod app_audio;
+pub mod audio;
+pub mod devices;
+pub mod encoder;
 mod pipeline;
 mod screencast;
-mod x11grab;
+pub mod x11grab;
 mod still;
 
 use std::io::{BufRead, Write};

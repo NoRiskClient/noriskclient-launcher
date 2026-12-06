@@ -21,10 +21,10 @@ pub struct Region {
     pub height: u32,
 }
 
-struct Output {
-    name: String,
-    edid: Vec<u8>,
-    region: Region,
+pub struct Output {
+    pub name: String,
+    pub edid: Vec<u8>,
+    pub region: Region,
 }
 
 fn drm_edid(device: &str) -> Option<Vec<u8>> {
@@ -68,7 +68,7 @@ fn outputs(conn: &impl Connection, root: Window) -> Result<Vec<Output>> {
     Ok(found)
 }
 
-fn pick(outputs: &[Output], device: &str, edid: Option<&[u8]>) -> Option<Region> {
+pub fn pick(outputs: &[Output], device: &str, edid: Option<&[u8]>) -> Option<Region> {
     if let Some(edid) = edid {
         if let Some(output) = outputs.iter().find(|output| output.edid == edid) {
             return Some(output.region);
@@ -140,22 +140,4 @@ pub fn source(kind: Kind, key: &str, pid: Option<u32>) -> Result<String> {
     };
     log::info!("Recording from the X server with {element}");
     Ok(format!("{element} ! video/x-raw,framerate=60/1"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{pick, Output, Region};
-
-    fn output(name: &str, edid: &[u8], x: i32) -> Output {
-        Output { name: name.into(), edid: edid.to_vec(), region: Region { x, y: 0, width: 1920, height: 1080 } }
-    }
-
-    #[test]
-    fn matches_outputs_by_edid_before_name() {
-        let outputs = [output("DisplayPort-0", b"left", 0), output("HDMI-A-0", b"right", 1920)];
-        assert_eq!(pick(&outputs, "HDMI-A-1", Some(b"right")).map(|r| r.x), Some(1920));
-        assert_eq!(pick(&outputs, "DisplayPort-0", None).map(|r| r.x), Some(0));
-        assert_eq!(pick(&outputs, "DP-3", Some(b"unknown")), None);
-        assert_eq!(pick(&outputs[..1], "DP-3", None).map(|r| r.x), Some(0));
-    }
 }
