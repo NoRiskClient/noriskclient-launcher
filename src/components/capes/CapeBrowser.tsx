@@ -827,7 +827,7 @@ export function CapeBrowser(): JSX.Element {
           />
         </RailPanel>
       )}
-      <div className={`flex-1 overflow-y-auto no-scrollbar${activeAccount ? "" : " flex flex-col"}`}>
+      <div className={`flex-1 hover-scrollbar${activeAccount ? "" : " flex flex-col"}`}>
         {/* Group tabs and search. Hidden while signed out: every filter here
             needs an account, so the bar would only offer dead controls above an
             empty list. */}
