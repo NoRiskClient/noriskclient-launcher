@@ -19,7 +19,7 @@ import { CapeList, type CapeSelection } from "./CapeList";
 import { CapePanel } from "./CapePanel";
 import { useEquippedCosmetics } from "../../hooks/useEquippedCosmetics";
 import { RailPanel } from "../ads/AdRail";
-import { NO_CAPE_ID, createNoCapePlaceholder } from "./noCape";
+import { NO_CAPE_ID, NO_CAPE_SELECTION, createNoCapePlaceholder } from "./noCape";
 import type { CapeFiltersData } from "./CapeFilters";
 import { Icon } from "@iconify/react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -32,7 +32,7 @@ import { useVanillaCapeStore } from "../../store/useVanillaCapeStore";
 import type { VanillaCape } from "../../types/vanillaCapes";
 import { useGlobalModal } from "../../hooks/useGlobalModal";
 import { preloadIcons } from "../../lib/icon-utils";
-import { deleteCape, checkIsModerator, getCapeImageUrl } from "../../services/cape-service";
+import { deleteCape, checkIsModerator, getCapeImageUrl, preloadCapeImages } from "../../services/cape-service";
 import { toast } from "react-hot-toast";
 import { UploadCapeModal } from "./UploadCapeModal";
 import { ConfirmDeletionModal } from "./ConfirmDeletionModal";
@@ -41,7 +41,7 @@ import { isCapeInReview } from "../../utils/cape-error-translations";
 import { translateApiError } from "../../utils/nrc-error-translations";
 import { getLauncherConfig } from "../../services/launcher-config-service";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 100;
 
 const pageOf = (page: number, response: CapesBrowseResponse): PaginationInfo => ({
   currentPage: page,
@@ -137,6 +137,10 @@ export function CapeBrowser(): JSX.Element {
     if (filters.showVanillaOnly || equippedCapeId === NO_CAPE_ID) return null;
     return { capeId: equippedCapeId, capeUrl: getCapeImageUrl(equippedCapeId, isExperimental), uses: null };
   }, [selectedCape, filters.showVanillaOnly, equippedCapeId, isExperimental]);
+
+  useEffect(() => {
+    preloadCapeImages(allCapes.map((cape) => cape._id), isExperimental);
+  }, [allCapes, isExperimental]);
 
   const { showModal, hideModal } = useGlobalModal();
 
@@ -675,6 +679,7 @@ export function CapeBrowser(): JSX.Element {
           : []),
       ]);
       setEquippedNoriskOverride(null);
+      setSelectedCape(NO_CAPE_SELECTION);
       toast.success(t('capes.capeUnequippedSuccess'));
     } catch (err: any) {
       console.error("Error unequipping cape:", err);
@@ -1021,7 +1026,7 @@ export function CapeBrowser(): JSX.Element {
               capes={capesForList}
               onSelectCape={setSelectedCape}
               onEquipCape={handleEquipCape}
-              selectedCapeId={selectedCape?.capeId ?? null}
+              selectedCapeId={panelSelection?.capeId ?? null}
               isLoading={isLoading}
               isEquippingCapeId={isEquippingCapeId}
               equippedCapeId={equippedCapeId}

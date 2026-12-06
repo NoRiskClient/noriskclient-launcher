@@ -7,6 +7,19 @@ export const getCapeImageUrl = (hash: string, isExperimental: boolean): string =
   return `${base}/${hash}.png`;
 };
 
+const preloadedCapeImages = new Set<string>();
+
+export const preloadCapeImages = (hashes: string[], isExperimental: boolean): void => {
+  for (const hash of hashes) {
+    const url = getCapeImageUrl(hash, isExperimental);
+    if (preloadedCapeImages.has(url)) continue;
+    preloadedCapeImages.add(url);
+    const image = new Image();
+    image.decoding = "async";
+    image.src = url;
+  }
+};
+
 export const getCapeReviewImageUrl = (hash: string, isExperimental: boolean): string => {
   const base = isExperimental ? 'https://cdn.norisk.gg/capes-staging/review' : 'https://cdn.norisk.gg/capes/review';
   return `${base}/${hash}.png`;

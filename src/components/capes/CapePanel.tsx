@@ -36,8 +36,11 @@ export function CapePanel({ selection, equippedCapeId, busy, canFavorite, onEqui
       />
       <div className="flex gap-2 shrink-0">
         <div className="flex-1 min-w-0">
-          <AccentButton disabled={!selection || busy || isEquipped} onClick={() => selection && onEquip(selection.capeId)}>
-            {isEquipped ? t("capes.equipped") : isNoCape ? t("capes.unequipCape") : t("capes.equipCape")}
+          <AccentButton
+            disabled={!selection || busy || (isEquipped && isNoCape)}
+            onClick={() => selection && onEquip(isEquipped ? NO_CAPE_ID : selection.capeId)}
+          >
+            {isEquipped && isNoCape ? t("capes.equipped") : isEquipped || isNoCape ? t("capes.unequipCape") : t("capes.equipCape")}
           </AccentButton>
         </div>
         {canFavorite && (

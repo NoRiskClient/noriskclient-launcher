@@ -321,6 +321,17 @@ export interface CapeListProps {
   onModeratorDeleteCape?: (cape: CosmeticCape) => void;
 }
 
+const PREFETCH_DISTANCE = "2000px 0px";
+
+function LoadMoreTrigger({ hasMore, fetching, onLoadMore }: { hasMore: boolean; fetching: boolean; onLoadMore?: () => void }) {
+  const { ref, inView } = useInView({ rootMargin: PREFETCH_DISTANCE });
+  useEffect(() => {
+    if (inView && hasMore && !fetching) onLoadMore?.();
+  }, [inView, hasMore, fetching, onLoadMore]);
+  if (!hasMore) return null;
+  return <div ref={ref} aria-hidden className="h-px w-full" />;
+}
+
 export function CapeList({
   capes,
   onSelectCape,
@@ -345,7 +356,6 @@ export function CapeList({
   isModerator = false,
   onModeratorDeleteCape,
 }: CapeListProps) {
-  const accentColor = useThemeStore((state) => state.accentColor);
   const { t } = useTranslation();
   const authStore = useMinecraftAuthStore();
   const activeAccount = authStore.activeAccount;
@@ -574,37 +584,6 @@ export function CapeList({
     );
   }
 
-  // Load more trigger component for intersection observer
-  const LoadMoreTrigger = () => {
-    const { ref, inView } = useInView({
-      threshold: 0,
-      rootMargin: '500px', // Load more when 500px from bottom - even earlier!
-    });
-
-    useEffect(() => {
-      if (inView && hasMoreItems && !isFetchingMore && loadMoreItems) {
-        console.log("[CapeList] Load more trigger activated, loading more items...");
-        loadMoreItems();
-      }
-    }, [inView, hasMoreItems, isFetchingMore, loadMoreItems]);
-
-    if (!hasMoreItems) return null;
-
-    return (
-      <div ref={ref} className="flex justify-center items-center p-8">
-        {isFetchingMore ? (
-          <Icon
-            icon="eos-icons:loading"
-            className="w-8 h-8 animate-spin"
-            style={{ color: accentColor.value }}
-          />
-        ) : (
-          <div className="w-full h-4" /> // Invisible trigger area
-        )}
-      </div>
-    );
-  };
-
   return (
     <div
       className={cn(
@@ -684,8 +663,9 @@ export function CapeList({
             );
           })}
 
-          {/* Load more trigger - only for non-favorites modes */}
-          {!showFavoritesOnly && <LoadMoreTrigger />}
+          {!showFavoritesOnly && (
+            <LoadMoreTrigger hasMore={hasMoreItems} fetching={isFetchingMore} onLoadMore={loadMoreItems} />
+          )}
           </div>
         </div>
       </div>
