@@ -1,175 +1,144 @@
-"use client";
-
-import React, { useState, useEffect } from "react";
-import { Modal } from "../ui/Modal";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
-import { cn } from "../../lib/utils";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { ScreenshotInfo as ActualScreenshotInfo } from "../../types/profile";
-import { IconButton } from "../ui/buttons/IconButton";
-import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
-import { Image as TauriImage } from "@tauri-apps/api/image";
-import { revealItemInDir } from "../../utils/opener-utils";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
+import { Tooltip } from "../ui/Tooltip";
+import { ImageViewer, ImageViewerAction, type ImageSize } from "../ui/ImageViewer";
+import type { ScreenshotInfo } from "../../types/profile";
+import { copyScreenshotImage, revealScreenshot } from "../../utils/screenshot-actions";
+import { getImageThumbnail } from "../../services/tauri-service";
+import { formatRelativeTime } from "../../utils/format-relative-time";
+import { parseErrorMessage } from "../../utils/error-utils";
+
+const PLACEHOLDER_SIZE = 512;
 
 interface ProfileScreenshotModalProps {
   isOpen: boolean;
   onClose: () => void;
-  screenshot: ActualScreenshotInfo | null;
-  onScreenshotDeleted: (deletedPath: string) => void;
+  screenshot: ScreenshotInfo | null;
+  sharing: boolean;
+  onShare: () => void;
+  onDelete: () => void;
+  onRename: (name: string) => Promise<void>;
+  position?: { index: number; total: number };
+  onNavigate?: (delta: -1 | 1) => void;
 }
 
 export function ProfileScreenshotModal({
   isOpen,
   onClose,
   screenshot,
-  onScreenshotDeleted,
+  sharing,
+  onShare,
+  onDelete,
+  onRename,
+  position,
+  onNavigate,
 }: ProfileScreenshotModalProps) {
   const { t } = useTranslation();
-  const [isModalImageLoaded, setIsModalImageLoaded] = useState(false);
-  const [isCopyingImage, setIsCopyingImage] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [placeholder, setPlaceholder] = useState<string | null>(null);
+  const [size, setSize] = useState<ImageSize | null>(null);
+  const [copying, setCopying] = useState(false);
+  const path = isOpen ? screenshot?.path : undefined;
+  const stem = screenshot ? screenshot.filename.replace(/\.[^.]+$/, "") : "";
+  const [draftName, setDraftName] = useState(stem);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => setDraftName(stem), [stem]);
 
   useEffect(() => {
-    // Reset image loaded state when the screenshot changes or modal opens/closes
-    if (isOpen && screenshot) {
-      setIsModalImageLoaded(false);
-    }
-  }, [isOpen, screenshot]);
+    setPlaceholder(null);
+    setSize(null);
+    if (!path) return;
+    let current = true;
+    getImageThumbnail(path, PLACEHOLDER_SIZE)
+      .then((thumbnail) => current && setPlaceholder(convertFileSrc(thumbnail)))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [path]);
 
-  if (!isOpen || !screenshot) {
-    return null;
-  }
+  if (!isOpen || !screenshot) return null;
 
-  const handleCopyImage = async () => {
-    if (!screenshot?.path || isCopyingImage) return;
-
-    setIsCopyingImage(true);
-
-    const copyPromise = writeImage(screenshot.path);
-
-    toast.promise(
-      copyPromise,
-      {
-        loading: t('screenshots.copying'),
-        success: () => {
-          setIsCopyingImage(false);
-          return t('screenshots.copy_success');
-        },
-        error: (err) => {
-          setIsCopyingImage(false);
-          console.error("Failed to copy screenshot image:", err);
-          return t('screenshots.copy_failed', { error: err.toString() });
-        },
-      }
-    );
-  };
-
-  const handleDeleteScreenshot = async () => {
-    if (!screenshot?.path || isDeleting) return;
-
-    // const confirmed = window.confirm(
-    //   `Are you sure you want to permanently delete the screenshot "${screenshot.filename}"?`
-    // );
-    // if (!confirmed) return;
-
-    setIsDeleting(true);
-
-    const deletePromise = invoke("delete_file", { filePath: screenshot.path });
-
-    toast.promise(
-      deletePromise,
-      {
-        loading: t('screenshots.deleting', { name: screenshot.filename }),
-        success: () => {
-          onScreenshotDeleted(screenshot.path);
-          onClose();
-          setIsDeleting(false);
-          return t('screenshots.deleted', { name: screenshot.filename });
-        },
-        error: (err) => {
-          setIsDeleting(false);
-          console.error("Failed to delete screenshot:", err);
-          return t('screenshots.delete_failed', { error: err.toString() });
-        },
-      }
-    );
-  };
-
-  const handleOpenFolder = async () => {
-    if (!screenshot?.path) return;
+  const copy = async () => {
+    if (copying) return;
+    setCopying(true);
     try {
-      await revealItemInDir(screenshot.path);
-      // No explicit success toast needed as the OS will show the folder
-    } catch (error) {
-      console.error("Failed to reveal item in folder:", error);
-      toast.error(t('profiles.errors.open_folder_failed'));
+      await copyScreenshotImage(screenshot.path, t);
+    } finally {
+      setCopying(false);
     }
   };
+
+  const commitName = async () => {
+    const name = draftName.trim();
+    if (!name || name === stem) {
+      setDraftName(stem);
+      return;
+    }
+    try {
+      await onRename(name);
+    } catch (err) {
+      toast.error(parseErrorMessage(err));
+      setDraftName(stem);
+    }
+  };
+
+  const details = [formatRelativeTime(screenshot.modified), size && `${size.width} × ${size.height}`].filter(Boolean).join(" · ");
 
   return (
-    <Modal
-      title={screenshot.filename}
-      titleIcon={<Icon icon="solar:gallery-bold-duotone" className="w-6 h-6" />}
+    <ImageViewer
+      src={convertFileSrc(screenshot.path)}
+      placeholder={placeholder}
       onClose={onClose}
-      width="xl"
-      closeOnClickOutside
-    >
-      <div className="flex justify-center items-center py-4 bg-transparent min-h-[400px] max-h-[calc(85vh-120px)] relative">
-        {!isModalImageLoaded && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Icon icon="eos-icons:loading" className="w-12 h-12 text-white/70" />
-          </div>
-        )}
-        <img
-          src={convertFileSrc(screenshot.path)}
-          alt={`Enlarged screenshot: ${screenshot.filename}`}
-          className={cn(
-            "block max-w-full max-h-full w-auto h-auto object-contain rounded-md transition-opacity duration-700 ease-in-out",
-            isModalImageLoaded ? "opacity-100" : "opacity-0"
-          )}
-          style={{ maxHeight: 'calc(85vh - 150px)' }}
-          onLoad={() => setIsModalImageLoaded(true)}
-          onError={() => {
-            setIsModalImageLoaded(false);
-            console.error("Failed to load image in modal for:", screenshot?.path);
-            // Future: Could show a placeholder error within the modal image area
-          }}
-        />
-
-        {/* Action Buttons - Visual Only */}
-        {isModalImageLoaded && ( // Show buttons only when image is loaded
-          <div className="absolute bottom-4 right-4 flex gap-2 z-10">
-            <IconButton
-              icon={isCopyingImage ? <Icon icon="eos-icons:loading" /> : <Icon icon="solar:copy-bold-duotone" />}
-              title={t('screenshots.copy_image')}
-              onClick={handleCopyImage}
-              disabled={isCopyingImage}
-              variant="flat"
-              size="sm"
-              className="rounded-md w-9 h-9 flex items-center justify-center"
-            />
-            <IconButton
-              icon={<Icon icon="solar:folder-with-files-bold-duotone" />}
-              title={t('screenshots.open_location')}
-              onClick={handleOpenFolder}
-              variant="flat"
-              size="sm"
-              className="rounded-md w-9 h-9 flex items-center justify-center"
-            />
-            <IconButton
-              icon={isDeleting ? <Icon icon="eos-icons:loading" /> : <Icon icon="solar:trash-bin-trash-bold-duotone" />}
-              title={t('screenshots.delete_screenshot')}
-              onClick={handleDeleteScreenshot}
-              disabled={isDeleting}
-              variant="destructive"
-              size="sm"
-              className="w-9 h-9 flex items-center justify-center"
-            />
-          </div>
-        )}
-      </div>
-    </Modal>
+      position={position}
+      onNavigate={onNavigate}
+      onSize={setSize}
+      subtitle={details}
+      title={
+        <>
+          <input
+            ref={nameInput}
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            onBlur={() => void commitName()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setDraftName(stem);
+                e.currentTarget.blur();
+              }
+            }}
+            spellCheck={false}
+            title={t("screenshots.rename")}
+            size={Math.max(draftName.length, 1)}
+            className="min-w-0 max-w-[28rem] -mx-1 px-1 rounded-sm bg-transparent hover:bg-white/5 focus:bg-white/10 text-sm text-white outline-none select-text transition-colors"
+          />
+          <Tooltip content={t("screenshots.rename")} position="bottom">
+            <button
+              onClick={() => nameInput.current?.select()}
+              className="w-6 h-6 rounded flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <Icon icon="solar:pen-bold" className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
+        </>
+      }
+      actions={
+        <>
+          <ImageViewerAction label={t("screenshots.share")} icon="solar:cloud-upload-bold" onClick={onShare} busy={sharing} />
+          <ImageViewerAction label={t("screenshots.copy_image")} icon="solar:copy-bold" onClick={copy} busy={copying} />
+          <ImageViewerAction
+            label={t("clips.gallery.reveal")}
+            icon="solar:folder-open-bold"
+            onClick={() => void revealScreenshot(screenshot.path, t)}
+          />
+          <ImageViewerAction label={t("clips.gallery.delete")} icon="solar:trash-bin-trash-bold" onClick={onDelete} danger />
+        </>
+      }
+    />
   );
-} 
+}

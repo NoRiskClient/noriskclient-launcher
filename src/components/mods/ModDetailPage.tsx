@@ -1,6 +1,4 @@
-"use client";
-
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
@@ -9,7 +7,7 @@ import { setDiscordState } from "../../utils/discordRpc";
 import { CurseForgeService } from "../../services/curseforge-service";
 import type { ModrinthProject } from "../../types/modrinth";
 import type { CurseForgeMod } from "../../types/curseforge";
-import type { UnifiedProjectDetails, UnifiedGalleryImage, UnifiedProjectLinks, UnifiedTeamMember, UnifiedProjectDependency } from "../../types/unified";
+import type { UnifiedProjectDetails, UnifiedTeamMember, UnifiedProjectDependency } from "../../types/unified";
 import { UnifiedDependencyType } from "../../types/unified";
 import { ModPlatform } from "../../types/unified";
 import { ModDetailHeader } from "./ModDetailHeader";
@@ -17,7 +15,9 @@ import { ModDetailGallery } from "./ModDetailGallery";
 import { ModDetailDescription } from "./ModDetailDescription";
 import { ModDetailVersions } from "./ModDetailVersions";
 import { ModDetailSidebar } from "./ModDetailSidebar";
+import { RailPanel } from "../ads/AdRail";
 import { useThemeStore } from "../../store/useThemeStore";
+import i18n from "../../i18n/i18n";
 
 // Convert Modrinth project to unified format
 function modrinthToUnified(
@@ -123,7 +123,7 @@ function curseforgeToUnified(
     slug: mod.slug,
     description: mod.summary,
     body: fullDescription || mod.summary, // Use full description if available, fallback to summary
-    author: mod.authors?.[0]?.name || "Unknown",
+    author: mod.authors?.[0]?.name || i18n.t("common.unknown"),
     author_avatar_url: null, // CurseForge doesn't provide author avatars
     icon_url: mod.logo?.url || null,
     downloads: mod.downloadCount,
@@ -471,6 +471,12 @@ export function ModDetailPage({
           installTarget={installTarget}
         />
 
+        <RailPanel>
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1">
+            <ModDetailSidebar project={project} accentColor={accentColor} />
+          </div>
+        </RailPanel>
+
         {showVersions ? (
           /* Versions View */
           <div className="mt-6">
@@ -490,24 +496,10 @@ export function ModDetailPage({
               </div>
             )}
 
-            {/* Content Layout */}
-            <div className="mt-6 flex flex-col lg:flex-row gap-6">
-              {/* Main Content - grows to fill space */}
-              <div className="flex-1 min-w-0">
-                <ModDetailDescription
-                  body={project.body}
-                  source={project.source}
-                />
-              </div>
-
-              {/* Sidebar - fixed max width */}
-              <div className="w-full lg:w-72 xl:w-80 flex-shrink-0">
-                <ModDetailSidebar
-                  project={project}
-                  accentColor={accentColor}
-                />
-              </div>
+            <div className="mt-6 min-w-0">
+              <ModDetailDescription body={project.body} source={project.source} />
             </div>
+
           </>
         )}
       </div>

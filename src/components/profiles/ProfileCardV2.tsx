@@ -1,6 +1,3 @@
-"use client";
-
-import type React from "react";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -8,7 +5,7 @@ import type { Profile } from "../../types/profile";
 import { ProfileIconV2 } from "./ProfileIconV2";
 import { toast } from "react-hot-toast";
 import { ProfileActionButtons, type ProfileActionButton } from "../ui/ProfileActionButtons";
-import { SettingsContextMenu, type ContextMenuItem } from "../ui/SettingsContextMenu";
+import { SettingsContextMenu, menuBelow, type ContextMenuItem } from "../ui/SettingsContextMenu";
 import { Icon } from "@iconify/react";
 import { useProfileSettingsStore } from "../../store/profile-settings-store";
 import { useProfileDuplicateStore } from "../../store/profile-duplicate-store";
@@ -25,6 +22,17 @@ import { useTranslation } from "react-i18next";
 import { usePinnedProfilesStore } from "../../store/usePinnedProfilesStore";
 import { useResolvedLoaderVersion } from "../../hooks/useResolvedLoaderVersion";
 import { loaderIconSrc } from "../../lib/loader-icons";
+import { ProfileCardBackdrop } from "./ProfileCardBackdrop";
+import { CardBackgroundPicker } from "./CardBackgroundPicker";
+
+function TemporaryTag() {
+  const { t } = useTranslation();
+  return (
+    <span className="flex-shrink-0 rounded border border-white/15 bg-white/10 px-1.5 py-0.5 font-minecraft text-xs text-white/60 normal-case">
+      {t("profiles.card.temporary")}
+    </span>
+  );
+}
 
 // Custom JSX component for tooltip content
 function StandardVersionTooltipContent() {
@@ -57,6 +65,33 @@ interface ProfileCardV2Props {
   variant?: "default" | "3d";
 }
 
+function IconLaunchButton({ launching, onLaunch }: { launching: boolean; onLaunch: () => void }) {
+  const { t } = useTranslation();
+  const label = launching ? t('profiles.stop') : t('profiles.play');
+  return (
+    <button
+      type="button"
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onLaunch();
+      }}
+      className={`absolute inset-0 z-20 flex items-center justify-center bg-black/55 text-white transition-opacity ${launching ? "opacity-100" : "opacity-0 hover:opacity-100 focus-visible:opacity-100"}`}
+    >
+      <Icon icon={launching ? "solar:stop-bold" : "solar:play-bold"} className="w-1/2 h-1/2 max-w-8 max-h-8" />
+    </button>
+  );
+}
+
+function PinnedMark() {
+  return (
+    <Icon
+      icon="solar:pin-bold"
+      className="absolute top-1 left-1 z-10 w-4 h-4 text-white pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] transition-opacity group-hover:opacity-50"
+    />
+  );
+}
+
 export function ProfileCardV2({
   profile,
   onPlay,
@@ -70,7 +105,6 @@ export function ProfileCardV2({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isHovered, setIsHovered] = useState(false);
-  const [modsButtonHovered, setModsButtonHovered] = useState(false);
   const accentColor = useThemeStore((state) => state.accentColor);
   const { openContextMenuId, setOpenContextMenuId } = useThemeStore();
   
@@ -82,6 +116,7 @@ export function ProfileCardV2({
 
   const { isPinned, togglePin } = usePinnedProfilesStore();
   const pinned = isPinned(profile.id);
+  const temporary = profile.is_temporary === true;
 
   // Profile settings store
   const { openModal } = useProfileSettingsStore();
@@ -111,6 +146,12 @@ export function ProfileCardV2({
   // Settings context menu items
   const contextMenuItems: ContextMenuItem[] = [
     {
+      id: "pin",
+      label: pinned ? t('profiles.unpin') : t('profiles.pin'),
+      icon: pinned ? "solar:pin-bold-duotone" : "solar:pin-bold",
+      onClick: (profile) => togglePin(profile.id),
+    },
+    {
       id: "edit",
       label: t('profiles.editProfile'),
       icon: "solar:settings-bold",
@@ -120,7 +161,18 @@ export function ProfileCardV2({
       },
     },
     {
+      id: "card-background",
+      label: t('profiles.cardBackground.menu'),
+      icon: "solar:gallery-bold",
+      onClick: (profile) => {
+        showModal(`card-background-${profile.id}`, (
+          <CardBackgroundPicker profile={profile} onClose={() => hideModal(`card-background-${profile.id}`)} />
+        ));
+      },
+    },
+    {
       id: "duplicate",
+      separator: true,
       label: t('profiles.duplicate'),
       icon: "solar:copy-bold",
       onClick: (profile) => {
@@ -140,19 +192,6 @@ export function ProfileCardV2({
             onClose={() => hideModal(`export-profile-${profile.id}`)}
           />
         ));
-      },
-    },
-    {
-      id: "open-folder",
-      label: t('profiles.openFolder'),
-      icon: "solar:folder-bold",
-      onClick: (profile) => {
-        if (onOpenFolder) {
-          onOpenFolder(profile);
-        } else {
-          toast.success(t('profiles.toast.opening_folder', { name: profile.name }));
-          console.log("Opening folder for profile:", profile.name);
-        }
       },
     },
     ...(profile.modpack_info?.source ? [{
@@ -188,11 +227,25 @@ export function ProfileCardV2({
       },
     }] : []),
     {
+      id: "open-folder",
+      separator: true,
+      label: t('profiles.openFolder'),
+      icon: "solar:folder-bold",
+      onClick: (profile) => {
+        if (onOpenFolder) {
+          onOpenFolder(profile);
+        } else {
+          toast.success(t('profiles.toast.opening_folder', { name: profile.name }));
+          console.log("Opening folder for profile:", profile.name);
+        }
+      },
+    },
+    {
       id: "delete",
+      separator: true,
       label: t('profiles.delete'),
       icon: "solar:trash-bin-trash-bold",
       destructive: true,
-      separator: true, // Trennstrich vor Delete
       onClick: (profile) => {
         if (onDelete) {
           onDelete(profile.id, profile.name);
@@ -263,38 +316,6 @@ export function ProfileCardV2({
       borderBottomColor,
       boxShadow,
       transform: isHovered ? "scale(1.02)" : "scale(1)",
-      filter: isHovered ? "brightness(1.1)" : "brightness(1)",
-      transition: "all 0.2s ease",
-    };
-  };
-
-  // Get 3D styling for small buttons (settings/mods buttons)
-  const get3DButtonStyling = (isHovered: boolean = false) => {
-    if (variant !== "3d") return {};
-
-    const colors = {
-      main: accentColor.value,
-      light: accentColor.hoverValue || accentColor.value,
-      dark: accentColor.value,
-    };
-
-    const backgroundColor = isHovered ? `${colors.main}40` : `${colors.main}25`;
-    const borderColor = isHovered ? colors.light : `${colors.main}70`;
-    const borderBottomColor = isHovered ? colors.light : colors.dark;
-
-    const boxShadow = isHovered
-      ? `0 2px 0 rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.3), inset 0 1px 0 ${colors.light}50, inset 0 0 0 1px ${colors.main}30`
-      : `0 2px 0 rgba(0,0,0,0.3), 0 3px 6px rgba(0,0,0,0.25), inset 0 1px 0 ${colors.light}30, inset 0 0 0 1px ${colors.main}20`;
-
-    return {
-      backgroundColor,
-      border: "1px solid",
-      borderBottom: "2px solid",
-      borderColor,
-      borderBottomColor,
-      boxShadow,
-      color: "#ffffff",
-      transform: isHovered ? "scale(1.05)" : "scale(1)",
       filter: isHovered ? "brightness(1.1)" : "brightness(1)",
       transition: "all 0.2s ease",
     };
@@ -379,294 +400,242 @@ export function ProfileCardV2({
          
          // Calculate position when opening
          if (!isContextMenuOpen) {
-           const buttonRect = e.currentTarget.getBoundingClientRect();
-           const cardRect = e.currentTarget.closest('.relative')?.getBoundingClientRect();
-           
-           if (cardRect) {
-             setContextMenuPosition({
-               x: buttonRect.right - cardRect.left - 200, // Position menu to the left of the button
-               y: buttonRect.bottom - cardRect.top + 4,   // Position below the button
-             });
-           }
+           setContextMenuPosition(menuBelow(e.currentTarget));
          }
        },
     },
   ];
 
-    // Grid layout (more compact, similar to ProfileCard.tsx)
-  if (layoutMode === "grid" || layoutMode === "compact") {
-    const isCompact = layoutMode === "compact";
-    const iconSize = isCompact ? 16 : 20; // Smaller icons for compact mode
-    const padding = isCompact ? "p-3" : "p-4"; // Less padding for compact mode
-    const gap = isCompact ? "gap-2" : "gap-3"; // Smaller gaps for compact mode
-    
+  if (layoutMode === "compact") {
     return (
       <div
-        className={`relative flex flex-col ${gap} ${padding} rounded-lg ${variant === "3d" ? "backdrop-blur-md" : "bg-black/20 border border-white/10 hover:border-white/20"} transition-all duration-200 cursor-pointer`}
-        style={variant === "3d" ? get3DStyling() : {}}
+        className="group relative flex flex-col gap-2 p-2.5 rounded-xl bg-black/20 border border-white/10 hover:border-white/25 hover:bg-white/5 transition-colors cursor-pointer"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onClick={(e) => {
-          // Don't trigger if clicking on action buttons or play overlay
           const target = e.target as Element;
-          if (e.target === e.currentTarget || (!target.closest('button') && !target.closest('.play-overlay'))) {
-            if (variant === "3d") {
-              // In 3D mode, launch the profile when clicking the card
-              if (onPlay) {
-                onPlay(profile);
-              } else {
-                handleLaunch();
-              }
-            } else {
-              // Default behavior: manage mods
-              if (onMods) {
-                onMods(profile);
-              } else {
-                toast.success(t('profiles.toast.managing_mods', { name: profile.name }));
-                console.log("Managing mods for profile:", profile.name);
-              }
-            }
-          }
+          if (target.closest("button")) return;
+          if (onMods) onMods(profile);
+          else navigate(`/profilesv2/${profile.id}`);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-
-          if (openContextMenuId && openContextMenuId !== contextMenuId) {
-            setOpenContextMenuId(null);
-          }
+          if (openContextMenuId && openContextMenuId !== contextMenuId) setOpenContextMenuId(null);
           setIsContextMenuOpen(true);
           setOpenContextMenuId(contextMenuId);
-
-          const cardRect = e.currentTarget.getBoundingClientRect();
-          setContextMenuPosition({
-            x: e.clientX - cardRect.left,
-            y: e.clientY - cardRect.top,
-          });
+          setContextMenuPosition({ x: e.clientX, y: e.clientY });
         }}
       >
-        {/* Standard version badge */}
-        {profile.is_standard_version && (
-          <div className={`absolute ${isCompact ? 'top-2 left-2' : 'top-3 left-3'} z-20`}>
-            <Tooltip content={<StandardVersionTooltipContent />}>
-              <div className="flex items-center justify-center w-6 h-6 rounded-full ">
-                <Icon icon="solar:star-bold" className="w-4 h-4 text-yellow-400" />
+        <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-black/30">
+          <ProfileIconV2 profile={profile} size="lg" className="w-full h-full" />
+            {pinned && !temporary && <PinnedMark />}
+            {profile.is_standard_version && (
+              <div className={`absolute top-1 z-10 ${pinned && !temporary ? "left-6" : "left-1"}`}>
+                <Tooltip content={<StandardVersionTooltipContent />}>
+                  <Icon icon="solar:star-bold" className="w-4 h-4 text-yellow-400 drop-shadow" />
+                </Tooltip>
               </div>
+            )}
+            {preferredAccount && preferredAccountAvatarUrl && (
+              <Tooltip content={t('profiles.launchWith', { account: preferredAccount.username })}>
+                <img
+                  src={preferredAccountAvatarUrl}
+                  alt={preferredAccount.username}
+                  className="absolute bottom-1.5 right-1.5 z-10 mc-head w-6 h-6 pointer-events-none transition-[filter] group-hover:brightness-50"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              </Tooltip>
+            )}
+          {(isLaunching || isHovered) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleLaunch();
+              }}
+              className="absolute inset-0 flex items-center justify-center bg-black/50 text-white"
+              title={isLaunching ? t('profiles.stop') : t('profiles.play')}
+            >
+              <Icon icon={isLaunching ? "solar:stop-bold" : "solar:play-bold"} className="w-10 h-10" />
+            </button>
+          )}
+          <div className="absolute top-1.5 right-1.5 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button
+              ref={settingsButtonRef}
+              type="button"
+              data-action="settings"
+              title={t('profiles.profileOptions')}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (openContextMenuId && openContextMenuId !== contextMenuId) setOpenContextMenuId(null);
+                const open = !isContextMenuOpen;
+                setIsContextMenuOpen(open);
+                setOpenContextMenuId(open ? contextMenuId : null);
+                if (open) {
+                  setContextMenuPosition(menuBelow(e.currentTarget));
+                }
+              }}
+              className="relative z-10 w-7 h-7 flex items-center justify-center rounded-md bg-black/60 hover:bg-black/80 text-white/80 hover:text-white border border-white/15"
+            >
+              <Icon icon="solar:settings-bold" className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title={t('profiles.manageMods')}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onMods) onMods(profile);
+                else navigate(`/profilesv2/${profile.id}`);
+              }}
+              className="relative z-10 w-7 h-7 flex items-center justify-center rounded-md bg-black/60 hover:bg-black/80 text-white/80 hover:text-white border border-white/15"
+            >
+              <Icon icon="solar:box-bold" className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+        <div className="min-w-0 px-0.5">
+          <h3
+            className="font-minecraft text-white text-base truncate normal-case"
+            title={profile.name}
+          >
+            <span dangerouslySetInnerHTML={{ __html: parseMotdToHtml(profile.name) }} />
+          </h3>
+          {isLaunching ? (
+            <p className="font-minecraft text-xs text-white/50 truncate">{statusMessage || t('profiles.card.starting')}</p>
+          ) : (
+            <p className="flex items-center gap-1 font-minecraft text-xs text-white/50 min-w-0">
+              <img src={getModLoaderIcon()} alt={profile.loader || t('common.vanilla')} className="w-3 h-3 shrink-0 object-contain" />
+              <span className="truncate">{profile.game_version}</span>
+            </p>
+          )}
+        </div>
+        <SettingsContextMenu
+          target={profile}
+          isOpen={isContextMenuOpen}
+          position={contextMenuPosition}
+          items={contextMenuItems}
+          onClose={() => {
+            setIsContextMenuOpen(false);
+            setOpenContextMenuId(null);
+          }}
+          triggerButtonRef={settingsButtonRef}
+          compact
+        />
+      </div>
+    );
+  }
+
+    // Grid layout (more compact, similar to ProfileCard.tsx)
+  if (layoutMode === "grid") {
+    const loaderLabel =
+      profile.loader === "vanilla"
+        ? t('common.vanilla')
+        : (resolvedLoaderVersion?.version || profile.loader_version || "").replace(/\s*\(stable\)\s*$/i, "");
+
+    return (
+      <div
+        className={`group relative isolate h-28 rounded-lg overflow-hidden bg-black/20 border border-white/10 hover:border-white/20 transition-colors cursor-pointer ${temporary ? "opacity-60" : ""}`}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onClick={(e) => {
+          if ((e.target as Element).closest("button") || temporary) return;
+          if (onMods) onMods(profile);
+          else navigate(`/profilesv2/${profile.id}`);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (openContextMenuId && openContextMenuId !== contextMenuId) setOpenContextMenuId(null);
+          setIsContextMenuOpen(true);
+          setOpenContextMenuId(contextMenuId);
+          setContextMenuPosition({ x: e.clientX, y: e.clientY });
+        }}
+      >
+        <ProfileCardBackdrop profile={profile} accent={accentColor.value} />
+
+        <div className="absolute left-2.5 top-2.5 w-11 h-11 rounded-md overflow-hidden border-2 border-white/15 bg-neutral-950 shadow-lg">
+          <ProfileIconV2 profile={profile} size="sm" className="!w-full !h-full" />
+          {pinned && !temporary && <PinnedMark />}
+          <IconLaunchButton launching={isLaunching} onLaunch={handleLaunch} />
+        </div>
+
+        {profile.is_standard_version && (
+          <div className="absolute left-[2.6rem] top-1.5 z-20">
+            <Tooltip content={<StandardVersionTooltipContent />}>
+              <Icon icon="solar:star-bold" className="w-4 h-4 text-yellow-400 drop-shadow" />
             </Tooltip>
           </div>
         )}
 
-        <div className={`absolute ${isCompact ? 'top-2 right-2' : 'top-3 right-3'} z-20 flex flex-col gap-1`}>
-          {variant === "default" && (
-            <button
-            ref={settingsButtonRef}
-                         onClick={(e) => {
-               e.preventDefault();
-               e.stopPropagation();
-
-               // Close any other open context menus first
-               if (openContextMenuId && openContextMenuId !== contextMenuId) {
-                 setOpenContextMenuId(null);
-               }
-
-               // Simple toggle like CustomDropdown
-               const newState = !isContextMenuOpen;
-               setIsContextMenuOpen(newState);
-               setOpenContextMenuId(newState ? contextMenuId : null);
-
-               // Calculate position when opening
-               if (!isContextMenuOpen) {
-                 const buttonRect = e.currentTarget.getBoundingClientRect();
-                 const cardRect = e.currentTarget.closest('.relative')?.getBoundingClientRect();
-
-                 if (cardRect) {
-                   setContextMenuPosition({
-                     x: buttonRect.right - cardRect.left - 200, // Position menu to the left of the button
-                     y: buttonRect.bottom - cardRect.top + 4,   // Position below the button
-                   });
-                 }
-               }
-             }}
-            className={`${isCompact ? 'w-6 h-6' : 'w-8 h-8'} flex items-center justify-center rounded transition-all duration-200 bg-black/30 hover:bg-black/50 text-white/70 hover:text-white border border-white/10 hover:border-white/20`}
-            title={t('profiles.profileOptions')}
-            data-action="settings"
-          >
-            <Icon icon="solar:settings-bold" className={isCompact ? 'w-3 h-3' : 'w-4 h-4'} />
-          </button>
+        <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5">
+          {preferredAccount && preferredAccountAvatarUrl && (
+            <Tooltip content={t('profiles.launchWith', { account: preferredAccount.username })}>
+              <img
+                src={preferredAccountAvatarUrl}
+                alt={preferredAccount.username}
+                className="w-7 h-7 mc-head shadow-lg"
+                style={{ imageRendering: 'pixelated' }}
+              />
+            </Tooltip>
           )}
-
-          {/* Mods button */}
-          <button
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (onMods) {
-                onMods(profile);
-              } else {
-                // Navigate to specific profile detail view for mod management
-                navigate(`/profilesv2/${profile.id}`);
-              }
-            }}
-            className={`${variant === "3d" ? (isCompact ? 'w-auto px-2 h-6' : 'w-auto px-3 h-8') : (isCompact ? 'w-6 h-6' : 'w-8 h-8')} flex items-center justify-center gap-1 rounded transition-all duration-200 ${variant === "3d" ? "" : "bg-black/30 hover:bg-black/50 text-white/70 hover:text-white border border-white/10 hover:border-white/20"}`}
-            style={variant === "3d" ? get3DButtonStyling(modsButtonHovered) : {}}
-            onMouseEnter={() => setModsButtonHovered(true)}
-            onMouseLeave={() => setModsButtonHovered(false)}
-            title={t('profiles.manageMods')}
-          >
-            <Icon icon="solar:box-bold" className={isCompact ? 'w-3 h-3' : 'w-4 h-4'} />
-            {variant === "3d" && (
-              <span className={`font-minecraft ${isCompact ? 'text-xs' : 'text-sm'} uppercase`}>MODS</span>
-            )}
-          </button>
+          {!temporary && (
+            <ProfileActionButtons
+              profile={profile}
+              actions={actionButtons.filter((action) => action.id === "settings")}
+              size="sm"
+            />
+          )}
         </div>
 
-        <div className={`flex items-center ${isCompact ? 'gap-3' : 'gap-4'} relative z-10 w-full`}>
-          <div className={`relative ${isCompact ? 'w-16 h-16' : 'w-20 h-20'} flex-shrink-0 rounded-lg flex items-center justify-center overflow-hidden border-2 transition-all duration-200`}
-            style={{
-              backgroundColor: isHovered ? `${accentColor.value}20` : 'transparent',
-              borderColor: isHovered ? `${accentColor.value}60` : 'transparent',
-            }}
-          >
-            <ProfileIconV2 profile={profile} size={isCompact ? "md" : "lg"} className="w-full h-full" />
-            
-            {/* Play button overlay - similar to ProfileCard.tsx */}
-            {(isLaunching || isHovered) && (
-              <div className="play-overlay absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm transition-opacity duration-150 cursor-pointer rounded-lg">
-                <button
-                  onClick={() => handleLaunch()}
-                  className={`${isCompact ? 'w-8 h-8' : 'w-12 h-12'} flex items-center justify-center text-white hover:text-white/80 transition-colors`}
-                  disabled={false}
-                >
-                  {isLaunching ? (
-                    <Icon icon="solar:stop-bold" className={isCompact ? 'w-6 h-6' : 'w-8 h-8'} />
-                  ) : (
-                    <Icon icon="solar:play-bold" className={isCompact ? 'w-6 h-6' : 'w-8 h-8'} />
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className={`flex-grow min-w-0 mr-auto pr-2 ${isCompact ? 'max-w-[calc(100%-64px)]' : 'max-w-[calc(100%-80px)]'}`}>
-            <div className="flex items-center gap-2 mb-0.5">
+        <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-2.5 pb-2">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <h3
-                className={`font-minecraft text-white ${isCompact ? 'text-base' : 'text-lg'} whitespace-nowrap overflow-hidden text-ellipsis normal-case`}
+                className="font-minecraft text-white text-base leading-tight normal-case truncate"
                 style={{ textShadow: '0 2px 4px rgba(0,0,0,0.7)' }}
                 title={profile.name}
               >
                 <span dangerouslySetInnerHTML={{ __html: parseMotdToHtml(profile.name) }} />
               </h3>
-              {(pinned || isHovered) && (
-                <button
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); togglePin(profile.id); }}
-                  className={`flex-shrink-0 transition-all duration-200 ${pinned ? 'text-white' : 'text-white/40 hover:text-white'}`}
-                  title={pinned ? "Unpin" : "Pin to Top"}
-                  data-action="pin"
-                >
-                  <Icon icon={pinned ? "solar:pin-bold" : "solar:pin-bold-duotone"} className="w-4 h-4" />
-                </button>
-              )}
-              {preferredAccount && (
-                <Tooltip content={t('profiles.launchWith', { account: preferredAccount.username })}>
-                  <div className="flex items-center gap-1.5 text-white/60">
-                    {preferredAccountAvatarUrl && (
-                      <img
-                        src={preferredAccountAvatarUrl}
-                        alt={preferredAccount.username}
-                        className={`${isCompact ? 'w-4 h-4' : 'w-5 h-5'} rounded-sm pixelated flex-shrink-0`}
-                        style={{ imageRendering: 'pixelated' }}
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    )}
-                    <span className={`truncate max-w-[100px] ${isCompact ? 'text-base' : 'text-lg'} lowercase`}>{preferredAccount.username}</span>
-                  </div>
-                </Tooltip>
-              )}
+              {temporary && <TemporaryTag />}
             </div>
             {isLaunching ? (
-              <div
-                className="text-white/60 text-xs font-minecraft opacity-70 whitespace-nowrap overflow-hidden text-ellipsis max-w-full"
-                style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}
-              >
-                {statusMessage || t('profiles.card.starting')}
-              </div>
+              <div className="font-minecraft text-xs text-white/70 truncate">{statusMessage || t('profiles.card.starting')}</div>
             ) : (
-              isCompact ? (
-                 // Compact mode: Only MC version + last played
-                 <div className="flex items-center gap-1.5 text-xs font-minecraft" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}>
-                   {/* Minecraft Version */}
-                   <div className="text-white/70 flex items-center gap-0.5">
-                     <img
-                       src="/icons/minecraft.png"
-                       alt="Minecraft"
-                       className="w-2.5 h-2.5 object-contain"
-                     />
-                     <span>{profile.game_version}</span>
-                   </div>
-
-                   <div className="w-px h-2.5 bg-white/30"></div>
-
-                   {/* Last Played */}
-                   <div className="text-white/50">
-                     {formatLastPlayed(profile.last_played)}
-                   </div>
-                 </div>
-               ) : (
-                 // Grid mode: Full info display
-                 <div className="flex items-center gap-2 text-xs font-minecraft" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}>
-                   {/* Minecraft Version */}
-                   <div className="text-white/70 flex items-center gap-1">
-                     <img
-                       src="/icons/minecraft.png"
-                       alt="Minecraft"
-                       className="w-3 h-3 object-contain"
-                     />
-                     <span>{profile.game_version}</span>
-                   </div>
-                   
-                   <div className="w-px h-3 bg-white/30"></div>
-                   
-                   {/* Loader Version */}
-                   <div className="text-white/60 flex items-center gap-1">
-                     <img
-                       src={getModLoaderIcon()}
-                       alt={profile.loader || t('common.vanilla')}
-                       className="w-3 h-3 object-contain"
-                     />
-                     <span>
-                       {profile.loader === "vanilla" 
-                         ? "Vanilla" 
-                         : `${resolvedLoaderVersion?.version || profile.loader_version || "Unknown"}`
-                       }
-                     </span>
-                   </div>
-                   
-                   <div className="w-px h-3 bg-white/30"></div>
-                   
-                   {/* Last Played */}
-                   <div className="text-white/50">
-                     {formatLastPlayed(profile.last_played)}
-                   </div>
-                 </div>
-               )
+              <div className="flex items-center gap-2.5 font-minecraft text-xs text-white/70 whitespace-nowrap overflow-hidden" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}>
+                <span className="flex items-center gap-1 shrink-0">
+                  <img src="/icons/minecraft.png" alt="Minecraft" className="w-3 h-3 object-contain" />
+                  {profile.game_version}
+                </span>
+                <span className="flex items-center gap-1 min-w-0">
+                  <img src={getModLoaderIcon()} alt={profile.loader || t('common.vanilla')} className="w-3 h-3 object-contain" />
+                  <span className="truncate">{loaderLabel}</span>
+                </span>
+                <span className="text-white/50 truncate">{formatLastPlayed(profile.last_played)}</span>
+              </div>
             )}
           </div>
+          <ProfileActionButtons
+            profile={profile}
+            actions={actionButtons.filter((action) => action.id === "play")}
+            size="sm"
+            className="shrink-0"
+          />
         </div>
 
-        {/* Settings Context Menu */}
-                 <SettingsContextMenu
-           target={profile}
-           isOpen={isContextMenuOpen}
-           position={contextMenuPosition}
-           items={contextMenuItems}
-           onClose={() => {
-             setIsContextMenuOpen(false);
-             setOpenContextMenuId(null);
-           }}
-           triggerButtonRef={settingsButtonRef}
-         />
+        <SettingsContextMenu
+          target={profile}
+          isOpen={isContextMenuOpen}
+          position={contextMenuPosition}
+          items={temporary ? contextMenuItems.filter((item) => item.id === "open-folder") : contextMenuItems}
+          onClose={() => {
+            setIsContextMenuOpen(false);
+            setOpenContextMenuId(null);
+          }}
+          triggerButtonRef={settingsButtonRef}
+          compact
+        />
       </div>
     );
   }
@@ -674,7 +643,7 @@ export function ProfileCardV2({
   // List layout (original layout)
   return (
     <div
-      className={`relative flex items-center gap-4 p-3 rounded-lg ${variant === "3d" ? "backdrop-blur-md" : "bg-black/20 border border-white/10 hover:border-white/20"} transition-all duration-200 cursor-pointer`}
+      className={`relative flex items-center gap-4 p-3 rounded-lg ${variant === "3d" ? "backdrop-blur-md" : "bg-black/20 border border-white/10 hover:border-white/20"} transition-all duration-200 cursor-pointer ${temporary ? "opacity-60" : ""}`}
       style={variant === "3d" ? get3DStyling() : {}}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -689,8 +658,7 @@ export function ProfileCardV2({
             } else {
               handleLaunch();
             }
-          } else {
-            // Default behavior: manage mods
+          } else if (!temporary) {
             if (onMods) {
               onMods(profile);
             } else {
@@ -710,16 +678,19 @@ export function ProfileCardV2({
         setIsContextMenuOpen(true);
         setOpenContextMenuId(contextMenuId);
 
-        const cardRect = e.currentTarget.getBoundingClientRect();
         setContextMenuPosition({
-          x: e.clientX - cardRect.left,
-          y: e.clientY - cardRect.top,
+          x: e.clientX,
+          y: e.clientY,
         });
       }}
     >
       {/* Profile Icon */}
       <div className="relative">
         <ProfileIconV2 profile={profile} size="md" />
+        {pinned && !temporary && <PinnedMark />}
+        <div className="absolute inset-0 overflow-hidden rounded-lg">
+          <IconLaunchButton launching={isLaunching} onLaunch={handleLaunch} />
+        </div>
         {profile.is_standard_version && (
           <div className="absolute -top-1 -right-1 z-10">
             <Tooltip content={<StandardVersionTooltipContent />}>
@@ -741,16 +712,7 @@ export function ProfileCardV2({
           >
             <span dangerouslySetInnerHTML={{ __html: parseMotdToHtml(profile.name) }} />
           </h3>
-          {(pinned || isHovered) && (
-            <button
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); togglePin(profile.id); }}
-              className={`flex-shrink-0 transition-all duration-200 ${pinned ? 'text-white' : 'text-white/40 hover:text-white'}`}
-              title={pinned ? "Unpin" : "Pin to Top"}
-              data-action="pin"
-            >
-              <Icon icon={pinned ? "solar:pin-bold" : "solar:pin-bold-duotone"} className="w-4 h-4" />
-            </button>
-          )}
+          {temporary && <TemporaryTag />}
           {preferredAccount && (
             <Tooltip content={t('profiles.launchWith', { account: preferredAccount.username })}>
               <div className="flex items-center gap-1.5 text-white/60">
@@ -820,7 +782,7 @@ export function ProfileCardV2({
       {/* Action Buttons */}
       <ProfileActionButtons
         profile={profile}
-        actions={actionButtons}
+        actions={temporary ? actionButtons.filter((action) => action.id === "play") : actionButtons}
         useFlexSpacer={true}
         flexSpacerAfterIndex={1}
       />
@@ -830,12 +792,12 @@ export function ProfileCardV2({
          target={profile}
          isOpen={isContextMenuOpen}
          position={contextMenuPosition}
-         items={contextMenuItems}
+         items={temporary ? contextMenuItems.filter((item) => item.id === "open-folder") : contextMenuItems}
          onClose={() => {
            setIsContextMenuOpen(false);
            setOpenContextMenuId(null);
          }}
-         triggerButtonRef={undefined} // List layout doesn't have direct button ref
+         compact
        />
 
 

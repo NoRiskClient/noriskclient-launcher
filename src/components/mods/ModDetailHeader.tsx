@@ -1,6 +1,4 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
@@ -23,6 +21,7 @@ import { installContentToProfile, installContentToTarget } from "../../services/
 import { ContentType, type ContentInstallTarget, type InstallContentPayload } from "../../types/content";
 import { EventType, type EventPayload } from "../../types/events";
 import { useNavigate } from "react-router-dom";
+import { formatCompactNumber } from "../../utils/format-number";
 
 interface ModDetailHeaderProps {
   project: UnifiedProjectDetails;
@@ -31,16 +30,6 @@ interface ModDetailHeaderProps {
   onToggleVersions: () => void;
   targetProfile?: Profile;
   installTarget?: ContentInstallTarget;
-}
-
-function formatNumber(num: number): string {
-  if (num >= 1000000) {
-    return `${(num / 1000000).toFixed(1)}M`;
-  }
-  if (num >= 1000) {
-    return `${(num / 1000).toFixed(1)}K`;
-  }
-  return num.toLocaleString();
 }
 
 function getProjectTypeIcon(type: string): string {
@@ -105,7 +94,6 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
   const hideModal = useGlobalModalStore(state => state.closeModal);
   const [isInstalling, setIsInstalling] = useState(false);
   const [installingProfiles, setInstallingProfiles] = useState<Record<string, boolean>>({});
-  const [installStatus, setInstallStatus] = useState<Record<string, boolean>>({});
   const [installModalVersions, setInstallModalVersions] = useState<UnifiedVersion[] | null>(null);
 
   // Check if this is a modpack
@@ -288,8 +276,6 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
       };
 
       await installContentToTarget(payload, installTarget);
-      toast.success(t('mod_detail.installed_to_profile', { title: project.title, version: bestVersion.version_number, profile: installTarget?.type === 'syncPack' ? installTarget.packName : profile.name }));
-      setInstallStatus(prev => ({ ...prev, [profile.id]: true }));
     } catch (error) {
       console.error("Installation failed:", error);
       toast.error(t('mod_detail.install_failed', { error }));
@@ -381,8 +367,6 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
         };
 
         await installContentToProfile(payload);
-        toast.success(t('mod_detail.installed_to_profile', { title: project.title, version: bestVersion.version_number, profile: profile.name }));
-        setInstallStatus(prev => ({ ...prev, [profile.id]: true }));
       } catch (error) {
         console.error("Installation failed:", error);
         toast.error(t('mod_detail.install_failed', { error }));
@@ -402,15 +386,13 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
           setInstallModalVersions(null);
           setIsInstalling(false);
           setInstallingProfiles({});
-          setInstallStatus({});
         }}
-        installingProfiles={installingProfiles}
-        installStatus={installStatus}
+        installingProfiles={installingProfiles}
       />,
       1200
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [installModalVersions, installingProfiles, installStatus, profiles, project.id]);
+  }, [installModalVersions, installingProfiles, profiles, project.id]);
 
   return (
     <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 bg-black/20 rounded-lg p-4 border border-white/10">
@@ -448,7 +430,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
             </button>
             {project.author && (
               <p className="text-sm text-gray-400 font-minecraft mt-1">
-                by {project.author}
+                {t("modrinth.by_author", { author: project.author })}
               </p>
             )}
           </div>
@@ -458,18 +440,18 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
             <div className="flex items-center gap-4 text-sm text-white/70 font-minecraft">
               <div className="flex items-center gap-1">
                 <Icon icon="solar:download-minimalistic-bold" className="w-4 h-4" />
-                <span>{formatNumber(project.downloads)}</span>
+                <span>{formatCompactNumber(project.downloads)}</span>
               </div>
               <div className="flex items-center gap-1">
                 <Icon icon="solar:heart-bold" className="w-4 h-4" />
-                <span>{formatNumber(project.followers)}</span>
+                <span>{formatCompactNumber(project.followers)}</span>
               </div>
             </div>
 
             {/* Install Button + Versions Toggle */}
             <div className="flex items-center gap-1">
               <ActionButton
-                label={isInstalling ? "Installing..." : "Install"}
+                label={isInstalling ? t("modrinth.installing") : t("modrinth.install")}
                 icon={isInstalling ? "solar:refresh-bold" : "solar:download-minimalistic-bold"}
                 iconClassName={isInstalling ? "animate-spin-slow" : ""}
                 variant={isInstalling ? "secondary" : "primary"}
@@ -480,7 +462,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
               <ActionButton
                 icon={showVersions ? "solar:alt-arrow-up-bold" : "solar:alt-arrow-down-bold"}
                 variant="icon-only"
-                tooltip={showVersions ? "Hide Versions" : "Show Versions"}
+                tooltip={showVersions ? t("modrinth.hide_versions") : t("modrinth.show_versions")}
                 onClick={onToggleVersions}
                 size="sm"
               />
@@ -521,7 +503,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
           ))}
           {project.categories.length > 4 && (
             <span className="text-xs text-white/50 font-minecraft">
-              +{project.categories.length - 4} more
+              {t("mod_detail.more_count", { count: project.categories.length - 4 })}
             </span>
           )}
         </div>

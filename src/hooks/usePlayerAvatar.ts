@@ -3,23 +3,24 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { MinecraftSkinService } from "../services/minecraft-skin-service";
 import { useMinecraftAuthStore } from "../store/minecraft-auth-store";
 import { useSkinStore } from "../store/useSkinStore";
+import { normalizeUuid, sameUuid } from "../lib/uuid";
 
 interface UsePlayerAvatarOptions {
   uuid: string | null | undefined;
   size?: number;
   overlay?: boolean;
+  enabled?: boolean;
 }
-
-const normalize = (uuid: string) => uuid.replace(/-/g, "").toLowerCase();
 
 const avatarUrlCache = new Map<string, string>();
 const cacheKey = (uuid: string, size: number, overlay: boolean) =>
-  `${normalize(uuid)}:${size}:${overlay}`;
+  `${normalizeUuid(uuid)}:${size}:${overlay}`;
 
 export function usePlayerAvatar({
   uuid,
   size = 64,
   overlay = true,
+  enabled = true,
 }: UsePlayerAvatarOptions): string | null {
   const activeAccountId = useMinecraftAuthStore((state) => state.activeAccount?.id);
   const skinRevision = useSkinStore((state) => state.skinRevision);
@@ -27,7 +28,7 @@ export function usePlayerAvatar({
     uuid ? avatarUrlCache.get(cacheKey(uuid, size, overlay)) ?? null : null,
   );
 
-  const isSelf = !!uuid && !!activeAccountId && normalize(uuid) === normalize(activeAccountId);
+  const isSelf = sameUuid(uuid, activeAccountId);
 
   useEffect(() => {
     if (!uuid) {
@@ -37,7 +38,8 @@ export function usePlayerAvatar({
 
     const key = cacheKey(uuid, size, overlay);
     const cached = avatarUrlCache.get(key);
-    if (cached) setAvatarUrl(cached);
+    setAvatarUrl(cached ?? null);
+    if (!enabled || (cached && !isSelf)) return;
 
     let cancelled = false;
     const load = async () => {
@@ -56,7 +58,7 @@ export function usePlayerAvatar({
     return () => {
       cancelled = true;
     };
-  }, [uuid, size, overlay, isSelf, isSelf ? skinRevision : 0]);
+  }, [uuid, size, overlay, enabled, isSelf, isSelf ? skinRevision : 0]);
 
   return avatarUrl;
 }

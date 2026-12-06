@@ -1,90 +1,55 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AccentColor } from "./useThemeStore";
+import { calculateColorVariants, type AccentColor } from "./useThemeStore";
+import { getOwnedThemes } from "../services/nrc-service";
+import { MinecraftAuthService } from "../services/minecraft-auth-service";
+import { usableThemes } from "../lib/launcher-themes";
+import type { LauncherTheme } from "../types/launcherTheme";
+import { log } from "../utils/logging-utils";
 
-export interface LauncherTheme {
-  id: string;
-  name: string;
-  accentColor: AccentColor;
-  backgroundImage?: string; // Path to background image (only for play screen)
-  unlockRequirement?: {
-    type: "advent-door";
-    day: number;
-  };
-}
+export { themeBackground, type ThemeBackground } from "../lib/launcher-themes";
 
-export const LAUNCHER_THEMES: Record<string, LauncherTheme> = {
-  christmas_theme: {
-    id: "christmas_theme",
-    name: "Christmas Theme",
-    accentColor: {
-      name: "Christmas Blue",
-      value: "#4A90D9",
-      hoverValue: "#3A7BC8",
-      light: "#6BA3E3",
-      dark: "#2E5A8A",
-      shadowValue: "rgba(74, 144, 217, 0.5)",
-      isCustom: true,
-    },
-    backgroundImage: "/themes/christmas_theme.png",
-    unlockRequirement: {
-      type: "advent-door",
-      day: 2,
-    },
-  },
-};
+export const themeAccentColor = (theme: LauncherTheme): AccentColor =>
+  ({ name: theme.name, ...calculateColorVariants(theme.accent) }) as AccentColor;
 
 interface LauncherThemeState {
-  // Currently selected theme (null means no theme, use custom accent color)
   selectedThemeId: string | null;
-  // Track which advent calendar doors have been opened (persisted)
-  openedAdventDoors: number[];
-  // Original accent color before theme was applied (to restore when deselecting)
+  ownedThemes: LauncherTheme[];
+  ownerId: string | null;
   originalAccentColor: AccentColor | null;
-  // Actions
   selectTheme: (themeId: string | null) => void;
-  markAdventDoorOpened: (day: number) => void;
-  isThemeUnlocked: (themeId: string) => boolean;
+  refreshOwnedThemes: () => Promise<void>;
   setOriginalAccentColor: (color: AccentColor | null) => void;
   getSelectedTheme: () => LauncherTheme | null;
 }
+
+let refreshRequest = 0;
 
 export const useLauncherThemeStore = create<LauncherThemeState>()(
   persist(
     (set, get) => ({
       selectedThemeId: null,
-      openedAdventDoors: [],
+      ownedThemes: [],
+      ownerId: null,
       originalAccentColor: null,
 
       selectTheme: (themeId: string | null) => {
         set({ selectedThemeId: themeId });
       },
 
-      markAdventDoorOpened: (day: number) => {
-        set((state) => {
-          if (state.openedAdventDoors.includes(day)) {
-            return state;
-          }
-          return {
-            openedAdventDoors: [...state.openedAdventDoors, day].sort((a, b) => a - b),
-          };
-        });
-      },
-
-      isThemeUnlocked: (themeId: string) => {
-        const theme = LAUNCHER_THEMES[themeId];
-        if (!theme) return false;
-
-        // No unlock requirement means it's always unlocked
-        if (!theme.unlockRequirement) return true;
-
-        const { openedAdventDoors } = get();
-
-        if (theme.unlockRequirement.type === "advent-door") {
-          return openedAdventDoors.includes(theme.unlockRequirement.day);
+      refreshOwnedThemes: async () => {
+        const request = ++refreshRequest;
+        try {
+          const ownerId = (await MinecraftAuthService.getActiveAccount())?.id ?? null;
+          if (request !== refreshRequest) return;
+          if (ownerId !== get().ownerId) set({ ownerId, ownedThemes: [] });
+          if (!ownerId) return;
+          const ownedThemes = usableThemes(await getOwnedThemes());
+          if (request !== refreshRequest) return;
+          set({ ownedThemes });
+        } catch (error) {
+          log("error", `[LauncherTheme] Could not load owned themes: ${error}`);
         }
-
-        return false;
       },
 
       setOriginalAccentColor: (color: AccentColor | null) => {
@@ -92,14 +57,19 @@ export const useLauncherThemeStore = create<LauncherThemeState>()(
       },
 
       getSelectedTheme: () => {
-        const { selectedThemeId } = get();
+        const { selectedThemeId, ownedThemes } = get();
         if (!selectedThemeId) return null;
-        return LAUNCHER_THEMES[selectedThemeId] || null;
+        return ownedThemes.find((theme) => theme.id === selectedThemeId) ?? null;
       },
     }),
     {
       name: "launcher-theme-storage",
+      partialize: ({ selectedThemeId, ownedThemes, ownerId, originalAccentColor }) => ({
+        selectedThemeId,
+        ownedThemes,
+        ownerId,
+        originalAccentColor,
+      }),
     }
   )
 );
-

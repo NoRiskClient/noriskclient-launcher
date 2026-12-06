@@ -1,15 +1,18 @@
 use crate::error::{AppError, Result};
-use crate::integrations::modrinth::{ModrinthProjectType, ModrinthVersion};
+use crate::integrations::modrinth::ModrinthProjectType;
 use crate::integrations::norisk_packs;
 use crate::integrations::unified_mod::ModPlatform;
 use crate::state::content_cache_state::{CacheBehaviour, FileHashEntry};
 use crate::state::profile_state::ModSource;
 use crate::state::profile_state::Profile;
+use crate::state::profile_state::CardBackground;
 use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
 use crate::utils::export_utils::{
-    relative_zip_path, select_export_files, write_export_archive, ExportEntry,
+    clearly_over_limit, is_text_file, relative_zip_path, select_export_files_sized,
+    write_export_archive, ExportEntry, ExportMode, TOO_LARGE,
 };
+use crate::utils::security_utils::mask_sensitive_data;
 use crate::utils::{datapack_utils, hash_utils, resourcepack_utils, shaderpack_utils};
 use chrono;
 use futures::future::{join_all, BoxFuture, FutureExt};
@@ -18,7 +21,6 @@ use serde::{Deserialize, Serialize};
 use serde_json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri_plugin_opener::OpenerExt;
 use tokio::fs;
 use tokio::task::JoinHandle;
 
@@ -199,39 +201,6 @@ fn supports_target_loader(installed_mod: &crate::state::profile_state::Mod, targ
         .ok()
         .and_then(|loader| installed_mod.supports_loader(loader))
         .unwrap_or(true)
-}
-
-/// Helper function to install a Modrinth content pack from a ModrinthVersion
-pub async fn install_modrinth_content(
-    profile_id: Uuid,
-    version: &ModrinthVersion,
-    content_type: ContentType,
-) -> Result<()> {
-    // Find the primary file
-    let primary_file = version.files.iter().find(|f| f.primary).ok_or_else(|| {
-        AppError::ModrinthPrimaryFileNotFound {
-            version_id: version.id.clone(),
-        }
-    })?;
-
-    // Get SHA1 hash if available
-    let sha1_hash = primary_file.hashes.sha1.clone();
-
-    // Add the content to the profile
-    add_modrinth_content_to_profile(
-        profile_id,
-        version.project_id.clone(),
-        version.id.clone(),
-        primary_file.filename.clone(),
-        primary_file.url.clone(),
-        sha1_hash,
-        Some(version.name.clone()),
-        Some(version.version_number.clone()),
-        content_type,
-    )
-    .await?;
-
-    Ok(())
 }
 
 // --- Struct for command parameters ---
@@ -735,60 +704,6 @@ pub async fn check_content_installed(params: CheckContentParams) -> Result<Conte
     Ok(status)
 }
 
-/// Opens the `latest.log` file for a given profile using the system's default application.
-///
-/// # Arguments
-///
-/// * `app_handle` - The Tauri application handle to access plugins like the opener.
-/// * `profile_id` - The UUID of the profile whose log file should be opened.
-///
-/// # Returns
-///
-/// Returns `Ok(())` on success, or an `AppError` if the profile instance path cannot be determined,
-/// the log file doesn't exist, or the file cannot be opened.
-pub async fn open_latest_log_for_profile<R: tauri::Runtime>(
-    app_handle: tauri::AppHandle<R>,
-    profile_id: Uuid,
-) -> Result<()> {
-    info!("Attempting to open latest.log for profile {}", profile_id);
-
-    // Get the profile instance path
-    let state = State::get().await?;
-    let instance_path = state
-        .profile_manager
-        .get_profile_instance_path(profile_id)
-        .await?; // This returns Result<PathBuf, AppError>
-
-    // Construct the path to the log file
-    let log_path = instance_path.join("logs").join("latest.log");
-    debug!("Constructed log path: {}", log_path.display());
-
-    // Check if the log file exists
-    if !log_path.exists() {
-        warn!("latest.log not found at {}", log_path.display());
-        return Err(AppError::FileNotFound(log_path));
-    }
-
-    // Open the log file using the system's default viewer
-    info!("Opening log file: {}", log_path.display());
-    match app_handle
-        .opener()
-        .open_path(log_path.to_string_lossy(), None::<&str>)
-    {
-        Ok(_) => {
-            info!(
-                "Successfully requested opening of log file: {}",
-                log_path.display()
-            );
-            Ok(())
-        }
-        Err(e) => {
-            error!("Failed to open log file {}: {}", log_path.display(), e);
-            Err(AppError::Other(format!("Failed to open log file: {}", e)))
-        }
-    }
-}
-
 /// Lists all log files (`.log` and `.log.gz`) for a given profile.
 ///
 /// # Arguments
@@ -1065,6 +980,8 @@ pub async fn export_profile_to_noriskpack(
     profile_id: Uuid,
     output_path: Option<PathBuf>,
     include_files: Option<Vec<PathBuf>>,
+    mode: ExportMode,
+    size_limit: Option<u64>,
 ) -> Result<PathBuf> {
     info!("Exporting profile {} to .noriskpack", profile_id);
 
@@ -1075,21 +992,33 @@ pub async fn export_profile_to_noriskpack(
         .get_profile_instance_path(profile_id)
         .await?;
 
-    let entries: Vec<ExportEntry> =
-        select_export_files(&profile_instance_path, include_files.as_ref())
-            .await?
+    let selected =
+        select_export_files_sized(&profile_instance_path, include_files.as_ref(), mode).await?;
+    let estimate = selected.iter().map(|(_, size)| size).sum();
+    if clearly_over_limit(estimate, size_limit) {
+        return Err(AppError::Other(TOO_LARGE.to_string()));
+    }
+    let (masked, entries): (Vec<ExportEntry>, Vec<ExportEntry>) =
+        selected
             .into_iter()
-            .filter_map(|source_path| {
+            .filter_map(|(source_path, _)| {
                 let rel_path = relative_zip_path(&profile_instance_path, &source_path)?;
                 Some(ExportEntry {
                     zip_path: format!("overrides/{}", rel_path),
                     source_path,
                 })
             })
-            .collect();
+            .partition(|entry| mode.masks_text() && is_text_file(&entry.source_path));
 
     let export_profile = sanitize_profile_for_export(&profile);
     let profile_json = serde_json::to_vec_pretty(&export_profile)?;
+    let mut trailing_entries = Vec::with_capacity(masked.len() + 1);
+    for entry in masked {
+        let raw = fs::read(&entry.source_path).await.map_err(AppError::Io)?;
+        let text = mask_sensitive_data(&String::from_utf8_lossy(&raw));
+        trailing_entries.push((entry.zip_path, text.into_bytes()));
+    }
+    trailing_entries.push(("profile.json".to_string(), profile_json));
 
     // Determine the output file path
     let output_file = match output_path {
@@ -1116,7 +1045,7 @@ pub async fn export_profile_to_noriskpack(
         profile_id,
         &output_file,
         entries,
-        vec![("profile.json".to_string(), profile_json)],
+        trailing_entries,
     )
     .await?;
 
@@ -1128,7 +1057,7 @@ pub async fn export_profile_to_noriskpack(
 }
 
 /// Creates a sanitized copy of a profile for export
-fn sanitize_profile_for_export(profile: &Profile) -> Profile {
+pub fn sanitize_profile_for_export(profile: &Profile) -> Profile {
     let mut export_profile = profile.clone();
 
     // Reset timestamps and other personal data
@@ -1153,12 +1082,16 @@ fn sanitize_profile_for_export(profile: &Profile) -> Profile {
 
     export_profile.settings.java_path = None;
     export_profile.settings.use_custom_java_path = false;
-    export_profile.settings.custom_jvm_args = None;
+    export_profile.settings.use_custom_jvm_args = false;
+    export_profile.settings.jvm_args = String::new();
     export_profile.settings.extra_game_args = Vec::new();
     export_profile.settings.quick_play_path = None;
     export_profile.preferred_account_id = None;
     export_profile.playtime_seconds = 0;
     export_profile.sync_pack_ids = Vec::new();
+    if !matches!(export_profile.background, Some(CardBackground::Image { .. })) {
+        export_profile.background = None;
+    }
 
     // Keep other essential data
     export_profile
@@ -1235,13 +1168,17 @@ pub fn find_screenshots_recursive<'a>(
 
 /// Lists screenshot files found in the profile's `screenshots` directory and its subdirectories.
 /// Only includes files ending in `.png`.
-pub async fn get_screenshots_for_profile(profile_id: Uuid) -> Result<Vec<ScreenshotInfo>> {
+pub async fn screenshots_dir(profile_id: Uuid) -> Result<PathBuf> {
     let state = State::get().await?;
     let instance_path = state
         .profile_manager
         .get_profile_instance_path(profile_id)
         .await?;
-    let screenshots_path = instance_path.join("screenshots");
+    Ok(instance_path.join("screenshots"))
+}
+
+pub async fn get_screenshots_for_profile(profile_id: Uuid) -> Result<Vec<ScreenshotInfo>> {
+    let screenshots_path = screenshots_dir(profile_id).await?;
     let mut screenshots = Vec::new();
 
     // Call the recursive helper function starting from the main screenshots directory

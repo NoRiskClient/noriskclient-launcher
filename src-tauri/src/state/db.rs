@@ -108,6 +108,13 @@ pub async fn pool_of(handle: &DbHandle) -> Option<SqlitePool> {
     handle.read().await.pool.clone()
 }
 
+pub async fn launcher_pool() -> Result<SqlitePool> {
+    let state = crate::state::state_manager::State::get().await?;
+    pool_of(&state.db)
+        .await
+        .ok_or_else(|| AppError::Other("The launcher database is not available".to_string()))
+}
+
 pub async fn quarantine_database() -> Result<PathBuf> {
     let path = db_path();
     let stamped = path.with_extension(format!("db.broken.{}", chrono::Utc::now().timestamp()));
@@ -204,6 +211,7 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
         .map_err(|e| AppError::Other(format!("SQLite migration failed: {}", e)))
 }
 
+#[cfg(feature = "test-api")]
 pub async fn open_in_memory() -> Result<SqlitePool> {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)

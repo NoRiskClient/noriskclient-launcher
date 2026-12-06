@@ -77,9 +77,6 @@ function classifyDrop(paths: string[]): DragHoverKind {
 }
 
 export function useGlobalDragAndDrop() {
-  // Destructure from store for useEffect dependencies, but use getState() inside event handler for freshest values.
-  const { activeDropProfileId, activeDropContentType, triggerRefresh } = useAppDragDropStore();
-
   useEffect(() => {
     let unlistenDragDrop: UnlistenFn | undefined;
     const instanceId = Date.now(); // To distinguish listener instances if any HMR issues
@@ -181,7 +178,7 @@ export function useGlobalDragAndDrop() {
                 const importPromises = potentialWorldFolders.map(async (worldPath) => {
                   // Extract folder name from path for target name
                   const pathParts = worldPath.split(/[/\\]/);
-                  const folderName = pathParts[pathParts.length - 1] || 'Imported World';
+                  const folderName = pathParts[pathParts.length - 1] || i18n.t('worlds.imported_world');
                   
                   try {
                     const generatedFolderName = await WorldService.importWorld(

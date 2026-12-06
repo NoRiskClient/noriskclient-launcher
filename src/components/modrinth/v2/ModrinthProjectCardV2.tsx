@@ -1,25 +1,19 @@
-"use client";
-
 import React, { useEffect } from "react";
 import type {
   ModrinthGameVersion,
 } from "../../../types/modrinth";
 import type { UnifiedModSearchResult, UnifiedVersion } from "../../../types/unified";
 
-// Unified project card supporting both Modrinth and CurseForge
-type CompatibleProject = UnifiedModSearchResult;
 import type { AccentColor } from "../../../store/useThemeStore";
 import type { ContentInstallStatus } from "../../../types/profile";
 import { ActionButton } from "../../ui/ActionButton";
 import { Icon } from "@iconify/react";
 import { TagBadge } from "../../ui/TagBadge";
-import { cn } from "../../../lib/utils";
 import { ModrinthVersionListV2 } from "./ModrinthVersionListV2";
 import { openExternalUrl } from "../../../services/tauri-service";
 import { toast } from "react-hot-toast";
 import { preloadIcons } from "../../../lib/icon-utils";
 import { useTranslation } from "react-i18next";
-import { ThemedSurface } from "../../ui/ThemedSurface";
 import { Tooltip } from "../../ui/Tooltip";
 import { useNavigate } from "react-router-dom";
 
@@ -37,14 +31,8 @@ interface VersionListPassthroughProps {
     showAllGameVersions: boolean;
     gameVersionSearchTerm: string;
   };
-  openVersionDropdowns: {
-    type: boolean;
-    gameVersion: boolean;
-    loader: boolean;
-  };
   installedVersions: Record<string, ContentInstallStatus | null>;
   selectedProfile: Profile | null;
-  hoveredVersionId: string | null;
   gameVersionsData: ModrinthGameVersion[];
   showAllGameVersionsSidebar: boolean;
   selectedGameVersionsSidebar: string[];
@@ -58,17 +46,11 @@ interface VersionListPassthroughProps {
     field: "showAllGameVersions" | "gameVersionSearchTerm",
     value: boolean | string,
   ) => void;
-  onToggleVersionDropdown: (
-    projectId: string,
-    dropdownType: "type" | "gameVersion" | "loader",
-  ) => void;
-  onCloseAllVersionDropdowns: (projectId: string) => void;
   onLoadMoreVersions: (projectId: string) => void;
   onInstallVersionClick: (
     project: UnifiedModSearchResult | any,
     version: UnifiedVersion,
   ) => void;
-  onHoverVersion: (versionId: string | null) => void;
   selectedProfileId?: string | null;
   onDeleteVersionClick?: (
     profileId: string,
@@ -111,14 +93,8 @@ export interface ModrinthProjectCardV2Props
     showAllGameVersions: boolean;
     gameVersionSearchTerm: string;
   };
-  openVersionDropdowns: {
-    type: boolean;
-    gameVersion: boolean;
-    loader: boolean;
-  };
   installedVersions: Record<string, ContentInstallStatus | null>;
   selectedProfile: Profile | null;
-  hoveredVersionId: string | null;
   gameVersionsData: ModrinthGameVersion[];
   showAllGameVersionsSidebar: boolean;
   selectedGameVersionsSidebar: string[];
@@ -132,17 +108,11 @@ export interface ModrinthProjectCardV2Props
     field: "showAllGameVersions" | "gameVersionSearchTerm",
     value: boolean | string,
   ) => void;
-  onToggleVersionDropdown: (
-    projectId: string,
-    dropdownType: "type" | "gameVersion" | "loader",
-  ) => void;
-  onCloseAllVersionDropdowns: (projectId: string) => void;
   onLoadMoreVersions: (projectId: string) => void;
   onInstallVersionClick: (
     project: UnifiedModSearchResult | any,
     version: UnifiedVersion,
   ) => void;
-  onHoverVersion: (versionId: string | null) => void;
   selectedProfileId?: string | null;
   onDeleteVersionClick?: (
     profileId: string,
@@ -188,20 +158,15 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
     displayedCount,
     versionFilters,
     versionDropdownUIState,
-    openVersionDropdowns,
     installedVersions,
     selectedProfile,
-    hoveredVersionId,
     gameVersionsData,
     showAllGameVersionsSidebar,
     selectedGameVersionsSidebar,
     onVersionFilterChange,
     onVersionUiStateChange,
-    onToggleVersionDropdown,
-    onCloseAllVersionDropdowns,
     onLoadMoreVersions,
     onInstallVersionClick,
-    onHoverVersion,
     selectedProfileId,
     onDeleteVersionClick,
     onToggleEnableClick,
@@ -240,23 +205,12 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         {/* Main Card */}
         <div
           onClick={handleTitleClick}
-          className={cn(
-            "relative flex items-center gap-4 p-3 rounded-lg bg-black/20 border border-white/10 hover:border-white/20 transition-all duration-200 cursor-pointer",
-          installStatus?.is_installed &&
-            !installStatus?.is_included_in_norisk_pack &&
-            "border-l-green-500",
-          !installStatus?.is_installed &&
-            installStatus?.is_included_in_norisk_pack &&
-            "border-l-blue-500",
-          installStatus?.is_installed &&
-            installStatus?.is_included_in_norisk_pack &&
-            "border-l-blue-500",
-        )}
+          className="relative flex items-center gap-4 p-3 rounded-lg bg-black/20 border border-white/10 hover:border-white/20 transition-all duration-200 cursor-pointer"
       >
         {/* Blocked Mod Warning Icon - Top Left */}
         {projectNoRiskStatus === 'blocked' && (
           <div className="absolute top-2 left-2 z-10 pointer-events-auto">
-            <Tooltip content="This mod is blocked by NoRisk Client as it is known to cause crashes or severe compatibility issues. Installation is not recommended.">
+            <Tooltip content={t("modrinth.blocked_tooltip")}>
               <div>
                 <Icon 
                   icon="solar:danger-triangle-bold" 
@@ -268,7 +222,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         )}
         {projectNoRiskStatus === 'warning' && (
           <div className="absolute top-2 left-2 z-10 pointer-events-auto">
-            <Tooltip content="This version is known to cause crashes or compatibility issues with NoRisk Client. Installation is possible but not recommended.">
+            <Tooltip content={t("modrinth.problematic_version_tooltip")}>
               <div>
                 <Icon 
                   icon="solar:danger-triangle-bold" 
@@ -281,7 +235,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         {/* Fallback for deprecated isBlocked prop */}
         {!projectNoRiskStatus && isBlocked && (
           <div className="absolute top-2 left-2 z-10 pointer-events-auto">
-            <Tooltip content="This mod is blocked by NoRisk Client as it is known to cause crashes or severe compatibility issues. Installation is not recommended.">
+            <Tooltip content={t("modrinth.blocked_tooltip")}>
               <div>
                 <Icon 
                   icon="solar:danger-triangle-bold" 
@@ -361,9 +315,9 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs text-gray-400 truncate font-minecraft flex-shrink min-w-0 hover:text-gray-200 hover:underline cursor-pointer"
-                title={`Open ${hit.author}'s profile on ${hit.source === 'Modrinth' ? 'Modrinth' : 'CurseForge'}`}
+                title={t("modrinth.open_author_profile", { author: hit.author, source: hit.source === 'Modrinth' ? 'Modrinth' : 'CurseForge' })}
               >
-                by {hit.author}
+                {t("modrinth.by_author", { author: hit.author })}
               </a>
             )}
           </div>
@@ -379,7 +333,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
               <>
                 {installStatus.is_installed && (
                   <TagBadge variant="success" size="sm">
-                    Installed
+                    {t("modrinth.installed")}
                   </TagBadge>
                 )}
                 {installStatus.is_included_in_norisk_pack && (
@@ -391,7 +345,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
                     }
                     size="sm"
                   >
-                    NoRisk Pack
+                    {t("modrinth.norisk_pack_badge")}
                   </TagBadge>
                 )}
               </>
@@ -416,7 +370,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         <div className="flex items-center space-x-1">
           {hit.project_type === "modpack" ? (
             <ActionButton
-              label={isInstallingModpackAsProfile ? "Installing..." : "Install"}
+              label={isInstallingModpackAsProfile ? t("modrinth.installing") : t("modrinth.install")}
               icon={isInstallingModpackAsProfile ? "solar:refresh-bold" : "solar:download-minimalistic-bold"}
               iconClassName={isInstallingModpackAsProfile ? "animate-spin-slow" : ""}
               variant={isInstallingModpackAsProfile ? "secondary" : "primary"}
@@ -436,7 +390,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
             />
           ) : (
             <ActionButton
-              label={isQuickInstalling ? "Installing..." : "Install"}
+              label={isQuickInstalling ? t("modrinth.installing") : t("modrinth.install")}
               icon={
                 isQuickInstalling 
                   ? "solar:refresh-bold" 
@@ -465,7 +419,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
             iconClassName={isLoadingVersions ? "animate-spin-fast" : ""}
             variant="icon-only"
             disabled={isLoadingVersions}
-            tooltip={isExpanded ? "Hide Versions" : "Show Versions"}
+            tooltip={isExpanded ? t("modrinth.hide_versions") : t("modrinth.show_versions")}
             onClick={(e) => {
               e.stopPropagation();
               onToggleVersionsClick(hit.project_id);
@@ -488,27 +442,21 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
               displayedCount={displayedCount}
               filters={versionFilters}
               uiState={versionDropdownUIState}
-              openDropdowns={openVersionDropdowns}
               installedVersions={installedVersions}
               installingVersionStates={installingVersionStates}
               installingModpackVersionStates={installingModpackVersionStates}
               selectedProfile={selectedProfile}
               selectedProfileId={selectedProfileId}
-              hoveredVersionId={hoveredVersionId}
               gameVersionsData={gameVersionsData}
               showAllGameVersionsSidebar={showAllGameVersionsSidebar}
               selectedGameVersionsSidebar={selectedGameVersionsSidebar}
-              accentColor={accentColor}
               onFilterChange={onVersionFilterChange}
               onUiStateChange={onVersionUiStateChange}
-              onToggleDropdown={onToggleVersionDropdown}
-              onCloseAllDropdowns={onCloseAllVersionDropdowns}
               onLoadMore={onLoadMoreVersions}
               onInstallClick={onInstallVersionClick}
               onInstallModpackVersionAsProfileClick={
                 onInstallModpackVersionAsProfileClick
               }
-              onHoverVersion={onHoverVersion}
               onDeleteClick={onDeleteVersionClick}
                 onToggleEnableClick={onToggleEnableClick}
                 isProjectBlocked={isBlocked}

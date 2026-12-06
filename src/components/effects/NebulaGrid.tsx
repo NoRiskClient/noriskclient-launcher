@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef } from "react";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useQualitySettingsStore } from "../../store/quality-settings-store";
@@ -73,6 +71,7 @@ export function NebulaGrid({
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       ctx.scale(dpr, dpr);
+      staticFrameRenderedRef.current = false;
     };
 
     const renderGrid = (timestamp?: number) => {
@@ -226,14 +225,18 @@ export function NebulaGrid({
       }
     };
 
-    window.addEventListener("resize", resize);
+    const onResize = () => {
+      resize();
+      if (!shouldAnimate) renderGrid();
+    };
+    window.addEventListener("resize", onResize);
     resize();
     
     // Start animation or render static frame
     renderGrid();
 
     return () => {
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
       cancelAnimationFrame(animationFrameId);
     };
   }, [accentColor.value, opacity, speed, gridSize, qualityLevel, shouldAnimate]);

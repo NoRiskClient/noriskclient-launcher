@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -103,6 +104,18 @@ fn merged(mut base: serde_json::Value, extra: serde_json::Value) -> serde_json::
     base
 }
 
+pub type ExportOutcome = std::result::Result<norisk_ipc::ExportedClip, String>;
+
+pub struct ExportWatch {
+    pub progress: mpsc::UnboundedReceiver<(u32, u32)>,
+    pub done: tokio::sync::oneshot::Receiver<ExportOutcome>,
+}
+
+struct WatchedExport {
+    progress: mpsc::UnboundedSender<(u32, u32)>,
+    done: tokio::sync::oneshot::Sender<ExportOutcome>,
+}
+
 pub struct CaptureSupervisor {
     session_id: String,
     commands: mpsc::UnboundedSender<LauncherToCapture>,
@@ -115,7 +128,9 @@ pub struct CaptureSupervisor {
     last_error: Arc<RwLock<Option<norisk_ipc::CaptureError>>>,
     app: Arc<RwLock<Option<tauri::AppHandle>>>,
     running: Arc<RwLock<bool>>,
+    starting: tokio::sync::Mutex<()>,
     incompatible: std::sync::atomic::AtomicBool,
+    watched: std::sync::Mutex<HashMap<PathBuf, WatchedExport>>,
 }
 
 impl CaptureSupervisor {
@@ -133,8 +148,57 @@ impl CaptureSupervisor {
             last_error: Arc::new(RwLock::new(None)),
             app: Arc::new(RwLock::new(None)),
             running: Arc::new(RwLock::new(false)),
+            starting: tokio::sync::Mutex::new(()),
             incompatible: std::sync::atomic::AtomicBool::new(false),
+            watched: std::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn watch_export(&self, destination: PathBuf) -> ExportWatch {
+        let (progress, progress_rx) = mpsc::unbounded_channel();
+        let (done, done_rx) = tokio::sync::oneshot::channel();
+        self.watched_exports()
+            .insert(destination, WatchedExport { progress, done });
+        ExportWatch {
+            progress: progress_rx,
+            done: done_rx,
+        }
+    }
+
+    pub fn unwatch_export(&self, destination: &Path) {
+        self.watched_exports().remove(destination);
+    }
+
+    fn watched_exports(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, WatchedExport>> {
+        self.watched.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn claim_export(&self, event: CaptureToLauncher) -> Option<CaptureToLauncher> {
+        let mut watched = self.watched_exports();
+        match &event {
+            CaptureToLauncher::ExportProgress(progress) => {
+                if let Some(watcher) = progress.destination.as_ref().and_then(|d| watched.get(d)) {
+                    let _ = watcher.progress.send((progress.done, progress.total));
+                    return None;
+                }
+            }
+            CaptureToLauncher::ClipExported(exported) => {
+                if let Some(watcher) = watched.remove(&exported.path) {
+                    let _ = watcher.done.send(Ok(exported.clone()));
+                    return None;
+                }
+            }
+            CaptureToLauncher::Error(error) => {
+                if let Some(watcher) = error.destination.as_ref().and_then(|d| watched.remove(d)) {
+                    log::warn!("A watched export failed: {}", error.message);
+                    let _ = watcher.done.send(Err(error.message.clone()));
+                    return None;
+                }
+            }
+            _ => {}
+        }
+        drop(watched);
+        Some(event)
     }
 
     pub async fn state(&self) -> CaptureState {
@@ -165,6 +229,24 @@ impl CaptureSupervisor {
 
     pub async fn is_running(&self) -> bool {
         *self.running.read().await
+    }
+
+    pub async fn is_listening(&self) -> bool {
+        self.is_running().await && self.ready.read().await.is_some()
+    }
+
+    pub async fn report_not_listening(&self) {
+        let error = norisk_ipc::CaptureError {
+            code: norisk_ipc::ErrorCode::NotRecording,
+            message: "the capture engine is not running".into(),
+            recoverable: true,
+            source: None,
+            destination: None,
+        };
+        if let Some(app) = self.app.read().await.as_ref() {
+            use tauri::Emitter;
+            let _ = app.emit("clip_error", &error);
+        }
     }
 
     pub fn send(&self, command: LauncherToCapture) -> Result<()> {
@@ -339,6 +421,7 @@ impl CaptureSupervisor {
         if !norisk_capture::macos::capture_supported() {
             return Err(AppError::Other("Clips require macOS 15 or newer.".into()));
         }
+        let _one_start_at_a_time = self.starting.lock().await;
         if *self.running.read().await {
             return Ok(());
         }
@@ -422,6 +505,9 @@ impl CaptureSupervisor {
         loop {
             let outcome = self.run_once(&exe, &mut commands).await;
             crate::utils::clip_library::release_all_destinations();
+            for (_, watcher) in self.watched_exports().drain() {
+                let _ = watcher.done.send(Err("the capture engine stopped".into()));
+            }
             if let Some(app) = self.app.read().await.as_ref() {
                 use tauri::Emitter;
                 let _ = app.emit("clip_engine_stopped", ());
@@ -460,7 +546,14 @@ impl CaptureSupervisor {
 
             log::info!("Restarting the capture engine in {:.0}s", delay.as_secs_f32());
             *self.state.write().await = CaptureState::Attaching;
-            tokio::time::sleep(*delay).await;
+            let wake = tokio::time::Instant::now() + *delay;
+            while tokio::time::Instant::now() < wake {
+                if !*self.running.read().await {
+                    log::info!("Capture engine stopped while waiting to restart it");
+                    return commands;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
         }
     }
 
@@ -642,6 +735,9 @@ impl CaptureSupervisor {
     }
 
     async fn absorb(&self, event: CaptureToLauncher) {
+        let Some(event) = self.claim_export(event) else {
+            return;
+        };
         match event {
             CaptureToLauncher::Ready(info) => {
                 if ENGINE_REPORTS_PROTOCOL && info.protocol_version != norisk_ipc::PROTOCOL_VERSION {
@@ -761,8 +857,10 @@ impl CaptureSupervisor {
                 {
                     let mut details = crate::utils::clip_library::ClipDetails::from(&manifest);
                     details.game = self.attached_game();
+                    let pid = self.attached();
                     let path = manifest.path.clone();
                     if let Err(e) = tokio::task::spawn_blocking(move || {
+                        details.server = pid.and_then(crate::utils::game_sessions::server_of);
                         crate::utils::clip_library::write_details(&path, &details)
                     })
                     .await
@@ -783,18 +881,22 @@ impl CaptureSupervisor {
                             .as_ref()
                             .and_then(crate::commands::clip_commands::editing_clip),
                     );
-                    match tokio::task::spawn_blocking(move || {
-                        crate::utils::clip_library::enforce_limit(&dir, limit, &keep)
-                    })
-                    .await
-                    {
-                        Ok(Ok(removed)) if !removed.is_empty() => {
-                            log::info!("Storage limit: removed {} old clip(s)", removed.len());
+                    tokio::spawn(async move {
+                        static CLEANUP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+                        let _one_at_a_time = CLEANUP.lock().await;
+                        match tokio::task::spawn_blocking(move || {
+                            crate::utils::clip_library::enforce_limit(&dir, limit, &keep)
+                        })
+                        .await
+                        {
+                            Ok(Ok(removed)) if !removed.is_empty() => {
+                                log::info!("Storage limit: removed {} old clip(s)", removed.len());
+                            }
+                            Ok(Ok(_)) => {}
+                            Ok(Err(e)) => log::warn!("Could not enforce the storage limit: {e}"),
+                            Err(e) => log::warn!("Storage cleanup task failed: {e}"),
                         }
-                        Ok(Ok(_)) => {}
-                        Ok(Err(e)) => log::warn!("Could not enforce the storage limit: {e}"),
-                        Err(e) => log::warn!("Storage cleanup task failed: {e}"),
-                    }
+                    });
                 }
 
                 match self.app.read().await.as_ref() {
@@ -846,6 +948,17 @@ impl CaptureSupervisor {
                         "height": exported.height,
                     }),
                 );
+                {
+                    let exported = exported.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let details = crate::utils::clip_library::describe_export(&exported);
+                        if let Err(e) = crate::utils::clip_library::write_details(&exported.path, &details) {
+                            log::warn!("Could not describe the exported clip: {e}");
+                        }
+                    })
+                    .await;
+                }
+
                 crate::utils::clip_library::release_destination(&exported.path);
                 if let Some(app) = self.app.read().await.as_ref() {
                     use tauri::Emitter;
@@ -1024,5 +1137,6 @@ impl CaptureSupervisor {
         Some((clips.resolved_output_dir(), clips.max_storage_gb))
     }
 }
+
 
 

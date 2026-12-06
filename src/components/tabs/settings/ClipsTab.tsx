@@ -1,5 +1,4 @@
-"use client";
-
+import { shareLogWithToast } from "../../share/share-toast";
 import { useCapturePermissionsReady } from "../../../store/capture-permissions-store";
 
 import { useCallback, useEffect, useState } from "react";
@@ -7,8 +6,7 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { getLogFileContent, listLauncherLogs, uploadLogToMclogs } from "../../../services/log-service";
+import { getLogFileContent, listLauncherLogs } from "../../../services/log-service";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { Select } from "../../ui/Select";
@@ -29,6 +27,8 @@ import { MacCapturePermissions } from "../../clips/MacCapturePermissions";
 import { GamePicker } from "../../clips/GamePicker";
 import { useClipsStore } from "../../../store/clips-store";
 import { useSettingsModalStore } from "../../../store/settings-modal-store";
+import { useStreamerMode } from "../../../store/streamer-mode-store";
+import { redactUserPath } from "../../../lib/streamer-mode";
 import {
   getCaptureStatus,
   getEncoderCapabilities,
@@ -102,6 +102,7 @@ export function ClipsTab() {
   const { tempConfig, setTempConfig, saving } = useSettingsConfig();
   const supported = supportsClips();
   const permissionsReady = useCapturePermissionsReady();
+  const streamerMode = useStreamerMode();
 
   const [status, setStatus] = useState<CaptureStatus | null>(null);
   const [capabilities, setCapabilities] = useState<EncoderCapability[] | null>(null);
@@ -734,6 +735,19 @@ export function ClipsTab() {
                     disabled={!clips.enabled || saving}
                   />
                 </SettingRow>
+
+                <SettingRow
+                  label={t("settings.clips.audio.microphone_mono")}
+                  description={t("settings.clips.audio.microphone_mono.description")}
+                  searchKeywords={kw("settings.clips.audio.microphone_mono", "mono", "stereo", "links", "left", "ohr", "ear")}
+                  disabled={!clips.enabled}
+                >
+                  <ToggleSwitch
+                    checked={clips.microphone_mono}
+                    onChange={(microphone_mono) => patch({ microphone_mono })}
+                    disabled={!clips.enabled || saving}
+                  />
+                </SettingRow>
               </>
             )}
           </>
@@ -751,7 +765,7 @@ export function ClipsTab() {
           label={t("settings.clips.storage.folder")}
           description={
             clips.output_dir
-              ? `${clips.output_dir} ${t("settings.clips.storage.change_hint")}`
+              ? `${redactUserPath(clips.output_dir, streamerMode)} ${t("settings.clips.storage.change_hint")}`
               : t("settings.clips.storage.default")
           }
           searchKeywords={kw("settings.clips.storage.folder", "ordner", "folder", "oeffnen", "open", "speicherort", "pfad", "path", "aendern", "change")}
@@ -982,9 +996,7 @@ function ShareCaptureLog({
         toast.error(t("settings.clips.support.missing"));
         return;
       }
-      const url = await uploadLogToMclogs(await getLogFileContent(log.path));
-      await writeText(url);
-      toast.success(t("settings.clips.support.uploaded"));
+      await shareLogWithToast(await getLogFileContent(log.path), log.name);
     } catch (e) {
       toast.error(t("debug.upload_failed", { error: parseErrorMessage(e) }));
     } finally {

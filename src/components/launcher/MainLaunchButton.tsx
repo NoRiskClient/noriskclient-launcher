@@ -1,5 +1,3 @@
-"use client";
-
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +9,6 @@ import { Button } from "../ui/buttons/Button";
 import { IconButton } from "../ui/buttons/IconButton";
 import { RolloutIndicator } from "./RolloutIndicator";
 
-import { useThemeStore } from "../../store/useThemeStore";
 import { useVersionSelectionStore } from "../../store/version-selection-store";
 import { useProfileLaunch } from "../../hooks/useProfileLaunch";
 
@@ -111,13 +108,6 @@ export function MainLaunchButton({
     await hookHandleLaunch();
   };
 
-  const handleVersionChange = (version: string) => {
-    if (isButtonLaunching) return;
-    if (onVersionChange) {
-      onVersionChange(version);
-    }
-  };
-
   const handleOpenModal = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isButtonLaunching) return;
@@ -126,30 +116,25 @@ export function MainLaunchButton({
     navigate("/profiles");
   };
 
-  const getMainButtonIcon = () => {
-    if (isButtonLaunching) {
-      return <Icon icon="solar:stop-bold" width="24" height="24" />;
-    }
-    return <Icon icon="solar:play-bold" width="24" height="24" />;
-  };
-
   const renderLaunchButtonContent = () => {
     const actionText = isButtonLaunching ? "Stop" : "Launch";
 
     let statusSubText: string | null | undefined = null;
+    let statusTooltip: string | null | undefined = null;
     let statusColorClass = "opacity-85";
 
     if (transientSuccessActive && buttonStatusMessage === t('launch.starting')) {
       statusSubText = buttonStatusMessage;
       statusColorClass = "text-green-400";
     } else if (isButtonLaunching) {
-      statusSubText = buttonStatusMessage || "Launching...";
+      statusSubText = buttonStatusMessage || t("launch.launching");
       statusColorClass =
         buttonStatusMessage
           ? "opacity-90 text-white"
           : "opacity-75";
     } else if (buttonStatusMessage && launchState === LaunchState.ERROR) {
-      statusSubText = buttonStatusMessage;
+      statusSubText = t('launch.failed_short');
+      statusTooltip = buttonStatusMessage;
       statusColorClass = "text-red-400";
     } else if (buttonStatusMessage) {
       statusSubText = buttonStatusMessage;
@@ -158,18 +143,19 @@ export function MainLaunchButton({
 
     const displaySubText = statusSubText || selectedVersionLabel;
     return (
-      <div className="w-full flex flex-col items-center justify-center leading-none -translate-y-[5px]">
+      <div className="w-full min-w-0 flex flex-col items-center justify-center leading-none -translate-y-[5px]">
         <span className="text-3xl text-center">{actionText}</span>
         {displaySubText && (
           <span
             className={cn(
-              "text-xs font-minecraft tracking-normal text-center normal-case whitespace-nowrap overflow-hidden text-ellipsis",
+              "block max-w-full text-xs font-minecraft tracking-normal text-center normal-case whitespace-nowrap overflow-hidden text-ellipsis",
               isButtonLaunching ? "max-w-64" : "",
               statusColorClass
             )}
             style={isButtonLaunching ? { maxWidth: "16rem" } : undefined}
             title={
-              typeof displaySubText === "string" ? displaySubText : undefined
+              statusTooltip ??
+              (typeof displaySubText === "string" ? displaySubText : undefined)
             }
           >
             {displaySubText}
@@ -192,7 +178,7 @@ export function MainLaunchButton({
       style={{ maxWidth }}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center relative">
+        <div className="launch-split flex items-center relative">
           <Button
             onClick={handleLaunch}
             disabled={
@@ -202,8 +188,9 @@ export function MainLaunchButton({
             size="xl"
             icon={undefined}
             variant={getButtonVariant()}
-            className={cn("flex-1 rounded-r-none", mainButtonWidth)}
+            className={cn("flex-1", mainButtonWidth)}
             heightClassName={mainButtonHeight}
+            contentClassName="min-w-0 max-w-full"
           >
             {renderLaunchButtonContent()}
           </Button>
@@ -212,7 +199,7 @@ export function MainLaunchButton({
             onClick={handleOpenModal}
             disabled={isButtonLaunching || !versions || versions.length === 0}
             size="xl"
-            className={cn("rounded-l-none border-l-0", mainButtonHeight)}
+            className={mainButtonHeight}
             icon={
               <Icon icon="solar:alt-arrow-down-bold" width="24" height="24" />
             }

@@ -203,27 +203,26 @@ pub fn merge_settings(mut meta: Value, settings: Option<&CosmeticSettings>) -> V
     meta
 }
 
-fn particle_entries_for(pack: &str, dir: &str, parsed: &ParsedPack) -> Vec<ParticleAssetDataDto> {
-    let paths = &parsed.paths;
-    let particle_prefix = format!("{}particle/", dir);
-    let mut entries = Vec::new();
-    for p in paths {
-        if p.len() > dir.len() && p.starts_with(dir) && p.ends_with(".particle.json") {
-            let particle_files: Vec<String> = paths
-                .iter()
-                .filter_map(|q| q.strip_prefix(&particle_prefix))
-                .filter(|name| !name.contains('/'))
-                .map(|name| name.to_string())
-                .collect();
-            entries.push(ParticleAssetDataDto {
-                json_url: versioned_cdn_url(pack, parsed, p),
-                // Stays unversioned: the frontend appends file names to it
-                dir: cdn_url(pack, dir),
-                particle_files,
-            });
-        }
-    }
-    entries
+pub fn particle_entries_for(pack: &str, dir: &str, parsed: &ParsedPack) -> Vec<ParticleAssetDataDto> {
+    let directly_in = |folder: &str| {
+        parsed
+            .paths
+            .iter()
+            .filter_map(|path| path.strip_prefix(folder))
+            .filter(|name| !name.contains('/'))
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    let particle_files = directly_in(&format!("{}particle/", dir));
+    directly_in(dir)
+        .into_iter()
+        .filter(|name| name.ends_with(".particle.json"))
+        .map(|name| ParticleAssetDataDto {
+            json_url: versioned_cdn_url(pack, parsed, &format!("{}{}", dir, name)),
+            dir: cdn_url(pack, dir),
+            particle_files: particle_files.clone(),
+        })
+        .collect()
 }
 
 pub async fn resolve_pack_cosmetic(

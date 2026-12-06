@@ -1,6 +1,5 @@
-"use client";
-
 import { useTranslation } from "react-i18next";
+import { isMobile } from "../../../lib/platform";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { SnowEffectToggle } from "../../ui/SnowEffectToggle";
 import { SettingsSection } from "../../ui/settings/SettingsSection";
@@ -14,6 +13,8 @@ import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { isWebGLAvailable } from "@noriskclient/nrc-skin-renderer";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { open } from "@tauri-apps/plugin-dialog";
+import { toast } from "../../ui/GlobalToaster";
+import { backgroundMediaType, keepBackgroundMedia } from "../../../services/background-media-service";
 import { Button } from "../../ui/buttons/Button";
 import { Icon } from "@iconify/react";
 
@@ -97,9 +98,11 @@ export function AppearanceTab() {
             size="md"
           />
         </SettingRow>
-        <SettingRow label={t("settings.nav_labels")} description={t("settings.nav_labels.tooltip")} searchKeywords={kw("settings.nav_labels", "sidebar", "labels", "text", "beschriftung", "navigation", "nav", "icons")}>
-          <ToggleSwitch checked={showNavLabels} onChange={toggleNavLabels} size="md" />
-        </SettingRow>
+        {!isMobile && (
+          <SettingRow label={t("settings.nav_labels")} description={t("settings.nav_labels.tooltip")} searchKeywords={kw("settings.nav_labels", "sidebar", "labels", "text", "beschriftung", "navigation", "nav", "icons")}>
+            <ToggleSwitch checked={showNavLabels} onChange={toggleNavLabels} size="md" />
+          </SettingRow>
+        )}
         <SettingRow label={t("settings.background.snow")} searchKeywords={kw("settings.background.snow", "snow", "schnee", "winter")} disabled={saving}>
           <SnowEffectToggle showLabel={false} size="md" disabled={saving} />
         </SettingRow>
@@ -164,14 +167,17 @@ export function AppearanceTab() {
                 const selected = await open({
                   multiple: false,
                   filters: [{
-                    name: 'Media',
+                    name: t('common.file_filter.media'),
                     extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm']
                   }]
                 });
                 if (selected && typeof selected === 'string') {
-                  const ext = selected.split('.').pop()?.toLowerCase();
-                  const type = ext === 'mp4' || ext === 'webm' ? 'video' : 'image';
-                  setCustomMedia(selected, type);
+                  try {
+                    const kept = await keepBackgroundMedia(selected);
+                    setCustomMedia(kept, backgroundMediaType(kept));
+                  } catch {
+                    toast.error(t("settings.custom_background.import_failed"));
+                  }
                 }
               }}
               icon={<Icon icon="solar:folder-open-bold" />}

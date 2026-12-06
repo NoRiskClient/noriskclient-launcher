@@ -387,6 +387,6 @@ impl MinecraftNativesDownloadService {
             .nth(1)
             .expect("Invalid library URL");
 
-        LAUNCHER_DIRECTORY.meta_dir().join("libraries").join(path)
+        LAUNCHER_DIRECTORY.libraries_dir().join(path)
     }
 }

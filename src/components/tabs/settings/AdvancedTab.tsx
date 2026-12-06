@@ -1,21 +1,20 @@
-"use client";
-
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../ui/buttons/Button";
+import { AccentButton } from "../../ui/AccentButton";
 import { SettingsSection } from "../../ui/settings/SettingsSection";
 import { SettingRow } from "../../ui/settings/SettingRow";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
-import { openExternalUrl } from "../../../services/tauri-service";
-import { isApplixirEnabled } from "../../../services/flagsmith-service";
-import { showApplixirAd } from "../../../services/nrc-service";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
+import { useStreamerMode } from "../../../store/streamer-mode-store";
+import { redactUserPath } from "../../../lib/streamer-mode";
 
 export function AdvancedTab() {
   const { t } = useTranslation();
+  const streamerMode = useStreamerMode();
   const kw = useSettingsKeywords();
   const { tempConfig, setTempConfig, saving } = useSettingsConfig();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -24,41 +23,9 @@ export function AdvancedTab() {
   const [isPreLaunchEditEnabled, setIsPreLaunchEditEnabled] = useState(false);
   const [isWrapperEditEnabled, setIsWrapperEditEnabled] = useState(false);
   const [isPostExitEditEnabled, setIsPostExitEditEnabled] = useState(false);
-  const [adsEnabled, setAdsEnabled] = useState(false);
-
-  useEffect(() => {
-    isApplixirEnabled().then(setAdsEnabled).catch(() => setAdsEnabled(false));
-  }, []);
 
   return (
     <div className="space-y-6">
-      {adsEnabled && (
-        <SettingsSection
-          id="settings-section-ads"
-          title={t("settings.sections.ads")}
-          icon="solar:play-circle-bold"
-          keywords={kw("settings.sections.ads", "ads", "werbung", "consent", "privacy", "gdpr", "dsgvo")}
-        >
-          <SettingRow
-            label={t("settings.ads.reset_consent")}
-            description={t("settings.ads.reset_consent.tooltip")}
-            searchKeywords={kw("settings.ads.reset_consent", "consent", "werbung", "privacy", "reset", "widerruf")}
-          >
-            <Button
-              variant="ghost"
-              className="px-4 py-3 border border-[#ffffff20] hover:bg-white/5 transition-colors"
-              onClick={() => {
-                showApplixirAd(true).catch((error) => {
-                  console.error("[AdvancedTab] Failed to open ad window for consent reset:", error);
-                  toast.error(t("applixir.failed"));
-                });
-              }}
-            >
-              {t("settings.ads.reset_consent.button")}
-            </Button>
-          </SettingRow>
-        </SettingsSection>
-      )}
       <SettingsSection id="settings-section-login_cache" title={t("settings.sections.login_cache")} icon="solar:login-3-bold" keywords={kw("settings.sections.login_cache", "login", "cache", "anmeldung")}>
         <SettingRow
           label={t("settings.browser_login")}
@@ -98,16 +65,16 @@ export function AdvancedTab() {
         <div className="flex gap-3 py-3">
           <input
             type="text"
-            value={tempConfig?.custom_game_directory || ""}
+            value={redactUserPath(tempConfig?.custom_game_directory || "", streamerMode)}
             placeholder={t("settings.game_data_dir.placeholder")}
             className="flex-1 p-3 rounded-md bg-black/40 border border-[#ffffff20] text-white placeholder-white/40 font-minecraft focus:outline-none focus:ring-2 focus:ring-white/30"
             disabled={saving}
             readOnly
           />
           {tempConfig?.custom_game_directory && (
-            <Button
-              variant="ghost"
-              className="px-4 py-3 border border-[#ffffff20] hover:bg-red-500/20 hover:border-red-500/30 transition-colors"
+            <AccentButton
+              className="w-12 h-12 px-0"
+              icon="solar:close-circle-bold"
               disabled={saving}
               onClick={() => {
                 if (tempConfig) {
@@ -118,13 +85,11 @@ export function AdvancedTab() {
                 }
               }}
               title={t("settings.game_data_dir.reset_tooltip")}
-            >
-              <Icon icon="solar:close-circle-bold" className="w-5 h-5 text-red-400" />
-            </Button>
+            />
           )}
-          <Button
-            variant="ghost"
-            className="px-4 py-3 border border-[#ffffff20] hover:bg-white/5 transition-colors"
+          <AccentButton
+            className="w-12 h-12 px-0"
+            icon="solar:folder-open-bold"
             disabled={saving}
             onClick={async () => {
               try {
@@ -141,13 +106,11 @@ export function AdvancedTab() {
                   });
                 }
               } catch (error) {
-                console.error('Fehler beim Ordner-Dialog:', error);
+                console.error('Folder dialog failed:', error);
               }
             }}
             title={t("settings.game_data_dir.select_tooltip")}
-          >
-            <Icon icon="solar:folder-open-bold" className="w-5 h-5" />
-          </Button>
+          />
         </div>
       </SettingsSection>
 
@@ -383,37 +346,15 @@ export function AdvancedTab() {
                     {t("settings.hooks.examples.title")}
                   </h4>
                   <div className="space-y-2 text-sm text-blue-200/80 font-minecraft">
-                    <p><strong>Pre-Launch:</strong> <code>echo "Starting game..."</code></p>
-                    <p><strong>Wrapper:</strong> <code>firejail</code> or <code>gamemoderun</code></p>
-                    <p><strong>Post-Exit:</strong> <code>notify-send "Game finished"</code></p>
+                    <p><strong>{t("settings.hooks.pre_launch.title")}:</strong> <code>{t("settings.hooks.examples.pre_launch")}</code></p>
+                    <p><strong>{t("settings.hooks.wrapper.title")}:</strong> <code>{t("settings.hooks.examples.wrapper")}</code> {t("common.or")} <code>{t("settings.hooks.examples.wrapper_alt")}</code></p>
+                    <p><strong>{t("settings.hooks.post_exit.title")}:</strong> <code>{t("settings.hooks.examples.post_exit")}</code></p>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         )}
-      </SettingsSection>
-
-      <SettingsSection
-        id="settings-section-licenses"
-        title={t("settings.licenses.title")}
-        icon="solar:document-text-bold"
-        keywords={kw("settings.licenses.title", "license", "licenses", "lizenz", "lizenzen", "credits")}
-        description={t("settings.licenses.description")}
-        headerActions={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              openExternalUrl("https://norisk.gg/licenses")
-            }}
-            icon={<Icon icon="solar:arrow-right-up-bold" className="w-5 h-5" />}
-          >
-            {t("settings.licenses.view")}
-          </Button>
-        }
-      >
-        <div className="py-1" />
       </SettingsSection>
 
       {confirmDialog}

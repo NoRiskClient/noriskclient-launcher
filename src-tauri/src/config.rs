@@ -34,6 +34,9 @@ pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| {
 pub trait ProjectDirsExt {
     fn meta_dir(&self) -> PathBuf;
     fn root_dir(&self) -> PathBuf;
+    fn libraries_dir(&self) -> PathBuf {
+        self.meta_dir().join("libraries")
+    }
 }
 
 impl ProjectDirsExt for ProjectDirs {

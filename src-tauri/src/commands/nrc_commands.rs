@@ -1,24 +1,25 @@
 use crate::error::{AppError, CommandError};
-use crate::minecraft::api::norisk_api::{AdventCalendarDay, CrashlogDto, NoRiskApi, ReferralInfo, UniquePlayersResponse, UserNotification};
-use crate::minecraft::api::wordpress_api::{BlogPost, WordPressApi};
+#[cfg(desktop)]
+use crate::minecraft::api::norisk_api::CrashlogDto;
+use crate::minecraft::api::norisk_api::{AdventCalendarDay, LauncherTheme, NoRiskApi, ReferralInfo, UniquePlayersResponse, UserNotification};
+use crate::minecraft::api::launcher_news_api::{LauncherNewsApi, LauncherNewsPage};
 use crate::state::state_manager::State;
 use chrono::{Duration as ChronoDuration, Utc};
 use log::info;
 use log::{debug, error};
 use tauri::{AppHandle, Manager, Url, UserAttentionType, WebviewUrl, WebviewWindowBuilder};
+#[cfg(desktop)]
 use crate::utils::updater_utils;
 
-/// Fetches news and changelog posts from the WordPress API.
-///
-/// # Returns
-///
-/// * `Result<Vec<BlogPost>, CommandError>` - A vector of blog posts or an error.
 #[tauri::command]
-pub async fn get_news_and_changelogs_command() -> Result<Vec<BlogPost>, CommandError> {
-    info!("Executing get_news_and_changelogs_command");
-    Ok(WordPressApi::get_news_and_changelogs().await?)
+pub async fn get_launcher_news_command(page: u32, limit: u32) -> Result<LauncherNewsPage, CommandError> {
+    debug!("Executing get_launcher_news_command (page {page}, limit {limit})");
+    let state = State::get().await?;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
+    Ok(LauncherNewsApi::get_page_cached(&state.content_cache, is_experimental, page, limit).await?)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
     debug!("Executing discord_auth_link command");
@@ -51,7 +52,7 @@ pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
         )))
     })?;
 
-    if let Some(window) = app.get_webview_window("discord-signin") {
+    if let Some(window) = app.get_webview_window(crate::ipc_guard::DISCORD_SIGN_IN_LABEL) {
         debug!("Closing existing discord-signin window.");
         if let Err(e) = window.close().map_err(|e_close| {
             CommandError::from(AppError::Other(format!(
@@ -66,7 +67,7 @@ pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
     let start_time = Utc::now();
 
     let window =
-        WebviewWindowBuilder::new(&app, "discord-signin", WebviewUrl::External(external_url))
+        WebviewWindowBuilder::new(&app, crate::ipc_guard::DISCORD_SIGN_IN_LABEL, WebviewUrl::External(external_url))
             .title("Discord X NoRiskClient")
             .always_on_top(true)
             .center()
@@ -190,6 +191,7 @@ pub async fn discord_auth_unlink() -> Result<(), CommandError> {
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
     debug!("Executing github_auth_link command");
@@ -222,7 +224,7 @@ pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
         )))
     })?;
 
-    if let Some(window) = app.get_webview_window("github-signin") {
+    if let Some(window) = app.get_webview_window(crate::ipc_guard::GITHUB_SIGN_IN_LABEL) {
         debug!("Closing existing github-signin window.");
         if let Err(e) = window.close().map_err(|e_close| {
             CommandError::from(AppError::Other(format!(
@@ -237,7 +239,7 @@ pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
     let start_time = Utc::now();
 
     let window =
-        WebviewWindowBuilder::new(&app, "github-signin", WebviewUrl::External(external_url))
+        WebviewWindowBuilder::new(&app, crate::ipc_guard::GITHUB_SIGN_IN_LABEL, WebviewUrl::External(external_url))
             .title("GitHub X NoRiskClient")
             .always_on_top(true)
             .center()
@@ -361,6 +363,7 @@ pub async fn github_auth_unlink() -> Result<(), CommandError> {
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn check_crash_log_command(
     payload: CrashlogDto,
@@ -457,6 +460,7 @@ pub async fn reset_mobile_app_token() -> Result<String, CommandError> {
     Ok(NoRiskApi::reset_mcreal_app_token(&token, &account_id_str, is_experimental).await?)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn check_update_available_command(app: AppHandle) -> Result<Option<crate::utils::updater_utils::UpdateInfo>, CommandError> {
     debug!("Executing check_update_available_command");
@@ -469,6 +473,13 @@ pub async fn check_update_available_command(app: AppHandle) -> Result<Option<cra
     Ok(updater_utils::check_update_available(&app, is_beta_channel).await?)
 }
 
+#[cfg(desktop)]
+#[tauri::command]
+pub fn get_launcher_update_command() -> Option<crate::utils::background_updater::LauncherUpdate> {
+    crate::utils::background_updater::ready_update()
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn download_and_install_update_command(app: AppHandle) -> Result<(), CommandError> {
     debug!("Executing download_and_install_update_command");
@@ -532,6 +543,19 @@ pub async fn claim_advent_calendar_day_command(tag: u32) -> Result<AdventCalenda
     );
 
     Ok(NoRiskApi::claim_advent_calendar_day(&token, tag, &account_id_str, is_experimental).await?)
+}
+
+#[tauri::command]
+pub async fn get_owned_themes_command() -> Result<Vec<LauncherTheme>, CommandError> {
+    let state = State::get().await?;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
+
+    let Some(account) = state.minecraft_account_manager_v2.get_active_account().await? else {
+        return Ok(Vec::new());
+    };
+    let token = account.norisk_credentials.get_token_for_mode(is_experimental)?;
+
+    Ok(NoRiskApi::get_owned_themes(&token, is_experimental).await?)
 }
 
 /// Get information about a referral code.

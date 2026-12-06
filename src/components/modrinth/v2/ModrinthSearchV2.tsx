@@ -1,13 +1,10 @@
-"use client";
-
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { setDiscordState } from '../../../utils/discordRpc';
 import { logInfo } from '../../../utils/logging-utils';
 import { findBestVersionForProfile, statusForNewInstall } from '../../../utils/content-status';
 import {
   buildInstallPayload,
-  fetchVersions,
-  paint,
+  fetchVersions,
   profileTargetFor,
   resolveVersionFiles,
   selectVersion,
@@ -21,16 +18,13 @@ import type {
   UnifiedVersion
 } from '../../../types/unified';
 import { ModPlatform, UnifiedSortType, UnifiedProjectType } from '../../../types/unified';
-import { getBlockedModsConfig, getModNoRiskStatus } from '../../../services/flagsmith-service';
+import { getBlockedModsConfig, getModNoRiskStatus } from '../../../services/feature-flags-service';
 import type {
   ModrinthProjectType,
-  ModrinthSearchResponse,
   ModrinthCategory,
   ModrinthGameVersion,
   ModrinthLoader,
-  ModrinthSortType,
   ModrinthTags,
-  ModrinthVersion
 } from '../../../types/modrinth';
 import { useContentCacheStore } from '../../../store/content-cache-store';
 import { useDebounce } from '../../../hooks/useDebounce';
@@ -52,21 +46,14 @@ import { toast } from 'react-hot-toast';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { EventType, type EventPayload } from '../../../types/events';
 import { ProgressToast } from '../../ui/ProgressToast';
-import { Button } from '../../ui/buttons/Button';
-import { SearchInput } from '../../ui/SearchInput';
-import { Dropdown } from '../../ui/dropdown/Dropdown';
-import { Icon } from '@iconify/react';
-import { cn } from '../../../lib/utils';
-import { Select } from '../../ui/Select'; // Import Select component
-import { IconButton } from '../../ui/buttons/IconButton'; // Import IconButton
-import { TagBadge } from '../../ui/TagBadge'; // Import TagBadge
-import { Input } from '../../ui/Input'; // Import Input component
-import { Checkbox } from '../../ui/Checkbox'; // Import Checkbox component
-import { ModrinthVersionItemV2 } from './ModrinthVersionItemV2'; // Import the new component
-import { ModrinthVersionListV2 } from './ModrinthVersionListV2'; // Import the new version list component
 import { ModrinthQuickInstallModalV2 } from './ModrinthQuickInstallModalV2'; // Import the quick install modal
 // Removed ModrinthInstallModalV2 - now using the universal ModrinthQuickInstallProfilesModal
 import { ModrinthFilterSidebarV2 } from './ModrinthFilterSidebarV2'; // Import the new sidebar component
+import { RailPanel } from '../../ads/AdRail';
+
+function MaybeRail({ inRail, children }: { inRail: boolean; children: ReactNode }) {
+  return inRail ? <RailPanel>{children}</RailPanel> : <>{children}</>;
+}
 import { ModrinthProjectCardV2 } from './ModrinthProjectCardV2'; // Import the new project card component
 import { ModrinthSearchControlsV2 } from './ModrinthSearchControlsV2'; // Import the new search controls component
 import { ModrinthQuickInstallProfilesModal } from './ModrinthQuickInstallProfilesModal'; // Import the new quick install profiles modal
@@ -85,7 +72,7 @@ import {
   type UninstallContentPayload,
   type ToggleContentPayload
 } from '../../../types/content';
-import type { ContentInstallStatus, ContentCheckRequest, BatchCheckContentParams } from '../../../types/profile'; // For the extended status
+import type { ContentInstallStatus, ContentCheckRequest } from '../../../types/profile'; // For the extended status
 
 import { useProfileStore } from '../../../store/profile-store'; // Hinzufügen des ProfileStore Imports
 import { useModSearchStore } from '../../../store/useModSearchStore';
@@ -93,7 +80,7 @@ import { Virtuoso } from 'react-virtuoso'; // Import Virtuoso
 import { useNavigate } from 'react-router-dom';
 import { useGlobalModal } from '../../../hooks/useGlobalModal';
 import { useThemeStore } from '../../../store/useThemeStore';
-import { handleIrisCheckAndShowModal, IrisRequiredModal } from '../../../utils/iris-detection.tsx';
+import { handleIrisCheckAndShowModal } from '../../../utils/iris-detection.tsx';
 import { parseErrorMessage } from "../../../utils/error-utils";
 import { useTranslation } from "react-i18next";
 
@@ -111,6 +98,7 @@ export interface ModrinthSearchV2Props {
   className?: string;
   selectedProfileId?: string; // Optional ID of pre-selected profile
   initialSidebarVisible?: boolean; // New prop for initial sidebar visibility
+  filtersInRail?: boolean;
   overrideDisplayContext?: "detail" | "standalone"; // New prop
   initialProjectType?: ModrinthProjectType; // Added new prop
   allowedProjectTypes?: ModrinthProjectType[]; // New prop for allowed project types
@@ -147,6 +135,7 @@ export function ModrinthSearchV2({
   className = '',
   selectedProfileId,
   initialSidebarVisible = true, // Default to true if not provided
+  filtersInRail = false,
   overrideDisplayContext, // Destructure new prop
   initialProjectType, // Added new prop
   allowedProjectTypes, // Destructure new prop
@@ -195,7 +184,7 @@ export function ModrinthSearchV2({
 
   // State to control delayed display of "No results found" message
   const [showNoResultsMessage, setShowNoResultsMessage] = useState(false);
-  const noResultsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const noResultsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   
   const sortOptions: { value: UnifiedSortType; label: string; icon?: string }[] = [
     { value: UnifiedSortType.Relevance, label: t('content.search.sort.relevance'), icon: 'solar:sort-bold' },
@@ -652,7 +641,7 @@ export function ModrinthSearchV2({
     }
   };
 
-  const scrollSaveTimer = useRef<NodeJS.Timeout | null>(null);
+  const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleScrollSave = useCallback(() => {
     if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current);
     scrollSaveTimer.current = setTimeout(() => {
@@ -1037,143 +1026,44 @@ export function ModrinthSearchV2({
 
   // Open install modal using global modal system
   const openInstallModal = async (project: UnifiedModSearchResult | any, version: UnifiedVersion) => {
-    console.log('🚀 Opening install modal for:', project.title, version.version_number);
     setSelectedVersion(version);
     setSelectedProject(project);
     setCurrentInstallProject(project);
     setCurrentInstallVersion(version);
-    setInstallingVersion(prev => ({ ...prev, [version.id]: true }));
-    setInstallStatus({}); // Reset install status
+    setInstallStatus({});
 
     const modalId = `install-${project.project_id}-${version.id}`;
-
-    try {
-      const primaryFile = version.files.find(file => file.primary) || version.files[0];
-      if (!primaryFile) {
-        throw new Error("No primary file available for this version");
-      }
-
-      const statuses: Record<string, boolean> = {};
-      // Initialize all statuses to false
-      for (const profile of internalProfiles) {
-        statuses[profile.id] = false;
-      }
-
-      // One profile at a time made the button wait for as many round trips as there are profiles.
-      const PARALLEL_CHECKS = 12;
-      for (let i = 0; i < internalProfiles.length; i += PARALLEL_CHECKS) {
-        await Promise.all(
-          internalProfiles.slice(i, i + PARALLEL_CHECKS).map(async (profile) => {
-            try {
-              const status = await ProfileService.isContentInstalled({
-                profile_id: profile.id,
-                project_id: project.project_id,
-                version_id: version.id,
-                project_type: project.project_type as ModrinthProjectType,
-                game_version: version.game_versions[0],
-                loader: version.loaders[0],
-                file_hash_sha1: primaryFile.hashes?.sha1,
-                pack_version_number: version.version_number,
-                file_name: primaryFile.filename,
-              });
-              statuses[profile.id] = !!status.is_installed;
-            } catch (e) {
-              console.error(`[openInstallModal] Failed to check status for profile ${profile.id}:`, e);
-              statuses[profile.id] = false;
-            }
-          }),
-        );
-      }
-
-      setInstallStatus(statuses);
-
-      // Open the global modal with the universal profiles modal
-      showModal(
-        modalId,
-        <ModrinthQuickInstallProfilesModal
-          project={project}
-          version={version}
-          profiles={internalProfiles}
-          onInstallToProfile={(profileId) => {
-            console.log('🎯 Installing to profile:', profileId, 'project:', project.title, 'version:', version.version_number);
-            installToProfile(profileId, project, version);
-          }}
-          onUninstallClick={async (profileId, project, version) => {
-            console.log('🗑️ Uninstalling from profile:', profileId);
-            await handleDeleteVersionFromProfile(profileId, project, version);
-          }}
-          onInstallToNewProfile={handleInstallToNewProfile}
-          onProfileClick={(profile) => {
-            console.log('🖱️ Navigating to profile:', profile.name);
-            hideModal(modalId);
-            navigate(`/profilesv2/${profile.id}`);
-          }}
-          onClose={() => {
-            console.log('❌ Closing install modal');
-            hideModal(modalId);
-            setSelectedVersion(null);
-            setSelectedProject(null);
-            setCurrentInstallProject(null);
-            setCurrentInstallVersion(null);
-            setInstallStatus({});
-            setUninstalling({});
-          }}
-          installingProfiles={installing}
-          uninstallingProfiles={uninstalling}
-          installStatus={installStatus}
-        />,
-        1200 // Higher z-index to ensure it's on top
-      );
-
-    } catch (error) {
-      console.error("[openInstallModal] Failed to check installation status for modal:", error);
-      // Fallback: Initialize all statuses to false if there's a general error (e.g., no primary file)
-      const fallbackStatuses: Record<string, boolean> = {};
-      internalProfiles.forEach(profile => {
-        fallbackStatuses[profile.id] = false;
-      });
-      setInstallStatus(fallbackStatuses);
-
-      // Still open the modal even if status check failed
-      showModal(
-        modalId,
-        <ModrinthQuickInstallProfilesModal
-          project={project}
-          version={version}
-          profiles={internalProfiles}
-          onInstallToProfile={(profileId) => {
-            console.log('🎯 Installing to profile:', profileId, 'project:', project.title, 'version:', version.version_number);
-            installToProfile(profileId, project, version);
-          }}
-          onUninstallClick={async (profileId, project, version) => {
-            console.log('🗑️ Uninstalling from profile:', profileId);
-            await handleDeleteVersionFromProfile(profileId, project, version);
-          }}
-          onInstallToNewProfile={handleInstallToNewProfile}
-          onProfileClick={(profile) => {
-            console.log('🖱️ Navigating to profile:', profile.name);
-            hideModal(modalId);
-            navigate(`/profilesv2/${profile.id}`);
-          }}
-          onClose={() => {
-            console.log('❌ Closing install modal');
-            hideModal(modalId);
-            setSelectedVersion(null);
-            setSelectedProject(null);
-            setCurrentInstallProject(null);
-            setCurrentInstallVersion(null);
-            setInstallStatus({});
-            setUninstalling({});
-          }}
-          installingProfiles={installing}
-          uninstallingProfiles={uninstalling}
-          installStatus={installStatus}
-        />,
-        1200
-      );
-    } finally {
-      setInstallingVersion(prev => ({ ...prev, [version.id]: false }));
-    }
+    showModal(
+      modalId,
+      <ModrinthQuickInstallProfilesModal
+        project={project}
+        version={version}
+        profiles={internalProfiles}
+        onInstallToProfile={(profileId) => {
+          installToProfile(profileId, project, version);
+        }}
+        onUninstallClick={async (profileId, project, version) => {
+          await handleDeleteVersionFromProfile(profileId, project, version);
+        }}
+        onInstallToNewProfile={handleInstallToNewProfile}
+        onProfileClick={(profile) => {
+          hideModal(modalId);
+          navigate(`/profilesv2/${profile.id}`);
+        }}
+        onClose={() => {
+          hideModal(modalId);
+          setSelectedVersion(null);
+          setSelectedProject(null);
+          setCurrentInstallProject(null);
+          setCurrentInstallVersion(null);
+          setInstallStatus({});
+          setUninstalling({});
+        }}
+        installingProfiles={installing}
+        uninstallingProfiles={uninstalling}
+      />,
+      1200 // Higher z-index to ensure it's on top
+    );
   };
 
   // Update the install modal when installation states change
@@ -1213,8 +1103,7 @@ export function ModrinthSearchV2({
             setUninstalling({});
           }}
           installingProfiles={installing}
-          uninstallingProfiles={uninstalling}
-          installStatus={installStatus}
+          uninstallingProfiles={uninstalling}
         />,
         1200
       );
@@ -1284,7 +1173,6 @@ export function ModrinthSearchV2({
 
       await installContentToTarget(payload, installTarget, { pinVersion: true });
 
-      toast.success(t('content.install.success', { title: targetProject.title, version: targetVersion.version_number, profile: internalProfiles.find(p => p.id === profileId)?.name || 'profile' }));
 
       // Check for Iris shader mod if a shader pack was installed
       if (targetProject.project_type === 'shader') {
@@ -1391,14 +1279,7 @@ export function ModrinthSearchV2({
         source: project.source,
       };
 
-      await toast.promise(
-        installContentToTarget(payload, installTarget, { pinVersion: true }),
-        {
-          loading: `Installing ${project.title} (${version.version_number}) to ${profileName}...`,
-          success: t('content.install.success', { title: project.title, version: version.version_number, profile: profileName }),
-          error: (err) => t('content.install.failed', { error: err.message || parseErrorMessage(err) }),
-        }
-      );
+      await installContentToTarget(payload, installTarget, { pinVersion: true });
 
       // Check for Iris shader mod if a shader pack was installed
       if (project.project_type === 'shader') {
@@ -1437,7 +1318,7 @@ export function ModrinthSearchV2({
 
     } catch (error) {
       console.error(`Direct install failed for ${project.title}:`, error);
-      toast.error(t('content.install.failed', { error: project.title }));
+      toast.error(t('content.install.failed', { error: parseErrorMessage(error) }));
     } finally {
       // Reset loading state for the version
       setInstallingVersion(prev => ({ ...prev, [version.id]: false }));
@@ -1499,8 +1380,6 @@ export function ModrinthSearchV2({
   const [quickInstallModalOpen, setQuickInstallModalOpen] = useState(false);
   const [quickInstallProject, setQuickInstallProject] = useState<UnifiedModSearchResult | any | null>(null);
   const [quickInstallVersions, setQuickInstallVersions] = useState<any[] | null>(null); // Changed to any[] to handle UnifiedVersion
-  const [quickInstallLoading, setQuickInstallLoading] = useState(false); // Loading for fetching versions for modal
-  const [quickInstallError, setQuickInstallError] = useState<string | null>(null);
   const [quickInstallingProjects, setQuickInstallingProjects] = useState<Record<string, boolean>>({}); // New state for card button loading
   const [installingModpackAsProfile, setInstallingModpackAsProfile] = useState<Record<string, boolean>>({}); // New state for modpack install loading
   const [installingVersion, setInstallingVersion] = useState<Record<string, boolean>>({}); // New state for specific version install loading
@@ -1541,19 +1420,11 @@ export function ModrinthSearchV2({
   const quickInstall = async (project: UnifiedModSearchResult | any) => {
     const modalId = `quick-install-${project.project_id}`;
 
-    setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: true }));
-    await paint();
-
     let profilesForModal = internalProfiles;
-    try {
-      if (profilesForModal.length === 0) {
-        const loaded = await ProfileService.getAllProfilesAndLastPlayed();
-        profilesForModal = loaded.all_profiles;
-        setInternalProfiles(profilesForModal);
-      }
-      await checkInstallationStatusForModal(project, profilesForModal);
-    } finally {
-      setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: false }));
+    if (profilesForModal.length === 0) {
+      const loaded = await ProfileService.getAllProfilesAndLastPlayed();
+      profilesForModal = loaded.all_profiles;
+      setInternalProfiles(profilesForModal);
     }
 
     setCurrentQuickInstallProject(project);
@@ -1576,8 +1447,7 @@ export function ModrinthSearchV2({
           hideModal(modalId);
           setCurrentQuickInstallProject(null);
         }}
-        installingProfiles={installing}
-        installStatus={installStatus}
+        installingProfiles={installing}
       />,
       1200 // Higher z-index to ensure it's on top
     );
@@ -1657,14 +1527,7 @@ export function ModrinthSearchV2({
         source: project.source,
         };
 
-        await toast.promise(
-        installContentToTarget(payload, installTarget),
-        {
-          loading: `Installing ${project.title} (${bestVersion.version_number}) to ${selectedProfile.name}...`,
-          success: t('content.install.success', { title: project.title, version: bestVersion.version_number, profile: selectedProfile.name }),
-          error: (err) => t('content.install.failed', { error: err.message || parseErrorMessage(err) }),
-        }
-      );
+        await installContentToTarget(payload, installTarget);
 
       // Update installation status
       setInstalledProjects(prev => ({
@@ -1703,54 +1566,10 @@ export function ModrinthSearchV2({
 
     } catch (error) {
       console.error(`Quick install failed for ${project.title}:`, error);
-      toast.error(t('content.install.failed', { error: project.title }));
+      toast.error(t('content.install.failed', { error: parseErrorMessage(error) }));
     } finally {
       // Reset loading state for the project
       setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: false }));
-    }
-  };
-
-  // Check installation status for all profiles when opening modal
-  const checkInstallationStatusForModal = async (project: UnifiedModSearchResult | any, profiles: Profile[]) => {
-    console.log('🔍 Checking installation status for modal:', project.title, profiles.length, 'profiles');
-
-    if (profiles.length === 0) {
-      console.log('❌ No profiles to check');
-      return;
-    }
-
-    const newInstallStatuses: Record<string, boolean> = {};
-
-    // Initialize all profiles as false first
-    profiles.forEach(profile => {
-      newInstallStatuses[profile.id] = false;
-    });
-
-    try {
-      // One profile at a time made the button wait for as many round trips as there are profiles.
-      const PARALLEL_CHECKS = 12;
-      for (let i = 0; i < profiles.length; i += PARALLEL_CHECKS) {
-        await Promise.all(
-          profiles.slice(i, i + PARALLEL_CHECKS).map(async (profile) => {
-            try {
-              const status = await ProfileService.isContentInstalled({
-                profile_id: profile.id,
-                project_id: project.project_id,
-                project_type: project.project_type,
-              });
-              newInstallStatuses[profile.id] = !!status?.is_installed;
-            } catch (error) {
-              console.error(`Failed to check profile ${profile.name}:`, error);
-              newInstallStatuses[profile.id] = false;
-            }
-          }),
-        );
-      }
-
-      setInstallStatus(newInstallStatuses);
-    } catch (error) {
-      console.error('❌ Failed to check installation status for modal:', error);
-      setInstallStatus(newInstallStatuses); // Keep the initialized false values
     }
   };
 
@@ -1778,20 +1597,12 @@ export function ModrinthSearchV2({
             setCurrentQuickInstallProject(null);
           }}
           installingProfiles={installing}
-          uninstallingProfiles={uninstalling}
-          installStatus={installStatus}
+          uninstallingProfiles={uninstalling}
         />,
         1200
       );
     }
   }, [installing, uninstalling, installStatus, currentQuickInstallProject]);
-
-  // Re-check installation status when profiles change
-  useEffect(() => {
-    if (currentQuickInstallProject && internalProfiles.length > 0) {
-      checkInstallationStatusForModal(currentQuickInstallProject, internalProfiles);
-    }
-  }, [internalProfiles]);
 
   // Handle profile selection and proceed with installation
   const handleProfileSelectionForQuickInstall = async (project: UnifiedModSearchResult | any, profile: Profile) => {
@@ -1860,14 +1671,7 @@ export function ModrinthSearchV2({
         source: project.source,
         };
 
-        await toast.promise(
-        installContentToTarget(payload, installTarget),
-        {
-          loading: `Installing ${project.title} (${bestVersion.version_number}) to ${profile.name}...`,
-          success: t('content.install.success', { title: project.title, version: bestVersion.version_number, profile: profile.name }),
-          error: (err) => t('content.install.failed', { error: err.message || parseErrorMessage(err) }),
-        }
-      );
+        await installContentToTarget(payload, installTarget);
 
       // Check for Iris shader mod if a shader pack was installed
       if (project.project_type === 'shader') {
@@ -1909,7 +1713,7 @@ export function ModrinthSearchV2({
 
     } catch (error) {
       console.error(`Quick install failed for ${project.title}:`, error);
-      toast.error(t('content.install.failed', { error: project.title }));
+      toast.error(t('content.install.failed', { error: parseErrorMessage(error) }));
     } finally {
       // Reset loading state for the profile
       setInstalling(prev => ({ ...prev, [profile.id]: false }));
@@ -1984,7 +1788,6 @@ export function ModrinthSearchV2({
 
       await installContentToTarget(payload, installTarget);
 
-      toast.success(t('content.install.success', { title: quickInstallProject.title, version: bestVersion.version_number, profile: profile.name }));
 
       // Check for Iris shader mod if a shader pack was installed
       if (quickInstallProject.project_type === 'shader') {
@@ -2218,35 +2021,6 @@ export function ModrinthSearchV2({
   }, []);
 
   const accentColor = useThemeStore((state) => state.accentColor); // Get accent color
-  const [hoveredVersionId, setHoveredVersionId] = useState<string | null>(null); // New state for version hover
-  const [openVersionDropdowns, setOpenVersionDropdowns] = useState<Record<string, { type: boolean; gameVersion: boolean; loader: boolean }>>({});
-
-  const toggleVersionDropdown = (projectId: string, dropdownType: 'type' | 'gameVersion' | 'loader') => {
-    setOpenVersionDropdowns(prev => {
-      const currentProjectDropdowns = prev[projectId] || { type: false, gameVersion: false, loader: false };
-      const isOpen = currentProjectDropdowns[dropdownType];
-      
-      // Close all dropdowns for this project first, then open the target one if it was closed
-      const newStateForProject = {
-        type: false,
-        gameVersion: false,
-        loader: false,
-        [dropdownType]: !isOpen, // Toggle the state of the clicked dropdown
-      };
-
-      return {
-        ...prev,
-        [projectId]: newStateForProject,
-      };
-    });
-  };
-
-  const closeAllVersionDropdowns = (projectId: string) => {
-    setOpenVersionDropdowns(prev => ({
-      ...prev,
-      [projectId]: { type: false, gameVersion: false, loader: false },
-    }));
-  };
 
   // New state for version filtering UI controls within the expanded view
   const [versionDropdownUIState, setVersionDropdownUIState] = useState<Record<string, {
@@ -2547,10 +2321,8 @@ export function ModrinthSearchV2({
         console.log('🎯 Found source profile:', sourceProfile);
 
         if (!sourceProfile) {
-          throw new Error(`Source profile with ID ${sourceProfileIdToCopy} not found`);
+          throw new Error(t("mod_install.source_profile_not_found", { id: sourceProfileIdToCopy }));
         }
-
-        const sourceProfileName = sourceProfile.name;
 
         // Copy profile using the service directly
         const copyParams = {
@@ -2565,7 +2337,7 @@ export function ModrinthSearchV2({
 
         // If the source profile is a standard version, update the new profile to be custom
         if (sourceProfile?.is_standard_version) {
-          await ProfileService.updateProfile(newProfileId, {
+          await ProfileService.patchProfile(newProfileId, {
             group: "CUSTOM",
           });
         }
@@ -2584,7 +2356,7 @@ export function ModrinthSearchV2({
           });
 
         if (!versionToInstall) {
-          throw new Error(`No versions available for ${project.title}`);
+          throw new Error(t("mod_install.no_versions_available", { title: project.title }));
         }
 
         ({ gameVersion, loader } = profileTargetFor(versionToInstall));
@@ -2598,10 +2370,10 @@ export function ModrinthSearchV2({
 
       const contentType = mapUnifiedProjectTypeToNrContentType(project.project_type);
       if (!contentType) {
-        throw new Error(`Unsupported project type for installation: ${project.project_type}`);
+        throw new Error(t("mod_install.unsupported_project_type", { type: project.project_type }));
       }
       if (project.project_type === 'modpack') {
-        throw new Error("Modpacks should be installed as new profiles, not as content to an existing one.");
+        throw new Error(t("mod_install.modpack_as_profile_only"));
       }
 
       if (!versionToInstall) {
@@ -2610,13 +2382,13 @@ export function ModrinthSearchV2({
           loaders: [loader],
         });
         if (!versionToInstall) {
-          throw new Error(`No versions available for ${project.title}`);
+          throw new Error(t("mod_install.no_versions_available", { title: project.title }));
         }
       }
 
       const resolved = await resolveVersionFiles(project, versionToInstall, { gameVersion, loader });
       if (!resolved) {
-        throw new Error(`No downloadable file found for ${project.title} ${versionToInstall.version_number}`);
+        throw new Error(t("mod_install.no_downloadable_file", { title: project.title, version: versionToInstall.version_number }));
       }
 
       const payload = buildInstallPayload(newProfileId, project, resolved, contentType);
@@ -2819,7 +2591,6 @@ export function ModrinthSearchV2({
       const noriskIdentifier = currentVersionStatus.norisk_pack_item_details.norisk_mod_identifier;
       
       const toastMessage = newEnabledState ? "Enabling" : "Disabling";
-      const successMessage = newEnabledState ? "enabled" : "disabled";
       
       await toast.promise(
         async () => {
@@ -2882,9 +2653,9 @@ export function ModrinthSearchV2({
           return { versionName: version.version_number };
         },
         {
-          loading: `${toastMessage} NoRisk Pack item: ${project.title} (${version.version_number})...`,
-          success: ({ versionName }) => `Successfully ${successMessage} NoRisk Pack item: ${project.title} (${versionName})`,
-          error: (err) => `Failed to ${toastMessage.toLowerCase()} NoRisk Pack item: ${err.message || parseErrorMessage(err)}`
+          loading: t(newEnabledState ? "modrinth.toggle.pack_enabling" : "modrinth.toggle.pack_disabling", { title: project.title, version: version.version_number }),
+          success: ({ versionName }) => t(newEnabledState ? "modrinth.toggle.pack_enabled" : "modrinth.toggle.pack_disabled", { title: project.title, version: versionName }),
+          error: (err) => t(newEnabledState ? "modrinth.toggle.pack_enable_failed" : "modrinth.toggle.pack_disable_failed", { error: err.message || parseErrorMessage(err) })
         }
       ).catch(err => {
         console.error(`Error ${toastMessage.toLowerCase()} NoRisk Pack item:`, err);
@@ -2900,7 +2671,6 @@ export function ModrinthSearchV2({
     }
 
     const toastMessage = newEnabledState ? "Enabling" : "Disabling";
-    const successMessage = newEnabledState ? "enabled" : "disabled";
     
     await toast.promise(
       async () => {
@@ -2949,9 +2719,9 @@ export function ModrinthSearchV2({
         return { versionName: version.version_number };
       },
       {
-        loading: `${toastMessage} ${project.title} (${version.version_number})...`,
-        success: ({ versionName }) => `Successfully ${successMessage} ${project.title} (${versionName})`,
-        error: (err) => `Failed to ${toastMessage.toLowerCase()}: ${err.message || parseErrorMessage(err)}`
+        loading: t(newEnabledState ? "modrinth.toggle.enabling" : "modrinth.toggle.disabling", { title: project.title, version: version.version_number }),
+        success: ({ versionName }) => t(newEnabledState ? "modrinth.toggle.enabled" : "modrinth.toggle.disabled", { title: project.title, version: versionName }),
+        error: (err) => t(newEnabledState ? "modrinth.toggle.enable_failed" : "modrinth.toggle.disable_failed", { error: err.message || parseErrorMessage(err) })
       }
     ).catch(err => {
       console.error(`Error ${toastMessage.toLowerCase()} content:`, err);
@@ -2970,16 +2740,11 @@ export function ModrinthSearchV2({
 
   // Helper function to get NoRisk status for a project
   const getProjectNoRiskStatus = (project: UnifiedModSearchResult): 'blocked' | 'warning' | null => {
-    console.log('[getProjectNoRiskStatus] Checking project:', project.title, 'ID:', project.project_id);
-    console.log('[getProjectNoRiskStatus] Config loaded:', blockedModsConfigLoaded);
-    
     if (!blockedModsConfigLoaded) {
-      console.log('[getProjectNoRiskStatus] Config not loaded yet, returning null');
       return null;
     }
     
     const result = getModNoRiskStatus('', project.project_id, null);
-    console.log('[getProjectNoRiskStatus] Result for', project.project_id, ':', result);
     return result;
   };
 
@@ -3052,7 +2817,6 @@ export function ModrinthSearchV2({
                   const currentProjectInstallStatus = selectedProfile ? installedProjects[hit.project_id] : null;
                   const currentVersionFilters = versionFilters[hit.project_id] || { gameVersions: [], loaders: [], versionType: 'all' };
                   const currentVersionDropdownUIState = versionDropdownUIState[hit.project_id] || { showAllGameVersions: false, gameVersionSearchTerm: '' };
-                  const currentOpenVersionDropdowns = openVersionDropdowns[hit.project_id] || { type: false, gameVersion: false, loader: false };
                   const projectNoRiskStatus = getProjectNoRiskStatus(hit);
 
                   return (
@@ -3076,21 +2840,16 @@ export function ModrinthSearchV2({
                       displayedCount={displayedCount}
                       versionFilters={currentVersionFilters}
                       versionDropdownUIState={currentVersionDropdownUIState}
-                      openVersionDropdowns={currentOpenVersionDropdowns}
                       installedVersions={selectedProfile ? (installedVersions[selectedProfile.id] || {}) : {}}
                       selectedProfile={selectedProfile}
                       selectedProfileId={selectedProfile?.id}
-                      hoveredVersionId={hoveredVersionId}
                       gameVersionsData={gameVersionsData}
                       showAllGameVersionsSidebar={showAllGameVersionsSidebar}
                       selectedGameVersionsSidebar={selectedGameVersions}
                       onVersionFilterChange={handleVersionFilterChange}
                       onVersionUiStateChange={handleVersionDropdownUIChange}
-                      onToggleVersionDropdown={toggleVersionDropdown}
-                      onCloseAllVersionDropdowns={closeAllVersionDropdowns}
                       onLoadMoreVersions={loadMoreProjectVersions}
                       onInstallVersionClick={handleDirectInstall}
-                      onHoverVersion={setHoveredVersionId}
                       onDeleteVersionClick={handleDeleteVersionFromProfile}
                       onToggleEnableClick={
                         installTarget?.type === "syncPack"
@@ -3149,7 +2908,6 @@ export function ModrinthSearchV2({
                   const currentProjectInstallStatus = selectedProfile ? installedProjects[hit.project_id] : null;
                   const currentVersionFilters = versionFilters[hit.project_id] || { gameVersions: [], loaders: [], versionType: 'all' };
                   const currentVersionDropdownUIState = versionDropdownUIState[hit.project_id] || { showAllGameVersions: false, gameVersionSearchTerm: '' };
-                  const currentOpenVersionDropdowns = openVersionDropdowns[hit.project_id] || { type: false, gameVersion: false, loader: false };
                   const projectNoRiskStatus = getProjectNoRiskStatus(hit);
 
                   return (
@@ -3173,21 +2931,16 @@ export function ModrinthSearchV2({
                       displayedCount={displayedCount}
                       versionFilters={currentVersionFilters}
                       versionDropdownUIState={currentVersionDropdownUIState}
-                      openVersionDropdowns={currentOpenVersionDropdowns}
                       installedVersions={selectedProfile ? (installedVersions[selectedProfile.id] || {}) : {}}
                       selectedProfile={selectedProfile}
                       selectedProfileId={selectedProfile?.id}
-                      hoveredVersionId={hoveredVersionId}
                       gameVersionsData={gameVersionsData}
                       showAllGameVersionsSidebar={showAllGameVersionsSidebar}
                       selectedGameVersionsSidebar={selectedGameVersions}
                       onVersionFilterChange={handleVersionFilterChange}
                       onVersionUiStateChange={handleVersionDropdownUIChange}
-                      onToggleVersionDropdown={toggleVersionDropdown}
-                      onCloseAllVersionDropdowns={closeAllVersionDropdowns}
                       onLoadMoreVersions={loadMoreProjectVersions}
                       onInstallVersionClick={handleDirectInstall}
-                      onHoverVersion={setHoveredVersionId}
                       onDeleteVersionClick={handleDeleteVersionFromProfile}
                       onToggleEnableClick={
                         installTarget?.type === "syncPack"
@@ -3228,7 +2981,9 @@ export function ModrinthSearchV2({
 
       {/* Filters Sidebar (Right, full height, scrollable) - Now with conditional rendering */} 
       {isSidebarVisible && (
+        <MaybeRail inRail={filtersInRail}>
         <ModrinthFilterSidebarV2
+          inRail={filtersInRail}
           projectType={projectType}
           accentColor={accentColor}
           gameVersionSearchTerm={gameVersionSearchTerm}
@@ -3250,6 +3005,7 @@ export function ModrinthSearchV2({
           filterServerRequired={filterServerRequired}
           onServerRequiredToggle={() => setFilterServerRequired(!filterServerRequired)}
         />
+        </MaybeRail>
       )}
 
       {/* Regular Install Modal - Now using global modal system */}
@@ -3261,8 +3017,8 @@ export function ModrinthSearchV2({
         onClose={closeQuickInstallModal}
         project={quickInstallProject}
         versions={quickInstallVersions}
-        isLoading={quickInstallLoading}
-        error={quickInstallError}
+        isLoading={false}
+        error={null}
         profiles={internalProfiles}
         selectedProfileId={selectedProfile?.id}
         installStatus={installStatus}
