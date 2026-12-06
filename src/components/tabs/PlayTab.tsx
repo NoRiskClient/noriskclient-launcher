@@ -11,9 +11,6 @@ import { PlayRetroGrid } from "../effects/PlayRetroGrid";
 // DISABLED: Snow effect (seasonal feature)
 // import { SnowEffectToggle } from "../ui/SnowEffectToggle";
 import { ReferralBanner } from "../ui/ReferralBanner";
-import { ToggleSwitch } from "../ui/ToggleSwitch";
-import { useQualitySettingsStore } from "../../store/quality-settings-store";
-import { isWebGLAvailable } from "@noriskclient/nrc-skin-renderer";
 import { setDiscordState } from "../../utils/discordRpc";
 import { useTranslation } from "react-i18next";
 
@@ -29,8 +26,6 @@ export function PlayTab() {
   } = useProfileStore();
 
   const { activeAccount } = useMinecraftAuthStore();
-  const { cosmeticRenderer3d, setCosmeticRenderer3d } = useQualitySettingsStore();
-  const webglOk = isWebGLAvailable();
 
   useEffect(() => { setDiscordState("Idling"); }, []);
 
@@ -65,19 +60,6 @@ export function PlayTab() {
         {/* Referral Banner - Top Left */}
         <div className="absolute top-3 left-3 z-20">
           <ReferralBanner />
-        </div>
-
-        {/* Watch Ad + 3D Render Toggle - Top Right */}
-        <div className="absolute top-6 right-6 z-20 flex flex-col items-end gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-white/70 font-minecraft">{t("settings.background.skin_animation")}</span>
-            <ToggleSwitch
-              checked={cosmeticRenderer3d && webglOk}
-              onChange={() => setCosmeticRenderer3d(!cosmeticRenderer3d)}
-              disabled={!webglOk}
-              size="sm"
-            />
-          </div>
         </div>
 
         {/* <VersionInfo
