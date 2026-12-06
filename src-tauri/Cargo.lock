@@ -4103,7 +4103,7 @@ dependencies = [
 
 [[package]]
 name = "noriskclient-launcher-v3"
-version = "0.6.32-beta.23"
+version = "0.6.32"
 dependencies = [
  "anyhow",
  "async-compression",
