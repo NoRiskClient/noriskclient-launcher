@@ -6,7 +6,7 @@ import { MANNEQUIN_SKIN, rarityColor, showcaseFor } from "../../../../lib/cosmet
 import type { WishlistCard } from "../../../../types/player-profile";
 import { useThemeStore } from "../../../../store/useThemeStore";
 import { glassSurface } from "../../../../mobile/glass";
-import { isIos, isMobile } from "../../../../lib/platform";
+import { isMobile } from "../../../../lib/platform";
 import { openExternalUrl } from "../../../../services/tauri-service";
 import { websiteUrl } from "../../../../config/legal";
 
@@ -90,7 +90,7 @@ export function ShopCard({ item }: { item: WishlistCard }) {
           >
             {t(`friends.rarity.${rarity.toLowerCase()}`, { defaultValue: rarity })}
           </span>
-          {!isIos && <span className="fw-meta fw-num shrink-0 text-white/60">{price}</span>}
+          {!isMobile && <span className="fw-meta fw-num shrink-0 text-white/60">{price}</span>}
         </div>
       </div>
     </article>
