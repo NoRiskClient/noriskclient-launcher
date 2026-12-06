@@ -3670,5 +3670,7 @@
   "voice.card.lasted_hours_few": ", które trwało {{count}} godziny",
   "voice.card.lasted_hours_many": ", które trwało {{count}} godzin",
   "voice.card.lasted_hours_other": ", które trwało {{count}} godziny",
-  "voice.card.preview": "Połączenie"
+  "voice.card.preview": "Połączenie",
+  "advent_calendar.title": "Zimowa chatka",
+  "advent_calendar.subtitle": "Prezent każdego dnia"
 }

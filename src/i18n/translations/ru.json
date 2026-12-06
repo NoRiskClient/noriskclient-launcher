@@ -3670,5 +3670,7 @@
   "voice.card.lasted_hours_few": ", длительностью {{count}} часа",
   "voice.card.lasted_hours_many": ", длительностью {{count}} часов",
   "voice.card.lasted_hours_other": ", длительностью {{count}} часа",
-  "voice.card.preview": "Звонок"
+  "voice.card.preview": "Звонок",
+  "advent_calendar.title": "Зимний домик",
+  "advent_calendar.subtitle": "Подарок каждый день"
 }

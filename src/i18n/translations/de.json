@@ -3624,5 +3624,7 @@
   "voice.card.lasted_minutes_other": ", der {{count}} Minuten dauerte",
   "voice.card.lasted_hours_one": ", der eine Stunde dauerte",
   "voice.card.lasted_hours_other": ", der {{count}} Stunden dauerte",
-  "voice.card.preview": "Anruf"
+  "voice.card.preview": "Anruf",
+  "advent_calendar.title": "Winterhütte",
+  "advent_calendar.subtitle": "Jeden Tag ein Geschenk"
 }

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { log } from "../utils/logging-utils";
+import { ADVENT_CALENDAR_FLAG } from "../lib/advent-calendar";
 
 export interface FlagState {
   enabled: boolean;
@@ -225,3 +226,6 @@ export const getModNoRiskStatus = (
   if (modrinthProjectId && config.warning_project_ids?.includes(modrinthProjectId)) return "warning";
   return null;
 };
+
+export const adventCalendarEnabled = (flags: FeatureFlags): boolean =>
+  isFlagOn(flags, ADVENT_CALENDAR_FLAG);

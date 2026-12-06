@@ -3624,5 +3624,7 @@
   "voice.card.lasted_minutes_other": " {{count}} dakika sürdü",
   "voice.card.lasted_hours_one": " bir saat sürdü",
   "voice.card.lasted_hours_other": " {{count}} saat sürdü",
-  "voice.card.preview": "Arama"
+  "voice.card.preview": "Arama",
+  "advent_calendar.title": "Kış Kulübesi",
+  "advent_calendar.subtitle": "Her gün bir hediye"
 }

@@ -3624,5 +3624,7 @@
   "voice.card.lasted_minutes_other": " that lasted {{count}} minutes",
   "voice.card.lasted_hours_one": " that lasted an hour",
   "voice.card.lasted_hours_other": " that lasted {{count}} hours",
-  "voice.card.preview": "Call"
+  "voice.card.preview": "Call",
+  "advent_calendar.title": "Winter Cabin",
+  "advent_calendar.subtitle": "A gift every day"
 }
