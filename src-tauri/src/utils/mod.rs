@@ -55,6 +55,19 @@ pub mod hotkey_manager;
 #[cfg(target_os = "macos")]
 #[path = "hotkey_manager_macos.rs"]
 pub mod hotkey_manager;
+#[cfg(target_os = "linux")]
+#[path = "hotkey_manager_linux.rs"]
+pub mod hotkey_manager;
+#[cfg(desktop)]
+pub mod clip_trigger;
+#[cfg(target_os = "linux")]
+pub mod media_server;
+#[cfg(target_os = "linux")]
+pub mod webkit_video_linux;
+#[cfg(target_os = "linux")]
+pub mod appimage_env;
+#[cfg(target_os = "linux")]
+pub mod clip_toast_x11;
 #[cfg(desktop)]
 pub mod import_safety; // Strips execution/path primitives out of untrusted imported packs
 #[cfg(desktop)]

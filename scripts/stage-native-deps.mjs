@@ -7,6 +7,10 @@ import {
   FFMPEG_DLLS,
   HOOK_FILES,
   LEGAL_FILES,
+  LINUX_ENGINE_STAGED_NAME,
+  LINUX_FFMPEG_LIBS,
+  LINUX_HOOK_FILE,
+  LINUX_LEGAL_FILES,
 } from "./native-deps-manifest.mjs";
 
 const repoRoot = path.resolve(
@@ -49,6 +53,47 @@ if (process.platform === "darwin") {
   fs.copyFileSync(source, destination);
   fs.chmodSync(destination, 0o755);
   ok(`norisk-capture-${triple}`);
+  process.exit(0);
+}
+
+if (process.platform === "linux") {
+  const ffmpegLib = path.join(srcTauri, "third-party", "ffmpeg", "lib");
+  if (!fs.existsSync(path.join(ffmpegLib, LINUX_FFMPEG_LIBS[0])) && !process.argv.includes("--required")) {
+    console.log("FFmpeg is not set up, so the capture engine is not staged. Run: node scripts/setup-native-deps.mjs --required");
+    process.exit(0);
+  }
+  console.log(`\nStaging capture binaries (${profile})`);
+  step("building norisk-capture and the GL hook");
+  const release = profile === "release" ? ["--release"] : [];
+  for (const args of [["-p", "norisk-capture", "--bin", "norisk-capture"], ["-p", "norisk-glhook", "--lib"]]) {
+    execFileSync("cargo", ["build", ...release, ...args], { cwd: srcTauri, stdio: "inherit" });
+  }
+  fs.mkdirSync(path.join(staging, "lib"), { recursive: true });
+
+  const engine = path.join(staging, LINUX_ENGINE_STAGED_NAME);
+  fs.copyFileSync(path.join(fromDir, "norisk-capture"), engine);
+  fs.chmodSync(engine, 0o755);
+  ok(`${LINUX_ENGINE_STAGED_NAME}  (${mb(fs.statSync(engine).size)} MB)`);
+
+  fs.copyFileSync(path.join(fromDir, LINUX_HOOK_FILE), path.join(staging, LINUX_HOOK_FILE));
+  ok(LINUX_HOOK_FILE);
+
+  let bytes = 0;
+  for (const lib of LINUX_FFMPEG_LIBS) {
+    const from = path.join(ffmpegLib, lib);
+    if (!fs.existsSync(from)) {
+      throw new Error(`${lib} is missing from ${ffmpegLib}.\nFetch FFmpeg first:  node scripts/setup-native-deps.mjs --required`);
+    }
+    fs.copyFileSync(fs.realpathSync(from), path.join(staging, "lib", lib));
+    bytes += fs.statSync(from).size;
+  }
+  ok(`FFmpeg: ${LINUX_FFMPEG_LIBS.length} libraries (${mb(bytes)} MB)`);
+
+  const thirdParty = path.join(srcTauri, "third-party");
+  for (const file of LINUX_LEGAL_FILES) {
+    copyIn(path.join(thirdParty, file.dir), file.name, file.dir, file.as);
+  }
+  ok(`licences: ${LINUX_LEGAL_FILES.length} file(s)`);
   process.exit(0);
 }
 

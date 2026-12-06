@@ -227,6 +227,8 @@ use commands::friends_command::{open_chat_window, open_friends_window};
 pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    #[cfg(target_os = "linux")]
+    let webkit_video_note = utils::webkit_video_linux::prepare();
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
@@ -239,6 +241,10 @@ pub fn run() {
     });
 
     info!("Starting NoRiskClient Launcher...");
+    #[cfg(target_os = "linux")]
+    if let Some(note) = webkit_video_note {
+        info!("{note}");
+    }
 
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
@@ -414,7 +420,7 @@ pub fn run() {
                     utils::mod_cache_cleanup::run_startup_cleanup().await;
                 });
 
-                #[cfg(any(windows, target_os = "macos"))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 commands::clip_commands::start_on_launch(state_init_app_handle.clone());
 
                 #[cfg(desktop)]
@@ -1130,6 +1136,9 @@ pub fn run() {
             commands::clip_commands::capture_show_overlay,
             #[cfg(desktop)]
             commands::clip_commands::capture_hide_overlay,
+            commands::clip_commands::capture_overlay_presentation,
+            commands::clip_commands::capture_notify,
+            commands::clip_commands::capture_native_toast,
             #[cfg(desktop)]
             commands::clip_commands::clip_list,
             #[cfg(desktop)]
@@ -1150,6 +1159,9 @@ pub fn run() {
             commands::clip_commands::clip_list_screens,
             #[cfg(desktop)]
             commands::clip_commands::clip_save_thumbnail,
+            commands::clip_commands::clip_media_base_url,
+            commands::clip_commands::clip_hotkey_setup,
+            commands::clip_commands::clip_hotkey_configure,
             #[cfg(desktop)]
             commands::clip_commands::clip_export_vertical,
             #[cfg(desktop)]

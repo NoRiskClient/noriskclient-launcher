@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod appimage_env;
 mod background_media;
 mod background_updater;
 mod clip_library;
@@ -9,13 +11,19 @@ mod export_utils;
 mod file_names;
 mod file_utils;
 mod game_detect;
+#[cfg(target_os = "linux")]
+mod game_detect_linux;
 mod game_sessions;
 mod hash_utils;
 #[cfg(windows)]
 mod hotkey_hook;
 #[cfg(windows)]
 mod hotkey_manager;
+#[cfg(target_os = "linux")]
+mod hotkey_manager_linux;
 mod import_safety;
+#[cfg(target_os = "linux")]
+mod media_server;
 mod migration_utils;
 mod mp4_probe;
 mod path_utils;
@@ -24,4 +32,6 @@ mod screen_time;
 mod security_utils;
 mod server_list;
 mod streaming_detect;
+#[cfg(target_os = "linux")]
+mod webkit_video_linux;
 mod world_utils;

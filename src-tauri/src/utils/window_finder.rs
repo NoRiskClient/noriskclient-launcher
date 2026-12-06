@@ -53,9 +53,26 @@ pub fn find_running_game() -> Option<u32> {
     search.best.map(|(pid, _)| pid)
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn find_running_game() -> Option<u32> {
     None
+}
+
+#[cfg(target_os = "linux")]
+pub fn find_running_game() -> Option<u32> {
+    let marker = b"NRC_CAPTURE_SHM=";
+    std::fs::read_dir("/proc")
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+        .filter(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|comm| comm.trim() == "java")
+        })
+        .filter(|pid| {
+            std::fs::read(format!("/proc/{pid}/environ"))
+                .is_ok_and(|environ| environ.split(|b| *b == 0).any(|var| var.starts_with(marker)))
+        })
+        .max()
 }
 
 #[cfg(target_os = "macos")]

@@ -3,6 +3,8 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { mediaSrc } from "../../utils/media-src";
+import { UnplayableVideoHint, useUnplayableVideo } from "./UnplayableVideoHint";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/buttons/Button";
@@ -38,6 +40,7 @@ import { VerticalExport } from "./VerticalExport";
 import { clipFailure, useClipEngineEvents } from "./useClipEngineEvents";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { trackEvent } from "../../services/analytics-service";
+import { SeekFreezeFrame, useSeekFreeze } from "./SeekFreeze";
 
 export type ClipSort = "newest" | "oldest" | "largest";
 
@@ -402,7 +405,7 @@ export function ClipGallery({
 
       {vertical && (
         <VerticalExport
-          src={convertFileSrc(vertical.path)}
+          src={mediaSrc(vertical.path)}
           path={vertical.path}
           onClose={() => setVertical(null)}
           onDone={() => {
@@ -605,7 +608,9 @@ function ClipPlayer({
   onShare: () => void;
   t: Translate;
 }) {
-  const src = useMemo(() => convertFileSrc(clip.path), [clip.path]);
+  const src = useMemo(() => mediaSrc(clip.path), [clip.path]);
+  const { unplayable, onError, onTimeUpdate } = useUnplayableVideo();
+  const freeze = useSeekFreeze();
 
   const [duration, setDuration] = useState(0);
   const [ratio, setRatio] = useState(16 / 9);
@@ -671,7 +676,7 @@ function ClipPlayer({
     >
       <div className="p-4">
         <div
-          className="mx-auto w-full max-h-[calc(90vh-14rem)] overflow-hidden rounded-lg border border-white/10 bg-black"
+          className="relative mx-auto w-full max-h-[calc(90vh-14rem)] overflow-hidden rounded-lg border border-white/10 bg-black"
           style={{
             aspectRatio: `${ratio}`,
             maxWidth: `calc((90vh - 14rem) * ${ratio})`,
@@ -682,6 +687,11 @@ function ClipPlayer({
             controls
             autoPlay
             playsInline
+            onError={onError}
+            onTimeUpdate={onTimeUpdate}
+            onSeeking={freeze.onSeeking}
+            onSeeked={freeze.onSeeked}
+            onPlaying={freeze.onPlaying}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;
               setDuration(video.duration);
@@ -691,6 +701,8 @@ function ClipPlayer({
             }}
             className="block h-full w-full object-contain"
           />
+          <SeekFreezeFrame canvasRef={freeze.canvasRef} controlsInset={56} />
+          {unplayable && <UnplayableVideoHint />}
         </div>
       </div>
     </Modal>

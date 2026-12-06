@@ -1,4 +1,4 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use norisk_capture::overlay::*;
 use norisk_ipc::ClipOverlay;

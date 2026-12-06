@@ -34,5 +34,5 @@ export function disableBackdropBlurOnLinux(): void {
 }
 
 export function supportsClips(): boolean {
-  return isWindows() || (isMacOS() && macOSClipsSupported);
+  return isWindows() || isLinux() || (isMacOS() && macOSClipsSupported);
 }

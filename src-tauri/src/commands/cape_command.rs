@@ -871,9 +871,17 @@ pub async fn download_template_and_open_explorer(
     debug!("Template downloaded to: {:?}", file_path);
 
     // Use the Tauri opener plugin to reveal the file in the explorer
-    app_handle
-        .opener()
-        .reveal_item_in_dir(file_path_str)
+    let reveal_handle = app_handle.clone();
+    let reveal_path = file_path_str.to_owned();
+    tokio::task::spawn_blocking(move || reveal_handle.opener().reveal_item_in_dir(reveal_path))
+        .await
+        .map_err(|e| {
+            error!("Error revealing file in directory: {:?}", e);
+            CommandError::from(AppError::Io(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("Error revealing file in directory: {}", e),
+            )))
+        })?
         .map_err(|e| {
             error!("Error revealing file in directory: {:?}", e);
             CommandError::from(AppError::Io(std::io::Error::new(

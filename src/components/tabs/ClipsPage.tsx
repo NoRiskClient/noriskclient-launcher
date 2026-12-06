@@ -19,7 +19,7 @@ import { RailIntro } from "../ads/RailIntro";
 import { StatusMessage } from "../ui/StatusMessage";
 import { useSettingsModalStore } from "../../store/settings-modal-store";
 import { allCapturePermissionsGranted, useCapturePermissionsStore } from "../../store/capture-permissions-store";
-import { isMacOS, supportsClips } from "../../utils/platform";
+import { isMacOS, isWindows, supportsClips } from "../../utils/platform";
 import { useClipsStore } from "../../store/clips-store";
 import { setDiscordState } from "../../utils/discordRpc";
 import { trackEvent } from "../../services/analytics-service";
@@ -138,7 +138,7 @@ function warningsFor(
   if (status?.state === "failed") return [failedDetail(status, t)];
   if (status?.state !== "buffering") return [];
   const warnings: string[] = [];
-  if (status.capture_method === WINDOW) warnings.push(t("clips.page.warn.window_capture"));
+  if (status.capture_method === WINDOW && isWindows()) warnings.push(t("clips.page.warn.window_capture"));
   if (status.active_encoder === "software" && chosenEncoder !== "software") {
     warnings.push(
       status.capabilities.some((capability) => capability.driver_too_old)

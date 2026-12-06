@@ -8,6 +8,7 @@ use norisk_ipc::{CaptureError, CaptureToLauncher, ClipManifest, ErrorCode, SaveC
 use super::{AudioSelection, Engine, RETAIN_FOR};
 use crate::buffer::RingBuffer;
 use crate::encoder::video::TIME_BASE_DEN;
+use crate::writer::reserve_path;
 use crate::writer::{part_path, write_mp4, TrackInfo};
 
 const FRESH_ENOUGH_SECONDS: f64 = 5.0;
@@ -184,28 +185,6 @@ impl Engine {
 
         Ok(())
     }
-}
-
-pub fn reserve_path(dir: &std::path::Path, stamp: &str, reason: &str) -> std::path::PathBuf {
-    let _ = std::fs::create_dir_all(dir);
-    let candidates = std::iter::once(format!("{stamp}_{reason}.mp4"))
-        .chain((2..=99).map(|attempt| format!("{stamp}_{reason}-{attempt}.mp4")));
-    for name in candidates {
-        let candidate = dir.join(name);
-        if !candidate.exists() && claim(&candidate) {
-            return candidate;
-        }
-    }
-
-    dir.join(format!("{stamp}_{reason}-{}.mp4", std::process::id()))
-}
-
-fn claim(destination: &std::path::Path) -> bool {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(part_path(destination))
-        .is_ok()
 }
 
 fn chrono_now() -> String {

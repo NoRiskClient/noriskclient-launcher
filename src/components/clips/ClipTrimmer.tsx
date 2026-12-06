@@ -79,6 +79,8 @@ import {
   ResizeBar,
   EdgeGrip,
 } from "./editor/EditorLayout";
+import { UnplayableVideoHint, useUnplayableVideo } from "./UnplayableVideoHint";
+import { SeekFreezeFrame, useSeekFreeze } from "./SeekFreeze";
 
 interface LaneTrim {
   stream: number;
@@ -124,6 +126,8 @@ export function ClipTrimmer({
 }: Props) {
   const accentColor = useThemeStore((state) => state.accentColor);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const { unplayable, onError: onUnplayable, onTimeUpdate: onSilentVideo } = useUnplayableVideo();
+  const freeze = useSeekFreeze();
   const standbyRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef<HTMLDivElement>(null);
@@ -1023,6 +1027,11 @@ export function ClipTrimmer({
                           <video
                             ref={videoRef}
                             src={src}
+                            onError={onUnplayable}
+                            onTimeUpdate={onSilentVideo}
+                            onSeeking={freeze.onSeeking}
+                            onSeeked={freeze.onSeeked}
+                            onPlaying={freeze.onPlaying}
                             className="block h-full w-full cursor-pointer object-contain"
                             onClick={preview}
                             onLoadedMetadata={(event) => {
@@ -1053,7 +1062,11 @@ export function ClipTrimmer({
                             </span>
                           )}
 
+                          <SeekFreezeFrame canvasRef={freeze.canvasRef} />
+
                           <BlankCover live={live} blanked={blanked} />
+
+                          {unplayable && <UnplayableVideoHint />}
 
                           {guide && (
                             <div

@@ -94,6 +94,22 @@
         "version": {
           "description": "Print launcher version and exit"
         },
+        "clip": {
+          "description": "Save a clip or pause clip recording in the running launcher",
+          "args": [
+            {
+              "name": "action",
+              "index": 1,
+              "takesValue": true,
+              "required": true,
+              "possibleValues": [
+                "save",
+                "toggle"
+              ],
+              "description": "save keeps the last moments as a clip, toggle pauses or resumes recording"
+            }
+          ]
+        },
         "modpack": {
           "description": "Install a modpack from Modrinth or CurseForge and launch it",
           "args": [
@@ -361,6 +377,40 @@
         "name": "NoriskPack File",
         "description": "NoRiskClient Modpack File"
       }
-    ]
+    ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "recommends": [
+          "gstreamer1.0-pipewire",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-base",
+          "libpulse0",
+          "gstreamer1.0-libav",
+          "gstreamer1.0-plugins-bad",
+          "libgtk-layer-shell0"
+        ],
+        "files": {
+          "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"
+        }
+      },
+      "rpm": {
+        "recommends": [
+          "pipewire-gstreamer",
+          "gstreamer1-plugins-good",
+          "gstreamer1-plugins-base",
+          "pulseaudio-libs",
+          "gstreamer1-plugin-openh264",
+          "gstreamer1-plugin-libav",
+          "gstreamer1-plugins-bad-free",
+          "gtk-layer-shell"
+        ],
+        "files": {
+          "/usr/share/applications/gg.norisk.NoRiskClientLauncherV3.desktop": "linux/gg.norisk.NoRiskClientLauncherV3.desktop"
+        }
+      }
+    }
   }
 }

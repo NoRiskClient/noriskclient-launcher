@@ -1,0 +1,13 @@
+[package]
+name = "norisk-glhook"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "OpenGL frame hook preloaded into the game on Linux for the NoRisk clip system."
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+norisk-frameshm = { path = "../norisk-frameshm" }
