@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { useThemeStore } from "../../store/useThemeStore";
 import { playChime } from "./clip-toast";
+import { isLinux } from "../../utils/platform";
 import { errorKey } from "../../services/clip-service";
 
 const HOLD_MS = 2600;
@@ -51,21 +52,28 @@ export function ClipOverlay() {
 
   const present = useCallback(
     async (next: Shown) => {
-      if (await notifyInstead()) return;
+      if (isLinux() && (await notifyInstead())) return;
       clearTimers();
       setShown(next);
       setLeaving(false);
 
-      let revealed = false;
-      const reveal = () => {
-        if (revealed) return;
-        revealed = true;
-        invoke("capture_show_overlay")
-          .catch(() => {})
-          .finally(() => playChime(next.kind === "error"));
-      };
-      requestAnimationFrame(reveal);
-      timers.current.push(window.setTimeout(reveal, 60));
+      if (!isLinux()) {
+        playChime(next.kind === "error");
+        requestAnimationFrame(() => {
+          invoke("capture_show_overlay").catch(() => {});
+        });
+      } else {
+        let revealed = false;
+        const reveal = () => {
+          if (revealed) return;
+          revealed = true;
+          invoke("capture_show_overlay")
+            .catch(() => {})
+            .finally(() => playChime(next.kind === "error"));
+        };
+        requestAnimationFrame(reveal);
+        timers.current.push(window.setTimeout(reveal, 60));
+      }
 
       timers.current.push(
         window.setTimeout(() => setLeaving(true), HOLD_MS),

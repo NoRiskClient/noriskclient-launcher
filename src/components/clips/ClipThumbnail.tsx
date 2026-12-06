@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 
 import { saveClipThumbnail, type ClipEntry } from "../../services/clip-service";
 import { mediaSrc } from "../../utils/media-src";
+import { isLinux } from "../../utils/platform";
 
 const WIDTH = 640;
 
@@ -63,7 +64,7 @@ function grabStill(src: string): Promise<Uint8Array> {
             const context = canvas.getContext("2d");
             if (!context) return fail("no canvas context");
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            if (isBlank(context, canvas.width, canvas.height)) return fail("the still came out blank");
+            if (isLinux() && isBlank(context, canvas.width, canvas.height)) return fail("the still came out blank");
 
             canvas.toBlob(
                 (blob) => {

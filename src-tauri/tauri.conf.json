@@ -252,8 +252,7 @@
           "https://api.iconify.design",
           "https://*.modrinth.com",
           "https://sessionserver.mojang.com",
-          "https://*.norisk.gg",
-          "http://127.0.0.1:*"
+          "https://*.norisk.gg"
         ],
         "img-src": [
           "'self'",
@@ -307,8 +306,7 @@
           "https://asset.localhost",
           "blob:",
           "data:",
-          "https://*.norisk.gg",
-          "http://127.0.0.1:*"
+          "https://*.norisk.gg"
         ]
       },
       "assetProtocol": {

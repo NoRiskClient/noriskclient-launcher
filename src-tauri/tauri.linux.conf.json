@@ -1,0 +1,32 @@
+{
+  "app": {
+    "security": {
+      "csp": {
+        "connect-src": [
+          "'self'",
+          "ipc:",
+          "http://ipc.localhost",
+          "asset:",
+          "http://asset.localhost",
+          "https://asset.localhost",
+          "data:",
+          "https://api.iconify.design",
+          "https://*.modrinth.com",
+          "https://sessionserver.mojang.com",
+          "https://*.norisk.gg",
+          "http://127.0.0.1:*"
+        ],
+        "media-src": [
+          "'self'",
+          "asset:",
+          "http://asset.localhost",
+          "https://asset.localhost",
+          "blob:",
+          "data:",
+          "https://*.norisk.gg",
+          "http://127.0.0.1:*"
+        ]
+      }
+    }
+  }
+}
