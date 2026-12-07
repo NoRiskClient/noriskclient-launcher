@@ -147,7 +147,10 @@ pub mod linux {
     }
 
     fn json(program: &str, args: &[&str]) -> Option<serde_json::Value> {
-        let output = Command::new(program).args(args).output().ok()?;
+        let mut command = Command::new(program);
+        command.args(args);
+        crate::utils::appimage_env::restore_host_std(&mut command);
+        let output = command.output().ok()?;
         output.status.success().then(|| serde_json::from_slice(&output.stdout).ok()).flatten()
     }
 
