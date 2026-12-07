@@ -11,6 +11,7 @@ import { HomeScreen } from "./screens/HomeScreen";
 import { FriendsScreen } from "./screens/FriendsScreen";
 import { MeScreen } from "./screens/MeScreen";
 import { McRealScreen } from "./screens/mcreal/McRealScreen";
+import { useBackHandler, useSystemBackButton } from "./useBackHandler";
 
 function useUnreadChatCount(): number {
   const me = useFriendsStore((s) => s.currentUser?.uuid);
@@ -24,6 +25,7 @@ const backdropTab = (tab: MobileTab) => (tab === "home" ? "play" : tab);
 export function MobileApp() {
   const activeAccountId = useMinecraftAuthStore((s) => s.activeAccount?.id);
   const [tab, setTab] = useState<MobileTab>("home");
+  useSystemBackButton();
   const { style, shouldShowEffects } = useLauncherSurface(backdropTab(tab));
 
   return (
@@ -43,6 +45,7 @@ function SignedInApp({ tab, setTab }: { tab: MobileTab; setTab: (tab: MobileTab)
   const unreadChats = useUnreadChatCount();
   const { refreshAll, refreshing } = useFriendsRefresh();
   const hideTabBar = tab === "friends" && friendsViewOpen;
+  useBackHandler(tab !== "home", () => setTab("home"));
 
   return (
     <>

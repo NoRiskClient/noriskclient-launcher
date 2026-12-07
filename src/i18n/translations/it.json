@@ -3637,5 +3637,7 @@
   "voice.card.lasted_minutes_other": " durata {{count}} minuti",
   "voice.card.lasted_hours_one": " durata un'ora",
   "voice.card.lasted_hours_other": " durata {{count}} ore",
-  "voice.card.preview": "Chiamata"
+  "voice.card.preview": "Chiamata",
+  "advent_calendar.title": "Baita invernale",
+  "advent_calendar.subtitle": "Un regalo ogni giorno"
 }

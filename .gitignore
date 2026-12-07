@@ -37,3 +37,4 @@ vite.config.ts.timestamp-*
 examples
 /src-tauri/gen/*
 !/src-tauri/gen/apple
+!/src-tauri/gen/android

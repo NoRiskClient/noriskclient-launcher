@@ -818,3 +818,21 @@ html.no-backdrop-blur .glass-scrim {
   border-left-color: rgba(255, 255, 255, 0.12) !important;
   margin-left: -1px;
 }
+
+.hover-scrollbar {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.hover-scrollbar:hover,
+.hover-scrollbar:focus-within { scrollbar-color: rgba(var(--accent-rgb, 79, 142, 255), 0.4) transparent; }
+.hover-scrollbar::-webkit-scrollbar { width: 8px; }
+.hover-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.hover-scrollbar::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.hover-scrollbar:hover::-webkit-scrollbar-thumb { background-color: rgba(var(--accent-rgb, 79, 142, 255), 0.35); }
+.hover-scrollbar::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--accent-rgb, 79, 142, 255), 0.55); }

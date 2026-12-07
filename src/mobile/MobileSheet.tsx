@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useThemeStore } from "../store/useThemeStore";
 import { shouldDismiss } from "../lib/pull-to-dismiss";
 import { glassSurface } from "./glass";
+import { useBackHandler } from "./useBackHandler";
 
 interface MobileSheetProps {
   title: string;
@@ -31,9 +32,11 @@ export function MobileSheet({ title, onClose, children, tall = false }: MobileSh
   }, []);
 
   const close = () => {
+    if (!shown) return;
     setShown(false);
     window.setTimeout(onClose, SLIDE_MS);
   };
+  useBackHandler(true, close);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);

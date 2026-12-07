@@ -21,7 +21,7 @@ import {
 } from "../services/ads-service";
 import { onFeatureFlagsUpdated } from "../services/feature-flags-service";
 import { log } from "../utils/logging-utils";
-import { isIos } from "../lib/platform";
+import { isMobile } from "../lib/platform";
 import { readStored, writeStored } from "../utils/local-storage";
 import { dropEnded, nextResume, pauseSlots, readPauses, resumeAll, resumeSlot, type AdPauses } from "../lib/ads-pause";
 import {
@@ -115,7 +115,7 @@ interface LauncherAdsState {
 }
 
 export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
-  active: !isIos && Object.keys(lastSlots).length > 0,
+  active: !isMobile && Object.keys(lastSlots).length > 0,
   synced: false,
   pauses: readStoredPauses(),
   noriskPlus: false,
@@ -184,7 +184,7 @@ export const useLauncherAdsStore = create<LauncherAdsState>((set, get) => ({
   slots: lastSlots,
   consent: "closed",
   refresh: async () => {
-    if (isIos) return;
+    if (isMobile) return;
     try {
       const slots = await refreshAds(readPlusSeesAds());
       const active = Object.keys(slots).length > 0;

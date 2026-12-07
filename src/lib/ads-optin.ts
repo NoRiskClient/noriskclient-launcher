@@ -64,3 +64,7 @@ export function storedConsentFollowUp(answer: "accept" | "reject", personalized:
   if (personalized === null) return "wait";
   return (answer === "accept") === personalized ? "done" : "apply";
 }
+
+export function adsChoiceAnalyticsValue(record: AdsChoiceRecord | null): AdsChoice | "undecided" {
+  return record?.choice ?? "undecided";
+}

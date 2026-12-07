@@ -3637,5 +3637,7 @@
   "voice.card.lasted_minutes_other": " que durou {{count}} minutos",
   "voice.card.lasted_hours_one": " que durou uma hora",
   "voice.card.lasted_hours_other": " que durou {{count}} horas",
-  "voice.card.preview": "Chamada"
+  "voice.card.preview": "Chamada",
+  "advent_calendar.title": "Cabana de inverno",
+  "advent_calendar.subtitle": "Um presente todo dia"
 }

@@ -7,6 +7,7 @@ import { openExternalUrl } from "../../services/tauri-service";
 import { cn } from "../../lib/utils";
 import { NewsCard } from "../ui/NewsCard";
 import { useThemeStore } from "../../store/useThemeStore";
+import { AdventCalendarLink } from "./AdventCalendarLink";
 import { NEWS_PAGE_SIZE, useNewsStore } from "../../store/useNewsStore";
 import { newsLocale } from "../../types/launcherNews";
 
@@ -121,6 +122,7 @@ export function NewsSection({ className }: { className?: string }) {
 
   return (
     <div className={cn("h-full flex flex-col", className)}>
+      <AdventCalendarLink />
       <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar relative">
         {renderContent()}
 

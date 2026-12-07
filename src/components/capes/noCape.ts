@@ -1,6 +1,9 @@
 import type { CosmeticCape } from "../../types/noriskCapes";
+import type { CapeSelection } from "./CapeList";
 
 export const NO_CAPE_ID = "no-cape";
+
+export const NO_CAPE_SELECTION: CapeSelection = { capeId: NO_CAPE_ID, capeUrl: null, uses: null };
 
 export function createNoCapePlaceholder(): CosmeticCape {
   return {

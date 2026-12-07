@@ -3637,5 +3637,7 @@
   "voice.card.lasted_minutes_other": " जो {{count}} मिनट चली",
   "voice.card.lasted_hours_one": " जो एक घंटा चली",
   "voice.card.lasted_hours_other": " जो {{count}} घंटे चली",
-  "voice.card.preview": "कॉल"
+  "voice.card.preview": "कॉल",
+  "advent_calendar.title": "विंटर केबिन",
+  "advent_calendar.subtitle": "हर दिन एक तोहफ़ा"
 }

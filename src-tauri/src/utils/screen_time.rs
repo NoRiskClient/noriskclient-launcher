@@ -148,15 +148,21 @@ pub fn spawn(app: AppHandle) {
 }
 
 pub fn report_before_exit() {
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        return;
-    };
-    let sent = std::thread::spawn(move || {
-        runtime.block_on(async {
-            let _ = tokio::time::timeout(EXIT_PATIENCE, report()).await;
-        })
-    });
-    let _ = sent.join();
+    let (done, finished) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("nrc-screen-time-exit".into())
+        .spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+                return;
+            };
+            runtime.block_on(async {
+                let _ = tokio::time::timeout(EXIT_PATIENCE, report()).await;
+                let _ = done.send(());
+            });
+        });
+    if spawned.is_ok() && finished.recv_timeout(EXIT_PATIENCE * 2).is_err() {
+        log::warn!("[Analytics] Screen time report did not finish before exit");
+    }
 }
 
 async fn report() {

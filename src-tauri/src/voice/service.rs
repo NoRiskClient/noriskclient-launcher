@@ -69,7 +69,8 @@ pub fn signed_out(app: &AppHandle) {
 
 pub fn shut_down() {
     let Some(service) = VOICE.get().filter(|_| State::initialized()) else { return };
-    tauri::async_runtime::block_on(async {
+    let (done, finished) = std::sync::mpsc::channel();
+    tauri::async_runtime::spawn(async move {
         let hang_up = async {
             let state = State::get().await?;
             let mut inner = service.inner.lock().await;
@@ -77,10 +78,11 @@ pub fn shut_down() {
             service.apply(None, &state, &mut inner, effects).await;
             Ok::<(), AppError>(())
         };
-        if !matches!(tokio::time::timeout(EXIT_TIMEOUT, hang_up).await, Ok(Ok(()))) {
-            log::warn!("[Voice] Could not hang up before exit");
-        }
+        let _ = done.send(matches!(tokio::time::timeout(EXIT_TIMEOUT, hang_up).await, Ok(Ok(()))));
     });
+    if !finished.recv_timeout(EXIT_TIMEOUT * 2).unwrap_or(false) {
+        log::warn!("[Voice] Could not hang up before exit");
+    }
     service.audio.stop();
 }
 

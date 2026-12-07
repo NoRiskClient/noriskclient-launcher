@@ -39,6 +39,7 @@ pub fn close_requested<R: Runtime>(window: &Window<R>, api: &CloseRequestApi) {
         return;
     }
     api.prevent_close();
+    log::info!("[Exit] Main window close requested");
     if !crate::state::config_state::closes_to_tray() {
         quit(window.app_handle());
     } else if let Err(e) = window.hide() {
