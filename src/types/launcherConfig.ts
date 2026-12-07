@@ -148,6 +148,28 @@ export interface CaptureStatus {
   supports_game_only_audio: boolean;
 }
 
+export type SandboxMode = "never" | "always" | "unknown_mods";
+
+export const SANDBOX_MODES: SandboxMode[] = ["never", "unknown_mods", "always"];
+
+export interface SandboxSettings {
+  mode: SandboxMode;
+  allow_network: boolean;
+  allow_downloads: boolean;
+  allow_documents: boolean;
+  extra_paths: string[];
+}
+
+export type SandboxOverrides = { [K in keyof SandboxSettings]?: SandboxSettings[K] | null };
+
+export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = {
+  mode: "never",
+  allow_network: true,
+  allow_downloads: true,
+  allow_documents: false,
+  extra_paths: [],
+};
+
 export interface LauncherConfig {
   version: number; // u32
   is_experimental: boolean;
@@ -161,6 +183,7 @@ export interface LauncherConfig {
   hooks: Hooks;
   hide_on_process_start: boolean;
   close_to_tray: boolean;
+  sandbox: SandboxSettings;
   global_memory_settings: MemorySettings;
   use_global_jvm_args: boolean;
   global_jvm_args: string;

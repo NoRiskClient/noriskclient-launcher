@@ -7,6 +7,10 @@ import type { LauncherConfig, MemorySettings } from "../types/launcherConfig";
  * Fetches the current launcher configuration from the backend.
  * @returns A promise that resolves with the LauncherConfig.
  */
+export async function getSandboxUnavailableReason(): Promise<string | null> {
+  return invoke<string | null>("get_sandbox_unavailable_reason");
+}
+
 export async function getLauncherConfig(): Promise<LauncherConfig> {
   try {
     const config = await invoke<LauncherConfig>("get_launcher_config");

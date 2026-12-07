@@ -11,6 +11,7 @@ import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { useStreamerMode } from "../../../store/streamer-mode-store";
 import { redactUserPath } from "../../../lib/streamer-mode";
+import { PATH_FIELD_CLASS } from "../../ui/settings/path-field";
 
 export function AdvancedTab() {
   const { t } = useTranslation();
@@ -67,7 +68,7 @@ export function AdvancedTab() {
             type="text"
             value={redactUserPath(tempConfig?.custom_game_directory || "", streamerMode)}
             placeholder={t("settings.game_data_dir.placeholder")}
-            className="flex-1 p-3 rounded-md bg-black/40 border border-[#ffffff20] text-white placeholder-white/40 font-minecraft focus:outline-none focus:ring-2 focus:ring-white/30"
+            className={PATH_FIELD_CLASS}
             disabled={saving}
             readOnly
           />

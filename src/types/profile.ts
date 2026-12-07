@@ -1,5 +1,6 @@
 import { ContentType } from "./content";
 import { ModPlatform } from "./unified";
+import type { SandboxOverrides } from "./launcherConfig";
 
 export type ModLoader = "vanilla" | "forge" | "fabric" | "quilt" | "neoforge";
 export type ProfileState =
@@ -98,6 +99,7 @@ export interface ProfileSettings {
   use_custom_jvm_args: boolean;
   jvm_args: string;
   quick_play_path: string | null;   // Option<String> -> string | null (Quick Play path)
+  sandbox?: SandboxOverrides;
 }
 
 export interface SymlinkInfo {
@@ -277,6 +279,7 @@ export interface ProfileSettingsPatch {
   use_custom_jvm_args?: boolean;
   jvm_args?: string;
   quick_play_path?: string | null;
+  sandbox?: SandboxOverrides;
 }
 
 export interface ProfilePatch {
