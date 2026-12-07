@@ -2,6 +2,8 @@
 mod appimage_env;
 mod background_media;
 mod background_updater;
+#[cfg(target_os = "linux")]
+mod capture_runtime;
 mod clip_library;
 mod content_copy;
 mod deep_link_utils;

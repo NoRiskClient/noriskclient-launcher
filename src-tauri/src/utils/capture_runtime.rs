@@ -317,6 +317,10 @@ pub fn gl_hook_env() -> Vec<(&'static str, std::ffi::OsString)> {
         log::warn!("The Linux clip hook is missing next to the capture engine; the game will not be recorded");
         return Vec::new();
     };
+    if !preloadable(&hook) {
+        log::warn!("The clip hook path {} contains a space or a colon, which LD_PRELOAD cannot hold; the game will not be recorded", hook.display());
+        return Vec::new();
+    }
     let mut preload = hook.into_os_string();
     if let Some(existing) = std::env::var_os("LD_PRELOAD").filter(|value| !value.is_empty()) {
         preload.push(":");
@@ -328,6 +332,11 @@ pub fn gl_hook_env() -> Vec<(&'static str, std::ffi::OsString)> {
         ("NRC_CAPTURE_SHM", norisk_ipc::frame_shm_template().into()),
         ("NRC_GLHOOK_LOG", log.into_os_string()),
     ]
+}
+
+#[cfg(target_os = "linux")]
+pub fn preloadable(path: &std::path::Path) -> bool {
+    !path.as_os_str().as_encoded_bytes().iter().any(|byte| byte.is_ascii_whitespace() || *byte == b':')
 }
 
 fn engine_next_to_launcher() -> Option<PathBuf> {
