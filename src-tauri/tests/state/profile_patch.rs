@@ -112,6 +112,19 @@ fn a_pinned_loader_version_is_remembered_for_the_current_loader() {
 }
 
 #[test]
+fn a_profile_can_override_sandbox_settings_and_go_back_to_the_global_ones() {
+    let sandboxed = patched(json!({ "settings": { "sandbox": { "mode": "always", "allow_network": false } } }));
+    assert_eq!(as_json(&sandboxed)["settings"]["sandbox"]["mode"], json!("always"));
+    assert_eq!(as_json(&sandboxed)["settings"]["sandbox"]["allow_network"], json!(false));
+
+    let mut back = sandboxed.clone();
+    serde_json::from_value::<ProfilePatch>(json!({ "settings": { "sandbox": {} } }))
+        .unwrap()
+        .apply(&mut back);
+    assert_eq!(as_json(&back)["settings"]["sandbox"]["mode"], Value::Null);
+}
+
+#[test]
 fn unknown_fields_are_refused() {
     assert!(serde_json::from_value::<ProfilePatch>(json!({ "nmae": "typo" })).is_err());
     assert!(

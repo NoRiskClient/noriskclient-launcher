@@ -1,5 +1,6 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::launch::sandbox_runtime::GameCommand;
 use crate::minecraft::downloads::mod_resolver::{
     ModOutcome, ModResolutionReport, ModResolutionStatus,
 };
@@ -14,7 +15,6 @@ use log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::ExitStatus;
 use std::sync::Arc;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
 use tokio::fs::{self as async_fs};
@@ -422,7 +422,7 @@ impl ProcessManager {
     pub async fn start_process(
         &self,
         profile_id: Uuid,
-        mut command: std::process::Command,
+        mut command: GameCommand,
         account_uuid: Option<String>,
         account_name: Option<String>,
         minecraft_version: Option<String>,
@@ -438,15 +438,8 @@ impl ProcessManager {
     ) -> Result<Uuid> {
         log::info!("Attempting to start process for profile {}", profile_id);
 
-        #[cfg(unix)]
-        {
-            // Potentially unnecessary if handled by dropping Child, but kept for safety
-            // use std::os::unix::process::CommandExt;
-            // log::debug!("Applying setsid for Unix detachment.");
-            // command.setsid(); // Consider if really needed
-        }
         #[cfg(windows)]
-        {
+        if let GameCommand::Native(command) = &mut command {
             use std::os::windows::process::CommandExt;
             const DETACHED_PROCESS: u32 = 0x00000008;
             const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
@@ -484,8 +477,10 @@ impl ProcessManager {
                     .await
                     {
                         Ok(writer) => {
-                            command.stdout(std::process::Stdio::piped());
-                            command.stderr(std::process::Stdio::piped());
+                            if let GameCommand::Native(command) = &mut command {
+                                command.stdout(std::process::Stdio::piped());
+                                command.stderr(std::process::Stdio::piped());
+                            }
                             log_session_id = Some(session_id);
                             log_writer_handle = Some(Arc::new(Mutex::new(writer)));
                             log::info!(
@@ -505,28 +500,22 @@ impl ProcessManager {
             }
         }
 
-        let mut tokio_command = tokio::process::Command::from(command);
-        let mut child = tokio_command.spawn().map_err(|e| {
-            log::error!(
-                "Failed to spawn process using tokio::process::Command: {}",
-                e
-            );
-            AppError::ProcessSpawnFailed(e.to_string())
+        let mut child = command.spawn().await.inspect_err(|e| {
+            log::error!("Failed to spawn the game process: {}", e);
         })?;
 
-        if let Some(writer) = log_writer_handle.as_ref() {
-            if let Some(stdout) = child.stdout.take() {
-                let writer = writer.clone();
-                tokio::spawn(async move {
-                    crate::utils::bounded_log_writer::forward_pipe(stdout, writer, "stdout").await;
-                });
-            }
-            if let Some(stderr) = child.stderr.take() {
-                let writer = writer.clone();
-                tokio::spawn(async move {
-                    crate::utils::bounded_log_writer::forward_pipe(stderr, writer, "stderr").await;
-                });
-            }
+        let (stdout, stderr) = child.take_output();
+        for (pipe, tag) in [(stdout, "stdout"), (stderr, "stderr")] {
+            let Some(mut pipe) = pipe else { continue };
+            let writer = log_writer_handle.clone();
+            tokio::spawn(async move {
+                match writer {
+                    Some(writer) => crate::utils::bounded_log_writer::forward_pipe(pipe, writer, tag).await,
+                    None => {
+                        tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await.ok();
+                    }
+                }
+            });
         }
 
         let pid = child.id().ok_or_else(|| {
@@ -649,15 +638,15 @@ impl ProcessManager {
 
             let exit_status_res = child.wait().await;
 
-            let exit_status: Option<ExitStatus> = match exit_status_res {
-                Ok(status) => {
+            let exit_code: Option<i32> = match exit_status_res {
+                Ok(code) => {
                     log::info!(
-                        "Process {} (PID: {}) exited with status: {:?}",
+                        "Process {} (PID: {}) exited with code: {:?}",
                         process_id,
                         pid,
-                        status
+                        code
                     );
-                    Some(status)
+                    code
                 }
                 Err(e) => {
                     log::error!(
@@ -670,7 +659,6 @@ impl ProcessManager {
                 }
             };
 
-            let exit_code: Option<i32> = exit_status.and_then(|s| s.code());
             let mut success: bool = exit_code == Some(0);
 
             let was_intentionally_stopped = {

@@ -9,6 +9,9 @@ pub mod neo_forge_arguments;
 pub mod neo_forge_patcher;
 pub mod pack_jvm;
 pub mod rules;
+pub mod sandbox;
+#[cfg(desktop)]
+pub mod sandbox_runtime;
 pub mod version;
 pub use classpath::*;
 pub use forge_patcher::*;

@@ -157,7 +157,7 @@ use commands::file_command::{get_icons_for_archives, list_launcher_logs, open_fi
 use commands::file_command::{delete_file, list_all_mc_logs, list_crash_reports, list_process_logs};
 
 // Import config commands
-use commands::config_commands::{get_app_version, get_launcher_config, is_streaming_detected, set_launcher_config};
+use commands::config_commands::{get_app_version, get_launcher_config, get_sandbox_unavailable_reason, is_streaming_detected, set_launcher_config};
 use commands::legal_commands::{acknowledge_legal_documents, acknowledge_legal_notice, get_legal_status};
 #[cfg(desktop)]
 use tauri::{
@@ -227,6 +227,11 @@ use commands::friends_command::{
 use commands::friends_command::{open_chat_window, open_friends_window};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[cfg(desktop)]
+pub fn handle_sandbox_helper() -> bool {
+    minecraft::launch::sandbox_runtime::handle_helper_invocation()
+}
+
 pub fn run() {
     #[cfg(target_os = "android")]
     android::ensure_home_dir();
@@ -768,6 +773,7 @@ pub fn run() {
             #[cfg(desktop)]
             export_profile,
             get_launcher_config,
+            get_sandbox_unavailable_reason,
             is_streaming_detected,
             get_legal_status,
             acknowledge_legal_documents,

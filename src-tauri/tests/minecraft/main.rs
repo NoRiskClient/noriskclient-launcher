@@ -11,6 +11,7 @@ mod minecraft_auth;
 mod mod_resolver;
 mod norisk_natives_download;
 mod pack_jvm_rules;
+mod sandbox_launch;
 mod player_skin;
 mod share_details;
 mod temp_profile;

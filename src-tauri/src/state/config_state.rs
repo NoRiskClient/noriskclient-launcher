@@ -358,6 +358,8 @@ pub struct LauncherConfig {
     pub hide_on_process_start: bool,
     #[serde(default)]
     pub close_to_tray: bool,
+    #[serde(default)]
+    pub sandbox: crate::minecraft::launch::sandbox::SandboxSettings,
     #[cfg(desktop)]
     #[serde(default = "default_global_memory_settings")]
     pub global_memory_settings: MemorySettings,
@@ -598,6 +600,7 @@ impl Default for LauncherConfig {
             hooks: Hooks::default(),
             hide_on_process_start: default_hide_on_process_start(),
             close_to_tray: false,
+            sandbox: Default::default(),
             #[cfg(desktop)]
             global_memory_settings: default_global_memory_settings(),
             global_custom_jvm_args: None,
@@ -988,6 +991,7 @@ impl ConfigManager {
                     hooks: new_config.hooks,
                     hide_on_process_start: new_config.hide_on_process_start,
                     close_to_tray: new_config.close_to_tray,
+                    sandbox: new_config.sandbox.clone(),
                     #[cfg(desktop)]
                     global_memory_settings: new_config.global_memory_settings,
                     global_custom_jvm_args: None,

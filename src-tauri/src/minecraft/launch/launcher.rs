@@ -1,8 +1,10 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::minecraft::downloads::norisk_natives_download::NoriskNativesDownloadService as Natives;
 use crate::minecraft::downloads::mod_resolver::ModResolutionReport;
 use crate::minecraft::dto::piston_meta::PistonMeta;
+use crate::minecraft::launch::sandbox::{is_known_source, should_sandbox, SandboxMode};
+use crate::minecraft::launch::sandbox_runtime::{self, GameCommand, SandboxInput};
 use crate::minecraft::minecraft_auth::Credentials;
 use crate::minecraft::ClasspathBuilder;
 use crate::minecraft::GameArguments;
@@ -151,6 +153,24 @@ fn resolve_profile_banner_path(
             }
         }
     }
+}
+
+async fn has_unknown_mods(state: &State, profile: &Profile, instance_path: &Path) -> bool {
+    if profile.mods.iter().any(|m| m.enabled && !is_known_source(&m.source)) {
+        return true;
+    }
+    #[allow(deprecated)]
+    match state.profile_manager.list_custom_mods(profile).await {
+        Ok(custom_mods) if custom_mods.iter().any(|m| m.is_enabled) => return true,
+        Ok(_) => {}
+        Err(e) => {
+            warn!("[Sandbox] Could not list custom mods, treating them as unknown: {}", e);
+            return true;
+        }
+    }
+    !crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(instance_path)
+        .await
+        .is_empty()
 }
 
 pub struct MinecraftLauncher {
@@ -562,6 +582,38 @@ impl MinecraftLauncher {
         let loggable_command_view = Self::create_loggable_command_string(&command);
         info!("Executing command: {}", loggable_command_view);
 
+        let sandbox = match &profile {
+            Some(p) => {
+                let settings = p.settings.sandbox.apply(&state.config_manager.get_config().await.sandbox);
+                let unknown = settings.mode == SandboxMode::UnknownMods
+                    && has_unknown_mods(&state, p, &self.game_directory).await;
+                should_sandbox(settings.mode, unknown).then_some(settings)
+            }
+            None => None,
+        };
+        let game_command = if let Some(sandbox) = sandbox {
+            if command.get_program() != self.java_path.as_os_str() {
+                return Err(AppError::Other(
+                    "A wrapper command cannot be used while the profile runs in the sandbox".to_string(),
+                ));
+            }
+            info!("[Sandbox] Starting the game in the sandbox");
+            GameCommand::Sandboxed(
+                sandbox_runtime::prepare(SandboxInput {
+                    command: &command,
+                    main_class: &params.main_class,
+                    java_path: &self.java_path,
+                    instance_path: &self.game_directory,
+                    natives_path: natives_path.clone(),
+                    account: self.credentials.as_ref().map(|c| (c.id, c.access_token.clone())),
+                    settings: &sandbox,
+                })
+                .await?,
+            )
+        } else {
+            GameCommand::Native(command)
+        };
+
         // Extract account information from credentials
         let (account_uuid, account_name) = if let Some(creds) = &self.credentials {
             (Some(creds.id.to_string()), Some(creds.username.clone()))
@@ -627,7 +679,7 @@ impl MinecraftLauncher {
         process_manager
             .start_process(
                 params.profile_id,
-                command,
+                game_command,
                 account_uuid,
                 account_name,
                 Some(piston_meta.id.clone()),

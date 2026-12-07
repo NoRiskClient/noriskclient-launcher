@@ -5,5 +5,9 @@
 )]
 
 fn main() {
+    #[cfg(desktop)]
+    if noriskclient_launcher_v3_lib::handle_sandbox_helper() {
+        return;
+    }
     noriskclient_launcher_v3_lib::run()
 }

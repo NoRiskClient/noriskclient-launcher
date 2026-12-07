@@ -60,3 +60,11 @@ pub fn is_streaming_detected() -> Option<bool> {
 pub fn get_app_version(app_handle: AppHandle) -> Result<String> {
     Ok(app_handle.package_info().version.to_string())
 }
+
+#[tauri::command]
+pub async fn get_sandbox_unavailable_reason() -> Option<String> {
+    #[cfg(desktop)]
+    return crate::minecraft::launch::sandbox_runtime::unavailable_reason().await;
+    #[cfg(not(desktop))]
+    return Some("Sandboxing is only available on desktop".to_string());
+}

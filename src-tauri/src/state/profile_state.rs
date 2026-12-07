@@ -413,6 +413,8 @@ pub struct ProfileSettings {
     pub jvm_args: String,
     #[serde(default)]
     pub quick_play_path: Option<String>, // Quick Play Pfad für direkten Welt-/Server-Start
+    #[serde(default)]
+    pub sandbox: crate::minecraft::launch::sandbox::SandboxOverrides,
 }
 
 impl ProfileSettings {
@@ -454,6 +456,8 @@ struct StoredProfileSettings {
     custom_jvm_args: Option<String>,
     #[serde(default)]
     quick_play_path: Option<String>,
+    #[serde(default)]
+    sandbox: crate::minecraft::launch::sandbox::SandboxOverrides,
 }
 impl From<StoredProfileSettings> for ProfileSettings {
     #[allow(deprecated)]
@@ -474,6 +478,7 @@ impl From<StoredProfileSettings> for ProfileSettings {
             use_custom_jvm_args,
             jvm_args,
             quick_play_path: stored.quick_play_path,
+            sandbox: stored.sandbox,
         }
     }
 }
@@ -3591,6 +3596,7 @@ impl Default for ProfileSettings {
             use_custom_jvm_args: false,
             jvm_args: String::new(),
             quick_play_path: None,
+            sandbox: Default::default(),
         }
     }
 }
