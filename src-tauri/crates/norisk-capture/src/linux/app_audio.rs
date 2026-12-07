@@ -112,10 +112,10 @@ pub struct Tap {
 
 pub struct AppAudio {
     apps: Apps,
-    mainloop: Mainloop,
-    context: Context,
     pub taps: HashMap<u32, Tap>,
     snapshot: Option<Rc<RefCell<Snapshot>>>,
+    context: Context,
+    mainloop: Mainloop,
     next_refresh: Instant,
     next_tick: Instant,
     origin: Instant,
