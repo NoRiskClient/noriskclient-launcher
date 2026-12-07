@@ -5,6 +5,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
 import { isLinux } from "../../utils/platform";
+import { logError } from "../../utils/logging-utils";
 
 interface HotkeySetup {
   backend: "portal" | "x11" | "xwayland" | "unavailable" | null;
@@ -32,7 +33,7 @@ export function LinuxHotkeyHint({ hotkeys }: LinuxHotkeyHintProps) {
         .then((found) => {
           if (!cancelled) setSetup(found);
         })
-        .catch(() => {});
+        .catch((error) => logError(`[LinuxHotkeyHint] Could not read the hotkey setup: ${error}`));
     load();
     const again = window.setTimeout(load, 2000);
     return () => {
@@ -102,7 +103,7 @@ export function LinuxHotkeyHint({ hotkeys }: LinuxHotkeyHintProps) {
           onClick={() =>
             writeText(text)
               .then(() => toast.success(t("settings.clips.hotkeys.linux.copied")))
-              .catch(() => {})
+              .catch((error) => logError(`[LinuxHotkeyHint] Could not copy the bind lines: ${error}`))
           }
           className="shrink-0 rounded-md border border-white/15 bg-black/30 p-1.5 text-white/70 hover:border-white/30 hover:text-white"
           title={t("settings.clips.hotkeys.linux.copy")}

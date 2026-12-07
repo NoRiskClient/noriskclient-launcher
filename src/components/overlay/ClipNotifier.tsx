@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 
 import { isLinux } from "../../utils/platform";
+import { logError } from "../../utils/logging-utils";
 import { useThemeStore } from "../../store/useThemeStore";
 import { failedText, playChime, savedText, type ClipFailure, type SavedClip } from "./clip-toast";
 
@@ -24,9 +25,13 @@ export function ClipNotifier() {
       const mode = await presentation();
       if (mode === "native") {
         const accent = useThemeStore.getState().accentColor.value;
-        invoke("capture_native_toast", { summary, body, failed, accent }).catch(() => {});
+        invoke("capture_native_toast", { summary, body, failed, accent }).catch((error) =>
+          logError(`[ClipNotifier] Could not show the clip toast: ${error}`),
+        );
       } else if (mode === "notification") {
-        invoke("capture_notify", { summary, body }).catch(() => {});
+        invoke("capture_notify", { summary, body }).catch((error) =>
+          logError(`[ClipNotifier] Could not send the clip notification: ${error}`),
+        );
       } else {
         return;
       }

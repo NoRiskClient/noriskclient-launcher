@@ -8,6 +8,7 @@ import { GlobalToaster } from "./components/ui/GlobalToaster";
 import { GlobalModalPortal } from "./components/ui/GlobalModalPortal";
 import i18n, { i18nReady } from "./i18n/i18n";
 import { initializeMediaSrc } from "./utils/media-src";
+import { logError } from "./utils/logging-utils";
 import { disableBackdropBlurOnLinux } from "./utils/platform";
 import { revealAfterFirstPaint } from "./utils/reveal-window";
 import "./styles/globals.css";
@@ -16,7 +17,7 @@ disableBackdropBlurOnLinux();
 
 Promise.all([
   i18nReady,
-  initializeMediaSrc().catch((error) => console.error("Could not prepare clip playback", error)),
+  initializeMediaSrc().catch((error) => logError(`Could not prepare clip playback: ${error}`)),
 ]).then(() => {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
