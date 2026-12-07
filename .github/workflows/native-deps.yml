@@ -1,0 +1,88 @@
+name: Native deps
+
+on:
+  workflow_dispatch:
+    inputs:
+      btbn_release:
+        description: "BtbN/FFmpeg-Builds release tag, e.g. autobuild-2026-11-30-12-55"
+        required: true
+      ffmpeg_version:
+        description: "FFmpeg version in the BtbN asset name"
+        required: true
+        default: "n8.1.4"
+      release:
+        description: "Our release that hosts the archive"
+        required: true
+        default: "native-deps-v1"
+      archive:
+        description: "Name of the archive in that release"
+        required: true
+        default: "norisk-native-deps-linux64-v1.tar.xz"
+
+permissions:
+  contents: write
+
+jobs:
+  linux64:
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BTBN_RELEASE: ${{ inputs.btbn_release }}
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version }}
+      RELEASE: ${{ inputs.release }}
+      ARCHIVE: ${{ inputs.archive }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the BtbN build and verify its checksum
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/btbn" && cd "$RUNNER_TEMP/btbn"
+          gh release download "$BTBN_RELEASE" --repo BtbN/FFmpeg-Builds \
+            --pattern "ffmpeg-${FFMPEG_VERSION}-*-linux64-gpl-shared-*.tar.xz" \
+            --pattern "checksums.sha256"
+          count=$(ls ffmpeg-*.tar.xz | wc -l)
+          [ "$count" -eq 1 ] || { echo "expected exactly one matching build, found $count"; ls; exit 1; }
+          build=$(ls ffmpeg-*.tar.xz)
+          awk -v b="$build" '$2 == b || $2 == "*" b { print $1 "  " b }' checksums.sha256 > expected.sha256
+          [ -s expected.sha256 ] || { echo "$build is not listed in checksums.sha256"; exit 1; }
+          sha256sum -c expected.sha256
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+
+      - name: Repack into the layout setup-native-deps expects
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/btbn"
+          tar -xf "$BUILD"
+          src="${BUILD%.tar.xz}"
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out/ffmpeg"
+          cp -a "$src/lib" "$src/include" "$src/LICENSE.txt" "$out/ffmpeg/"
+          for lib in libavcodec.so.62 libavformat.so.62 libavutil.so.60 libswresample.so.6 libswscale.so.9; do
+            [ -e "$out/ffmpeg/lib/$lib" ] || { echo "missing ffmpeg/lib/$lib, the ABI does not match"; exit 1; }
+          done
+          for f in lib/pkgconfig/libavcodec.pc include/libavcodec/avcodec.h LICENSE.txt; do
+            [ -e "$out/ffmpeg/$f" ] || { echo "missing ffmpeg/$f"; exit 1; }
+          done
+          cd "$out"
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf - ffmpeg | xz -9 -T1 > "$RUNNER_TEMP/$ARCHIVE"
+          sha256sum "$RUNNER_TEMP/$ARCHIVE" | tee "$RUNNER_TEMP/$ARCHIVE.sha256"
+
+      - name: Upload to our release without replacing an existing asset
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE" --json assets --jq '.assets[].name' | grep -qx "$ARCHIVE"; then
+            echo "$ARCHIVE already exists in $RELEASE. Pinned hashes depend on it, so it is not replaced."
+            echo "Delete it by hand first if you really want a new upload."
+            exit 1
+          fi
+          gh release upload "$RELEASE" "$RUNNER_TEMP/$ARCHIVE"
+          hash=$(cut -d' ' -f1 "$RUNNER_TEMP/$ARCHIVE.sha256")
+          {
+            echo "### $ARCHIVE"
+            echo ""
+            echo "- Source: BtbN/FFmpeg-Builds \`$BTBN_RELEASE\` / \`$BUILD\`"
+            echo "- SHA256: \`$hash\`"
+            echo ""
+            echo "Put this hash into \`LINUX_ARCHIVE.sha256\` in \`scripts/setup-native-deps.mjs\`."
+          } >> "$GITHUB_STEP_SUMMARY"
