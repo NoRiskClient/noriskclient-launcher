@@ -9,7 +9,7 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 const ENGINE_NAMES: [&str; 2] = [
     "norisk-capture.exe",
     "norisk-capture-x86_64-pc-windows-msvc.exe",
@@ -23,6 +23,10 @@ const ENGINE_NAMES: [&str; 2] = [
         "norisk-capture-x86_64-apple-darwin"
     },
 ];
+#[cfg(target_os = "linux")]
+const ENGINE_NAMES: [&str; 2] = ["norisk-capture", "norisk-capture-x86_64-unknown-linux-gnu"];
+#[cfg(target_os = "linux")]
+const GL_HOOK_NAME: &str = "libnorisk_glhook.so";
 const COMPLETE_MARKER: &str = ".complete";
 const SHA256_LEN: usize = 64;
 const DIR_NAME_LEN: usize = 16;
@@ -64,7 +68,9 @@ static PINNED: Lazy<Option<(&'static str, &'static str)>> = Lazy::new(|| {
         log::error!("Ignoring a capture runtime pin: the hash is not a SHA256 digest");
         return None;
     }
-    if !url.starts_with("https://") {
+    let local_test = cfg!(debug_assertions)
+        && (url.starts_with("http://localhost:") || url.starts_with("http://127.0.0.1:"));
+    if !url.starts_with("https://") && !local_test {
         log::error!("Ignoring a capture runtime pin: the URL is not https");
         return None;
     }
@@ -102,8 +108,8 @@ pub fn installed_engine() -> Option<PathBuf> {
 }
 
 pub async fn ensure_engine() -> Result<PathBuf> {
-    if !cfg!(any(windows, target_os = "macos")) {
-        return Err(AppError::Other("Clips are supported on Windows and macOS only".into()));
+    if !cfg!(any(windows, target_os = "macos", target_os = "linux")) {
+        return Err(AppError::Other("Clips are supported on Windows, macOS and Linux only".into()));
     }
     if let Some(engine) = installed_engine() {
         return Ok(engine);
@@ -204,8 +210,9 @@ async fn download_and_unpack(sha: &str, url: &str) -> Result<PathBuf> {
     let _ = tokio::fs::remove_file(&archive).await;
 
     let engine = engine_in(&dir).ok_or_else(|| {
-        AppError::Other("the capture runtime archive holds no norisk-capture.exe".into())
+        AppError::Other("the capture runtime archive holds no capture engine".into())
     })?;
+    make_executable(&engine).await?;
     tokio::fs::write(dir.join(COMPLETE_MARKER), sha).await?;
     remove_stale_runtimes(&dir).await;
 
@@ -227,6 +234,18 @@ async fn download_and_unpack(sha: &str, url: &str) -> Result<PathBuf> {
     );
 
     Ok(engine)
+}
+
+#[cfg(unix)]
+async fn make_executable(engine: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    tokio::fs::set_permissions(engine, std::fs::Permissions::from_mode(0o755)).await?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+async fn make_executable(_engine: &Path) -> Result<()> {
+    Ok(())
 }
 
 fn unpack(archive: &Path, dir: &Path) -> Result<()> {
@@ -287,6 +306,37 @@ fn engine_in(dir: &Path) -> Option<PathBuf> {
         .iter()
         .map(|name| dir.join(name))
         .find(|candidate| candidate.is_file())
+}
+
+#[cfg(target_os = "linux")]
+pub fn gl_hook_env() -> Vec<(&'static str, std::ffi::OsString)> {
+    let Some(hook) = installed_engine()
+        .and_then(|engine| engine.parent().map(|dir| dir.join(GL_HOOK_NAME)))
+        .filter(|hook| hook.is_file())
+    else {
+        log::warn!("The Linux clip hook is missing next to the capture engine; the game will not be recorded");
+        return Vec::new();
+    };
+    if !preloadable(&hook) {
+        log::warn!("The clip hook path {} contains a space or a colon, which LD_PRELOAD cannot hold; the game will not be recorded", hook.display());
+        return Vec::new();
+    }
+    let mut preload = hook.into_os_string();
+    if let Some(existing) = std::env::var_os("LD_PRELOAD").filter(|value| !value.is_empty()) {
+        preload.push(":");
+        preload.push(existing);
+    }
+    let log = LAUNCHER_DIRECTORY.root_dir().join("logs").join("glhook.log");
+    vec![
+        ("LD_PRELOAD", preload),
+        ("NRC_CAPTURE_SHM", norisk_ipc::frame_shm_template().into()),
+        ("NRC_GLHOOK_LOG", log.into_os_string()),
+    ]
+}
+
+#[cfg(target_os = "linux")]
+pub fn preloadable(path: &std::path::Path) -> bool {
+    !path.as_os_str().as_encoded_bytes().iter().any(|byte| byte.is_ascii_whitespace() || *byte == b':')
 }
 
 fn engine_next_to_launcher() -> Option<PathBuf> {

@@ -245,6 +245,7 @@ export interface ScreenInfo {
   width: number;
   height: number;
   primary: boolean;
+  label?: string;
 }
 
 export async function listScreens(): Promise<ScreenInfo[]> {

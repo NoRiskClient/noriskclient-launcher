@@ -1,22 +1,25 @@
 pub mod mix;
 
-#[cfg(windows)]
+mod format;
+
+#[cfg(any(windows, target_os = "linux"))]
 pub mod decoder;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod denoise;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod encoder;
 #[cfg(windows)]
 pub mod wasapi;
 
+pub use format::AudioFormat;
 pub use mix::{MixedBlock, Mixer, Track};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use decoder::AudioDecoder;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use encoder::AudioEncoder;
 #[cfg(windows)]
-pub use wasapi::{AudioDevice, AudioFormat, AudioSource, LoopbackCapture};
+pub use wasapi::{AudioDevice, AudioSource, LoopbackCapture};
 
 pub const MIX_LABEL: &str = "Mix";
 

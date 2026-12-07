@@ -455,7 +455,11 @@ pub async fn open_sync_pack_folder(
     let display = path.to_string_lossy().into_owned();
     let opener = app_handle.opener();
     let result = if reveal {
-        opener.reveal_item_in_dir(&path)
+        let reveal_handle = app_handle.clone();
+        let reveal_path = path.clone();
+        tokio::task::spawn_blocking(move || reveal_handle.opener().reveal_item_in_dir(reveal_path))
+            .await
+            .unwrap_or_else(|e| Err(tauri_plugin_opener::Error::Io(std::io::Error::other(e))))
     } else {
         opener.open_path(&display, None::<&str>)
     };

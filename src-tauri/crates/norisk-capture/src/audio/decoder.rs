@@ -3,7 +3,7 @@ use anyhow::{bail, Context, Result};
 use ffmpeg_next::ffi as ff;
 
 use crate::buffer::Packet;
-use crate::encoder::hw::av_error;
+use crate::av::av_error;
 
 use super::encoder::{OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
 

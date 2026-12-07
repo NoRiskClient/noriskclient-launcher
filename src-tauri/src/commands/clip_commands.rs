@@ -12,7 +12,7 @@ pub fn capture_supported() -> bool {
     #[cfg(target_os = "macos")]
     return norisk_capture::macos::capture_supported();
     #[cfg(not(target_os = "macos"))]
-    cfg!(windows)
+    cfg!(any(windows, target_os = "linux"))
 }
 
 #[derive(Serialize)]
@@ -38,8 +38,43 @@ pub struct CaptureStatus {
 }
 
 #[tauri::command]
+pub async fn clip_hotkey_configure() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        return crate::utils::hotkey_manager::configure();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+pub async fn clip_hotkey_setup(app: tauri::AppHandle) -> Option<serde_json::Value> {
+    #[cfg(target_os = "linux")]
+    {
+        let state = crate::state::State::get().await.ok()?;
+        let clips = state.config_manager.get_config().await.clips;
+        return serde_json::to_value(crate::utils::hotkey_manager::setup(&app.config().identifier, &clips)).ok();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+#[tauri::command]
+pub async fn clip_media_base_url() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    return crate::utils::media_server::base_url().await;
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
+#[tauri::command]
 pub async fn capture_release_hotkeys(#[allow(unused)] app: tauri::AppHandle) -> Result<(), CommandError> {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     crate::utils::hotkey_manager::clear();
     Ok(())
 }
@@ -53,7 +88,7 @@ pub async fn capture_apply_settings(
     let clips = state.config_manager.get_config().await.clips;
 
     if !clips.enabled {
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         crate::utils::hotkey_manager::clear();
         state.capture_supervisor.stop().await;
         return Ok(Vec::new());
@@ -128,9 +163,9 @@ pub async fn bring_up(
     adopt_running_game(&state);
     crate::utils::game_watch::spawn();
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let registered = crate::utils::hotkey_manager::apply(app, clips)?;
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let registered = Vec::new();
 
     Ok(registered)
@@ -251,6 +286,41 @@ pub async fn capture_show_overlay(app: tauri::AppHandle) -> Result<(), CommandEr
 }
 
 #[tauri::command]
+pub async fn capture_overlay_presentation() -> crate::utils::clip_overlay::Presentation {
+    crate::utils::clip_overlay::presentation()
+}
+
+#[tauri::command]
+pub async fn capture_notify(summary: String, body: String) -> Result<(), CommandError> {
+    #[cfg(target_os = "linux")]
+    if let Err(error) = crate::utils::clip_overlay::notify(&summary, &body).await {
+        log::warn!("Could not show the clip notification: {error}");
+        return Err(error.into());
+    }
+    #[cfg(target_os = "linux")]
+    log::debug!("Showed the clip notification");
+    #[cfg(not(target_os = "linux"))]
+    let _ = (summary, body);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn capture_native_toast(
+    app: tauri::AppHandle,
+    summary: String,
+    body: String,
+    failed: bool,
+    accent: String,
+) -> Result<(), CommandError> {
+    #[cfg(target_os = "linux")]
+    app.run_on_main_thread(move || crate::utils::clip_toast_x11::show(&summary, &body, failed, &accent))
+        .map_err(|e| CommandError::from(crate::error::AppError::Other(e.to_string())))?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, summary, body, failed, accent);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn capture_hide_overlay(app: tauri::AppHandle) -> Result<(), CommandError> {
     crate::utils::clip_overlay::hide(&app);
     Ok(())
@@ -301,8 +371,9 @@ pub async fn clip_reveal(app: tauri::AppHandle, path: std::path::PathBuf) -> Res
         .into());
     }
 
-    app.opener()
-        .reveal_item_in_dir(&canonical)
+    tokio::task::spawn_blocking(move || app.opener().reveal_item_in_dir(&canonical))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("could not reveal the clip: {e}")))?
         .map_err(|e| crate::error::AppError::Other(format!("could not reveal the clip: {e}")))?;
     Ok(())
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { mediaSrc } from "../../utils/media-src";
 
 import {
   prepareClipPreview,
@@ -56,7 +56,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
       try {
         await Promise.all(
           wanted_tracks.map(async (track) => {
-            const response = await fetch(convertFileSrc(track.path));
+            const response = await fetch(mediaSrc(track.path));
             const bytes = await response.arrayBuffer();
             const buffer = await audio.decodeAudioData(bytes);
             if (!alive) return;

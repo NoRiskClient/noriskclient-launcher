@@ -1,8 +1,8 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use norisk_capture::trim::*;
 use norisk_capture::buffer::Packet;
-use norisk_capture::encoder::video::TIME_BASE_DEN;
+use norisk_capture::av::TIME_BASE_DEN;
 use norisk_capture::writer::AudioTrack;
 use norisk_capture::writer::TrackInfo;
 use norisk_ipc::ClipCodec;

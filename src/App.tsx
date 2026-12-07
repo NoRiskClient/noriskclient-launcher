@@ -58,6 +58,7 @@ import { drainPendingDeepLinks } from "./services/deep-link-service";
 import { DEEP_LINK_SUPPORT_REQUEST_EVENT } from "./services/support-request-service";
 import { openSupportRequestDialog } from "./components/support/SupportRequestDialog";
 import { WelcomeScreen } from "./components/welcome/WelcomeScreen";
+import { ClipNotifier } from "./components/overlay/ClipNotifier";
 import { useSettingsModalStore } from "./store/settings-modal-store";
 import { useSkinStore } from "./store/useSkinStore";
 import { invalidatePlayerAppearance } from "./services/cosmetic-cache";
@@ -546,6 +547,7 @@ export function App() {
       <ImportPackConfirmModal />
       <DragDropOverlay />
       <LegalAcceptanceModal />
+      <ClipNotifier />
       {showWelcome && <WelcomeScreen />}
       <GlobalModalPortal />
       {!isMobile && <MacCapturePermissionMonitor />}
