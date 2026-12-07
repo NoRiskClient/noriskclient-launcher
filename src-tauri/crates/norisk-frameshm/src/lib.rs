@@ -56,6 +56,7 @@ pub struct FrameShm {
     len: usize,
     name: CString,
     owner: bool,
+    capacity: usize,
 }
 
 unsafe impl Send for FrameShm {}
@@ -92,7 +93,8 @@ impl FrameShm {
                 libc::shm_unlink(cname.as_ptr());
                 return Err(err);
             }
-            let shm = Self::map(fd, len, cname, true)?;
+            let mut shm = Self::map(fd, len, cname, true)?;
+            shm.capacity = slot_capacity;
             let header = shm.header_mut_ptr();
             header.write(Header {
                 magic: 0,
@@ -131,16 +133,18 @@ impl FrameShm {
                 libc::close(fd);
                 return Err(io::Error::new(io::ErrorKind::InvalidData, "shm too small"));
             }
-            let shm = Self::map(fd, len, cname, false)?;
+            let mut shm = Self::map(fd, len, cname, false)?;
             let header = &*shm.header_mut_ptr();
             fence(Ordering::Acquire);
             if header.magic != MAGIC || header.version != VERSION || header.slot_count as usize != SLOTS {
                 return Err(io::Error::new(io::ErrorKind::InvalidData, "shm header mismatch"));
             }
-            if data_offset() + SLOTS * header.slot_capacity as usize > len {
+            let capacity = header.slot_capacity as usize;
+            if data_offset() + SLOTS * capacity > len {
                 return Err(io::Error::new(io::ErrorKind::InvalidData, "shm size mismatch"));
             }
             header.producer_pid.store(std::process::id(), Ordering::Relaxed);
+            shm.capacity = capacity;
             Ok(shm)
         }
     }
@@ -151,7 +155,7 @@ impl FrameShm {
         if ptr == libc::MAP_FAILED {
             return Err(io::Error::last_os_error());
         }
-        Ok(Self { base: NonNull::new_unchecked(ptr as *mut u8), len, name, owner })
+        Ok(Self { base: NonNull::new_unchecked(ptr as *mut u8), len, name, owner, capacity: 0 })
     }
 
     fn header_mut_ptr(&self) -> *mut Header {
@@ -167,11 +171,11 @@ impl FrameShm {
     }
 
     fn slot_data(&self, index: usize) -> *mut u8 {
-        unsafe { self.base.as_ptr().add(data_offset() + index * self.header().slot_capacity as usize) }
+        unsafe { self.base.as_ptr().add(data_offset() + index * self.capacity) }
     }
 
     pub fn slot_capacity(&self) -> usize {
-        self.header().slot_capacity as usize
+        self.capacity
     }
 
     pub fn producer_pid(&self) -> u32 {
@@ -179,7 +183,7 @@ impl FrameShm {
     }
 
     pub fn consumer_alive(&self) -> bool {
-        let pid = self.header().consumer_pid.load(Ordering::Relaxed);
+        let pid = self.header().consumer_pid.load(Ordering::Acquire);
         pid != 0 && unsafe { libc::kill(pid as libc::pid_t, 0) } == 0
     }
 
@@ -248,9 +252,36 @@ impl FrameShm {
     }
 }
 
+pub fn remove_orphans(name_of: impl Fn(u32) -> String) -> usize {
+    let Ok(entries) = std::fs::read_dir("/dev/shm") else { return 0 };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let Some(file) = file.to_str() else { continue };
+        let digits = file.len() - file.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let Ok(pid) = file[file.len() - digits..].parse::<u32>() else { continue };
+        let name = format!("/{file}");
+        if name != name_of(pid) || process_alive(pid) {
+            continue;
+        }
+        let Ok(cname) = CString::new(name) else { continue };
+        if unsafe { libc::shm_unlink(cname.as_ptr()) } == 0 {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+fn process_alive(pid: u32) -> bool {
+    pid != 0 && (unsafe { libc::kill(pid as libc::pid_t, 0) } == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
+}
+
 impl Drop for FrameShm {
     fn drop(&mut self) {
         unsafe {
+            if self.owner {
+                self.header().consumer_pid.store(0, Ordering::Release);
+            }
             libc::munmap(self.base.as_ptr() as *mut libc::c_void, self.len);
             if self.owner {
                 libc::shm_unlink(self.name.as_ptr());

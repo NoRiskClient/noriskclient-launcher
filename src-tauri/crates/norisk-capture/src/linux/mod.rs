@@ -51,6 +51,10 @@ pub fn run() {
     }
     unsafe { ffmpeg_next::ffi::av_log_set_level(ffmpeg_next::ffi::AV_LOG_ERROR) };
     log::info!("norisk-capture {} starting on Linux", env!("CARGO_PKG_VERSION"));
+    let orphans = norisk_frameshm::remove_orphans(norisk_ipc::frame_shm_name);
+    if orphans > 0 {
+        log::info!("Removed {orphans} frame buffers left behind by games that are gone");
+    }
 
     let (commands_tx, commands_rx) = mpsc::channel();
     let (events_tx, events_rx) = mpsc::channel::<CaptureToLauncher>();
