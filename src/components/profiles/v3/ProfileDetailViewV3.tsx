@@ -53,9 +53,10 @@ import { useResolvedLoaderVersion } from "../../../hooks/useResolvedLoaderVersio
 import { Button } from "../../ui/buttons/Button";
 import { ProfileIconV2 } from "../ProfileIconV2";
 import { ExportProfileModal } from "../ExportProfileModal";
+import { useProfileMenuItems } from "../../../hooks/useProfileMenuItems";
 import { ModpackVersionsModal } from "../../modals/ModpackVersionsModal";
 import { useDeleteProfile } from "../../../hooks/useDeleteProfile";
-import { SettingsContextMenu, menuBelow, type ContextMenuItem } from "../../ui/SettingsContextMenu";
+import { SettingsContextMenu, menuBelow } from "../../ui/SettingsContextMenu";
 import { Tooltip } from "../../ui/Tooltip";
 
 import { ProfileLeftRailV3, type NavKey, contentTabOf } from "./ProfileLeftRailV3";
@@ -223,46 +224,15 @@ export function ProfileDetailViewV3({
   }, [currentProfile, showModal, hideModal, modpackVersions, fetchProfiles]);
 
   // ── Context menu items ────────────────────────────────────────────────────
-  const contextMenuItems: ContextMenuItem[] = [
-    {
-      id: "edit",
-      label: t('profiles.editProfile'),
-      icon: "solar:settings-bold",
-      onClick: () => onEdit(),
+  const contextMenuItems = useProfileMenuItems(currentProfile, {
+    onDelete: () => handleDeleteProfile(),
+    onEdit: () => onEdit(),
+    modpackVersions,
+    onModpackSwitched: () => {
+      const updated = useProfileStore.getState().profiles.find((p) => p.id === currentProfile.id);
+      if (updated) setCurrentProfile(updated);
     },
-    {
-      id: "duplicate",
-      label: t('profiles.duplicate'),
-      icon: "solar:copy-bold",
-      onClick: () => handleDuplicateProfile(),
-    },
-    {
-      id: "export",
-      label: t('profiles.export'),
-      icon: "solar:download-bold",
-      onClick: () => handleOpenExportModal(),
-    },
-    ...(currentProfile.modpack_info && modpackVersions ? [{
-      id: "modpack-versions",
-      label: t('profiles.modpackVersions'),
-      icon: "solar:archive-bold",
-      onClick: () => handleOpenModpackVersionsModal(),
-    }] : []),
-    {
-      id: "open-folder",
-      label: t('profiles.openFolder'),
-      icon: "solar:folder-bold",
-      onClick: () => handleOpenFolder(),
-    },
-    {
-      id: "delete",
-      label: t('profiles.delete'),
-      icon: "solar:trash-bin-trash-bold",
-      destructive: true,
-      separator: true,
-      onClick: () => handleDeleteProfile(),
-    },
-  ];
+  });
 
   const toggleContextMenu = useCallback((event?: React.MouseEvent<HTMLButtonElement>) => {
     event?.preventDefault();
@@ -405,6 +375,7 @@ export function ProfileDetailViewV3({
               setOpenContextMenuId(null);
             }}
             triggerButtonRef={moreButtonRef}
+            compact
           />
         </div>
       </div>

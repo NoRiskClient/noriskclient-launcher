@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { usePinnedProfilesStore } from "../../store/usePinnedProfilesStore";
 import { setDiscordState } from "../../utils/discordRpc";
 import { compareByLastPlayed } from "../../utils/profile-sort";
-import { openProfileFolder } from "../../utils/open-profile-folder";
 
 // A vertical virtualizer row: a version-section divider header, or a row of up to N cards.
 type VirtualRow =
@@ -182,8 +181,6 @@ export function ProfilesTabV2() {
     const profile = profiles.find((p) => p.id === profileId);
     if (profile) requestDelete(profile);
   };
-
-  const handleOpenFolder = (profile: Profile) => openProfileFolder(profile.id);
 
   // Note: Launch functionality is now handled directly in ProfileCardV2
 
@@ -418,7 +415,6 @@ export function ProfilesTabV2() {
                       onSettings={handleSettings}
                       onMods={handleMods}
                       onDelete={handleDeleteProfile}
-                      onOpenFolder={handleOpenFolder}
                       layoutMode={layoutMode}
                     />
                   ))}
