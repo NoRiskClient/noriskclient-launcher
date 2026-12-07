@@ -222,17 +222,26 @@ pub fn on_swap(surface: Surface) {
     if std::env::var_os("NRC_GLHOOK_DISABLE").is_some() {
         return;
     }
-    STATE.with(|cell| {
-        let mut cell = cell.borrow_mut();
-        if let Cell::Uninit = *cell {
-            *cell = init(surface.api());
-        }
-        if let Cell::Ready(state) = &mut *cell {
-            if state.api == surface.api() {
-                unsafe { state.capture(surface) };
+    let captured = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        STATE.with(|cell| {
+            let mut cell = cell.borrow_mut();
+            if let Cell::Uninit = *cell {
+                *cell = init(surface.api());
             }
-        }
-    });
+            if let Cell::Ready(state) = &mut *cell {
+                if state.api == surface.api() {
+                    unsafe { state.capture(surface) };
+                }
+            }
+        });
+    }));
+    if captured.is_err() {
+        let _ = STATE.try_with(|cell| {
+            if let Ok(mut cell) = cell.try_borrow_mut() {
+                *cell = Cell::Disabled;
+            }
+        });
+    }
 }
 
 fn init(api: Api) -> Cell {
@@ -433,9 +442,14 @@ impl State {
     unsafe fn release_slots(&mut self) {
         self.wait_idle();
         let gl = &self.gl;
+        let mut leaked = 0;
         for slot in self.slots.drain(..) {
             if !slot.fence.is_null() {
                 (gl.delete_sync)(slot.fence);
+            }
+            if slot.busy.load(Ordering::Acquire) {
+                leaked += 1;
+                continue;
             }
             if !slot.mapped.is_null() {
                 (gl.bind_buffer)(gl::PIXEL_PACK_BUFFER, slot.pbo);
@@ -444,6 +458,9 @@ impl State {
             (gl.delete_buffers)(1, &slot.pbo);
         }
         self.order.clear();
+        if leaked > 0 {
+            log_line(&self.log_path, &format!("[nrc-glhook] kept {leaked} buffers mapped because the copy thread still reads them"));
+        }
     }
 
     unsafe fn resize(&mut self, width: i32, height: i32) {
