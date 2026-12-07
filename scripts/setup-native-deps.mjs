@@ -39,7 +39,7 @@ const LINUX_ARCHIVE = {
   url:
     "https://github.com/NoRiskClient/noriskclient-launcher/releases/download/native-deps-v1/" +
     "norisk-native-deps-linux64-v1.tar.xz",
-  sha256: "03ce650b86ac679a0f76c5ec98b0feca58a2672f17c919400ee60f1608a380b6",
+  sha256: "0f42f63cc7353c9f3f40f508ddddbc725ab167fb99a213f18b1904e5dfeb3d0d",
   abi: [
     "src-tauri/crates/norisk-capture/src/linux/encoder.rs",
     "src-tauri/crates/norisk-capture/src/linux/still.rs",
