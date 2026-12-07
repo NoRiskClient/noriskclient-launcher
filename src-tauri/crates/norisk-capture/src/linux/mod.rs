@@ -8,7 +8,7 @@ pub mod x11grab;
 mod still;
 
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -413,7 +413,7 @@ impl Engine {
             match write_mp4(&clip, &path, &track, &audio_tracks) {
                 Ok(written) => {
                     log::info!("Saved {:.1}s clip to {}", written.duration_seconds, written.path.display());
-                    let thumbnail = still.and_then(|still| write_thumbnail(&still, &created));
+                    let thumbnail = still.and_then(|still| write_thumbnail(&still, &written.path));
                     let _ = events.send(CaptureToLauncher::ClipSaved(ClipManifest {
                         path: written.path,
                         thumbnail,
@@ -444,7 +444,7 @@ impl Engine {
     }
 }
 
-fn write_thumbnail(still: &still::Still, stamp: &str) -> Option<PathBuf> {
+fn write_thumbnail(still: &still::Still, clip: &Path) -> Option<PathBuf> {
     let jpeg = match still::encode_jpeg(still) {
         Ok(jpeg) => jpeg,
         Err(error) => {
@@ -452,7 +452,8 @@ fn write_thumbnail(still: &still::Still, stamp: &str) -> Option<PathBuf> {
             return None;
         }
     };
-    let path = std::env::temp_dir().join(format!("norisk-clip-{stamp}-{}.thumb.jpg", std::process::id()));
+    let stem = clip.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let path = std::env::temp_dir().join(format!("norisk-clip-{stem}-{}.thumb.jpg", std::process::id()));
     match std::fs::write(&path, jpeg) {
         Ok(()) => Some(path),
         Err(error) => {
