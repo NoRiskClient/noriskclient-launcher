@@ -466,6 +466,8 @@ pub mod x11 {
     use super::{chord, ClipAction};
 
     const LOCKS: [u16; 4] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)];
+    const GRAB_ATTEMPTS: usize = 10;
+    const GRAB_RETRY: Duration = Duration::from_millis(30);
 
     pub fn listen(
         save: &str,
@@ -496,20 +498,32 @@ pub mod x11 {
             let keycode = keycode_of(chord.key.keysym)
                 .ok_or_else(|| anyhow!("the keyboard has no key for '{binding}'"))?;
             let mask = chord.modifiers.iter().fold(0u16, |mask, m| mask | m.x11_mask());
-            let mut free = true;
-            for lock in LOCKS {
-                let grabbed = connection
-                    .grab_key(true, root, ModMask::from(mask | lock), keycode, GrabMode::ASYNC, GrabMode::ASYNC)?
-                    .check();
-                if grabbed.is_err() {
-                    free = false;
+            let mut free = false;
+            for attempt in 0..GRAB_ATTEMPTS {
+                if attempt > 0 {
+                    std::thread::sleep(GRAB_RETRY);
+                }
+                free = true;
+                for lock in LOCKS {
+                    let grabbed = connection
+                        .grab_key(true, root, ModMask::from(mask | lock), keycode, GrabMode::ASYNC, GrabMode::ASYNC)?
+                        .check();
+                    if grabbed.is_err() {
+                        free = false;
+                        break;
+                    }
+                }
+                if free {
+                    break;
+                }
+                for lock in LOCKS {
+                    connection.ungrab_key(keycode, root, ModMask::from(mask | lock))?;
+                }
+                if stop.load(Ordering::Relaxed) {
                     break;
                 }
             }
             if !free {
-                for lock in LOCKS {
-                    connection.ungrab_key(keycode, root, ModMask::from(mask | lock))?;
-                }
                 log::warn!("Another program already uses '{binding}' on X11, so the clip launcher cannot grab it");
                 super::note_taken(binding);
                 continue;
