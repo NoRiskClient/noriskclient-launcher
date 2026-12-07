@@ -25,7 +25,7 @@ export function useShareDialog() {
 
   const shareDialog = request && (
     <ShareModal
-      key={request.target.path}
+      key={`share:${request.target.path}`}
       subject={request.subject}
       choices={request.choices}
       onClose={() => setRequest(null)}
