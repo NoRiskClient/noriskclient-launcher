@@ -1,7 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
-import { useThemeStore } from "../../store/useThemeStore";
 import { hasHiddenPacks, packGroups, type Packs } from "../../utils/pack-listing";
 import {
   ThemedDropdown,
@@ -9,6 +7,7 @@ import {
   ThemedDropdownHeader,
   ThemedDropdownItem,
 } from "./v3/shared/ThemedDropdown";
+import { ThemedSelectTrigger } from "./v3/shared/ThemedSelect";
 
 interface PackPickerProps {
   packs: Packs;
@@ -32,8 +31,6 @@ export function PackPicker({
   className = "",
 }: PackPickerProps) {
   const { t } = useTranslation();
-  const accentColor = useThemeStore((s) => s.accentColor);
-
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -60,30 +57,15 @@ export function PackPicker({
         <label className="block text-white font-smallcaps text-lg mb-2">{label}</label>
       )}
       <div className="relative">
-        <button
+        <ThemedSelectTrigger
           ref={triggerRef}
+          icon={pending ? "svg-spinners:ring-resize" : "solar:shield-check-bold"}
+          label={pending ? "" : selectedLabel}
+          open={open}
+          size={size}
           disabled={pending}
           onClick={() => setOpen(v => !v)}
-          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${accentColor.value}33`; }}
-          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${accentColor.value}1a`; }}
-          style={{ backgroundColor: `${accentColor.value}1a`, borderColor: `${accentColor.value}40` }}
-          className={`rounded-md border font-minecraft text-white flex items-center gap-1.5 transition-colors ${
-            isSm ? "h-8 px-2.5 text-xs max-w-[220px]" : "w-full h-11 px-3 text-base justify-between"
-          } ${pending ? "opacity-60 cursor-default" : ""}`}
-        >
-          <span className="flex items-center gap-1.5 min-w-0">
-            <Icon
-              icon={pending ? "svg-spinners:ring-resize" : "solar:shield-check-bold"}
-              className={`flex-shrink-0 ${isSm ? "w-3.5 h-3.5" : "w-4 h-4"}`}
-              style={{ color: accentColor.value }}
-            />
-            <span className="truncate">{pending ? "" : selectedLabel}</span>
-          </span>
-          <Icon
-            icon="solar:alt-arrow-down-linear"
-            className={`opacity-60 flex-shrink-0 transition-transform ${isSm ? "w-3 h-3" : "w-4 h-4"} ${open ? "rotate-180" : ""}`}
-          />
-        </button>
+        />
 
         <ThemedDropdown
           open={open && !pending}
