@@ -29,6 +29,12 @@ jobs:
       - name: fetch FFmpeg for the capture engine
         run: node scripts/setup-native-deps.mjs --required
 
+      - name: setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
@@ -188,6 +194,12 @@ jobs:
         with:
           node-version: lts/*
           cache: 'yarn' # Switch cache to yarn
+
+      - name: setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
