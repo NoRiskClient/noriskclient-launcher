@@ -1,0 +1,89 @@
+use chrono::{Duration, Utc};
+use jsonwebtoken::{encode, EncodingKey, Header};
+use noriskclient_launcher_v3_lib::minecraft::api::norisk_api::{review_login_error, ReviewLogin};
+use noriskclient_launcher_v3_lib::minecraft::auth::minecraft_auth::*;
+use uuid::Uuid;
+
+fn jwt(username: &str, exp: i64) -> String {
+    encode(
+        &Header::default(),
+        &serde_json::json!({ "exp": exp, "username": username }),
+        &EncodingKey::from_secret(b"test"),
+    )
+    .unwrap()
+}
+
+fn review_account(token: String) -> Credentials {
+    review_credentials(
+        ReviewLogin { value: token, uuid: Uuid::new_v4(), username: "Reviewer".to_string() },
+        "secret-code",
+        false,
+        Utc::now(),
+    )
+}
+
+#[test]
+fn review_account_never_needs_a_microsoft_refresh() {
+    let account = review_account(jwt("Reviewer", (Utc::now() + Duration::hours(24)).timestamp()));
+    assert!(account.is_review());
+    assert!(account.mc_access_token_expires.is_none());
+    assert!(!mc_token_stale(&account));
+}
+
+#[test]
+fn microsoft_account_without_mc_expiry_still_refreshes() {
+    let mut account = review_account(jwt("Reviewer", 0));
+    account.auth_flow = Some(AuthFlow::Sisu);
+    assert!(mc_token_stale(&account));
+}
+
+#[test]
+fn expired_norisk_token_needs_refresh() {
+    let account = review_account(jwt("Reviewer", (Utc::now() - Duration::hours(1)).timestamp()));
+    assert!(MinecraftAuthStore::norisk_token_needs_refresh(&account, false));
+}
+
+#[test]
+fn valid_norisk_token_does_not_need_refresh() {
+    let account = review_account(jwt("Reviewer", (Utc::now() + Duration::hours(24)).timestamp()));
+    assert!(!MinecraftAuthStore::norisk_token_needs_refresh(&account, false));
+}
+
+#[test]
+fn token_for_other_mode_is_missing_and_needs_refresh() {
+    let account = review_account(jwt("Reviewer", (Utc::now() + Duration::hours(24)).timestamp()));
+    assert!(MinecraftAuthStore::norisk_token_needs_refresh(&account, true));
+}
+
+#[test]
+fn review_account_keeps_its_code_across_save_and_load() {
+    let account = review_account(jwt("Reviewer", 0));
+    let loaded: Credentials = serde_json::from_str(&serde_json::to_string(&account).unwrap()).unwrap();
+    assert!(loaded.is_review());
+    assert_eq!(loaded.review_code.as_deref(), Some("secret-code"));
+    assert!(loaded.active);
+}
+
+#[test]
+fn old_accounts_json_without_new_fields_still_loads() {
+    let json = r#"[{
+        "id": "069a79f4-44e9-4726-a5be-fca90e38aaf5",
+        "username": "Notch",
+        "access_token": "mc",
+        "refresh_token": "ms",
+        "expires": "2026-01-01T00:00:00Z",
+        "norisk_credentials": { "production": null, "experimental": null },
+        "active": true
+    }]"#;
+    let accounts: Vec<Credentials> = serde_json::from_str(json).unwrap();
+    assert!(!accounts[0].is_review());
+    assert!(accounts[0].review_code.is_none());
+    assert!(accounts[0].auth_flow.is_none());
+}
+
+#[test]
+fn review_errors_tell_the_user_what_went_wrong() {
+    assert!(review_login_error(401).to_string().contains("Wrong review code"));
+    assert!(review_login_error(404).to_string().contains("not available"));
+    assert!(review_login_error(429).to_string().contains("Too many tries"));
+}

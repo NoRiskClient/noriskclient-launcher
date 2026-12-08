@@ -150,6 +150,23 @@ pub struct LauncherThemeBackground {
     pub url: String,
 }
 
+#[derive(Deserialize, Debug, Clone)]
+pub struct ReviewLogin {
+    pub value: String,
+    pub uuid: Uuid,
+    pub username: String,
+}
+
+pub fn review_login_error(status: u16) -> AppError {
+    let message = match status {
+        401 => "Wrong review code.",
+        404 => "Review login is not available right now.",
+        429 => "Too many tries. Please wait a moment and try again.",
+        _ => "Review login failed. Please try again later.",
+    };
+    AppError::AccountError(message.to_string())
+}
+
 pub struct NoRiskApi;
 
 impl NoRiskApi {
@@ -305,6 +322,24 @@ impl NoRiskApi {
             .query(&query_params)
             .json::<NoRiskToken>("NoRisk token refresh v3")
             .await
+    }
+
+    pub async fn review_login(code: &str, system_id: &str, is_experimental: bool) -> Result<ReviewLogin> {
+        let url = api_url(is_experimental, "launcher/auth/review");
+        let response = nrc_post(url)
+            .query(&[("hwid", system_id)])
+            .json_body(&serde_json::json!({ "code": code }))
+            .send("NoRisk review login")
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            info!("[NoRisk API] Review login rejected with status {}", status.as_u16());
+            return Err(review_login_error(status.as_u16()));
+        }
+        response
+            .json::<ReviewLogin>()
+            .await
+            .map_err(|_| review_login_error(status.as_u16()))
     }
 
     pub async fn get_from_norisk_endpoint<T: for<'de> Deserialize<'de>>(

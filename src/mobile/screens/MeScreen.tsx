@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
@@ -19,6 +19,10 @@ import { MobileSheet } from "../MobileSheet";
 import { glassSurface } from "../glass";
 import { MobileProfilePage } from "../MobileProfilePage";
 import { MobileStack } from "../MobileStack";
+import { useLongPress } from "../../hooks/useLongPress";
+import { SearchStyleInput } from "../../components/ui/Input";
+import { Button } from "../../components/ui/buttons/Button";
+import { parseErrorMessage } from "../../utils/error-utils";
 import "../../components/friends/window/friends-window.css";
 
 export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
@@ -167,6 +171,21 @@ function AccountSwitcher({ accent }: { accent: string }) {
   const activeAccount = useMinecraftAuthStore((s) => s.activeAccount);
   const setActiveAccount = useMinecraftAuthStore((s) => s.setActiveAccount);
   const addAccount = useMinecraftAuthStore((s) => s.addAccount);
+  const [reviewing, setReviewing] = useState(false);
+  const longPressed = useRef(false);
+  const addPress = useLongPress(() => {
+    longPressed.current = true;
+    tapHaptic();
+    setReviewing(true);
+  });
+
+  const onAdd = () => {
+    if (longPressed.current) {
+      longPressed.current = false;
+      return;
+    }
+    void addAccount();
+  };
 
   const switchTo = (account: MinecraftAccount) => {
     if (account.id === activeAccount?.id) return;
@@ -204,7 +223,17 @@ function AccountSwitcher({ accent }: { accent: string }) {
             </button>
           );
         })}
-        <button type="button" onClick={() => void addAccount()} className="flex w-16 shrink-0 flex-col items-center gap-1.5 bg-transparent">
+        <button
+          type="button"
+          onClick={onAdd}
+          onContextMenu={(event) => event.preventDefault()}
+          {...addPress}
+          onPointerDown={(event) => {
+            longPressed.current = false;
+            addPress.onPointerDown?.(event);
+          }}
+          className="flex w-16 shrink-0 select-none flex-col items-center gap-1.5 bg-transparent"
+        >
           <span
             className="themed-head flex h-14 w-14 items-center justify-center border border-dashed"
             style={{ borderColor: `${accent}66`, color: accent }}
@@ -216,7 +245,50 @@ function AccountSwitcher({ accent }: { accent: string }) {
           </span>
         </button>
       </div>
+      {reviewing && <ReviewLoginSheet onClose={() => setReviewing(false)} />}
     </GlassGroup>
+  );
+}
+
+function ReviewLoginSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const reviewLogin = useMinecraftAuthStore((s) => s.reviewLogin);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await reviewLogin(code.trim());
+      onClose();
+    } catch (err) {
+      setError(parseErrorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <MobileSheet title={t("mobile.me.review_title")} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3 px-4 pb-4">
+        <SearchStyleInput
+          type="password"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder={t("mobile.me.review_code")}
+          icon="solar:key-bold"
+          error={error}
+          autoCapitalize="off"
+          autoCorrect="off"
+        />
+        <Button type="submit" variant="flat" disabled={busy || !code.trim()} widthClassName="w-full">
+          {t("mobile.me.review_submit")}
+        </Button>
+      </form>
+    </MobileSheet>
   );
 }
 

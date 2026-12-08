@@ -117,6 +117,7 @@ pub async fn consume_pending(store: &MinecraftAuthStore) {
                     auth_flow: handback.auth_flow,
                     mc_access_token_expires: Some(mc_token_expiry(MC_TOKEN_LIFETIME_SECS)),
                     twitch_token: None,
+                    review_code: None,
                 };
                 (creds, true, username)
             }

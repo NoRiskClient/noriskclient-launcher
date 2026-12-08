@@ -16,6 +16,9 @@ pub async fn get_owned_vanilla_capes() -> Result<Vec<VanillaCape>, CommandError>
         .ok_or_else(|| CommandError::from(AppError::NoCredentialsError))?;
 
     debug!("Using active account: {} (UUID: {})", active_account.username, active_account.id);
+    if active_account.is_review() {
+        return Ok(Vec::new());
+    }
 
     let cape_api = VanillaCapeApi::new();
 
@@ -49,6 +52,9 @@ pub async fn get_currently_equipped_vanilla_cape() -> Result<Option<VanillaCape>
         .ok_or_else(|| CommandError::from(AppError::NoCredentialsError))?;
 
     debug!("Using active account: {} (UUID: {})", active_account.username, active_account.id);
+    if active_account.is_review() {
+        return Ok(None);
+    }
 
     let cape_api = VanillaCapeApi::new();
 
@@ -82,6 +88,9 @@ pub async fn equip_vanilla_cape(cape_id: Option<String>) -> Result<(), CommandEr
         .ok_or_else(|| CommandError::from(AppError::NoCredentialsError))?;
 
     debug!("Using active account: {} (UUID: {})", active_account.username, active_account.id);
+    if active_account.is_review() {
+        return Err(AppError::AccountError("Capes are not available for this account.".to_string()).into());
+    }
 
     let cape_api = VanillaCapeApi::new();
 

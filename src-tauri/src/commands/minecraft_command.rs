@@ -258,6 +258,9 @@ pub async fn apply_skin_from_base64(
     }
 
     let (uuid, access_token) = active_skin_credentials().await?;
+    if access_token.is_empty() {
+        return Err(AppError::AccountError("Skin changes are not available for this account.".to_string()).into());
+    }
 
     // Create a new API service instance
     let api_service = MinecraftApiService::new();

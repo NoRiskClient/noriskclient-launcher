@@ -40,6 +40,7 @@ use tokio::net::TcpListener;
 
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
 use crate::minecraft::api::NoRiskApi;
+use crate::minecraft::api::norisk_api::ReviewLogin;
 use crate::minecraft::auth::twitch_auth::{self, RefreshOutcome, TwitchToken};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::state_manager::State;
@@ -59,6 +60,7 @@ pub enum AuthFlow {
     Sisu,
     /// Direct OAuth flow (browser-based login, AuthMe style)
     Direct,
+    Review,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -82,6 +84,14 @@ pub struct Credentials {
     pub mc_access_token_expires: Option<DateTime<Utc>>,
     #[serde(default)]
     pub twitch_token: Option<TwitchToken>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_code: Option<String>,
+}
+
+impl Credentials {
+    pub fn is_review(&self) -> bool {
+        self.auth_flow == Some(AuthFlow::Review)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -657,6 +667,7 @@ impl MinecraftAuthStore {
             auth_flow: Some(AuthFlow::Direct),
             mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
             twitch_token: existing_account.as_ref().and_then(|a| a.twitch_token.clone()),
+            review_code: None,
         };
 
         self.update_or_insert(credentials.clone()).await?;
@@ -732,6 +743,7 @@ impl MinecraftAuthStore {
             auth_flow: Some(AuthFlow::Sisu),
             mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
             twitch_token: existing_account.as_ref().and_then(|a| a.twitch_token.clone()),
+            review_code: None,
         };
 
         info!(
@@ -744,43 +756,55 @@ impl MinecraftAuthStore {
         Ok(credentials)
     }
 
-    fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
-        let mut maybe_update = false;
-        // Choose token based on experimental mode
+    pub async fn login_review(&self, code: &str, experimental_mode: bool) -> Result<Credentials> {
+        let system_id = norisk_system_id().await?;
+        let login = NoRiskApi::review_login(code, &system_id, experimental_mode).await?;
+        let credentials = review_credentials(login, code, experimental_mode, Utc::now());
+        self.update_or_insert(credentials.clone()).await?;
+        info!("[Review Login] Review account signed in");
+        Ok(credentials)
+    }
+
+    pub fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
         let token_ref = if experimental_mode {
             &creds.norisk_credentials.experimental
         } else {
             &creds.norisk_credentials.production
         };
 
-        if let Some(token) = token_ref {
-            let key = DecodingKey::from_secret(&[]);
-            let mut validation = Validation::new(Algorithm::HS256);
-            validation.insecure_disable_signature_validation();
-            match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
-                Ok(data) => {
-                    trace!(
-                        "[Token Refresh] Token expiration check - Expires at: {}",
-                        data.claims.exp
-                    );
-                    if data.claims.username != creds.username {
-                        info!(
-                            "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
-                            data.claims.username, creds.username
-                        );
-                        maybe_update = true;
-                    }
-                }
-                Err(error) => {
-                    maybe_update = true;
-                    info!("[Token Refresh] Error decoding token: {:?}", error);
-                }
-            };
-        } else {
+        let Some(token) = token_ref else {
             debug!("[Token Refresh] No token found for the selected mode");
-            maybe_update = true;
+            return true;
+        };
+
+        let key = DecodingKey::from_secret(&[]);
+        let mut validation = Validation::new(Algorithm::HS256);
+        validation.insecure_disable_signature_validation();
+        validation.validate_exp = false;
+        match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
+            Ok(data) => {
+                trace!(
+                    "[Token Refresh] Token expiration check - Expires at: {}",
+                    data.claims.exp
+                );
+                if (data.claims.exp as i64) <= (Utc::now() + Duration::minutes(5)).timestamp() {
+                    info!("[Token Refresh] NoRisk token expired or about to expire");
+                    return true;
+                }
+                if data.claims.username != creds.username {
+                    info!(
+                        "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
+                        data.claims.username, creds.username
+                    );
+                    return true;
+                }
+                false
+            }
+            Err(error) => {
+                info!("[Token Refresh] Error decoding token: {:?}", error);
+                true
+            }
         }
-        maybe_update
     }
 
     /// Returns the (possibly refreshed) credentials plus whether they actually changed,
@@ -807,22 +831,7 @@ impl MinecraftAuthStore {
                 }
             }
 
-            // Generate privacy-friendly hashed system identifier
-            // Hash a salt string with HWID for consistent but anonymous identification
-            #[cfg(desktop)]
-            let hwid = IdBuilder::new(Encryption::SHA256)
-                .add_component(HWIDComponent::SystemID)
-                .build("NRC")
-                .map_err(|e| AppError::Other(format!("HWID Error {:?}", e)))?;
-            #[cfg(mobile)]
-            let hwid = mobile_install_id().await?;
-
-            // Create deterministic hash by combining salt with HWID
-            use sha2::{Sha256, Digest};
-            let mut hasher = Sha256::new();
-            hasher.update(b"norisk-device-salt");
-            hasher.update(&hwid);
-            let system_id = format!("{:x}", hasher.finalize());
+            let system_id = norisk_system_id().await?;
 
             info!(
                 "[Token Refresh] Refreshing token - Force: {}, Maybe: {}, SystemID: {}",
@@ -844,16 +853,24 @@ impl MinecraftAuthStore {
 
             info!("[NoRisk Token] Account is known to have child protection enabled: {}", creds.ignore_child_protection_warning);
 
-            match NoRiskApi::refresh_norisk_token_v3(
-                &system_id,
-                &creds.username,
-                &creds.access_token,
-                &creds.id.to_string().replace("-", ""), // UUID without dashes
-                true,
-                experimental_mode,
-            )
-            .await
-            {
+            let refreshed = match (creds.is_review(), creds.review_code.as_deref()) {
+                (true, Some(code)) => NoRiskApi::review_login(code, &system_id, experimental_mode)
+                    .await
+                    .map(|login| NoRiskToken { value: login.value }),
+                (true, None) => Err(AppError::AccountError("Review account without code".to_string())),
+                (false, _) => {
+                    NoRiskApi::refresh_norisk_token_v3(
+                        &system_id,
+                        &creds.username,
+                        &creds.access_token,
+                        &creds.id.to_string().replace("-", ""),
+                        true,
+                        experimental_mode,
+                    )
+                    .await
+                }
+            };
+            match refreshed {
                 Ok(norisk_token) => {
                     info!("[NoRisk Token] Successfully refreshed token");
                     let mut copied_credentials = creds.clone();
@@ -911,6 +928,7 @@ impl MinecraftAuthStore {
                 info!("[Token Refresh] Using Direct OAuth flow");
                 self.refresh_token_direct(creds, cred_id, profile_name).await
             }
+            Some(AuthFlow::Review) => Ok(Some(creds.clone())),
             Some(AuthFlow::Sisu) => {
                 info!("[Token Refresh] Using SISU flow");
                 self.refresh_token_sisu(creds, cred_id, profile_name).await
@@ -960,6 +978,7 @@ impl MinecraftAuthStore {
             auth_flow: Some(AuthFlow::Direct),
             mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
             twitch_token: creds.twitch_token.clone(),
+            review_code: None,
         };
 
         info!("[Token Refresh] Updating account in storage");
@@ -1014,6 +1033,7 @@ impl MinecraftAuthStore {
             auth_flow: Some(AuthFlow::Sisu),
             mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
             twitch_token: creds.twitch_token.clone(),
+            review_code: None,
         };
 
         info!("[Token Refresh] Updating account in storage");
@@ -1480,8 +1500,49 @@ static NORISK_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
 static REFRESH_UNREACHABLE: std::sync::Mutex<Option<(Uuid, std::time::Instant)>> =
     std::sync::Mutex::new(None);
 
-fn mc_token_stale(creds: &Credentials) -> bool {
-    creds
+pub fn review_credentials(
+    login: ReviewLogin,
+    code: &str,
+    experimental_mode: bool,
+    now: DateTime<Utc>,
+) -> Credentials {
+    let token = Some(NoRiskToken { value: login.value });
+    let (production, experimental) = if experimental_mode { (None, token) } else { (token, None) };
+    Credentials {
+        id: login.uuid,
+        username: login.username,
+        access_token: String::new(),
+        refresh_token: String::new(),
+        expires: now,
+        norisk_credentials: NoRiskCredentials { production, experimental },
+        active: true,
+        ignore_child_protection_warning: false,
+        auth_flow: Some(AuthFlow::Review),
+        mc_access_token_expires: None,
+        twitch_token: None,
+        review_code: Some(code.to_string()),
+    }
+}
+
+pub async fn norisk_system_id() -> Result<String> {
+    #[cfg(desktop)]
+    let hwid = IdBuilder::new(Encryption::SHA256)
+        .add_component(HWIDComponent::SystemID)
+        .build("NRC")
+        .map_err(|e| AppError::Other(format!("HWID Error {:?}", e)))?;
+    #[cfg(mobile)]
+    let hwid = mobile_install_id().await?;
+
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"norisk-device-salt");
+    hasher.update(&hwid);
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+pub fn mc_token_stale(creds: &Credentials) -> bool {
+    !creds.is_review()
+        && creds
         .mc_access_token_expires
         .map_or(true, |exp| exp <= Utc::now() + Duration::hours(12))
 }

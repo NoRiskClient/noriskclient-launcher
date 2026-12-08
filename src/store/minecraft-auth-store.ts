@@ -25,6 +25,7 @@ interface MinecraftAuthState {
 
   initializeAccounts: () => Promise<void>;
   addAccount: () => Promise<boolean>;
+  reviewLogin: (code: string) => Promise<void>;
   removeAccount: (accountId: string) => Promise<void>;
   setActiveAccount: (accountId: string) => Promise<void>;
   moveAccount: (accountId: string, toIndex: number) => Promise<void>;
@@ -83,6 +84,12 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       });
       refreshAccountData();
     }
+  },
+
+  reviewLogin: async (code: string) => {
+    const account = await MinecraftAuthService.reviewLogin(code);
+    await get().initializeAccounts();
+    toast.success(i18n.t('auth.success.account_added', { username: account.username }));
   },
 
   addAccount: async () => {

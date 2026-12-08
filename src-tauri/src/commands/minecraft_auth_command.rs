@@ -421,3 +421,17 @@ pub async fn get_accounts() -> Result<Vec<Credentials>, CommandError> {
         .await?;
     Ok(accounts)
 }
+
+#[tauri::command]
+pub async fn review_login(code: String) -> Result<Credentials, CommandError> {
+    let code = code.trim();
+    if code.is_empty() {
+        return Err(AppError::AccountError("Wrong review code.".to_string()).into());
+    }
+    let state = State::get().await?;
+    let experimental = state.config_manager.is_experimental_mode().await;
+    Ok(state
+        .minecraft_account_manager_v2
+        .login_review(code, experimental)
+        .await?)
+}

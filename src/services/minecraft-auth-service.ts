@@ -11,6 +11,10 @@ export class MinecraftAuthService {
     }
   }
 
+  static async reviewLogin(code: string): Promise<MinecraftAccount> {
+    return invoke<MinecraftAccount>("review_login", { code });
+  }
+
   static async removeAccount(accountId: string): Promise<void> {
     try {
       await invoke("remove_account", { accountId });
