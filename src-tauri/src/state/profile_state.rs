@@ -413,7 +413,7 @@ pub struct ProfileSettings {
     pub jvm_args: String,
     #[serde(default)]
     pub quick_play_path: Option<String>, // Quick Play Pfad für direkten Welt-/Server-Start
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::minecraft::launch::sandbox::SandboxOverrides::is_unset")]
     pub sandbox: crate::minecraft::launch::sandbox::SandboxOverrides,
 }
 

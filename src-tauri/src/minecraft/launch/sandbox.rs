@@ -48,6 +48,10 @@ pub struct SandboxOverrides {
 }
 
 impl SandboxOverrides {
+    pub fn is_unset(&self) -> bool {
+        *self == Self::default()
+    }
+
     pub fn apply(&self, defaults: &SandboxSettings) -> SandboxSettings {
         SandboxSettings {
             mode: self.mode.unwrap_or(defaults.mode),
