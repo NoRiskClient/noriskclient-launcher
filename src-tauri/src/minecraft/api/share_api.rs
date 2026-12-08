@@ -118,12 +118,8 @@ impl ShareApi {
         }
     }
 
-    fn shares_url(is_experimental: bool) -> &'static str {
-        if is_experimental {
-            "https://api-staging.norisk.gg/api/v1/payback/shares"
-        } else {
-            "https://api.norisk.gg/api/v1/payback/shares"
-        }
+    fn shares_url(is_experimental: bool) -> String {
+        crate::utils::api_base::api_url(is_experimental, "payback/shares")
     }
 
     pub async fn limits(is_experimental: bool) -> Result<MediaLimits> {

@@ -42,5 +42,18 @@ Do the above and share your source code with everyone; just like we do.
    yarn tauri build
    ```
 
+### Local backend
+Debug builds can talk to a locally running backend instead of production/staging:
+```bash
+NRC_API_BASE=http://127.0.0.1:47180/api/v1 yarn tauri dev
+```
+`NRC_API_BASE_<SERVICE>` points a single service (first path segment, e.g. `LAUNCHER`, `MCREAL`, `COSMETICS`, `CORE`, `FRIENDS`, `PAYBACK`) at another base and wins over `NRC_API_BASE`; every other service stays on production/staging:
+```bash
+NRC_API_BASE_COSMETICS=http://127.0.0.1:8083/api/v1 NRC_API_BASE_LAUNCHER=http://127.0.0.1:<port>/api/v1 yarn tauri dev
+```
+Each environment signs device tokens with its own `DEVICE_JWT_SECRET`, so a service you run locally only accepts tokens from a local launcher-backend: override `LAUNCHER` together with the service you test. Authenticated calls to the remaining prod services will then return 401, public ones keep working.
+
+`NRC_WS_BASE` sets the live websocket base (default: derived from the resolved HTTP base of the `launcher`/`mobile` service). Active overrides are logged at startup. Release builds ignore these variables.
+
 ## Contributing
 We appreciate contributions. So if you want to support us, feel free to make changes to NoRisk source code and submit a pull request.

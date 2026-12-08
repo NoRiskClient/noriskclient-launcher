@@ -1,5 +1,5 @@
+use crate::utils::api_base::api_url;
 use crate::error::Result;
-use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::state::state_manager::State;
 use crate::utils::http_client::nrc_get;
 use once_cell::sync::{Lazy, OnceCell};
@@ -57,7 +57,7 @@ pub struct FlagSource {
 impl FlagSource {
     pub fn new(is_experimental: bool, uuid: Option<Uuid>) -> Self {
         Self {
-            url: format!("{}/payback/flags", NoRiskApi::get_api_base(is_experimental)),
+            url: api_url(is_experimental, "payback/flags"),
             uuid,
         }
     }

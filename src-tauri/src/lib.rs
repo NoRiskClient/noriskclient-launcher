@@ -252,6 +252,7 @@ pub fn run() {
     });
 
     info!("Starting NoRiskClient Launcher...");
+    utils::api_base::log_active_overrides();
     #[cfg(target_os = "linux")]
     if let Some(note) = webkit_video_note {
         info!("{note}");

@@ -1,6 +1,6 @@
+use crate::utils::api_base::api_url;
 use crate::error::Result;
 use crate::friends::models::{Chat, ChatMessage, ComputedChat, CreateChatMessageRequest};
-use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put};
 use log::debug;
 use uuid::Uuid;
@@ -13,8 +13,7 @@ impl ChatApi {
         friend_uuid: &Uuid,
         is_experimental: bool,
     ) -> Result<Chat> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/chat/private/{}", base_url, friend_uuid);
+        let url = api_url(is_experimental, &format!("messaging/chat/private/{}", friend_uuid));
 
         debug!("[Chat API] Getting or creating chat with {}", friend_uuid);
 
@@ -28,8 +27,7 @@ impl ChatApi {
         norisk_token: &str,
         is_experimental: bool,
     ) -> Result<Vec<ComputedChat>> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/chat/private", base_url);
+        let url = api_url(is_experimental, "messaging/chat/private");
 
         debug!("[Chat API] Fetching all private chats");
 
@@ -46,8 +44,7 @@ impl ChatApi {
         limit: u32,
         is_experimental: bool,
     ) -> Result<Vec<ChatMessage>> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/chat/{}/messages", base_url, chat_id);
+        let url = api_url(is_experimental, &format!("messaging/chat/{}/messages", chat_id));
 
         debug!("[Chat API] Fetching messages for chat {} page {} limit {}", chat_id, page, limit);
 
@@ -65,8 +62,7 @@ impl ChatApi {
         relates_to: Option<String>,
         is_experimental: bool,
     ) -> Result<ChatMessage> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/chat/{}/messages", base_url, chat_id);
+        let url = api_url(is_experimental, &format!("messaging/chat/{}/messages", chat_id));
 
         debug!("[Chat API] Sending message to chat {}", chat_id);
 
@@ -88,8 +84,7 @@ impl ChatApi {
         content: &str,
         is_experimental: bool,
     ) -> Result<ChatMessage> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/message/{}", base_url, message_id);
+        let url = api_url(is_experimental, &format!("messaging/message/{}", message_id));
 
         debug!("[Chat API] Editing message {}", message_id);
 
@@ -108,8 +103,7 @@ impl ChatApi {
         message_id: &str,
         is_experimental: bool,
     ) -> Result<()> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/message/{}", base_url, message_id);
+        let url = api_url(is_experimental, &format!("messaging/message/{}", message_id));
 
         debug!("[Chat API] Deleting message {}", message_id);
 
@@ -125,8 +119,7 @@ impl ChatApi {
         emoji: &str,
         is_experimental: bool,
     ) -> Result<()> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/message/{}/reaction", base_url, message_id);
+        let url = api_url(is_experimental, &format!("messaging/message/{}/reaction", message_id));
 
         debug!("[Chat API] Adding reaction {} to message {}", emoji, message_id);
 
@@ -146,8 +139,7 @@ impl ChatApi {
         emoji: &str,
         is_experimental: bool,
     ) -> Result<()> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/messaging/message/{}/reaction", base_url, message_id);
+        let url = api_url(is_experimental, &format!("messaging/message/{}/reaction", message_id));
 
         debug!("[Chat API] Removing reaction {} from message {}", emoji, message_id);
 

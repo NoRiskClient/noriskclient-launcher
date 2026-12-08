@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 mod appimage_env;
+mod api_base;
 mod background_media;
 mod background_updater;
 #[cfg(target_os = "linux")]

@@ -1,4 +1,4 @@
-use crate::minecraft::api::norisk_api::NoRiskApi;
+use crate::utils::api_base::api_url;
 use crate::support::error::{SupportError, SupportResult};
 use crate::support::follow_up::FollowUp;
 use crate::support::types::{RemoteSupportRequest, SubmitResponse, SubmitResults};
@@ -20,7 +20,7 @@ pub struct UploadFile {
 }
 
 pub fn support_base(is_experimental: bool) -> String {
-    format!("{}/support", NoRiskApi::get_api_base(is_experimental))
+    api_url(is_experimental, "support")
 }
 
 fn endpoint(is_experimental: bool, code: &str, suffix: &str) -> String {

@@ -20,12 +20,8 @@ pub struct LegalDocumentUpdate {
 pub struct LegalApi;
 
 impl LegalApi {
-    fn get_api_base(is_experimental: bool) -> &'static str {
-        if is_experimental {
-            "https://api-staging.norisk.gg/api/v1/payback/legal"
-        } else {
-            "https://api.norisk.gg/api/v1/payback/legal"
-        }
+    fn get_api_base(is_experimental: bool) -> String {
+        crate::utils::api_base::api_url(is_experimental, "payback/legal")
     }
 
     pub async fn get_updates(is_experimental: bool) -> Result<Vec<LegalDocumentUpdate>> {

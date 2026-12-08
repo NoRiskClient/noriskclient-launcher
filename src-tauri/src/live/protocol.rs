@@ -1,7 +1,6 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-const STAGING_API: &str = "wss://api-staging.norisk.gg/api/v1";
 const TOKEN_CLOSE_CODE: u16 = 1008;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +27,9 @@ impl GatewayClient {
 }
 
 pub fn gateway_url(is_experimental: bool, client: GatewayClient, player: &Uuid) -> Option<String> {
-    is_experimental.then(|| format!("{STAGING_API}/{}/ws?uuid={player}&broker=nats", client.path()))
+    is_experimental.then(|| {
+        crate::utils::api_base::ws_url(true, &format!("{}/ws?uuid={player}&broker=nats", client.path()))
+    })
 }
 
 pub fn parse_frame(text: &str) -> Option<(&str, Value)> {

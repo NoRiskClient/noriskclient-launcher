@@ -1,0 +1,90 @@
+use log::info;
+
+const PROD_API: &str = "https://api.norisk.gg/api/v1";
+const STAGING_API: &str = "https://api-staging.norisk.gg/api/v1";
+const BASE_VAR: &str = "NRC_API_BASE";
+const WS_VAR: &str = "NRC_WS_BASE";
+
+pub fn resolve_api_base(is_experimental: bool, override_base: Option<&str>) -> String {
+    match non_empty(override_base) {
+        Some(base) => base.trim_end_matches('/').to_string(),
+        None if is_experimental => STAGING_API.to_string(),
+        None => PROD_API.to_string(),
+    }
+}
+
+pub fn resolve_api_url(
+    is_experimental: bool,
+    path: &str,
+    override_base: Option<&str>,
+    service_override: Option<&str>,
+) -> String {
+    join(
+        &resolve_api_base(is_experimental, non_empty(service_override).or(override_base)),
+        path,
+    )
+}
+
+pub fn resolve_ws_base(http_base: &str, ws_override: Option<&str>) -> String {
+    if let Some(ws) = non_empty(ws_override) {
+        return ws.trim_end_matches('/').to_string();
+    }
+    let base = http_base.trim_end_matches('/');
+    if let Some(rest) = base.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = base.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        base.to_string()
+    }
+}
+
+pub fn service_of(path: &str) -> &str {
+    path.trim_start_matches('/').split(['/', '?']).next().unwrap_or_default()
+}
+
+pub fn service_env_var(path: &str) -> String {
+    format!("{BASE_VAR}_{}", service_of(path).to_ascii_uppercase())
+}
+
+pub fn api_url(is_experimental: bool, path: &str) -> String {
+    resolve_api_url(
+        is_experimental,
+        path,
+        env_override(BASE_VAR).as_deref(),
+        env_override(&service_env_var(path)).as_deref(),
+    )
+}
+
+pub fn ws_url(is_experimental: bool, path: &str) -> String {
+    let ws_override = env_override(WS_VAR).map(|ws| join(&ws, path));
+    resolve_ws_base(&api_url(is_experimental, path), ws_override.as_deref())
+}
+
+pub fn log_active_overrides() {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    for (name, value) in std::env::vars() {
+        if name.starts_with(BASE_VAR) || name == WS_VAR {
+            if let Some(url) = non_empty(Some(&value)) {
+                info!("[API] {name} -> {url}");
+            }
+        }
+    }
+}
+
+fn env_override(name: &str) -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
+}
+
+fn join(base: &str, path: &str) -> String {
+    format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
+}
+
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}

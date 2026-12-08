@@ -101,12 +101,7 @@ pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
         }) {
             Ok(current_url) => {
                 let current_url_str = current_url.as_str();
-                if current_url_str
-                    .starts_with("https://api.norisk.gg/api/v1/core/oauth/discord/complete")
-                    || current_url_str.starts_with(
-                        "https://api-staging.norisk.gg/api/v1/core/oauth/discord/complete",
-                    )
-                {
+                if is_oauth_complete_url(current_url_str, "discord") {
                     debug!("Discord authentication successful, closing window.");
                     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
                     window.close().map_err(|e_close| {
@@ -273,12 +268,7 @@ pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
         }) {
             Ok(current_url) => {
                 let current_url_str = current_url.as_str();
-                if current_url_str
-                    .starts_with("https://api.norisk.gg/api/v1/core/oauth/github/complete")
-                    || current_url_str.starts_with(
-                        "https://api-staging.norisk.gg/api/v1/core/oauth/github/complete",
-                    )
-                {
+                if is_oauth_complete_url(current_url_str, "github") {
                     debug!("GitHub authentication successful, closing window.");
                     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
                     window.close().map_err(|e_close| {
@@ -659,4 +649,11 @@ pub async fn get_unique_players_24h_command() -> Result<UniquePlayersResponse, C
     let state = State::get().await?;
     let is_experimental = state.config_manager.is_experimental_mode().await;
     Ok(NoRiskApi::get_unique_players_24h(is_experimental).await?)
+}
+
+fn is_oauth_complete_url(url: &str, provider: &str) -> bool {
+    [false, true].into_iter().any(|is_experimental| {
+        let core = crate::utils::api_base::api_url(is_experimental, "core");
+        url.starts_with(&format!("{core}/oauth/{provider}/complete"))
+    })
 }

@@ -104,11 +104,7 @@ impl CosmeticApi {
     }
 
     fn get_api_base(is_experimental: bool) -> String {
-        if is_experimental {
-            String::from("https://api-staging.norisk.gg/api/v1/cosmetics")
-        } else {
-            String::from("https://api.norisk.gg/api/v1/cosmetics")
-        }
+        crate::utils::api_base::api_url(is_experimental, "cosmetics")
     }
 
     pub async fn announce_skin(

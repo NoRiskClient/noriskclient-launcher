@@ -12,12 +12,8 @@ impl CoreApi {
         Self
     }
 
-    pub fn get_api_base(is_experimental: bool) -> &'static str {
-        if is_experimental {
-            "https://api-staging.norisk.gg/api/v1/core"
-        } else {
-            "https://api.norisk.gg/api/v1/core"
-        }
+    pub fn get_api_base(is_experimental: bool) -> String {
+        crate::utils::api_base::api_url(is_experimental, "core")
     }
 
     pub async fn get_minimal_user_info(

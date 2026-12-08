@@ -10,6 +10,7 @@ macro_rules! measure_time {
     }};
 }
 
+pub mod api_base;
 pub mod background_media;
 #[cfg(desktop)]
 pub mod content_copy;

@@ -36,8 +36,7 @@ fn analytics_url(is_experimental: bool) -> String {
             return url;
         }
     }
-    let host = if is_experimental { "api-staging.norisk.gg" } else { "api.norisk.gg" };
-    format!("https://{host}/api/v1/analytics/track")
+    format!("{}/track", crate::utils::api_base::api_url(is_experimental, "analytics"))
 }
 
 static FRONTEND_IDENTITY: Mutex<Option<(String, String)>> = Mutex::new(None);
