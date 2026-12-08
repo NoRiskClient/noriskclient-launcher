@@ -226,12 +226,12 @@ use commands::friends_command::{
 #[cfg(desktop)]
 use commands::friends_command::{open_chat_window, open_friends_window};
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[cfg(desktop)]
 pub fn handle_sandbox_helper() -> bool {
     minecraft::launch::sandbox_runtime::handle_helper_invocation()
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
     android::ensure_home_dir();
@@ -1149,8 +1149,11 @@ pub fn run() {
             commands::clip_commands::capture_show_overlay,
             #[cfg(desktop)]
             commands::clip_commands::capture_hide_overlay,
+            #[cfg(desktop)]
             commands::clip_commands::capture_overlay_presentation,
+            #[cfg(desktop)]
             commands::clip_commands::capture_notify,
+            #[cfg(desktop)]
             commands::clip_commands::capture_native_toast,
             #[cfg(desktop)]
             commands::clip_commands::clip_list,
@@ -1172,8 +1175,11 @@ pub fn run() {
             commands::clip_commands::clip_list_screens,
             #[cfg(desktop)]
             commands::clip_commands::clip_save_thumbnail,
+            #[cfg(desktop)]
             commands::clip_commands::clip_media_base_url,
+            #[cfg(desktop)]
             commands::clip_commands::clip_hotkey_setup,
+            #[cfg(desktop)]
             commands::clip_commands::clip_hotkey_configure,
             #[cfg(desktop)]
             commands::clip_commands::clip_export_vertical,

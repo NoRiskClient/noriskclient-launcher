@@ -72,13 +72,28 @@ pub fn log_active_overrides() {
             }
         }
     }
+    if let Some(spec) = non_empty(option_env!("NRC_API_OVERRIDES")) {
+        info!("[API] NRC_API_OVERRIDES (build) -> {spec}");
+    }
 }
 
 fn env_override(name: &str) -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
+    std::env::var(name)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| baked_override(option_env!("NRC_API_OVERRIDES"), name))
+}
+
+pub fn baked_override(spec: Option<&str>, name: &str) -> Option<String> {
+    spec?
+        .split(';')
+        .filter_map(|entry| entry.split_once('='))
+        .find(|(key, _)| key.trim() == name)
+        .and_then(|(_, value)| non_empty(Some(value)))
+        .map(str::to_string)
 }
 
 fn join(base: &str, path: &str) -> String {

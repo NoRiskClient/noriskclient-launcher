@@ -1,4 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::api_base::{
+    baked_override,
     resolve_api_base, resolve_api_url, resolve_ws_base, service_env_var, service_of,
 };
 
@@ -122,4 +123,17 @@ fn a_launcher_override_moves_the_launcher_websocket() {
 #[test]
 fn an_explicit_websocket_base_wins() {
     assert_eq!(resolve_ws_base(LOCAL, Some("ws://127.0.0.1:9000/api/v1/")), "ws://127.0.0.1:9000/api/v1");
+}
+
+#[test]
+fn overrides_baked_into_a_mobile_build_are_found_by_name() {
+    let spec = Some("NRC_API_BASE_LAUNCHER=http://10.0.2.2:47180/api/v1; NRC_WS_BASE = ws://10.0.2.2:47180/api/v1");
+    assert_eq!(
+        baked_override(spec, "NRC_API_BASE_LAUNCHER").as_deref(),
+        Some("http://10.0.2.2:47180/api/v1")
+    );
+    assert_eq!(baked_override(spec, "NRC_WS_BASE").as_deref(), Some("ws://10.0.2.2:47180/api/v1"));
+    assert_eq!(baked_override(spec, "NRC_API_BASE_MCREAL"), None);
+    assert_eq!(baked_override(None, "NRC_API_BASE_LAUNCHER"), None);
+    assert_eq!(baked_override(Some("NRC_API_BASE_LAUNCHER= "), "NRC_API_BASE_LAUNCHER"), None);
 }

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(desktop)]
 use crate::state::profile_state::ModSource;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -94,6 +95,7 @@ pub fn should_sandbox(mode: SandboxMode, has_unknown_mods: bool) -> bool {
     }
 }
 
+#[cfg(desktop)]
 pub fn is_known_source(source: &ModSource) -> bool {
     matches!(
         source,
