@@ -42,7 +42,7 @@ jobs:
 
       - id: version
         run: |
-          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version.split('-')[0]")
+          VERSION=$(node -p "'3.' + require('./src-tauri/tauri.conf.json').version.split('-')[0].split('.').slice(1).join('.')")
           BUILD=$((GITHUB_RUN_NUMBER + 1000))
           echo "config={\"version\":\"$VERSION\",\"bundle\":{\"android\":{\"versionCode\":$BUILD},\"iOS\":{\"bundleVersion\":\"$BUILD\"}}}" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -56,6 +56,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.android
     needs: version
     runs-on: ubuntu-latest
+    environment: signing
     steps:
       - uses: actions/checkout@v4
         with:
@@ -124,7 +125,7 @@ jobs:
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: gg.norisk.NoRiskClientLauncherV3
+          packageName: gg.norisk.noriskclient
           releaseFiles: src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
           track: ${{ inputs.play_track || 'internal' }}
           status: draft
@@ -133,6 +134,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.ios
     needs: version
     runs-on: macos-latest
+    environment: signing
     steps:
       - id: signing
         env:
@@ -187,12 +189,12 @@ jobs:
       - name: Upload to App Store Connect
         if: steps.signing.outputs.ready && needs.version.outputs.upload == 'true'
         env:
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.IOS_UPLOAD_API_KEY_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.IOS_UPLOAD_API_KEY_P8_BASE64 }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           mkdir -p ~/private_keys
-          echo "$APPLE_API_KEY_P8" > ~/private_keys/AuthKey_$APPLE_API_KEY_ID.p8
+          echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > ~/private_keys/AuthKey_$APPLE_API_KEY_ID.p8
           xcrun altool --upload-app --type ios \
             --file "$(ls src-tauri/gen/apple/build/arm64/*.ipa | head -n1)" \
             --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"

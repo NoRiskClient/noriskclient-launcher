@@ -31,7 +31,7 @@ android {
     namespace = "gg.norisk.NoRiskClientLauncherV3"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "gg.norisk.NoRiskClientLauncherV3"
+        applicationId = "gg.norisk.noriskclient"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

@@ -1,6 +1,6 @@
 name: noriskclient-launcher-v3
 options:
-  bundleIdPrefix: gg.norisk.NoRiskClientLauncherV3
+  bundleIdPrefix: gg.norisk
   deploymentTarget:
     iOS: 16.0
 fileGroups: [../../src]
@@ -11,7 +11,7 @@ settingGroups:
   app:
     base:
       PRODUCT_NAME: NoRisk Launcher
-      PRODUCT_BUNDLE_IDENTIFIER: gg.norisk.NoRiskClientLauncherV3
+      PRODUCT_BUNDLE_IDENTIFIER: gg.norisk.mcreal
 targetTemplates:
   app:
     type: application
