@@ -55,6 +55,9 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     environment: signing
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -116,11 +119,18 @@ jobs:
           retention-days: 7
           path: src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
 
+      - id: google
+        if: needs.version.outputs.upload == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/1024323499423/locations/global/workloadIdentityPools/github/providers/github-actions
+          service_account: github-play-upload@noriskclient-play.iam.gserviceaccount.com
+
       - name: Upload to Google Play
         if: needs.version.outputs.upload == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          serviceAccountJson: ${{ steps.google.outputs.credentials_file_path }}
           packageName: gg.norisk.noriskclient
           releaseFiles: src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
           track: ${{ inputs.play_track || 'internal' }}
