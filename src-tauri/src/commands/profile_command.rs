@@ -327,8 +327,7 @@ pub async fn launch_profile(
         );
     }
 
-    // Spawn the installation task and get the JoinHandle
-    let handle = tokio::spawn(async move {
+    state.process_manager.launch_once(profile_id, async move {
         let install_result = installer::install_minecraft_version(
             &version,
             &modloader.as_str(),
@@ -417,11 +416,6 @@ pub async fn launch_profile(
             );
         }
     });
-
-    // Store the task handle for possible abortion
-    state
-        .process_manager
-        .add_launching_process(profile_id, handle);
 
     Ok(())
 }
@@ -2001,7 +1995,7 @@ pub async fn launch_profile_with_overrides(
     let profile_id = profile.id;
     let profile_clone = profile.clone();
 
-    let handle = tokio::spawn(async move {
+    state.process_manager.launch_once(profile_id, async move {
         let install_result = installer::install_minecraft_version(
             &version,
             &modloader.as_str(),
@@ -2034,10 +2028,6 @@ pub async fn launch_profile_with_overrides(
             ),
         }
     });
-
-    state
-        .process_manager
-        .add_launching_process(profile_id, handle);
 
     Ok(())
 }
