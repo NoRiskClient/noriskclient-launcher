@@ -28,6 +28,7 @@ mod import_safety;
 #[cfg(target_os = "linux")]
 mod media_server;
 mod migration_utils;
+mod mod_cache_cleanup;
 mod mp4_probe;
 mod path_utils;
 mod preview_cache;
