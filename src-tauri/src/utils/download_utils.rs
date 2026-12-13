@@ -370,7 +370,7 @@ impl DownloadUtils {
         Ok(())
     }
 
-    async fn is_broken_jar(file: &Path, target_path: &Path) -> bool {
+    pub async fn is_broken_jar(file: &Path, target_path: &Path) -> bool {
         target_path.extension().is_some_and(|extension| extension == "jar") && !Self::is_zip_file_complete(file).await
     }
 

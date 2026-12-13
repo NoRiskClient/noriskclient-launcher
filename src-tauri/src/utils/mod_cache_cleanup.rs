@@ -2,6 +2,7 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::AppError;
 use crate::integrations::norisk_packs;
 use crate::state::state_manager::State;
+use crate::utils::download_utils::DownloadUtils;
 use crate::utils::file_utils::{remove_matching_older_than, ONE_DAY};
 use crate::utils::trash_utils;
 use serde::Serialize;
@@ -169,6 +170,22 @@ async fn stamp_cleanup_now() {
 
 pub async fn remove_stale_parts(dir: &Path) -> u32 {
     remove_matching_older_than(dir, ONE_DAY, |path| path.extension().is_some_and(|extension| extension == "part")).await
+}
+
+pub async fn remove_broken_jars(dir: &Path) {
+    let Ok(mut entries) = fs::read_dir(dir).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        if !DownloadUtils::is_broken_jar(&path, &path).await {
+            continue;
+        }
+        match fs::remove_file(&path).await {
+            Ok(()) => log::info!("Removed broken jar {:?}", path),
+            Err(e) => log::warn!("Could not remove broken jar {:?}: {}", path, e),
+        }
+    }
 }
 
 /// Startup entry: debounced (1×/24h), best-effort. Never panics, swallows all errors.
