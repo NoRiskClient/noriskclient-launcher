@@ -455,3 +455,25 @@ fn company_stops_the_wait_and_leaving_again_starts_a_new_one() {
     assert!(m.watch_over(2).is_empty(), "the first wait is over");
     assert_eq!(*m.link(), Link::InCall(GROUP));
 }
+
+fn waits_for_company(effects: &[CallEffect]) -> bool {
+    effects.iter().any(|effect| matches!(effect, CallEffect::Watch { after, .. } if *after == ALONE_TIMEOUT))
+}
+
+#[test]
+fn joining_a_call_where_nobody_is_left_hangs_up_after_a_while() {
+    for known in [ME, FRIEND] {
+        let mut m = machine();
+        m.server(snapshot(GROUP, FRIEND, &[known], &[]));
+        m.join(GROUP);
+        assert!(waits_for_company(&m.server(snapshot(GROUP, FRIEND, &[ME], &[]))));
+    }
+}
+
+#[test]
+fn taking_over_a_call_where_nobody_is_left_hangs_up_after_a_while() {
+    let mut m = in_call_with_friend();
+    m.server(ServerControl::VoiceMoved("game".into()));
+    m.server(snapshot(GROUP, FRIEND, &[ME], &[]));
+    assert!(waits_for_company(&m.take_over()));
+}

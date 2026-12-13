@@ -228,13 +228,24 @@ impl CallMachine {
     }
 
     fn is_alone(&self) -> bool {
-        matches!(self.link, Link::InCall(_)) && self.current_call().is_some_and(|call| call.members.len() < 2 && call.ringing.is_empty())
+        matches!(self.link, Link::InCall(_)) && self.current_call().is_some_and(|call| call.ringing.is_empty() && call.members.iter().all(|m| m.player == self.me))
     }
 
     pub fn take_over(&mut self) -> Vec<CallEffect> {
         let Link::Moved { group, .. } = self.link else { return Vec::new() };
-        self.link = Link::InCall(group);
-        vec![CallEffect::Join, CallEffect::RequestSecret, self.status_effect()]
+        self.watching_alone(|m| {
+            m.link = Link::InCall(group);
+            vec![CallEffect::Join, CallEffect::RequestSecret, m.status_effect()]
+        })
+    }
+
+    fn watching_alone(&mut self, step: impl FnOnce(&mut Self) -> Vec<CallEffect>) -> Vec<CallEffect> {
+        let was_alone = self.is_alone();
+        let mut effects = step(self);
+        if self.is_alone() && !was_alone {
+            effects.push(self.watch(ALONE_TIMEOUT));
+        }
+        effects
     }
 
     pub fn set_muted(&mut self, muted: bool) -> Vec<CallEffect> {
@@ -268,6 +279,10 @@ impl CallMachine {
     }
 
     pub fn server(&mut self, message: ServerControl) -> Vec<CallEffect> {
+        self.watching_alone(|m| m.receive(message))
+    }
+
+    fn receive(&mut self, message: ServerControl) -> Vec<CallEffect> {
         match message {
             ServerControl::Secret(info) if self.link.holds_voice() => vec![CallEffect::StartAudio(info)],
             ServerControl::CallStarted { group, .. } => {
@@ -283,7 +298,10 @@ impl CallMachine {
                 }
                 Vec::new()
             }
-            ServerControl::CallState(snapshot) => self.on_snapshot(snapshot),
+            ServerControl::CallState(snapshot) => {
+                self.on_snapshot(snapshot);
+                Vec::new()
+            }
             ServerControl::JoinedGroup { group: Some(group), .. } => {
                 if self.link == Link::Joining(group) {
                     self.link = Link::InCall(group);
@@ -306,7 +324,7 @@ impl CallMachine {
         }
     }
 
-    fn on_snapshot(&mut self, snapshot: CallSnapshot) -> Vec<CallEffect> {
+    fn on_snapshot(&mut self, snapshot: CallSnapshot) {
         let group = snapshot.group;
         let member = snapshot.has_member(self.me);
         match self.link {
@@ -324,9 +342,7 @@ impl CallMachine {
                 self.rings.remove(&group);
             }
         }
-        let was_alone = self.is_alone();
         self.calls.insert(group, snapshot);
-        if self.is_alone() && !was_alone { vec![self.watch(ALONE_TIMEOUT)] } else { Vec::new() }
     }
 
     fn on_end(&mut self, group: Uuid, reason: CallEndReason) -> Vec<CallEffect> {
