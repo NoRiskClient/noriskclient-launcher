@@ -220,3 +220,48 @@ async fn a_rate_limited_download_is_retried() {
 
     assert_eq!(hits, 4);
 }
+
+#[tokio::test]
+async fn a_broken_download_never_reaches_the_target() {
+    let (_, url) = serve(200, "PK but cut off").await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mod.jar");
+
+    let result = DownloadUtils::download_file(&url, &path, offline_config()).await;
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_failed_update_leaves_the_old_file_untouched() {
+    let (_, url) = serve(200, "PK but cut off").await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mod.jar");
+    fs::write(&path, CONTENT).await.unwrap();
+
+    let result = DownloadUtils::download_file(
+        &url,
+        &path,
+        offline_config().with_retries(1).with_force_overwrite(true),
+    )
+    .await;
+
+    assert!(result.is_err());
+    assert_eq!(fs::read(&path).await.unwrap(), CONTENT);
+}
+
+#[tokio::test]
+async fn a_finished_download_replaces_the_target_and_leaves_nothing_else() {
+    let (_, url) = serve(200, "hello").await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("artifact.bin");
+    fs::write(&path, b"old").await.unwrap();
+
+    DownloadUtils::download_file(&url, &path, offline_config().with_sha1(CONTENT_SHA1))
+        .await
+        .unwrap();
+
+    assert_eq!(fs::read(&path).await.unwrap(), CONTENT);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}

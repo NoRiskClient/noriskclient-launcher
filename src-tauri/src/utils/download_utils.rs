@@ -17,9 +17,11 @@ use log::{debug, error, trace, warn};
 use reqwest::Response;
 use std::path::Path;
 use std::sync::Arc;
+use tempfile::TempPath;
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use crate::utils::string_utils::safe_truncate;
+use uuid::Uuid;
 
 /// Configuration for file downloads
 pub struct DownloadConfig {
@@ -227,20 +229,6 @@ impl DownloadUtils {
                     if !retryable {
                         break;
                     }
-                    
-                    if attempt <= config.max_retries {
-                        // Clean up partially downloaded file
-                        if target_path.exists() {
-                            debug!("Cleaning up partially downloaded file: {:?}", target_path);
-                            if let Err(cleanup_err) = fs::remove_file(target_path).await {
-                                warn!("Failed to clean up partial file {:?}: {}", target_path, cleanup_err);
-                            }
-                        }
-                        
-                        if attempt < config.max_retries {
-                            trace!("Retrying download in next attempt...");
-                        }
-                    }
                 }
             }
         }
@@ -350,11 +338,46 @@ impl DownloadUtils {
         // Get content length for progress tracking
         let content_length = response.content_length();
 
+        let staged = Self::staging_path(target_path)?;
         if config.use_streaming {
-            Self::download_streaming(response, target_path, config, content_length).await
+            Self::download_streaming(response, &staged, config, content_length).await?;
         } else {
-            Self::download_in_memory(response, target_path, config, url).await
+            Self::download_in_memory(response, &staged, config, url).await?;
         }
+        Self::verify_jar(&staged, target_path).await?;
+        Self::publish(staged, target_path, config).await
+    }
+
+    fn staging_path(target_path: &Path) -> Result<TempPath> {
+        let mut name = target_path.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{}.part", Uuid::new_v4()));
+        Ok(TempPath::try_from_path(target_path.with_file_name(name))?)
+    }
+
+    async fn publish(staged: TempPath, target_path: &Path, config: &DownloadConfig) -> Result<()> {
+        if let Err(e) = fs::rename(&staged, target_path).await {
+            if !config.force_overwrite && Self::verify_existing_file(target_path, config).await? {
+                debug!("{:?} is in use and already complete, keeping it: {}", target_path, e);
+                return Ok(());
+            }
+            return Err(AppError::Download(format!("Failed to replace {:?}: {}", target_path, e)));
+        }
+        if let Some(expected_sha1) = &config.expected_sha1 {
+            verified_files::mark_verified(target_path, Some(expected_sha1)).await;
+        }
+        Ok(())
+    }
+
+    async fn verify_jar(staged: &Path, target_path: &Path) -> Result<()> {
+        if target_path.extension().is_some_and(|extension| extension == "jar") && !Self::is_zip_file_complete(staged).await {
+            let error_msg = format!(
+                "Downloaded JAR file failed ZIP integrity check (incomplete/corrupt): {:?}",
+                target_path
+            );
+            error!("{}", error_msg);
+            return Err(AppError::Download(error_msg));
+        }
+        Ok(())
     }
 
     /// Download using streaming (recommended for large files)
@@ -604,22 +627,6 @@ impl DownloadUtils {
                 return Err(AppError::Download(error_msg));
             }
             trace!("SHA256 hash verification passed for downloaded file");
-        }
-
-        // Additional ZIP integrity check for JAR files to detect incomplete downloads
-        if let Some(extension) = target_path.extension() {
-            if extension == "jar" && !Self::is_zip_file_complete(target_path).await {
-                let error_msg = format!(
-                    "Downloaded JAR file failed ZIP integrity check (incomplete/corrupt): {:?}",
-                    target_path
-                );
-                error!("{}", error_msg);
-                return Err(AppError::Download(error_msg));
-            }
-        }
-
-        if let Some(expected_sha1) = &config.expected_sha1 {
-            verified_files::mark_verified(target_path, Some(expected_sha1)).await;
         }
 
         trace!("Downloaded file passed all verifications: {:?}", target_path);
