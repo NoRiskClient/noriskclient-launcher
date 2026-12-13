@@ -12,6 +12,7 @@ use crate::utils::export_utils::{
     clearly_over_limit, is_text_file, relative_zip_path, select_export_files_sized,
     write_export_archive, ExportEntry, ExportMode, TOO_LARGE,
 };
+use crate::utils::fabric_manifest::read_fabric_manifest;
 use crate::utils::security_utils::mask_sensitive_data;
 use crate::utils::{datapack_utils, hash_utils, resourcepack_utils, shaderpack_utils};
 use chrono;
@@ -2665,6 +2666,7 @@ impl LocalContentLoader {
 
         if params.fetch_modrinth_data {
             Self::attach_project_details(&state, &mut final_items).await;
+            Self::attach_manifest_details(&state, &mut final_items).await;
         }
 
         info!(
@@ -2674,6 +2676,35 @@ impl LocalContentLoader {
             params.profile_id
         );
         Ok(final_items)
+    }
+
+    /// Fills in what only the mod file itself knows, for mods that neither Modrinth nor CurseForge could identify.
+    async fn attach_manifest_details(state: &Arc<State>, items: &mut [LocalContentItem]) {
+        let reads = items
+            .iter_mut()
+            .filter(|item| {
+                item.content_type == ContentType::Mod
+                    && !item.is_directory
+                    && item.modrinth_info.is_none()
+                    && item.curseforge_info.is_none()
+                    && item.filename.to_lowercase().ends_with(".jar")
+            })
+            .map(|item| {
+                let semaphore = Arc::clone(&state.io_semaphore);
+                async move {
+                    let Ok(_permit) = semaphore.acquire_owned().await else {
+                        return;
+                    };
+                    let Some(manifest) = read_fabric_manifest(Path::new(&item.path_str)).await
+                    else {
+                        return;
+                    };
+                    if item.fallback_version.is_none() {
+                        item.fallback_version = manifest.version;
+                    }
+                }
+            });
+        join_all(reads).await;
     }
 
     async fn attach_project_details(state: &Arc<State>, items: &mut [LocalContentItem]) {
