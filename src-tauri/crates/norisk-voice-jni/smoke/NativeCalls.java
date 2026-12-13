@@ -16,7 +16,6 @@ public class NativeCalls {
         require(command("{\"type\":\"account\",\"uuid\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"Smoke\"}"), "commands are accepted");
         String first = new String(next(), StandardCharsets.UTF_8);
         require(first.contains("\"type\":\"state\""), "the library answers with its state, got " + first);
-        System.out.println("library works on " + System.getProperty("os.name") + " " + System.getProperty("os.arch"));
     }
 
     private static void require(boolean holds, String expectation) {
