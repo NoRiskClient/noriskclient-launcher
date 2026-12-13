@@ -194,10 +194,17 @@ async fn pin_sync_version(state: &State, profile: &Profile, entry: &ProfileSyncP
     Ok(pin)
 }
 
-fn pick_update_target<'a>(versions: &'a [UnifiedVersion], want: Option<&str>, mc: &str) -> Option<&'a UnifiedVersion> {
-    want.and_then(|w| versions.iter().find(|v| v.version_number == w || v.version_number.starts_with(w)))
-        .or_else(|| versions.iter().filter(|v| v.game_versions.iter().any(|g| g == mc)).max_by(|a, b| a.date_published.cmp(&b.date_published)))
-        .or_else(|| versions.iter().max_by(|a, b| a.date_published.cmp(&b.date_published)))
+fn find_version<'a, T>(versions: &[&'a T], want: &str, number: impl Fn(&'a T) -> &'a str) -> Option<&'a T> {
+    let is_build_of = |v: &&&'a T| {
+        number(v).strip_prefix(want).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+    };
+    versions.iter().find(|v| number(v) == want).or_else(|| versions.iter().find(is_build_of)).copied()
+}
+
+pub fn pick_update_target<'a>(versions: &'a [UnifiedVersion], want: Option<&str>, mc: &str) -> Option<&'a UnifiedVersion> {
+    let playable: Vec<&UnifiedVersion> = versions.iter().filter(|v| v.game_versions.iter().any(|g| g == mc)).collect();
+    want.and_then(|w| find_version(&playable, w, |v| &v.version_number))
+        .or_else(|| playable.iter().copied().max_by(|a, b| a.date_published.cmp(&b.date_published)))
 }
 
 /// resolve a Modrinth version for slug+mc+loader, preferring an exact version_number, else newest.
@@ -212,10 +219,8 @@ async fn resolve_version(
     if versions.is_empty() {
         return Ok(None);
     }
-    if let Some(w) = want {
-        if let Some(v) = versions.iter().find(|v| v.version_number == w || v.version_number.starts_with(w)) {
-            return Ok(Some(v.clone()));
-        }
+    if let Some(v) = want.and_then(|w| find_version(&versions.iter().collect::<Vec<_>>(), w, |v| &v.version_number)) {
+        return Ok(Some(v.clone()));
     }
     Ok(versions.into_iter().next())
 }
