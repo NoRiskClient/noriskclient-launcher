@@ -1,0 +1,162 @@
+name: Game voice library
+
+on:
+  push:
+    branches: ['**']
+    tags: ['nrc-voice-*']
+    paths:
+      - '.github/workflows/game-voice.yml'
+      - 'src-tauri/crates/norisk-voice/**'
+      - 'src-tauri/crates/norisk-voice-jni/**'
+      - 'src-tauri/Cargo.lock'
+      - 'src-tauri/Cargo.toml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows-x64, runner: windows-latest, target: x86_64-pc-windows-msvc, library: nrc_voice.dll, java: x64, rustflags: '-C target-feature=+crt-static' }
+          - { platform: macos-arm64, runner: macos-latest, target: aarch64-apple-darwin, library: libnrc_voice.dylib, java: aarch64 }
+          - { platform: macos-x64, runner: macos-latest, target: x86_64-apple-darwin, library: libnrc_voice.dylib, java: x64 }
+          - { platform: linux-x64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, library: libnrc_voice.so, java: x64 }
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, library: libnrc_voice.so, java: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ startsWith(github.ref, 'refs/tags/') && 'signing' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      LIBRARY: src-tauri/target/${{ matrix.target }}/game-library/${{ matrix.library }}
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the audio headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: ${{ matrix.platform }}
+
+      - name: Build the library
+        working-directory: src-tauri
+        run: cargo build --locked -p norisk-voice-jni --profile game-library --target ${{ matrix.target }}
+
+      - name: Azure login (OIDC federated credential)
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign the Windows library
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files: ${{ github.workspace }}/${{ env.LIBRARY }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify the Windows signature
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          az logout
+          $signature = Get-AuthenticodeSignature $env:LIBRARY
+          if ($signature.Status -ne 'Valid') { throw "the library is in state $($signature.Status) after signing" }
+
+      - name: Sign the macOS library
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/')
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          CERTIFICATE="$RUNNER_TEMP/certificate.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          trap 'rm -f "$CERTIFICATE"; security delete-keychain "$KEYCHAIN" || true' EXIT
+          printf '%s' "$APPLE_CERTIFICATE" | openssl base64 -d -A > "$CERTIFICATE"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$CERTIFICATE" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$LIBRARY"
+          codesign --verify --strict "$LIBRARY"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ matrix.java }}
+
+      - name: Load the library from Java
+        shell: bash
+        run: java src-tauri/crates/norisk-voice-jni/smoke/NativeCalls.java "$LIBRARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ env.LIBRARY }}
+          if-no-files-found: error
+
+  bundle:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets/nrc-voice
+
+      - name: Pack one jar for all platforms
+        run: |
+          set -euo pipefail
+          test "$(find assets -type f | wc -l)" -eq 5
+          zip -r -X nrc-voice.jar assets
+          unzip -l nrc-voice.jar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nrc-voice
+          path: nrc-voice.jar
+
+  publish:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nrc-voice
+
+      - name: Publish the release the game build downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" nrc-voice.jar --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "Game voice library ${TAG#nrc-voice-}" --notes "Call audio for the Minecraft client, not a launcher release."
