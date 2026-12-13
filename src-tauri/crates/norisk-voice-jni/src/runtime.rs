@@ -49,6 +49,7 @@ pub enum Event {
     Speaking { players: Vec<Uuid> },
     Ended { reason: &'static str },
     AudioError,
+    Log { message: String },
 }
 
 pub enum Output {

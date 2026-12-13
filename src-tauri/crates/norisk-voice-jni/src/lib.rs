@@ -7,7 +7,7 @@ use jni::sys::{jboolean, jbyteArray};
 use jni::JNIEnv;
 use tokio::sync::mpsc::UnboundedSender;
 
-use runtime::{Command, Input, Output};
+use runtime::{Command, Event, Input, Output};
 
 const FRAME: u8 = 0;
 const EVENT: u8 = 1;
@@ -17,11 +17,30 @@ struct Host {
     outputs: Mutex<mpsc::Receiver<Output>>,
 }
 
+struct GameLog(Mutex<mpsc::Sender<Output>>);
+
+impl log::Log for GameLog {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.target().starts_with("norisk_voice") || metadata.target().starts_with("nrc_voice")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if let (true, Ok(sender)) = (self.enabled(record.metadata()), self.0.lock()) {
+            let _ = sender.send(Output::Event(Event::Log { message: record.args().to_string() }));
+        }
+    }
+
+    fn flush(&self) {}
+}
+
 static HOST: OnceLock<Option<Host>> = OnceLock::new();
 
 fn host() -> Option<&'static Host> {
     HOST.get_or_init(|| {
         let (sender, outputs) = mpsc::channel();
+        if log::set_boxed_logger(Box::new(GameLog(Mutex::new(sender.clone())))).is_ok() {
+            log::set_max_level(log::LevelFilter::Warn);
+        }
         let inputs = runtime::start(move |output| {
             let _ = sender.send(output);
         });

@@ -190,6 +190,11 @@ lto = true      # Enable link-time optimization
 opt-level = "z" # Optimize for size ("s" is another option)
 codegen-units = 1 # Reduce number of codegen units to increase optimizations
 
+[profile.game-library]
+inherits = "release"
+panic = "unwind"
+strip = true
+
 [profile.release.package.tauri]
 debug = "line-tables-only"
 [profile.release.package.tauri-plugin-dialog]
