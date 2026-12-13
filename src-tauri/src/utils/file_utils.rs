@@ -141,8 +141,40 @@ async fn read_zip_entry_as_base64(
     Ok(base64_string)
 }
 
-/// Finds the first `.png` file within a zip or jar archive and returns its content as a Base64 encoded string.
-/// Prioritizes pack.png, then icon.png in root, then other root PNGs, then any subdirectory PNG.
+/// Finds the icon a Fabric mod declares in its `fabric.mod.json` and returns its entry index.
+async fn find_fabric_icon_index(
+    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+) -> Option<usize> {
+    let names: Vec<String> = zip
+        .file()
+        .entries()
+        .iter()
+        .map(|entry| entry.filename().as_str().unwrap_or_default().to_string())
+        .collect();
+    let manifest_index = names.iter().position(|name| name == "fabric.mod.json")?;
+
+    let mut manifest = Vec::new();
+    let mut reader = zip.reader_with_entry(manifest_index).await.ok()?;
+    reader.read_to_end(&mut manifest).await.ok()?;
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest).ok()?;
+
+    let icon = match manifest.get("icon")? {
+        serde_json::Value::String(path) => path.as_str(),
+        // Mods can also declare several icons, keyed by their width in pixels.
+        serde_json::Value::Object(icons) => icons
+            .iter()
+            .max_by_key(|(width, _)| width.parse::<u32>().unwrap_or(0))?
+            .1
+            .as_str()?,
+        _ => return None,
+    };
+    let icon = icon.trim_start_matches("./").trim_start_matches('/');
+    names.iter().position(|name| name == icon)
+}
+
+/// Finds the icon within a zip or jar archive and returns its content as a Base64 encoded string.
+/// Prioritizes the icon declared in fabric.mod.json, then pack.png, then icon.png in root, then other root PNGs,
+/// then any subdirectory PNG.
 ///
 /// # Arguments
 ///
@@ -173,6 +205,11 @@ pub async fn find_first_png_in_archive_as_base64(archive_path: &Path) -> Result<
             e
         ))
     })?;
+
+    if let Some(index) = find_fabric_icon_index(&mut zip).await {
+        debug!("Using the icon declared in fabric.mod.json (index {})", index);
+        return read_zip_entry_as_base64(&mut zip, index, "fabric.mod.json icon").await;
+    }
 
     let entries = zip.file().entries().to_vec(); // Clone to allow mutable borrow of zip later
 
