@@ -11,11 +11,18 @@ use tokio::fs::File;
 pub const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 pub async fn remove_older_than(dir: &Path, max_age: std::time::Duration) -> u32 {
+    remove_matching_older_than(dir, max_age, |_| true).await
+}
+
+pub async fn remove_matching_older_than(dir: &Path, max_age: std::time::Duration, matches: impl Fn(&Path) -> bool) -> u32 {
     let mut removed = 0;
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return removed;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
+        if !matches(&entry.path()) {
+            continue;
+        }
         let Ok(meta) = entry.metadata().await else {
             continue;
         };

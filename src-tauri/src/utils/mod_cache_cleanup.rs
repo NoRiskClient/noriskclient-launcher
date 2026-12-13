@@ -2,15 +2,14 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::AppError;
 use crate::integrations::norisk_packs;
 use crate::state::state_manager::State;
+use crate::utils::file_utils::{remove_matching_older_than, ONE_DAY};
 use crate::utils::trash_utils;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use tokio::fs;
 
 const CLEANUP_INTERVAL_MS: i64 = 24 * 3600 * 1000; // 24h
-const STALE_PART_AGE: Duration = Duration::from_secs(24 * 3600);
 
 /// Every filename that ANY profile or ANY pack could place in mod_cache.
 /// Pure, in-memory (config + profiles); no FS, no network. Superset keep-set.
@@ -168,25 +167,8 @@ async fn stamp_cleanup_now() {
     let _ = fs::write(&path, now_millis().to_string()).await;
 }
 
-pub async fn remove_stale_parts(dir: &Path) -> usize {
-    let mut removed = 0;
-    let Ok(mut entries) = fs::read_dir(dir).await else {
-        return removed;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        if path.extension().is_none_or(|extension| extension != "part") {
-            continue;
-        }
-        let modified = entry.metadata().await.and_then(|metadata| metadata.modified()).ok();
-        let stale = modified
-            .and_then(|time| time.elapsed().ok())
-            .is_some_and(|age| age >= STALE_PART_AGE);
-        if stale && fs::remove_file(&path).await.is_ok() {
-            removed += 1;
-        }
-    }
-    removed
+pub async fn remove_stale_parts(dir: &Path) -> u32 {
+    remove_matching_older_than(dir, ONE_DAY, |path| path.extension().is_some_and(|extension| extension == "part")).await
 }
 
 /// Startup entry: debounced (1×/24h), best-effort. Never panics, swallows all errors.

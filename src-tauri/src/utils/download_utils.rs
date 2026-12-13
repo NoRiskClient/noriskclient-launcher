@@ -344,7 +344,9 @@ impl DownloadUtils {
         } else {
             Self::download_in_memory(response, &staged, config, url).await?;
         }
-        Self::verify_jar(&staged, target_path).await?;
+        if Self::is_broken_jar(&staged, target_path).await {
+            return Err(AppError::Download(format!("Downloaded JAR is incomplete or corrupt: {:?}", target_path)));
+        }
         Self::publish(staged, target_path, config).await
     }
 
@@ -368,16 +370,8 @@ impl DownloadUtils {
         Ok(())
     }
 
-    async fn verify_jar(staged: &Path, target_path: &Path) -> Result<()> {
-        if target_path.extension().is_some_and(|extension| extension == "jar") && !Self::is_zip_file_complete(staged).await {
-            let error_msg = format!(
-                "Downloaded JAR file failed ZIP integrity check (incomplete/corrupt): {:?}",
-                target_path
-            );
-            error!("{}", error_msg);
-            return Err(AppError::Download(error_msg));
-        }
-        Ok(())
+    async fn is_broken_jar(file: &Path, target_path: &Path) -> bool {
+        target_path.extension().is_some_and(|extension| extension == "jar") && !Self::is_zip_file_complete(file).await
     }
 
     /// Download using streaming (recommended for large files)
@@ -527,15 +521,9 @@ impl DownloadUtils {
 
         trace!("Verifying existing file: {:?}", target_path);
 
-        // ZIP integrity check FIRST for JAR files - fastest way to detect corruption
-        if let Some(extension) = target_path.extension() {
-            if extension == "jar" && !Self::is_zip_file_complete(target_path).await {
-                debug!(
-                    "Existing JAR file failed ZIP integrity check (corrupt): {:?}",
-                    target_path
-                );
-                return Ok(false);
-            }
+        if Self::is_broken_jar(target_path, target_path).await {
+            debug!("Existing JAR file failed ZIP integrity check (corrupt): {:?}", target_path);
+            return Ok(false);
         }
 
         // Check size (fast metadata check)
