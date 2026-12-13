@@ -12,6 +12,7 @@ const MAX_VALUE_CHARS: usize = 100;
 /// What a Fabric mod says about itself in its `fabric.mod.json`.
 #[derive(Debug, Default)]
 pub struct FabricManifest {
+    pub name: Option<String>,
     pub version: Option<String>,
 }
 
@@ -35,6 +36,7 @@ pub async fn read_fabric_manifest(path: &Path) -> Option<FabricManifest> {
     let manifest: Value = serde_json::from_slice(&raw).ok()?;
 
     Some(FabricManifest {
+        name: text(&manifest, "name"),
         version: text(&manifest, "version"),
     })
 }

@@ -83,6 +83,9 @@ export function ContentTile({
     item.fallback_version ||
     "";
 
+  // Two files can contain the same mod, so the file name has to stay reachable.
+  const nameTooltip = displayName === item.manifest_name ? `${displayName}\n${item.filename}` : displayName;
+
   const isSwitchable =
     !!(item.modrinth_info?.project_id || item.curseforge_info?.project_id);
 
@@ -144,7 +147,7 @@ export function ContentTile({
               onClick={(e) => { e.stopPropagation(); onNameClick(); }}
               className={`text-sm text-white font-minecraft truncate normal-case underline-offset-2 text-left ${!enabled ? "line-through" : "hover:underline decoration-white/40"}`}
               style={!enabled ? { textDecorationColor: accentColor.value, textDecorationThickness: "2px" } : undefined}
-              title={displayName}
+              title={nameTooltip}
             >
               {displayName}
             </button>
@@ -152,7 +155,7 @@ export function ContentTile({
             <div
               className={`text-sm text-white font-minecraft truncate normal-case ${!enabled ? "line-through" : ""}`}
               style={!enabled ? { textDecorationColor: accentColor.value, textDecorationThickness: "2px" } : undefined}
-              title={displayName}
+              title={nameTooltip}
             >
               {displayName}
             </div>

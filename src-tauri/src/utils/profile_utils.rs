@@ -1932,6 +1932,7 @@ pub struct LocalContentItem {
     pub source_type: Option<String>, // Zur Kennzeichnung von Custom Mods
     pub norisk_info: Option<crate::state::profile_state::NoriskModIdentifier>, // Identifier für NoRiskMods
     pub fallback_version: Option<String>, // Fallback Version aus dem compatibility target
+    pub manifest_name: Option<String>, // Name the mod file gives itself, only for mods no platform knows
     pub id: Option<String>,               // Added optional ID field
     pub associated_loader: Option<crate::state::profile_state::ModLoader>, // Added associated_loader
 
@@ -2084,6 +2085,7 @@ impl LocalContentLoader {
                                 source_type: source_type_str.map(|s| s.to_string()),
                                 norisk_info: Some(norisk_mod_identifier),
                                 fallback_version: fallback_version,
+                                manifest_name: None,
                                 id: None,
                                 associated_loader: None,
                                 modpack_origin: None, // NoRisk mods kommen nicht aus ModPacks
@@ -2242,6 +2244,7 @@ impl LocalContentLoader {
                     source_type: None,
                     norisk_info: None,
                     fallback_version: mod_item.version.clone(),
+                    manifest_name: None,
                     id: Some(mod_item.id.to_string()), // Set the ID from ModProfileEntry
                     associated_loader: mod_item.primary_loader(),
                     modpack_origin: mod_item.modpack_origin.clone(), // Übernimm ModPack-Origin
@@ -2371,6 +2374,7 @@ impl LocalContentLoader {
                     source_type,
                     norisk_info: None,
                     fallback_version: None,
+                    manifest_name: None,
                     id: None,
                     associated_loader: None,
                     modpack_origin: None, // Lokale Dateien kommen nicht aus ModPacks
@@ -2702,6 +2706,7 @@ impl LocalContentLoader {
                     if item.fallback_version.is_none() {
                         item.fallback_version = manifest.version;
                     }
+                    item.manifest_name = manifest.name;
                 }
             });
         join_all(reads).await;
