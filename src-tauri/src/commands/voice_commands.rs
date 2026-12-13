@@ -2,7 +2,7 @@ use crate::error::CommandError;
 use crate::state::config_state::{PeerVoice, VoiceTuning};
 use std::collections::HashMap;
 use crate::voice::service::voice;
-use crate::voice::view::{VoiceDevices, VoiceView};
+use norisk_voice::view::{VoiceDevices, VoiceView};
 use tauri::AppHandle;
 use uuid::Uuid;
 

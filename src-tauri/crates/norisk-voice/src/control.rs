@@ -148,6 +148,14 @@ impl ClientControl<'_> {
         out
     }
 
+    pub fn encode_valid(&self) -> Option<Vec<u8>> {
+        if self.is_valid() {
+            return Some(self.encode());
+        }
+        log::warn!("[Voice] Not sending invalid control frame");
+        None
+    }
+
     fn is_valid(&self) -> bool {
         match self {
             Self::Join { name } => valid_player_name(name),
@@ -429,62 +437,6 @@ impl<'a, T: GatewayTransport + ?Sized> VoiceControl<'a, T> {
     }
 
     pub fn send(&self, message: &ClientControl<'_>) -> bool {
-        if !message.is_valid() {
-            log::warn!("[Voice] Not sending invalid control frame");
-            return false;
-        }
-        self.transport.send_binary(gateway_binary_frame(&message.encode()))
-    }
-
-    pub fn join(&self, name: &str) -> bool {
-        self.send(&ClientControl::Join { name })
-    }
-
-    pub fn leave(&self) -> bool {
-        self.send(&ClientControl::Leave)
-    }
-
-    pub fn request_secret(&self) -> bool {
-        self.send(&ClientControl::RequestSecret)
-    }
-
-    pub fn call(&self, callees: &[Uuid]) -> bool {
-        self.send(&ClientControl::Call(callees))
-    }
-
-    pub fn call_chat(&self, chat: &str) -> bool {
-        self.send(&ClientControl::CallChat(chat))
-    }
-
-    pub fn accept_call(&self, group: Uuid) -> bool {
-        self.send(&ClientControl::CallAccept(group))
-    }
-
-    pub fn join_call(&self, group: Uuid) -> bool {
-        self.send(&ClientControl::CallJoin(group))
-    }
-
-    pub fn invite(&self, group: Uuid, players: &[Uuid]) -> bool {
-        self.send(&ClientControl::CallInvite { group, players })
-    }
-
-    pub fn set_status(&self, muted: bool, deafened: bool) -> bool {
-        self.send(&ClientControl::VoiceStatus { muted, deafened })
-    }
-
-    pub fn decline_call(&self, group: Uuid) -> bool {
-        self.send(&ClientControl::CallDecline(group))
-    }
-
-    pub fn hang_up(&self) -> bool {
-        self.leave_group()
-    }
-
-    pub fn join_group(&self, group: Uuid, password: Option<&str>) -> bool {
-        self.send(&ClientControl::SetGroup { group, password })
-    }
-
-    pub fn leave_group(&self) -> bool {
-        self.send(&ClientControl::LeaveGroup)
+        message.encode_valid().is_some_and(|body| self.transport.send_binary(gateway_binary_frame(&body)))
     }
 }

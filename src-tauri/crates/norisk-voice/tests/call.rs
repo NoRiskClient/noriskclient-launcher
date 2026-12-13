@@ -1,4 +1,4 @@
-use norisk_voice::call::{CallEffect, CallMachine, Link, Ring};
+use norisk_voice::call::{CallEffect, CallMachine, Link, Ring, ALONE_TIMEOUT, DIAL_TIMEOUT};
 use norisk_voice::control::{CallEndReason, CallMember, CallSnapshot, Ringing, SecretInfo, ServerControl};
 use norisk_voice::wire::crypto::Secret;
 use uuid::Uuid;
@@ -82,7 +82,7 @@ fn calling_a_chat_joins_voice_then_rings_the_chat() {
     let mut m = machine();
     assert_eq!(
         m.call_chat(CHAT.into()),
-        vec![CallEffect::Join, CallEffect::RequestSecret, CallEffect::CallChat(CHAT.into()), status(false, false), CallEffect::WatchDial(1)]
+        vec![CallEffect::Join, CallEffect::RequestSecret, CallEffect::CallChat(CHAT.into()), status(false, false), CallEffect::Watch { id: 1, after: DIAL_TIMEOUT }]
     );
     assert_eq!(*m.link(), Link::Dialing);
 }
@@ -232,7 +232,7 @@ fn a_busy_user_still_gets_rung_and_can_switch_calls() {
 #[test]
 fn calling_from_another_call_switches_without_reconnecting_voice() {
     let mut m = in_call_with_friend();
-    assert_eq!(m.call(vec![OTHER]), vec![CallEffect::LeaveGroup, CallEffect::Call(vec![OTHER]), status(false, false), CallEffect::WatchDial(2)]);
+    assert_eq!(m.call(vec![OTHER]), vec![CallEffect::LeaveGroup, CallEffect::Call(vec![OTHER]), status(false, false), CallEffect::Watch { id: 2, after: DIAL_TIMEOUT }]);
     assert_eq!(*m.link(), Link::Dialing);
 }
 
@@ -361,18 +361,18 @@ fn a_denied_session_ends_the_call() {
 fn a_dial_the_server_never_answers_ends_after_the_watch() {
     let mut m = machine();
     m.call_chat(CHAT.into());
-    assert_eq!(m.dial_timed_out(1), vec![CallEffect::StopAudio, CallEffect::Leave, CallEffect::Ended(CallEndReason::NoResponse)]);
+    assert_eq!(m.watch_over(1), vec![CallEffect::StopAudio, CallEffect::Leave, CallEffect::Ended(CallEndReason::NoResponse)]);
     assert_eq!(*m.link(), Link::Idle);
 }
 
 #[test]
 fn an_answered_or_replaced_dial_ignores_its_old_watch() {
     let answered = &mut calling_friend();
-    assert!(answered.dial_timed_out(1).is_empty());
+    assert!(answered.watch_over(1).is_empty());
     let mut redialed = machine();
     redialed.call_chat(CHAT.into());
     redialed.call(vec![OTHER]);
-    assert!(redialed.dial_timed_out(1).is_empty());
+    assert!(redialed.watch_over(1).is_empty());
     assert_eq!(*redialed.link(), Link::Dialing);
 }
 
@@ -380,7 +380,7 @@ fn an_answered_or_replaced_dial_ignores_its_old_watch() {
 fn calling_someone_else_while_dialing_replaces_the_dial() {
     let mut m = machine();
     m.call_chat(CHAT.into());
-    assert_eq!(m.call(vec![OTHER]), vec![CallEffect::LeaveGroup, CallEffect::Call(vec![OTHER]), status(false, false), CallEffect::WatchDial(2)]);
+    assert_eq!(m.call(vec![OTHER]), vec![CallEffect::LeaveGroup, CallEffect::Call(vec![OTHER]), status(false, false), CallEffect::Watch { id: 2, after: DIAL_TIMEOUT }]);
 }
 
 #[test]
@@ -406,7 +406,7 @@ fn calling_while_voice_runs_in_the_game_takes_voice_back() {
     m.server(ServerControl::VoiceMoved("game".into()));
     assert_eq!(
         m.call(vec![OTHER]),
-        vec![CallEffect::Join, CallEffect::RequestSecret, CallEffect::Call(vec![OTHER]), status(false, false), CallEffect::WatchDial(2)]
+        vec![CallEffect::Join, CallEffect::RequestSecret, CallEffect::Call(vec![OTHER]), status(false, false), CallEffect::Watch { id: 2, after: DIAL_TIMEOUT }]
     );
 }
 
@@ -434,4 +434,24 @@ fn going_offline_releases_voice_without_frames() {
     assert_eq!(m.disconnected(), vec![CallEffect::StopAudio]);
     assert_eq!(*m.link(), Link::Idle);
     assert!(machine().disconnected().is_empty());
+}
+
+#[test]
+fn the_last_one_in_a_call_stays_for_a_while_and_then_hangs_up() {
+    let mut m = in_call_with_friend();
+    let watch = m.server(snapshot(GROUP, ME, &[ME], &[]));
+    assert_eq!(watch, [CallEffect::Watch { id: 2, after: ALONE_TIMEOUT }]);
+    assert!(m.server(snapshot(GROUP, ME, &[ME], &[])).is_empty(), "the same wait goes on");
+    assert_eq!(m.watch_over(2), [CallEffect::StopAudio, CallEffect::Leave, CallEffect::Ended(CallEndReason::Ended)]);
+}
+
+#[test]
+fn company_stops_the_wait_and_leaving_again_starts_a_new_one() {
+    let mut m = in_call_with_friend();
+    m.server(snapshot(GROUP, ME, &[ME], &[]));
+    m.server(snapshot(GROUP, ME, &[ME], &[FRIEND]));
+    assert!(m.watch_over(2).is_empty());
+    assert_eq!(m.server(snapshot(GROUP, ME, &[ME], &[])), [CallEffect::Watch { id: 3, after: ALONE_TIMEOUT }]);
+    assert!(m.watch_over(2).is_empty(), "the first wait is over");
+    assert_eq!(*m.link(), Link::InCall(GROUP));
 }

@@ -1,8 +1,9 @@
-use norisk_voice::audio::AudioDevice;
-use norisk_voice::call::{CallMachine, Link, Ring};
-use norisk_voice::control::CallSnapshot;
 use serde::Serialize;
 use uuid::Uuid;
+
+use crate::audio::AudioDevice;
+use crate::call::{CallMachine, Link, Ring};
+use crate::control::CallSnapshot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

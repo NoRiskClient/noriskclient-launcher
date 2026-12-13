@@ -1,5 +1,6 @@
-use norisk_voice::audio::{AudioError, AudioIo, AudioStarted, CaptureSink, FailureHook, PlaybackSource};
-use norisk_voice::desktop::DesktopAudio;
+use crate::audio::{AudioError, AudioIo, AudioStarted, CaptureSink, FailureHook, PlaybackSource};
+use crate::desktop::DesktopAudio;
+use std::future::Future;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use tokio::sync::oneshot;
@@ -21,20 +22,20 @@ pub struct StreamRequest {
 pub struct AudioThread(Mutex<Option<Sender<AudioCommand>>>);
 
 impl AudioThread {
-    fn send(&self, command: AudioCommand) -> bool {
+    fn send(&self, command: AudioCommand) {
         let mut sender = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if sender.is_none() {
             *sender = spawn();
         }
-        sender.as_ref().is_some_and(|tx| tx.send(command).is_ok())
+        if let Some(tx) = sender.as_ref() {
+            let _ = tx.send(command);
+        }
     }
 
-    pub async fn start(&self, request: StreamRequest) -> Result<AudioStarted, AudioError> {
+    pub fn start(&self, request: StreamRequest) -> impl Future<Output = Result<AudioStarted, AudioError>> {
         let (done, result) = oneshot::channel();
-        if !self.send(AudioCommand::Start(request, done)) {
-            return Err(AudioError("audio thread unavailable".into()));
-        }
-        result.await.unwrap_or_else(|_| Err(AudioError("audio thread stopped".into())))
+        self.send(AudioCommand::Start(request, done));
+        async { result.await.unwrap_or_else(|_| Err(AudioError("audio thread unavailable".into()))) }
     }
 
     pub fn stop(&self) {

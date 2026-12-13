@@ -4407,8 +4407,23 @@ dependencies = [
  "log",
  "nnnoiseless",
  "rand 0.8.5",
+ "serde",
+ "serde_json",
  "tokio",
  "unsafe-libopus",
+ "uuid 1.29.3",
+]
+
+[[package]]
+name = "norisk-voice-jni"
+version = "0.1.0"
+dependencies = [
+ "jni",
+ "log",
+ "norisk-voice",
+ "serde",
+ "serde_json",
+ "tokio",
  "uuid 1.29.3",
 ]
 

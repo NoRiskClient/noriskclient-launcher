@@ -1,13 +1,13 @@
-use super::audio_thread::{AudioThread, StreamRequest};
-use super::view::{VoiceDevices, VoiceView};
 use crate::error::{AppError, Result};
 use crate::state::config_state::{PeerVoice, VoiceTuning};
 use crate::state::state_manager::State;
 use norisk_voice::audio::{AudioControls, AudioStarted, CaptureSink, MicTest, PlaybackSource, VoiceEngine};
+use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
 use norisk_voice::control::{SecretInfo, ServerControl, VoiceControl};
 use norisk_voice::desktop;
 use norisk_voice::session::{Session, SessionConfig, SessionEvent};
+use norisk_voice::view::{VoiceDevices, VoiceView};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -20,7 +20,6 @@ use uuid::Uuid;
 const SPEAKING_POLL: Duration = Duration::from_millis(150);
 const SPEAKING_HOLD_MS: u64 = 300;
 const EXIT_TIMEOUT: Duration = Duration::from_millis(500);
-const DIAL_TIMEOUT: Duration = Duration::from_secs(10);
 const LEVEL_POLL: Duration = Duration::from_millis(50);
 pub const BUSY: &str = "voice_busy";
 pub const OFFLINE: &str = "voice_offline";
@@ -32,7 +31,7 @@ enum Inbound {
     Frame(Vec<u8>),
     Reconnected,
     SignedOut,
-    DialTimedOut(u64),
+    WatchOver(u64),
     AudioFailed(u64),
 }
 
@@ -201,7 +200,7 @@ impl VoiceService {
                 .await;
             }
             Inbound::SignedOut => self.run(app, &state, CallMachine::disconnected).await,
-            Inbound::DialTimedOut(dial) => self.run(app, &state, |m| m.dial_timed_out(dial)).await,
+            Inbound::WatchOver(id) => self.run(app, &state, |m| m.watch_over(id)).await,
             Inbound::AudioFailed(generation) => self.recover_audio(app, generation).await,
             Inbound::Frame(body) => match ServerControl::decode(&body) {
                 Ok(Some(message)) => self.run(app, &state, |m| m.server(message)).await,
@@ -255,20 +254,6 @@ impl VoiceService {
         let control = VoiceControl::new(&state.live);
         for effect in effects {
             let sent = match effect {
-                CallEffect::Join => match state.minecraft_account_manager_v2.get_active_account().await {
-                    Ok(Some(account)) => control.join(&account.username),
-                    _ => false,
-                },
-                CallEffect::RequestSecret => control.request_secret(),
-                CallEffect::Call(players) => control.call(&players),
-                CallEffect::CallChat(chat) => control.call_chat(&chat),
-                CallEffect::Accept(group) => control.accept_call(group),
-                CallEffect::JoinCall(group) => control.join_call(group),
-                CallEffect::Decline(group) => control.decline_call(group),
-                CallEffect::Invite(group, players) => control.invite(group, &players),
-                CallEffect::Status { muted, deafened } => control.set_status(muted, deafened),
-                CallEffect::LeaveGroup => control.hang_up(),
-                CallEffect::Leave => control.leave(),
                 CallEffect::StartAudio(info) => {
                     if self.testing.swap(false, Ordering::SeqCst) {
                         if let Some(app) = app {
@@ -286,11 +271,11 @@ impl VoiceService {
                     self.stop_audio(inner);
                     true
                 }
-                CallEffect::WatchDial(dial) => {
+                CallEffect::Watch { id, after } => {
                     if let Some(app) = app.cloned() {
                         tauri::async_runtime::spawn(async move {
-                            tokio::time::sleep(DIAL_TIMEOUT).await;
-                            inbound(&app, Inbound::DialTimedOut(dial));
+                            tokio::time::sleep(after).await;
+                            inbound(&app, Inbound::WatchOver(id));
                         });
                     }
                     true
@@ -300,6 +285,10 @@ impl VoiceService {
                         let _ = app.emit("voice:ended", json!({ "reason": reason.as_str() }));
                     }
                     true
+                }
+                request => {
+                    let name = state.minecraft_account_manager_v2.get_active_account().await.ok().flatten().map(|a| a.username).unwrap_or_default();
+                    request.request(&name).is_some_and(|message| control.send(&message))
                 }
             };
             if !sent {

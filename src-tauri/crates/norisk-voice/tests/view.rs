@@ -1,6 +1,6 @@
-use noriskclient_launcher_v3_lib::voice::view::{VoicePhase, VoiceView};
 use norisk_voice::call::CallMachine;
 use norisk_voice::control::{CallMember, CallSnapshot, Ringing, ServerControl};
+use norisk_voice::view::{VoicePhase, VoiceView};
 use uuid::Uuid;
 
 const ME: Uuid = Uuid::from_u128(1);
