@@ -78,6 +78,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { platform: windows-x64, runner: windows-latest, library: nrc_voice.dll }
@@ -134,10 +135,10 @@ jobs:
           CERTIFICATE="$RUNNER_TEMP/certificate.p12"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
           trap 'rm -f "$CERTIFICATE"; security delete-keychain "$KEYCHAIN" || true' EXIT
-          printf '%s' "$APPLE_CERTIFICATE" | openssl base64 -d -A > "$CERTIFICATE"
+          printf '%s' "$APPLE_CERTIFICATE" | tr -d '[:space:]' | openssl base64 -d -A > "$CERTIFICATE"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$CERTIFICATE" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security import "$CERTIFICATE" -f pkcs12 -t agg -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
           codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$LIBRARY"
