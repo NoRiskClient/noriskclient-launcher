@@ -116,6 +116,7 @@ pub struct Runtime<O: Fn(Output)> {
     audio: AudioThread,
     session: Option<Arc<Session>>,
     generation: u64,
+    streams: u64,
     uses_default_devices: bool,
     audio_connected: bool,
     has_microphone: bool,
@@ -144,6 +145,7 @@ impl<O: Fn(Output)> Runtime<O> {
             audio: AudioThread::default(),
             session: None,
             generation: 0,
+            streams: 0,
             uses_default_devices: false,
             audio_connected: false,
             has_microphone: true,
@@ -186,7 +188,7 @@ impl<O: Fn(Output)> Runtime<O> {
                 self.step(CallMachine::hang_up);
                 self.emit(Event::Ended { reason: CallEndReason::NoResponse.as_str() });
             }
-            Input::Streams(generation, started) if generation == self.generation => {
+            Input::Streams(streams, started) if streams == self.streams => {
                 self.has_microphone = started.is_some_and(|s| s.microphone);
                 if self.testing && !self.has_microphone {
                     self.set_mic_test(false);
@@ -197,10 +199,7 @@ impl<O: Fn(Output)> Runtime<O> {
                 self.emit_state();
             }
             Input::Session(generation, event) if generation == self.generation => self.session_event(event),
-            Input::AudioFailed(generation) if generation == self.generation && !self.uses_default_devices => {
-                self.uses_default_devices = true;
-                self.start_streams();
-            }
+            Input::AudioFailed(streams) if streams == self.streams => self.recover_streams(),
             Input::Devices { inputs, outputs } => self.emit(Event::Devices { inputs, outputs }),
             _ => {}
         }
@@ -255,7 +254,7 @@ impl<O: Fn(Output)> Runtime<O> {
                 self.uses_default_devices = false;
                 self.start_streams();
             } else {
-                self.audio.stop();
+                self.stop_streams();
             }
         }
         self.emit(Event::MicTest { active });
@@ -273,8 +272,13 @@ impl<O: Fn(Output)> Runtime<O> {
     }
 
     fn step(&mut self, step: impl FnOnce(&mut CallMachine) -> Vec<CallEffect>) {
+        let held_voice = self.machine.link().holds_voice();
         for effect in step(&mut self.machine) {
             self.apply(effect);
+        }
+        if self.session.is_none() && held_voice != self.machine.link().holds_voice() {
+            self.stop_streams();
+            self.start_streams();
         }
         let (muted, deafened) = self.machine.status();
         self.controls.set_muted(muted);
@@ -345,26 +349,46 @@ impl<O: Fn(Output)> Runtime<O> {
     fn start_streams(&mut self) {
         let (capture, playback) = match self.session.clone() {
             Some(session) => self.call_streams(session),
-            None if self.testing => self.test_streams(),
+            None if self.testing && !self.machine.link().holds_voice() => self.test_streams(),
             None => return,
         };
-        let (generation, inputs, failed) = (self.generation, self.inputs.clone(), self.inputs.clone());
+        self.streams += 1;
+        let (streams, inputs, failed) = (self.streams, self.inputs.clone(), self.inputs.clone());
         let on_failure = Arc::new(move || {
-            let _ = failed.send(Input::AudioFailed(generation));
+            let _ = failed.send(Input::AudioFailed(streams));
         });
         let (input, output) = if self.uses_default_devices { (None, None) } else { (self.microphone.device.clone(), self.microphone.output.clone()) };
         let started = self.audio.start(StreamRequest { input, output, capture, playback, on_failure });
         tokio::spawn(async move {
             let started = started.await.inspect_err(|e| log::warn!("[Voice] Could not start audio devices: {e}")).ok();
-            let _ = inputs.send(Input::Streams(generation, started));
+            let _ = inputs.send(Input::Streams(streams, started));
         });
+    }
+
+    fn recover_streams(&mut self) {
+        if !self.uses_default_devices {
+            self.uses_default_devices = true;
+            return self.start_streams();
+        }
+        if self.session.is_none() {
+            return self.set_mic_test(false);
+        }
+        self.stop_streams();
+        self.has_microphone = false;
+        self.emit(Event::AudioError);
+        self.emit_state();
+    }
+
+    fn stop_streams(&mut self) {
+        self.audio.stop();
+        self.streams += 1;
     }
 
     fn stop_audio(&mut self) {
         if let Some(session) = self.session.take() {
             session.close();
         }
-        self.audio.stop();
+        self.stop_streams();
         self.generation += 1;
         self.uses_default_devices = false;
         self.audio_connected = false;
@@ -418,7 +442,7 @@ impl<O: Fn(Output)> Runtime<O> {
 
     fn update_speaking(&mut self) {
         let mut speaking: Vec<Uuid> = self.heard.iter().filter(|(_, at)| at.elapsed() < SPEAKING_HOLD).map(|(player, _)| *player).collect();
-        if self.controls.is_transmitting() {
+        if self.has_microphone && self.controls.is_transmitting() {
             speaking.push(self.machine.me());
         }
         speaking.sort();
