@@ -56,3 +56,11 @@ fn muting_outside_a_call_is_remembered() {
     game.command(json!({ "type": "muted", "muted": true }));
     assert!(game.until_state(|view| view.muted).is_empty());
 }
+
+#[test]
+fn the_game_can_ask_for_the_audio_devices() {
+    let game = Game::new();
+    game.command(json!({ "type": "listDevices" }));
+    let is_list = |output: Output| matches!(output, Output::Event(Event::Devices { .. }));
+    assert!(is_list(game.outputs.recv_timeout(Duration::from_secs(10)).unwrap()));
+}

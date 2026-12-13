@@ -2,10 +2,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use norisk_voice::audio::{AudioControls, AudioStarted, CaptureSink, PlaybackSource, TransmitMode, VoiceEngine};
+use norisk_voice::audio::{AudioControls, AudioDevice, AudioStarted, CaptureSink, MicTest, PlaybackSource, TransmitMode, VoiceEngine};
 use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
-use norisk_voice::control::{SecretInfo, ServerControl};
+use norisk_voice::control::{CallEndReason, SecretInfo, ServerControl};
+use norisk_voice::desktop::{input_devices, output_devices};
 use norisk_voice::session::{IncomingAudio, Session, SessionConfig, SessionEvent};
 use norisk_voice::view::VoiceView;
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,7 @@ use uuid::Uuid;
 
 const SPEAKING_POLL: Duration = Duration::from_millis(100);
 const SPEAKING_HOLD: Duration = Duration::from_millis(300);
+const MAX_VOLUME: u16 = 200;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -30,7 +32,9 @@ pub enum Command {
     Muted { muted: bool },
     Deafened { deafened: bool },
     Microphone(Microphone),
-    Volume { percent: u16 },
+    Tuning(Tuning),
+    ListDevices,
+    MicTest { active: bool },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -42,6 +46,29 @@ pub struct Microphone {
     pub pressed: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tuning {
+    pub input_volume: u16,
+    pub output_volume: u16,
+    pub threshold_db: f32,
+    pub noise_suppression: bool,
+    pub players: HashMap<Uuid, u16>,
+}
+
+impl Tuning {
+    fn apply(&self, controls: &AudioControls) {
+        controls.set_input_gain(gain(self.input_volume));
+        controls.set_output_gain(gain(self.output_volume));
+        controls.set_threshold_db(self.threshold_db);
+        controls.set_noise_suppression(self.noise_suppression);
+    }
+}
+
+fn gain(percent: u16) -> f32 {
+    f32::from(percent.min(MAX_VOLUME)) / 100.0
+}
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
@@ -49,6 +76,9 @@ pub enum Event {
     Speaking { players: Vec<Uuid> },
     Ended { reason: &'static str },
     AudioError,
+    Devices { inputs: Vec<String>, outputs: Vec<String> },
+    MicTest { active: bool },
+    Level { db: f32 },
     Log { message: String },
 }
 
@@ -62,9 +92,11 @@ pub enum Input {
     Frame(Vec<u8>),
     WatchOver(u64),
     Opened(u64, Session),
+    Unreachable(u64),
     Streams(u64, Option<AudioStarted>),
     Session(u64, SessionEvent),
     AudioFailed(u64),
+    Devices { inputs: Vec<String>, outputs: Vec<String> },
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -78,10 +110,13 @@ pub struct Runtime<O: Fn(Output)> {
     machine: CallMachine,
     engine: Arc<Mutex<VoiceEngine>>,
     controls: Arc<AudioControls>,
+    mic_test: Arc<Mutex<MicTest>>,
+    test_controls: Arc<AudioControls>,
+    testing: bool,
     audio: AudioThread,
     session: Option<Arc<Session>>,
     generation: u64,
-    recovered: u64,
+    uses_default_devices: bool,
     audio_connected: bool,
     has_microphone: bool,
     microphone: Microphone,
@@ -94,6 +129,8 @@ impl<O: Fn(Output)> Runtime<O> {
     pub fn new(inputs: UnboundedSender<Input>, output: O) -> Self {
         let engine = VoiceEngine::new();
         let controls = engine.controls();
+        let mic_test = MicTest::new();
+        let test_controls = mic_test.controls();
         Self {
             output,
             inputs,
@@ -101,10 +138,13 @@ impl<O: Fn(Output)> Runtime<O> {
             machine: CallMachine::default(),
             engine: Arc::new(Mutex::new(engine)),
             controls,
+            mic_test: Arc::new(Mutex::new(mic_test)),
+            test_controls,
+            testing: false,
             audio: AudioThread::default(),
             session: None,
             generation: 0,
-            recovered: 0,
+            uses_default_devices: false,
             audio_connected: false,
             has_microphone: true,
             microphone: Microphone::default(),
@@ -123,7 +163,7 @@ impl<O: Fn(Output)> Runtime<O> {
                     Some(input) => self.handle(input),
                     None => break,
                 },
-                _ = poll.tick(), if self.session.is_some() => self.update_speaking(),
+                _ = poll.tick(), if self.session.is_some() || self.testing => self.poll(),
             }
         }
         self.stop_audio();
@@ -142,20 +182,26 @@ impl<O: Fn(Output)> Runtime<O> {
                 self.session = Some(Arc::new(session));
                 self.start_streams();
             }
+            Input::Unreachable(generation) if generation == self.generation => {
+                self.step(CallMachine::hang_up);
+                self.emit(Event::Ended { reason: CallEndReason::NoResponse.as_str() });
+            }
             Input::Streams(generation, started) if generation == self.generation => {
                 self.has_microphone = started.is_some_and(|s| s.microphone);
+                if self.testing && !self.has_microphone {
+                    self.set_mic_test(false);
+                }
                 if started.is_none() {
                     self.emit(Event::AudioError);
                 }
                 self.emit_state();
             }
             Input::Session(generation, event) if generation == self.generation => self.session_event(event),
-            Input::AudioFailed(generation) if generation == self.generation && self.recovered != generation => {
-                self.recovered = generation;
-                self.microphone.device = None;
-                self.microphone.output = None;
+            Input::AudioFailed(generation) if generation == self.generation && !self.uses_default_devices => {
+                self.uses_default_devices = true;
                 self.start_streams();
             }
+            Input::Devices { inputs, outputs } => self.emit(Event::Devices { inputs, outputs }),
             _ => {}
         }
     }
@@ -176,8 +222,43 @@ impl<O: Fn(Output)> Runtime<O> {
             Command::Muted { muted } => self.step(|m| m.set_muted(muted)),
             Command::Deafened { deafened } => self.step(|m| m.set_deafened(deafened)),
             Command::Microphone(microphone) => self.set_microphone(microphone),
-            Command::Volume { percent } => self.controls.set_output_gain(f32::from(percent.min(200)) / 100.0),
+            Command::Tuning(tuning) => self.tune(&tuning),
+            Command::ListDevices => self.list_devices(),
+            Command::MicTest { active } => self.set_mic_test(active),
         }
+    }
+
+    fn tune(&mut self, tuning: &Tuning) {
+        tuning.apply(&self.controls);
+        tuning.apply(&self.test_controls);
+        let mut engine = lock(&self.engine);
+        for (player, volume) in &tuning.players {
+            engine.set_peer_gain(*player, gain(*volume));
+        }
+    }
+
+    fn list_devices(&self) {
+        let inputs = self.inputs.clone();
+        tokio::task::spawn_blocking(move || {
+            let names = |devices: Vec<AudioDevice>| devices.into_iter().map(|device| device.name).collect();
+            let _ = inputs.send(Input::Devices { inputs: names(input_devices()), outputs: names(output_devices()) });
+        });
+    }
+
+    fn set_mic_test(&mut self, active: bool) {
+        if active == self.testing {
+            return;
+        }
+        self.testing = active;
+        if self.session.is_none() {
+            if active {
+                self.uses_default_devices = false;
+                self.start_streams();
+            } else {
+                self.audio.stop();
+            }
+        }
+        self.emit(Event::MicTest { active });
     }
 
     fn set_microphone(&mut self, microphone: Microphone) {
@@ -185,7 +266,8 @@ impl<O: Fn(Output)> Runtime<O> {
         self.controls.set_push_to_talk(microphone.pressed);
         let devices_changed = (&microphone.device, &microphone.output) != (&self.microphone.device, &self.microphone.output);
         self.microphone = microphone;
-        if devices_changed && self.session.is_some() {
+        if devices_changed {
+            self.uses_default_devices = false;
             self.start_streams();
         }
     }
@@ -204,7 +286,10 @@ impl<O: Fn(Output)> Runtime<O> {
     fn apply(&mut self, effect: CallEffect) {
         match effect {
             CallEffect::StartAudio(info) => self.open_session(info),
-            CallEffect::StopAudio => self.stop_audio(),
+            CallEffect::StopAudio => {
+                self.stop_audio();
+                self.set_mic_test(false);
+            }
             CallEffect::Watch { id, after } => {
                 let inputs = self.inputs.clone();
                 tokio::spawn(async move {
@@ -230,7 +315,7 @@ impl<O: Fn(Output)> Runtime<O> {
                 Ok(started) => started,
                 Err(e) => {
                     log::warn!("[Voice] Could not open the voice session: {e}");
-                    let _ = inputs.send(Input::Streams(generation, None));
+                    let _ = inputs.send(Input::Unreachable(generation));
                     return;
                 }
             };
@@ -243,19 +328,31 @@ impl<O: Fn(Output)> Runtime<O> {
         });
     }
 
-    fn start_streams(&mut self) {
-        let Some(session) = self.session.clone() else { return };
-        let (capture_engine, playback_engine) = (self.engine.clone(), self.engine.clone());
-        let capture: CaptureSink = Box::new(move |pcm| {
-            let packets = lock(&capture_engine).capture(pcm);
+    fn call_streams(&self, session: Arc<Session>) -> (CaptureSink, PlaybackSource) {
+        let (capture, playback) = (self.engine.clone(), self.engine.clone());
+        let send = move |pcm: &[i16]| {
+            let packets = lock(&capture).capture(pcm);
             packets.into_iter().for_each(|packet| session.send_mic(packet, false));
-        });
-        let playback: PlaybackSource = Box::new(move |out| lock(&playback_engine).render(out));
+        };
+        (Box::new(send), Box::new(move |out| lock(&playback).render(out)))
+    }
+
+    fn test_streams(&self) -> (CaptureSink, PlaybackSource) {
+        let (capture, playback) = (self.mic_test.clone(), self.mic_test.clone());
+        (Box::new(move |pcm| lock(&capture).capture(pcm)), Box::new(move |out| lock(&playback).render(out)))
+    }
+
+    fn start_streams(&mut self) {
+        let (capture, playback) = match self.session.clone() {
+            Some(session) => self.call_streams(session),
+            None if self.testing => self.test_streams(),
+            None => return,
+        };
         let (generation, inputs, failed) = (self.generation, self.inputs.clone(), self.inputs.clone());
         let on_failure = Arc::new(move || {
             let _ = failed.send(Input::AudioFailed(generation));
         });
-        let (input, output) = (self.microphone.device.clone(), self.microphone.output.clone());
+        let (input, output) = if self.uses_default_devices { (None, None) } else { (self.microphone.device.clone(), self.microphone.output.clone()) };
         let started = self.audio.start(StreamRequest { input, output, capture, playback, on_failure });
         tokio::spawn(async move {
             let started = started.await.inspect_err(|e| log::warn!("[Voice] Could not start audio devices: {e}")).ok();
@@ -269,6 +366,7 @@ impl<O: Fn(Output)> Runtime<O> {
         }
         self.audio.stop();
         self.generation += 1;
+        self.uses_default_devices = false;
         self.audio_connected = false;
         self.has_microphone = true;
         self.heard.clear();
@@ -306,6 +404,16 @@ impl<O: Fn(Output)> Runtime<O> {
             }
         }
         self.heard.retain(|player, _| self.members.contains(player));
+    }
+
+    fn poll(&mut self) {
+        if self.session.is_some() {
+            self.update_speaking();
+        }
+        if self.testing {
+            let controls = if self.session.is_some() { &self.controls } else { &self.test_controls };
+            self.emit(Event::Level { db: controls.level_db() });
+        }
     }
 
     fn update_speaking(&mut self) {
