@@ -116,13 +116,17 @@ fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     files
 }
 
+// A few hundred KB can unpack to gigabytes, so entries of unknown archives are only read up to a limit.
+const MAX_ICON_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+
 /// Helper function to read a specific zip entry by index and encode it as Base64
 async fn read_zip_entry_as_base64(
     zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
     entry_index: usize,
     entry_filename_for_error: &str,
 ) -> Result<String> {
-    let mut entry_reader = zip.reader_with_entry(entry_index).await.map_err(|e| {
+    let entry_reader = zip.reader_with_entry(entry_index).await.map_err(|e| {
         AppError::ArchiveReadError(format!(
             "Failed to create reader for entry {}: {}",
             entry_filename_for_error, e
@@ -130,12 +134,22 @@ async fn read_zip_entry_as_base64(
     })?;
 
     let mut buffer = Vec::new();
-    entry_reader.read_to_end(&mut buffer).await.map_err(|e| {
-        AppError::ArchiveReadError(format!(
-            "Failed to read content of {}: {}",
-            entry_filename_for_error, e
-        ))
-    })?;
+    entry_reader
+        .take(MAX_ICON_BYTES + 1)
+        .read_to_end(&mut buffer)
+        .await
+        .map_err(|e| {
+            AppError::ArchiveReadError(format!(
+                "Failed to read content of {}: {}",
+                entry_filename_for_error, e
+            ))
+        })?;
+    if buffer.len() as u64 > MAX_ICON_BYTES {
+        return Err(AppError::ArchiveReadError(format!(
+            "{} is too large for an icon",
+            entry_filename_for_error
+        )));
+    }
 
     let base64_string = STANDARD.encode(&buffer);
     Ok(base64_string)
@@ -154,8 +168,12 @@ async fn find_fabric_icon_index(
     let manifest_index = names.iter().position(|name| name == "fabric.mod.json")?;
 
     let mut manifest = Vec::new();
-    let mut reader = zip.reader_with_entry(manifest_index).await.ok()?;
-    reader.read_to_end(&mut manifest).await.ok()?;
+    let reader = zip.reader_with_entry(manifest_index).await.ok()?;
+    reader
+        .take(MAX_MANIFEST_BYTES)
+        .read_to_end(&mut manifest)
+        .await
+        .ok()?;
     let manifest: serde_json::Value = serde_json::from_slice(&manifest).ok()?;
 
     let icon = match manifest.get("icon")? {
