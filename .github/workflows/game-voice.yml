@@ -35,8 +35,6 @@ jobs:
       RUSTFLAGS: ${{ matrix.rustflags }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
       - name: Install the audio headers
         if: runner.os == 'Linux'
@@ -185,7 +183,6 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-          persist-credentials: false
 
       - name: Derive the version from the last voice change, as the game client does
         run: |
