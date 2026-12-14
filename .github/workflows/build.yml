@@ -310,35 +310,22 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign the launcher with Azure Artifact Signing
+      - name: Bundle the Windows app
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ env.WINDOWS_LAUNCHER_EXE }}
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
+        run: yarn tauri bundle --verbose --config src-tauri/signing.windows.conf.json
 
-      - name: Azure logout and record the signed launcher
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
+      - name: Azure logout
+        if: always() && matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           az logout
           az account clear
-          $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_LAUNCHER_EXE
-          if ($signature.Status -ne 'Valid') { throw "the launcher is in state $($signature.Status) after signing" }
-          echo "SIGNED_LAUNCHER_SHA256=$((Get-FileHash -Algorithm SHA256 $env:WINDOWS_LAUNCHER_EXE).Hash)" >> $env:GITHUB_ENV
-          echo "SIGNED_LAUNCHER_THUMBPRINT=$($signature.SignerCertificate.Thumbprint)" >> $env:GITHUB_ENV
-
-      - name: Bundle the Windows app
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: yarn tauri bundle --verbose --no-binary-patching
 
       - name: Prepare macOS notarization credentials
         if: matrix.platform == 'macos-latest' && startsWith(github.ref, 'refs/tags/')
@@ -411,89 +398,44 @@ jobs:
           
           echo "--- Fix Complete ---"
 
-      - name: Verify the launcher in the installer and stage the capture runtime
+      - name: Verify the signatures of everything the installer ships
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $installers = @(Get-ChildItem -Path "${{ matrix.output_path }}\nsis" -Filter *.exe)
           if ($installers.Count -ne 1) { throw "expected one installer, found $($installers.Count)" }
-          $launcherName = Split-Path $env:WINDOWS_LAUNCHER_EXE -Leaf
+          $installer = $installers[0].FullName
+
           $unpackDir = Join-Path $env:RUNNER_TEMP "unpacked-installer"
-          7z e $installers[0].FullName "-o$unpackDir" $launcherName -y
+          7z x $installer "-o$unpackDir" -y
           if ($LASTEXITCODE -ne 0) { throw "the installer could not be unpacked" }
-          $shippedLauncher = Join-Path $unpackDir $launcherName
-          if (-not (Test-Path $shippedLauncher)) { throw "the installer does not contain $launcherName" }
+          $plugins = @(Get-ChildItem -LiteralPath (Join-Path $unpackDir '$PLUGINSDIR') -Filter *.dll)
+          if ($plugins.Count -eq 0) { throw "the installer contains no plugins to verify" }
 
-          $hash = (Get-FileHash -Algorithm SHA256 $shippedLauncher).Hash
-          $signature = Get-AuthenticodeSignature -FilePath $shippedLauncher
-          if ($hash -ne $env:SIGNED_LAUNCHER_SHA256) {
-            throw "the launcher in the installer does not match the signed file (expected $env:SIGNED_LAUNCHER_SHA256, got $hash)"
-          }
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SIGNED_LAUNCHER_THUMBPRINT) {
-            throw "the signature check of the launcher in the installer failed ($($signature.Status))"
-          }
-          Write-Host "launcher in the installer verified, signed by $($signature.SignerCertificate.Subject)"
+          $installDir = Join-Path $env:RUNNER_TEMP "installed-launcher"
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S", "/D=$installDir" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "the installer failed with exit code $($setup.ExitCode)" }
+          $launcher = Join-Path $installDir (Split-Path $env:WINDOWS_LAUNCHER_EXE -Leaf)
+          $uninstaller = Join-Path $installDir "uninstall.exe"
 
+          $publisher = (Get-AuthenticodeSignature -LiteralPath $env:WINDOWS_CAPTURE_EXE).SignerCertificate.Subject
+          foreach ($file in @($installer, $launcher, $uninstaller) + $plugins.FullName) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid') { throw "$file is in state $($signature.Status)" }
+            if ($signature.SignerCertificate.Subject -ne $publisher) { throw "$file is signed by $($signature.SignerCertificate.Subject)" }
+            Write-Host "verified $file"
+          }
+
+      - name: Stage the Windows capture runtime
+        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
           $zipHash = (Get-FileHash -Algorithm SHA256 $env:CAPTURE_RUNTIME_ZIP).Hash.ToLower()
           if ($zipHash -ne $env:NRC_CAPTURE_RUNTIME_SHA256) {
             throw "the capture runtime archive changed after its hash was compiled in"
           }
           Copy-Item $env:CAPTURE_RUNTIME_ZIP "${{ matrix.output_path }}\nsis\"
           Write-Host "capture runtime $env:CAPTURE_RUNTIME_ASSET ($zipHash) staged for upload"
-
-      # --- Code Signing (Windows) via Azure Artifact Signing ---
-      - name: Find Windows EXE for Signing
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        id: find_exe
-        run: |
-          $NsisDir = "${{ github.workspace }}\src-tauri\target\release\bundle\nsis"
-          $ExeFile = Get-ChildItem -Path $NsisDir -Filter "*.exe" | Where-Object { $_.Name -notlike "*.sig" } | Select-Object -First 1
-          echo "EXE_PATH=$($ExeFile.FullName)" >> $env:GITHUB_OUTPUT
-          echo "NSIS_DIR=$NsisDir" >> $env:GITHUB_OUTPUT
-          echo "Found EXE: $($ExeFile.FullName)"
-        shell: pwsh
-
-      - name: Azure login (OIDC federated credential)
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Sign Windows EXE with Azure Artifact Signing
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ steps.find_exe.outputs.EXE_PATH }}
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      # tauri-action generated the .exe.sig before code signing changed the binary,
-      # so the updater signature no longer matches and has to be regenerated.
-      - name: Re-sign Windows EXE for Tauri Updater
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        env:
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: |
-          echo "Re-signing EXE for Tauri updater after code signing..."
-          yarn tauri signer sign --app-version "$(node -p "require('./src-tauri/tauri.conf.json').version")" "${{ steps.find_exe.outputs.EXE_PATH }}"
-          echo "Re-signing complete."
-        shell: bash
-
-      - name: Verify the Windows signature
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          $sig = Get-AuthenticodeSignature "${{ steps.find_exe.outputs.EXE_PATH }}"
-          $sig | Format-List Status, StatusMessage
-          $sig.SignerCertificate | Format-List Subject, Issuer, NotAfter
-          if ($sig.Status -ne 'Valid') { throw "Signature status is $($sig.Status)" }
 
       - name: Verify the Linux launcher and stage the capture runtime
         if: matrix.platform == 'ubuntu-22.04' && startsWith(github.ref, 'refs/tags/')
