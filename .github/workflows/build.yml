@@ -338,7 +338,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: yarn tauri bundle --verbose
+        run: yarn tauri bundle --verbose --no-binary-patching
 
       - name: Prepare macOS notarization credentials
         if: matrix.platform == 'macos-latest' && startsWith(github.ref, 'refs/tags/')
@@ -411,19 +411,28 @@ jobs:
           
           echo "--- Fix Complete ---"
 
-      - name: Verify the launcher and stage the capture runtime
+      - name: Verify the launcher in the installer and stage the capture runtime
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
-          $hash = (Get-FileHash -Algorithm SHA256 $env:WINDOWS_LAUNCHER_EXE).Hash
-          $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_LAUNCHER_EXE
+          $installers = @(Get-ChildItem -Path "${{ matrix.output_path }}\nsis" -Filter *.exe)
+          if ($installers.Count -ne 1) { throw "expected one installer, found $($installers.Count)" }
+          $launcherName = Split-Path $env:WINDOWS_LAUNCHER_EXE -Leaf
+          $unpackDir = Join-Path $env:RUNNER_TEMP "unpacked-installer"
+          7z e $installers[0].FullName "-o$unpackDir" $launcherName -y
+          if ($LASTEXITCODE -ne 0) { throw "the installer could not be unpacked" }
+          $shippedLauncher = Join-Path $unpackDir $launcherName
+          if (-not (Test-Path $shippedLauncher)) { throw "the installer does not contain $launcherName" }
+
+          $hash = (Get-FileHash -Algorithm SHA256 $shippedLauncher).Hash
+          $signature = Get-AuthenticodeSignature -FilePath $shippedLauncher
           if ($hash -ne $env:SIGNED_LAUNCHER_SHA256) {
-            throw "the launcher does not match the signed file (expected $env:SIGNED_LAUNCHER_SHA256, got $hash)"
+            throw "the launcher in the installer does not match the signed file (expected $env:SIGNED_LAUNCHER_SHA256, got $hash)"
           }
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SIGNED_LAUNCHER_THUMBPRINT) {
-            throw "the launcher signature check failed ($($signature.Status))"
+            throw "the signature check of the launcher in the installer failed ($($signature.Status))"
           }
-          Write-Host "launcher verified, signed by $($signature.SignerCertificate.Subject)"
+          Write-Host "launcher in the installer verified, signed by $($signature.SignerCertificate.Subject)"
 
           $zipHash = (Get-FileHash -Algorithm SHA256 $env:CAPTURE_RUNTIME_ZIP).Hash.ToLower()
           if ($zipHash -ne $env:NRC_CAPTURE_RUNTIME_SHA256) {
