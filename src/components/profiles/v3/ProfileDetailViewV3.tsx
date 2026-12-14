@@ -145,7 +145,8 @@ export function ProfileDetailViewV3({
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const getGenericDisplayFileName = useCallback(
-    (item: LocalContentItem) => item.modrinth_info?.name || item.curseforge_info?.name || item.filename,
+    (item: LocalContentItem) =>
+      item.modrinth_info?.name || item.curseforge_info?.name || item.manifest_name || item.filename,
     [],
   );
 

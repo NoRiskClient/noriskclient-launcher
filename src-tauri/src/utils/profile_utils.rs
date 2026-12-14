@@ -12,6 +12,7 @@ use crate::utils::export_utils::{
     clearly_over_limit, is_text_file, relative_zip_path, select_export_files_sized,
     write_export_archive, ExportEntry, ExportMode, TOO_LARGE,
 };
+use crate::utils::fabric_manifest::read_fabric_manifest;
 use crate::utils::security_utils::mask_sensitive_data;
 use crate::utils::{datapack_utils, hash_utils, resourcepack_utils, shaderpack_utils};
 use chrono;
@@ -1931,6 +1932,7 @@ pub struct LocalContentItem {
     pub source_type: Option<String>, // Zur Kennzeichnung von Custom Mods
     pub norisk_info: Option<crate::state::profile_state::NoriskModIdentifier>, // Identifier für NoRiskMods
     pub fallback_version: Option<String>, // Fallback Version aus dem compatibility target
+    pub manifest_name: Option<String>, // Name the mod file gives itself, only for mods no platform knows
     pub id: Option<String>,               // Added optional ID field
     pub associated_loader: Option<crate::state::profile_state::ModLoader>, // Added associated_loader
 
@@ -2083,6 +2085,7 @@ impl LocalContentLoader {
                                 source_type: source_type_str.map(|s| s.to_string()),
                                 norisk_info: Some(norisk_mod_identifier),
                                 fallback_version: fallback_version,
+                                manifest_name: None,
                                 id: None,
                                 associated_loader: None,
                                 modpack_origin: None, // NoRisk mods kommen nicht aus ModPacks
@@ -2241,6 +2244,7 @@ impl LocalContentLoader {
                     source_type: None,
                     norisk_info: None,
                     fallback_version: mod_item.version.clone(),
+                    manifest_name: None,
                     id: Some(mod_item.id.to_string()), // Set the ID from ModProfileEntry
                     associated_loader: mod_item.primary_loader(),
                     modpack_origin: mod_item.modpack_origin.clone(), // Übernimm ModPack-Origin
@@ -2370,6 +2374,7 @@ impl LocalContentLoader {
                     source_type,
                     norisk_info: None,
                     fallback_version: None,
+                    manifest_name: None,
                     id: None,
                     associated_loader: None,
                     modpack_origin: None, // Lokale Dateien kommen nicht aus ModPacks
@@ -2665,6 +2670,7 @@ impl LocalContentLoader {
 
         if params.fetch_modrinth_data {
             Self::attach_project_details(&state, &mut final_items).await;
+            Self::attach_manifest_details(&state, &mut final_items).await;
         }
 
         info!(
@@ -2674,6 +2680,36 @@ impl LocalContentLoader {
             params.profile_id
         );
         Ok(final_items)
+    }
+
+    /// Fills in what only the mod file itself knows, for mods that neither Modrinth nor CurseForge could identify.
+    async fn attach_manifest_details(state: &Arc<State>, items: &mut [LocalContentItem]) {
+        let reads = items
+            .iter_mut()
+            .filter(|item| {
+                item.content_type == ContentType::Mod
+                    && !item.is_directory
+                    && item.modrinth_info.is_none()
+                    && item.curseforge_info.is_none()
+                    && item.filename.to_lowercase().ends_with(".jar")
+            })
+            .map(|item| {
+                let semaphore = Arc::clone(&state.io_semaphore);
+                async move {
+                    let Ok(_permit) = semaphore.acquire_owned().await else {
+                        return;
+                    };
+                    let Some(manifest) = read_fabric_manifest(Path::new(&item.path_str)).await
+                    else {
+                        return;
+                    };
+                    if item.fallback_version.is_none() {
+                        item.fallback_version = manifest.version;
+                    }
+                    item.manifest_name = manifest.name;
+                }
+            });
+        join_all(reads).await;
     }
 
     async fn attach_project_details(state: &Arc<State>, items: &mut [LocalContentItem]) {

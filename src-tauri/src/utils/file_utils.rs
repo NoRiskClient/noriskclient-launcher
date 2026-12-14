@@ -116,13 +116,17 @@ fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     files
 }
 
+// A few hundred KB can unpack to gigabytes, so entries of unknown archives are only read up to a limit.
+const MAX_ICON_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+
 /// Helper function to read a specific zip entry by index and encode it as Base64
 async fn read_zip_entry_as_base64(
     zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
     entry_index: usize,
     entry_filename_for_error: &str,
 ) -> Result<String> {
-    let mut entry_reader = zip.reader_with_entry(entry_index).await.map_err(|e| {
+    let entry_reader = zip.reader_with_entry(entry_index).await.map_err(|e| {
         AppError::ArchiveReadError(format!(
             "Failed to create reader for entry {}: {}",
             entry_filename_for_error, e
@@ -130,19 +134,65 @@ async fn read_zip_entry_as_base64(
     })?;
 
     let mut buffer = Vec::new();
-    entry_reader.read_to_end(&mut buffer).await.map_err(|e| {
-        AppError::ArchiveReadError(format!(
-            "Failed to read content of {}: {}",
-            entry_filename_for_error, e
-        ))
-    })?;
+    entry_reader
+        .take(MAX_ICON_BYTES + 1)
+        .read_to_end(&mut buffer)
+        .await
+        .map_err(|e| {
+            AppError::ArchiveReadError(format!(
+                "Failed to read content of {}: {}",
+                entry_filename_for_error, e
+            ))
+        })?;
+    if buffer.len() as u64 > MAX_ICON_BYTES {
+        return Err(AppError::ArchiveReadError(format!(
+            "{} is too large for an icon",
+            entry_filename_for_error
+        )));
+    }
 
     let base64_string = STANDARD.encode(&buffer);
     Ok(base64_string)
 }
 
-/// Finds the first `.png` file within a zip or jar archive and returns its content as a Base64 encoded string.
-/// Prioritizes pack.png, then icon.png in root, then other root PNGs, then any subdirectory PNG.
+/// Finds the icon a Fabric mod declares in its `fabric.mod.json` and returns its entry index.
+async fn find_fabric_icon_index(
+    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+) -> Option<usize> {
+    let names: Vec<String> = zip
+        .file()
+        .entries()
+        .iter()
+        .map(|entry| entry.filename().as_str().unwrap_or_default().to_string())
+        .collect();
+    let manifest_index = names.iter().position(|name| name == "fabric.mod.json")?;
+
+    let mut manifest = Vec::new();
+    let reader = zip.reader_with_entry(manifest_index).await.ok()?;
+    reader
+        .take(MAX_MANIFEST_BYTES)
+        .read_to_end(&mut manifest)
+        .await
+        .ok()?;
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest).ok()?;
+
+    let icon = match manifest.get("icon")? {
+        serde_json::Value::String(path) => path.as_str(),
+        // Mods can also declare several icons, keyed by their width in pixels.
+        serde_json::Value::Object(icons) => icons
+            .iter()
+            .max_by_key(|(width, _)| width.parse::<u32>().unwrap_or(0))?
+            .1
+            .as_str()?,
+        _ => return None,
+    };
+    let icon = icon.trim_start_matches("./").trim_start_matches('/');
+    names.iter().position(|name| name == icon)
+}
+
+/// Finds the icon within a zip or jar archive and returns its content as a Base64 encoded string.
+/// Prioritizes the icon declared in fabric.mod.json, then pack.png, then icon.png in root, then other root PNGs,
+/// then any subdirectory PNG.
 ///
 /// # Arguments
 ///
@@ -173,6 +223,11 @@ pub async fn find_first_png_in_archive_as_base64(archive_path: &Path) -> Result<
             e
         ))
     })?;
+
+    if let Some(index) = find_fabric_icon_index(&mut zip).await {
+        debug!("Using the icon declared in fabric.mod.json (index {})", index);
+        return read_zip_entry_as_base64(&mut zip, index, "fabric.mod.json icon").await;
+    }
 
     let entries = zip.file().entries().to_vec(); // Clone to allow mutable borrow of zip later
 

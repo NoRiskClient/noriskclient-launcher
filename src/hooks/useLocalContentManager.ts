@@ -489,12 +489,13 @@ export function useLocalContentManager<T extends LocalContentItem>({
       if (!items || items.length === 0) return;
 
       const { archiveIcons: cached, mergeArchiveIcons } = useIconCacheStore.getState();
+      const archiveExtension = contentType === 'Mod' || contentType === 'NoRiskMod' ? '.jar' : '.zip';
       const wanted = new Map<string, string>(); // icon key -> path to read it from
       for (const item of items) {
         if (!item.path) continue;
-        const lowerPath = item.path.toLowerCase();
-        const isArchive = contentType === 'NoRiskMod' ? lowerPath.endsWith('.jar') : lowerPath.endsWith('.zip');
-        if (!isArchive) continue;
+        // Mods from a platform get their icon from there, so their jars don't have to be read.
+        if (contentType === 'Mod' && getItemPlatform(item) !== 'local') continue;
+        if (!item.path.toLowerCase().replace(/\.disabled$/, '').endsWith(archiveExtension)) continue;
 
         const key = archiveIconKey(item);
         if (cached[key] !== undefined || wanted.has(key)) continue;
@@ -521,7 +522,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
       }
     };
     fetchLocalArchiveIcons();
-  }, [items, contentType]);
+  }, [items, contentType, getItemPlatform]);
 
   useEffect(() => {
     if (!cacheKey || !isInitialLoadProcessComplete) return;

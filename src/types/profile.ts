@@ -473,6 +473,7 @@ export interface LocalContentItem {
   source_type?: string | null; // For identifying "custom" mods
   norisk_info?: NoriskModIdentifier | null; // Identifier for NoRiskMods
   fallback_version?: string | null; // Fallback version from compatibility target
+  manifest_name?: string | null; // Name the mod file gives itself, only for mods no platform knows
   id?: string | null; // Added optional ID field from ModProfileEntry.id
   associated_loader?: ModLoader | null; // Added associated_loader from ModProfileEntry
   // Neue Felder für ModPack-Integration
