@@ -251,6 +251,7 @@ jobs:
           az account clear
           $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_CAPTURE_EXE
           if ($signature.Status -ne 'Valid') { throw "norisk-capture.exe is in state $($signature.Status) after signing" }
+          echo "SIGNING_PUBLISHER=$($signature.SignerCertificate.Subject)" >> $env:GITHUB_ENV
 
           $outDir = Join-Path $env:RUNNER_TEMP "capture-runtime"
           yarn pack-capture-runtime --out $outDir
@@ -418,11 +419,10 @@ jobs:
           $launcher = Join-Path $installDir (Split-Path $env:WINDOWS_LAUNCHER_EXE -Leaf)
           $uninstaller = Join-Path $installDir "uninstall.exe"
 
-          $publisher = (Get-AuthenticodeSignature -LiteralPath $env:WINDOWS_CAPTURE_EXE).SignerCertificate.Subject
           foreach ($file in @($installer, $launcher, $uninstaller) + $plugins.FullName) {
             $signature = Get-AuthenticodeSignature -LiteralPath $file
             if ($signature.Status -ne 'Valid') { throw "$file is in state $($signature.Status)" }
-            if ($signature.SignerCertificate.Subject -ne $publisher) { throw "$file is signed by $($signature.SignerCertificate.Subject)" }
+            if ($signature.SignerCertificate.Subject -ne $env:SIGNING_PUBLISHER) { throw "$file is signed by $($signature.SignerCertificate.Subject)" }
             Write-Host "verified $file"
           }
 
