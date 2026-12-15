@@ -299,7 +299,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: yarn tauri bundle --verbose
+        run: yarn tauri bundle --verbose --no-binary-patching
 
       - name: Prepare macOS notarization credentials
         if: matrix.platform == 'macos-latest' && startsWith(github.ref, 'refs/tags/')
