@@ -1,6 +1,6 @@
 use std::mem::ManuallyDrop;
 
-use windows::core::{Interface, GUID};
+use windows::core::{w, Interface, GUID};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{D3D11CreateDevice, ID3D11Multithread, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION};
@@ -11,6 +11,7 @@ use windows::Win32::Media::MediaFoundation::{
     MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_SA_D3D11_AWARE, MF_VERSION,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+use windows::Win32::System::LibraryLoader::LoadLibraryW;
 
 use super::Decoder;
 use crate::frame::{Frame, LatestFrame};
@@ -70,6 +71,7 @@ struct Runtime;
 
 impl Runtime {
     fn start() -> Result<Self, String> {
+        unsafe { LoadLibraryW(w!("mfplat.dll")) }.map_err(|e| format!("media foundation missing: {e}"))?;
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().map_err(|e| format!("com init failed: {e}"))?;
         if let Err(e) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) } {
             unsafe { CoUninitialize() };
