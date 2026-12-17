@@ -29,6 +29,8 @@ fn decodes_an_annex_b_clip_to_rgba() {
     let units = access_units(&stream);
     assert_eq!(units.len(), 10);
     let mut decoder = SystemDecoder::new().expect("decoder");
+    #[cfg(target_os = "linux")]
+    decoder.load(std::time::Duration::from_secs(60)).expect("openh264");
     let frames = LatestFrame::default();
     let decoded = units.iter().filter(|unit| decoder.decode(unit, &frames).expect("decode")).count();
     assert!(decoded >= 8, "decoded {decoded} of 10");
@@ -42,6 +44,8 @@ fn a_stream_joined_mid_gop_asks_for_a_keyframe() {
     let Some(stream) = encoded_clip() else { return };
     let units = access_units(&stream);
     let mut decoder = SystemDecoder::new().expect("decoder");
+    #[cfg(target_os = "linux")]
+    decoder.load(std::time::Duration::from_secs(60)).expect("openh264");
     let frames = LatestFrame::default();
     if cfg!(windows) {
         assert!(decoder.decode(units[1], &frames).is_err());

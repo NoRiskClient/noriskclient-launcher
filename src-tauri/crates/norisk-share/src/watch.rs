@@ -111,6 +111,9 @@ impl Session {
         let mut buf = vec![0; MAX_DATAGRAM];
         while rtc.is_alive() && !self.stop.load(Ordering::Relaxed) {
             let deadline = self.drain(rtc, socket)?;
+            if let Some(e) = self.decoder.failure() {
+                return Err(e);
+            }
             let wait = deadline.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), IDLE_WAKE);
             socket.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
             let input = match socket.recv_from(&mut buf) {
