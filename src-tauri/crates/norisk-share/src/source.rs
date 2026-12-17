@@ -1,0 +1,101 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceId {
+    Window(isize),
+    Screen(isize),
+}
+
+impl SourceId {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (kind, raw) = text.split_once(':')?;
+        let raw = raw.parse().ok()?;
+        match kind {
+            "window" => Some(Self::Window(raw)),
+            "screen" => Some(Self::Screen(raw)),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> String {
+        match self {
+            Self::Window(raw) => format!("window:{raw}"),
+            Self::Screen(raw) => format!("screen:{raw}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Quality {
+    Hd30 = 0,
+    FullHd30 = 1,
+    FullHd60 = 2,
+}
+
+impl Quality {
+    pub fn from_index(index: u8) -> Option<Self> {
+        [Self::Hd30, Self::FullHd30, Self::FullHd60].into_iter().find(|q| *q as u8 == index)
+    }
+
+    pub(crate) fn cap(self) -> (u32, u32) {
+        match self {
+            Self::Hd30 => (1280, 720),
+            Self::FullHd30 | Self::FullHd60 => (1920, 1080),
+        }
+    }
+
+    pub(crate) fn fps(self) -> u32 {
+        match self {
+            Self::FullHd60 => 60,
+            _ => 30,
+        }
+    }
+
+    pub(crate) fn bitrate(self) -> u32 {
+        match self {
+            Self::Hd30 => 2_500_000,
+            Self::FullHd30 => 4_500_000,
+            Self::FullHd60 => 7_000_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareSource {
+    pub id: SourceId,
+    pub title: String,
+    pub width: u32,
+    pub height: u32,
+    pub own: bool,
+    pub primary: bool,
+}
+
+pub struct Thumbnail {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_ids_round_trip_through_text() {
+        for id in [SourceId::Window(0x1234), SourceId::Screen(-5)] {
+            assert_eq!(SourceId::parse(&id.key()), Some(id));
+        }
+        assert_eq!(SourceId::parse("tab:1"), None);
+        assert_eq!(SourceId::parse("window:x"), None);
+        assert_eq!(SourceId::parse(""), None);
+    }
+
+    #[test]
+    fn qualities_cap_size_rate_and_bitrate() {
+        assert_eq!(Quality::from_index(2), Some(Quality::FullHd60));
+        assert_eq!(Quality::from_index(3), None);
+        assert_eq!(Quality::Hd30.cap(), (1280, 720));
+        assert_eq!(Quality::FullHd60.fps(), 60);
+        assert!(Quality::Hd30.bitrate() < Quality::FullHd30.bitrate());
+    }
+
+}

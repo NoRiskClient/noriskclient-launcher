@@ -67,10 +67,10 @@ fn starts_a_picture(annex_b: &[u8]) -> bool {
     annex_b.windows(4).any(|w| w[..3] == [0, 0, 1] && matches!(w[3] & 0x1f, NAL_IDR | NAL_SPS))
 }
 
-struct Runtime;
+pub(crate) struct Runtime;
 
 impl Runtime {
-    fn start() -> Result<Self, String> {
+    pub(crate) fn start() -> Result<Self, String> {
         unsafe { LoadLibraryW(w!("mfplat.dll")) }.map_err(|e| format!("media foundation missing: {e}"))?;
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().map_err(|e| format!("com init failed: {e}"))?;
         if let Err(e) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) } {
