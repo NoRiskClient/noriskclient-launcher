@@ -12,9 +12,6 @@ str0m = { version = "0.26.0", default-features = false, features = ["rust-crypto
 ureq = { version = "2.12", default-features = false, features = ["json"] }
 url = "2"
 
-[target.'cfg(not(any(windows, target_os = "linux")))'.dependencies]
-openh264 = "0.9"
-
 [target.'cfg(target_os = "linux")'.dependencies]
 bzip2 = { version = "0.5", default-features = false, features = ["libbz2-rs-sys"] }
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
