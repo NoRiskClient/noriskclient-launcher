@@ -1,4 +1,5 @@
 pub mod runtime;
+mod share;
 
 use std::sync::{mpsc, Mutex, OnceLock};
 
@@ -21,7 +22,7 @@ struct GameLog(Mutex<mpsc::Sender<Output>>);
 
 impl log::Log for GameLog {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.target().starts_with("norisk_voice") || metadata.target().starts_with("nrc_voice")
+        ["norisk_voice", "nrc_voice", "norisk_share"].iter().any(|prefix| metadata.target().starts_with(prefix))
     }
 
     fn log(&self, record: &log::Record) {

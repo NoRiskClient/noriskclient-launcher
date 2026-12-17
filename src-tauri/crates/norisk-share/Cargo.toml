@@ -1,0 +1,13 @@
+[package]
+name = "norisk-share"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Watch a call screen share: WebRTC (str0m) receiver, H.264 decode to RGBA, newest frame wins."
+
+[dependencies]
+log = "0.4"
+openh264 = "0.9"
+serde_json = "1.0"
+str0m = { version = "0.26.0", default-features = false, features = ["rust-crypto"] }
+ureq = { version = "2.12", default-features = false, features = ["json"] }

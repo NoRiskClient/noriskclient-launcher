@@ -7,7 +7,7 @@ edition = "2021"
 default-run = "noriskclient-launcher-v3"
 
 [workspace]
-members = ["crates/norisk-ipc", "crates/norisk-logging", "crates/norisk-capture", "crates/norisk-frameshm", "crates/norisk-glhook", "crates/norisk-voice", "crates/norisk-voice-jni"]
+members = ["crates/norisk-ipc", "crates/norisk-logging", "crates/norisk-capture", "crates/norisk-frameshm", "crates/norisk-glhook", "crates/norisk-voice", "crates/norisk-voice-jni", "crates/norisk-share"]
 
 [profile.release.package.norisk-capture]
 opt-level = 3
@@ -189,6 +189,12 @@ panic = "abort" # Strip expensive panic clean-up logic
 lto = true      # Enable link-time optimization
 opt-level = "z" # Optimize for size ("s" is another option)
 codegen-units = 1 # Reduce number of codegen units to increase optimizations
+
+[profile.release.package.openh264-sys2]
+opt-level = 3
+
+[profile.release.package.openh264]
+opt-level = 3
 
 [profile.game-library]
 inherits = "release"
