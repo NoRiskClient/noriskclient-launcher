@@ -41,6 +41,14 @@ pub mod ch {
     pub const SHARE_WATCH: &str = "nrc:share_watch";
     pub const SHARE_TOKEN: &str = "nrc:share_token";
     pub const SHARE_ERROR: &str = "nrc:share_error";
+    pub const CONTROL_ASK: &str = "nrc:ctl_ask";
+    pub const CONTROL_GRANT: &str = "nrc:ctl_grant";
+    pub const CONTROL_ACCEPT: &str = "nrc:ctl_accept";
+    pub const CONTROL_DENY: &str = "nrc:ctl_deny";
+    pub const CONTROL_PERMS: &str = "nrc:ctl_perms";
+    pub const CONTROL_END: &str = "nrc:ctl_end";
+    pub const CONTROL_INPUT: &str = "nrc:ctl_input";
+    pub const CONTROL_STATE: &str = "nrc:ctl_state";
 }
 
 const MAX_CHANNEL: usize = 64;
@@ -97,6 +105,30 @@ pub enum ClientControl<'a> {
     ShareStart(Uuid),
     ShareStop(Uuid),
     ShareWatch { group: Uuid, sharer: Uuid },
+    ControlAsk(Uuid),
+    ControlGrant { group: Uuid, player: Uuid, perms: u16 },
+    ControlAccept(Uuid),
+    ControlDeny { group: Uuid, player: Uuid },
+    ControlPerms { group: Uuid, perms: u16 },
+    ControlEnd(Uuid),
+    ControlInput { group: Uuid, input: ControlInput },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ControlInput {
+    pub keys: u32,
+    pub yaw: i16,
+    pub pitch: i16,
+    pub stamp: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ControlState {
+    pub group: Uuid,
+    pub sharer: Uuid,
+    pub controller: Option<Uuid>,
+    pub perms: u16,
+    pub active: bool,
 }
 
 impl ClientControl<'_> {
@@ -166,6 +198,42 @@ impl ClientControl<'_> {
                 out.put_string(ch::SHARE_WATCH);
                 out.put_uuid(*group);
                 out.put_uuid(*sharer);
+            }
+            Self::ControlAsk(group) => {
+                out.put_string(ch::CONTROL_ASK);
+                out.put_uuid(*group);
+            }
+            Self::ControlGrant { group, player, perms } => {
+                out.put_string(ch::CONTROL_GRANT);
+                out.put_uuid(*group);
+                out.put_uuid(*player);
+                out.put_i16(*perms as i16);
+            }
+            Self::ControlAccept(group) => {
+                out.put_string(ch::CONTROL_ACCEPT);
+                out.put_uuid(*group);
+            }
+            Self::ControlDeny { group, player } => {
+                out.put_string(ch::CONTROL_DENY);
+                out.put_uuid(*group);
+                out.put_uuid(*player);
+            }
+            Self::ControlPerms { group, perms } => {
+                out.put_string(ch::CONTROL_PERMS);
+                out.put_uuid(*group);
+                out.put_i16(*perms as i16);
+            }
+            Self::ControlEnd(group) => {
+                out.put_string(ch::CONTROL_END);
+                out.put_uuid(*group);
+            }
+            Self::ControlInput { group, input } => {
+                out.put_string(ch::CONTROL_INPUT);
+                out.put_uuid(*group);
+                out.put_i32(input.keys as i32);
+                out.put_i16(input.yaw);
+                out.put_i16(input.pitch);
+                out.put_i32(input.stamp);
             }
         }
         out
@@ -403,6 +471,9 @@ pub enum ServerControl {
     CallEnd { group: Uuid, reason: CallEndReason },
     ShareToken(ShareToken),
     ShareError { group: Uuid, reason: String },
+    ControlAsk { group: Uuid, from: Uuid },
+    ControlState(ControlState),
+    ControlInput { group: Uuid, from: Uuid, input: ControlInput },
 }
 
 fn read_list<T>(count: i32, max: usize, mut item: impl FnMut() -> Result<T>) -> Result<Vec<T>> {
@@ -460,6 +531,19 @@ impl ServerControl {
                 url: r.string(MAX_SHARE_TEXT)?.to_owned(),
             }),
             ch::SHARE_ERROR => Self::ShareError { group: r.uuid()?, reason: r.string(MAX_SHARE_ROLE)?.to_owned() },
+            ch::CONTROL_ASK => Self::ControlAsk { group: r.uuid()?, from: r.uuid()? },
+            ch::CONTROL_STATE => Self::ControlState(ControlState {
+                group: r.uuid()?,
+                sharer: r.uuid()?,
+                controller: r.opt_uuid()?,
+                perms: r.i16()? as u16,
+                active: r.bool()?,
+            }),
+            ch::CONTROL_INPUT => Self::ControlInput {
+                group: r.uuid()?,
+                from: r.uuid()?,
+                input: ControlInput { keys: r.i32()? as u32, yaw: r.i16()?, pitch: r.i16()?, stamp: r.i32()? },
+            },
             _ => return Ok(None),
         }))
     }

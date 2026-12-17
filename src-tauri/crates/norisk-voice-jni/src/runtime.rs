@@ -5,7 +5,7 @@ use std::time::Duration;
 use norisk_voice::audio::{AudioControls, AudioDevice, AudioStarted, CaptureSink, MicTest, PlaybackSource, TransmitMode, VoiceEngine};
 use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
-use norisk_voice::control::{CallEndReason, ClientControl, SecretInfo, ServerControl, ShareToken};
+use norisk_voice::control::{CallEndReason, ClientControl, ControlInput, ControlState, SecretInfo, ServerControl, ShareToken};
 use norisk_voice::desktop::{input_devices, output_devices};
 use norisk_voice::session::{IncomingAudio, Session, SessionConfig, SessionEvent};
 use norisk_voice::view::VoiceView;
@@ -38,6 +38,13 @@ pub enum Command {
     ShareStart { group: Uuid },
     ShareStop { group: Uuid },
     ShareWatch { group: Uuid, sharer: Uuid },
+    ControlAsk { group: Uuid },
+    ControlGrant { group: Uuid, player: Uuid, perms: u16 },
+    ControlAccept { group: Uuid },
+    ControlDeny { group: Uuid, player: Uuid },
+    ControlPerms { group: Uuid, perms: u16 },
+    ControlEnd { group: Uuid },
+    ControlInput { group: Uuid, input: ControlInput },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -85,6 +92,9 @@ pub enum Event {
     Log { message: String },
     ShareToken { group: Uuid, sharer: Uuid, role: String, token: String, url: String },
     ShareError { reason: String },
+    ControlAsk { group: Uuid, from: Uuid },
+    ControlState { group: Uuid, sharer: Uuid, controller: Option<Uuid>, perms: u16, active: bool },
+    ControlInput { from: Uuid, input: ControlInput },
 }
 
 pub enum Output {
@@ -184,6 +194,11 @@ impl<O: Fn(Output)> Runtime<O> {
                     self.emit(Event::ShareToken { group, sharer, role, token, url })
                 }
                 Ok(Some(ServerControl::ShareError { reason, .. })) => self.emit(Event::ShareError { reason }),
+                Ok(Some(ServerControl::ControlAsk { group, from })) => self.emit(Event::ControlAsk { group, from }),
+                Ok(Some(ServerControl::ControlState(ControlState { group, sharer, controller, perms, active }))) => {
+                    self.emit(Event::ControlState { group, sharer, controller, perms, active })
+                }
+                Ok(Some(ServerControl::ControlInput { from, input, .. })) => self.emit(Event::ControlInput { from, input }),
                 Ok(Some(message)) => self.step(|m| m.server(message)),
                 Ok(None) => {}
                 Err(e) => log::warn!("[Voice] Broken voice frame: {e}"),
@@ -236,6 +251,13 @@ impl<O: Fn(Output)> Runtime<O> {
             Command::ShareStart { group } => self.send(&ClientControl::ShareStart(group)),
             Command::ShareStop { group } => self.send(&ClientControl::ShareStop(group)),
             Command::ShareWatch { group, sharer } => self.send(&ClientControl::ShareWatch { group, sharer }),
+            Command::ControlAsk { group } => self.send(&ClientControl::ControlAsk(group)),
+            Command::ControlGrant { group, player, perms } => self.send(&ClientControl::ControlGrant { group, player, perms }),
+            Command::ControlAccept { group } => self.send(&ClientControl::ControlAccept(group)),
+            Command::ControlDeny { group, player } => self.send(&ClientControl::ControlDeny { group, player }),
+            Command::ControlPerms { group, perms } => self.send(&ClientControl::ControlPerms { group, perms }),
+            Command::ControlEnd { group } => self.send(&ClientControl::ControlEnd(group)),
+            Command::ControlInput { group, input } => self.send(&ClientControl::ControlInput { group, input }),
         }
     }
 
