@@ -65,7 +65,7 @@ impl Share {
         let http_base = http_base.to_owned();
         let threads = [
             spawn("nrc-share-encode", stop.clone(), failure.clone(), move |stop| encode.run(stop)),
-            spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(&http_base, &signal, sender, stop)),
+            spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(&http_base, signal, sender, stop)),
         ];
         Self { stop, quality: quality_cell, failure, threads: threads.into_iter().flatten().collect() }
     }
@@ -108,11 +108,12 @@ fn spawn(name: &str, stop: Arc<AtomicBool>, failure: Arc<Mutex<Option<String>>>,
         .ok()
 }
 
-fn send(http_base: &str, signal: &Signal, mut sender: Sender, stop: &AtomicBool) -> Result<(), String> {
-    let Some(mut connection) = Connection::open(http_base, signal, Direction::SendOnly, stop)? else { return Ok(()) };
+fn send(http_base: &str, signal: Signal, mut sender: Sender, stop: &AtomicBool) -> Result<(), String> {
+    let Some(mut connection) = Connection::open(http_base, &signal, Direction::SendOnly, stop)? else { return Ok(()) };
     sender.mid = Some(connection.mid);
     let pumped = connection.pump(stop, &mut sender);
     sender.tally.report_now();
+    signal.leave();
     pumped?;
     Err("the share server closed the connection".into())
 }
@@ -226,8 +227,7 @@ impl Encode {
         let frames = Arc::new(Frames::default());
         let mut quality = self.current_quality();
         let mut encoder = self.prepare(&device, source, quality, &frames)?;
-        let sink = frames.clone();
-        let _session = CaptureSession::start(device.clone(), source, quality.fps(), true, move |frame: BgraFrame<'_>| sink.take(frame)).map_err(|e| format!("{e:#}"))?;
+        let mut session = capture(&device, source, quality, &frames)?;
         let started = Instant::now();
         let mut need_input = 0usize;
         let mut last: Option<Ready> = None;
@@ -235,8 +235,13 @@ impl Encode {
         let mut checked = Instant::now();
         while !stop.load(Ordering::Relaxed) && !self.stop.load(Ordering::Relaxed) {
             if self.current_quality() != quality {
+                let previous = quality;
                 quality = self.current_quality();
                 encoder = self.prepare(&device, source, quality, &frames)?;
+                if quality.fps() != previous.fps() {
+                    drop(session);
+                    session = capture(&device, source, quality, &frames)?;
+                }
                 need_input = 0;
                 last = None;
                 self.keyframe.store(true, Ordering::Relaxed);
@@ -307,6 +312,11 @@ impl Encode {
         }
         Encoder::new(&device.device, Settings { width: size.0, height: size.1, fps: quality.fps(), bitrate: quality.bitrate() })
     }
+}
+
+fn capture(device: &CaptureDevice, source: Source, quality: Quality, frames: &Arc<Frames>) -> Result<CaptureSession, String> {
+    let sink = frames.clone();
+    CaptureSession::start(device.clone(), source, quality.fps(), true, move |frame: BgraFrame<'_>| sink.take(frame)).map_err(|e| format!("{e:#}"))
 }
 
 fn source_size(source: Source) -> Option<(u32, u32)> {
