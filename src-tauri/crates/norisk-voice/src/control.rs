@@ -105,13 +105,13 @@ pub enum ClientControl<'a> {
     ShareStart(Uuid),
     ShareStop(Uuid),
     ShareWatch { group: Uuid, sharer: Uuid },
-    ControlAsk(Uuid),
+    ControlAsk { group: Uuid, sharer: Uuid },
     ControlGrant { group: Uuid, player: Uuid, perms: u16 },
-    ControlAccept(Uuid),
+    ControlAccept { group: Uuid, sharer: Uuid },
     ControlDeny { group: Uuid, player: Uuid },
     ControlPerms { group: Uuid, perms: u16 },
-    ControlEnd(Uuid),
-    ControlInput { group: Uuid, input: ControlInput },
+    ControlEnd { group: Uuid, sharer: Uuid },
+    ControlInput { group: Uuid, sharer: Uuid, input: ControlInput },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -199,9 +199,10 @@ impl ClientControl<'_> {
                 out.put_uuid(*group);
                 out.put_uuid(*sharer);
             }
-            Self::ControlAsk(group) => {
+            Self::ControlAsk { group, sharer } => {
                 out.put_string(ch::CONTROL_ASK);
                 out.put_uuid(*group);
+                out.put_uuid(*sharer);
             }
             Self::ControlGrant { group, player, perms } => {
                 out.put_string(ch::CONTROL_GRANT);
@@ -209,9 +210,10 @@ impl ClientControl<'_> {
                 out.put_uuid(*player);
                 out.put_i16(*perms as i16);
             }
-            Self::ControlAccept(group) => {
+            Self::ControlAccept { group, sharer } => {
                 out.put_string(ch::CONTROL_ACCEPT);
                 out.put_uuid(*group);
+                out.put_uuid(*sharer);
             }
             Self::ControlDeny { group, player } => {
                 out.put_string(ch::CONTROL_DENY);
@@ -223,13 +225,15 @@ impl ClientControl<'_> {
                 out.put_uuid(*group);
                 out.put_i16(*perms as i16);
             }
-            Self::ControlEnd(group) => {
+            Self::ControlEnd { group, sharer } => {
                 out.put_string(ch::CONTROL_END);
                 out.put_uuid(*group);
+                out.put_uuid(*sharer);
             }
-            Self::ControlInput { group, input } => {
+            Self::ControlInput { group, sharer, input } => {
                 out.put_string(ch::CONTROL_INPUT);
                 out.put_uuid(*group);
+                out.put_uuid(*sharer);
                 out.put_i32(input.keys as i32);
                 out.put_i16(input.yaw);
                 out.put_i16(input.pitch);

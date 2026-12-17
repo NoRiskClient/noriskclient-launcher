@@ -38,13 +38,13 @@ pub enum Command {
     ShareStart { group: Uuid },
     ShareStop { group: Uuid },
     ShareWatch { group: Uuid, sharer: Uuid },
-    ControlAsk { group: Uuid },
+    ControlAsk { group: Uuid, sharer: Uuid },
     ControlGrant { group: Uuid, player: Uuid, perms: u16 },
-    ControlAccept { group: Uuid },
+    ControlAccept { group: Uuid, sharer: Uuid },
     ControlDeny { group: Uuid, player: Uuid },
     ControlPerms { group: Uuid, perms: u16 },
-    ControlEnd { group: Uuid },
-    ControlInput { group: Uuid, input: ControlInput },
+    ControlEnd { group: Uuid, sharer: Uuid },
+    ControlInput { group: Uuid, sharer: Uuid, input: ControlInput },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -251,13 +251,13 @@ impl<O: Fn(Output)> Runtime<O> {
             Command::ShareStart { group } => self.send(&ClientControl::ShareStart(group)),
             Command::ShareStop { group } => self.send(&ClientControl::ShareStop(group)),
             Command::ShareWatch { group, sharer } => self.send(&ClientControl::ShareWatch { group, sharer }),
-            Command::ControlAsk { group } => self.send(&ClientControl::ControlAsk(group)),
+            Command::ControlAsk { group, sharer } => self.send(&ClientControl::ControlAsk { group, sharer }),
             Command::ControlGrant { group, player, perms } => self.send(&ClientControl::ControlGrant { group, player, perms }),
-            Command::ControlAccept { group } => self.send(&ClientControl::ControlAccept(group)),
+            Command::ControlAccept { group, sharer } => self.send(&ClientControl::ControlAccept { group, sharer }),
             Command::ControlDeny { group, player } => self.send(&ClientControl::ControlDeny { group, player }),
             Command::ControlPerms { group, perms } => self.send(&ClientControl::ControlPerms { group, perms }),
-            Command::ControlEnd { group } => self.send(&ClientControl::ControlEnd(group)),
-            Command::ControlInput { group, input } => self.send(&ClientControl::ControlInput { group, input }),
+            Command::ControlEnd { group, sharer } => self.send(&ClientControl::ControlEnd { group, sharer }),
+            Command::ControlInput { group, sharer, input } => self.send(&ClientControl::ControlInput { group, sharer, input }),
         }
     }
 
