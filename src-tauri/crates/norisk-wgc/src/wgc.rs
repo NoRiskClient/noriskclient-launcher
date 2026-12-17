@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use norisk_ipc::CaptureState;
 use windows::core::{IInspectable, Interface};
 use windows::Foundation::{EventRegistrationToken, TypedEventHandler};
 use windows::Graphics::Capture::{
@@ -20,7 +19,6 @@ use super::device::CaptureDevice;
 use super::window::{self, WindowState};
 
 const FRAME_POOL_SIZE: i32 = 3;
-const STALL_THRESHOLD: Duration = Duration::from_millis(1200);
 
 pub struct BgraFrame<'a> {
     pub texture: &'a ID3D11Texture2D,
@@ -87,6 +85,7 @@ impl CaptureSession {
         device: CaptureDevice,
         source: Source,
         target_fps: u32,
+        border: bool,
         sink: impl FrameSink,
     ) -> Result<Self> {
         let interop: IGraphicsCaptureItemInterop =
@@ -150,7 +149,7 @@ impl CaptureSession {
             .CreateCaptureSession(&item)
             .context("CreateCaptureSession failed")?;
 
-        let border_disabled = session.SetIsBorderRequired(false).is_ok();
+        let border_disabled = !border && session.SetIsBorderRequired(false).is_ok();
 
         session.StartCapture().context("StartCapture failed")?;
 
@@ -200,24 +199,7 @@ impl CaptureSession {
         self.hwnd.is_none()
     }
 
-    pub fn state(&self) -> CaptureState {
-        let window = self.window_state();
-        if !window.alive {
-            return CaptureState::Failed;
-        }
-        if !window.should_produce_frames() || self.is_screen() {
-            return CaptureState::Buffering;
-        }
-
-        let since_last = self.since_last_frame();
-        if since_last > STALL_THRESHOLD {
-            return CaptureState::BlockedFullscreenExclusive;
-        }
-
-        CaptureState::Buffering
-    }
-
-    fn since_last_frame(&self) -> Duration {
+    pub fn since_last_frame(&self) -> Duration {
         let nanos = self.inner.last_frame_nanos.load(Ordering::Relaxed);
         let elapsed = self.inner.started.elapsed();
         if nanos == 0 {

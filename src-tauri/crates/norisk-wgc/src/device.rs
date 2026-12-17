@@ -169,7 +169,7 @@ fn refusal(adapter: &IDXGIAdapter, name: &str) -> String {
     }
 }
 
-pub(super) fn hardware_adapters() -> Result<Vec<(IDXGIAdapter1, DXGI_ADAPTER_DESC1)>> {
+pub fn hardware_adapters() -> Result<Vec<(IDXGIAdapter1, DXGI_ADAPTER_DESC1)>> {
     let factory: IDXGIFactory1 =
         unsafe { CreateDXGIFactory1().context("CreateDXGIFactory1 failed")? };
 

@@ -4805,6 +4805,7 @@ dependencies = [
  "norisk-frameshm",
  "norisk-ipc",
  "norisk-logging",
+ "norisk-wgc",
  "serde_json",
  "tokio",
  "windows 0.58.0",
@@ -4853,6 +4854,7 @@ version = "0.1.0"
 dependencies = [
  "bzip2",
  "log",
+ "norisk-wgc",
  "openh264",
  "serde_json",
  "sha2 0.10.8",
@@ -4891,6 +4893,15 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid 1.29.3",
+]
+
+[[package]]
+name = "norisk-wgc"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "windows 0.58.0",
 ]
 
 [[package]]
