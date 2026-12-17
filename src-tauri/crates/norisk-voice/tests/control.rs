@@ -342,9 +342,9 @@ fn share_frames_match_the_server() {
         ServerControl::decode(&body).unwrap(),
         Some(ServerControl::ShareToken(ShareToken { group, sharer, role: "watch".into(), token: "jwt".into(), url: "https://share".into() }))
     );
-    let busy = frame("nrc:call_end", |o| {
-        uuid_bytes(o, Uuid::nil());
-        mc_string(o, "share_busy");
+    let busy = frame("nrc:share_error", |o| {
+        uuid_bytes(o, group);
+        mc_string(o, "busy");
     });
-    assert_eq!(ServerControl::decode(&busy).unwrap(), Some(ServerControl::CallEnd { group: Uuid::nil(), reason: CallEndReason::ShareBusy }));
+    assert_eq!(ServerControl::decode(&busy).unwrap(), Some(ServerControl::ShareError { group, reason: "busy".into() }));
 }

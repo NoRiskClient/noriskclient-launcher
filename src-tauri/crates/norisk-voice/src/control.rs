@@ -40,6 +40,7 @@ pub mod ch {
     pub const SHARE_STOP: &str = "nrc:share_stop";
     pub const SHARE_WATCH: &str = "nrc:share_watch";
     pub const SHARE_TOKEN: &str = "nrc:share_token";
+    pub const SHARE_ERROR: &str = "nrc:share_error";
 }
 
 const MAX_CHANNEL: usize = 64;
@@ -282,8 +283,6 @@ pub enum CallEndReason {
     RateLimited,
     Full,
     NoResponse,
-    ShareBusy,
-    ShareUnavailable,
     Other,
 }
 
@@ -300,8 +299,6 @@ impl CallEndReason {
             "rate_limited" => Self::RateLimited,
             "full" => Self::Full,
             "no_response" => Self::NoResponse,
-            "share_busy" => Self::ShareBusy,
-            "share_unavailable" => Self::ShareUnavailable,
             _ => Self::Other,
         }
     }
@@ -318,8 +315,6 @@ impl CallEndReason {
             Self::RateLimited => "rate_limited",
             Self::Full => "full",
             Self::NoResponse => "no_response",
-            Self::ShareBusy => "share_busy",
-            Self::ShareUnavailable => "share_unavailable",
             Self::Other => "other",
         }
     }
@@ -407,6 +402,7 @@ pub enum ServerControl {
     CallState(CallSnapshot),
     CallEnd { group: Uuid, reason: CallEndReason },
     ShareToken(ShareToken),
+    ShareError { group: Uuid, reason: String },
 }
 
 fn read_list<T>(count: i32, max: usize, mut item: impl FnMut() -> Result<T>) -> Result<Vec<T>> {
@@ -463,6 +459,7 @@ impl ServerControl {
                 token: r.string(MAX_SHARE_TEXT)?.to_owned(),
                 url: r.string(MAX_SHARE_TEXT)?.to_owned(),
             }),
+            ch::SHARE_ERROR => Self::ShareError { group: r.uuid()?, reason: r.string(MAX_SHARE_ROLE)?.to_owned() },
             _ => return Ok(None),
         }))
     }

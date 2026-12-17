@@ -84,6 +84,7 @@ pub enum Event {
     Level { db: f32 },
     Log { message: String },
     ShareToken { group: Uuid, sharer: Uuid, role: String, token: String, url: String },
+    ShareError { reason: String },
 }
 
 pub enum Output {
@@ -182,6 +183,7 @@ impl<O: Fn(Output)> Runtime<O> {
                 Ok(Some(ServerControl::ShareToken(ShareToken { group, sharer, role, token, url }))) => {
                     self.emit(Event::ShareToken { group, sharer, role, token, url })
                 }
+                Ok(Some(ServerControl::ShareError { reason, .. })) => self.emit(Event::ShareError { reason }),
                 Ok(Some(message)) => self.step(|m| m.server(message)),
                 Ok(None) => {}
                 Err(e) => log::warn!("[Voice] Broken voice frame: {e}"),
