@@ -1,27 +1,43 @@
 use norisk_wgc::screen;
 use norisk_wgc::wgc::Source;
 use norisk_wgc::window::{self, GameWindow};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, GetMonitorInfoW, ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER,
     BI_RGB, DIB_RGB_COLORS, HALFTONE, HDC, HMONITOR, MONITORINFO, SRCCOPY,
 };
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GWL_EXSTYLE, WS_EX_TOOLWINDOW};
+use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetClassNameW, GetWindowLongW, IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW};
 
-use crate::source::{ShareSource, SourceId, Thumbnail};
+use crate::source::{class_hash, ShareSource, SourceId, Thumbnail};
 
 const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 const MIN_SIDE: i32 = 120;
 
-pub fn list() -> Vec<ShareSource> {
-    let own_pid = std::process::id();
+pub fn game_window() -> Option<SourceId> {
+    let mut found: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumThreadWindows(GetCurrentThreadId(), Some(collect), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.into_iter().find(|hwnd| unsafe { IsWindowVisible(*hwnd) }.as_bool() && window_size(*hwnd).is_some_and(|(w, h)| w > 0 && h > 0)).and_then(window_id)
+}
+
+unsafe extern "system" fn collect(hwnd: HWND, found: LPARAM) -> BOOL {
+    (*(found.0 as *mut Vec<HWND>)).push(hwnd);
+    true.into()
+}
+
+pub fn list(game: Option<SourceId>) -> Vec<ShareSource> {
     let mut windows: Vec<ShareSource> = window::enumerate()
         .into_iter()
         .filter(|w| w.width >= MIN_SIDE && w.height >= MIN_SIDE && is_pickable(w.hwnd))
-        .map(|w| window_source(w, own_pid))
+        .map(|w| window_source(w, game))
         .collect();
+    if let Some(game) = game.filter(|id| windows.iter().all(|w| w.id != *id)) {
+        windows.extend(game_source(game));
+    }
     windows.sort_by_key(|source| !source.own);
     let screens = screen::screens().into_iter().enumerate().map(|(index, screen)| ShareSource {
         id: SourceId::Screen(screen.monitor.0 as isize),
@@ -34,15 +50,25 @@ pub fn list() -> Vec<ShareSource> {
     windows.into_iter().chain(screens).collect()
 }
 
-fn window_source(window: GameWindow, own_pid: u32) -> ShareSource {
-    ShareSource {
-        id: SourceId::Window(window.hwnd.0 as isize),
-        title: window.title,
-        width: window.width as u32,
-        height: window.height as u32,
-        own: window.pid == own_pid,
-        primary: false,
+fn window_source(window: GameWindow, game: Option<SourceId>) -> ShareSource {
+    let id = SourceId::Window { hwnd: window.hwnd.0 as isize, pid: window.pid, class: class_hash(&window.class) };
+    ShareSource { id, title: window.title, width: window.width as u32, height: window.height as u32, own: Some(id) == game, primary: false }
+}
+
+fn game_source(game: SourceId) -> Option<ShareSource> {
+    let Some(Source::Window(hwnd)) = resolve(game) else { return None };
+    let (width, height) = window::client_size(hwnd).or_else(|| window_size(hwnd))?;
+    Some(ShareSource { id: game, title: "Minecraft".into(), width, height, own: true, primary: false })
+}
+
+pub(crate) fn window_id(hwnd: HWND) -> Option<SourceId> {
+    if !window::state_of(hwnd).alive {
+        return None;
     }
+    let mut class = [0u16; 256];
+    let length = unsafe { GetClassNameW(hwnd, &mut class) };
+    let class = String::from_utf16_lossy(&class[..length.max(0) as usize]);
+    Some(SourceId::Window { hwnd: hwnd.0 as isize, pid: window::pid_of(hwnd), class: class_hash(&class) })
 }
 
 fn is_pickable(hwnd: HWND) -> bool {
@@ -54,9 +80,9 @@ fn is_pickable(hwnd: HWND) -> bool {
 
 pub(crate) fn resolve(id: SourceId) -> Option<Source> {
     match id {
-        SourceId::Window(raw) => {
-            let hwnd = HWND(raw as *mut _);
-            window::state_of(hwnd).alive.then_some(Source::Window(hwnd))
+        SourceId::Window { hwnd, .. } => {
+            let hwnd = HWND(hwnd as *mut _);
+            (window_id(hwnd) == Some(id)).then_some(Source::Window(hwnd))
         }
         SourceId::Screen(raw) => screen::screens().into_iter().find(|s| s.monitor.0 as isize == raw).map(|s| Source::Screen(s.monitor)),
     }
@@ -156,6 +182,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_thread_without_windows_has_no_game_window() {
+        assert_eq!(game_window(), None);
+        assert!(list(Some(SourceId::Window { hwnd: 1, pid: 1, class: 1 })).iter().all(|s| !s.own));
+    }
+
+    #[test]
     fn bgra_turns_into_opaque_rgba() {
         let mut pixels = vec![1, 2, 3, 0, 4, 5, 6, 9];
         bgra_to_rgba(&mut pixels);
@@ -164,7 +196,7 @@ mod tests {
 
     #[test]
     fn screens_are_listed_after_windows_and_resolve() {
-        let sources = list();
+        let sources = list(None);
         let first_screen = sources.iter().position(|s| matches!(s.id, SourceId::Screen(_)));
         if let Some(first) = first_screen {
             assert!(sources[first..].iter().all(|s| matches!(s.id, SourceId::Screen(_))));

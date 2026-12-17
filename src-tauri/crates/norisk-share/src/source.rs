@@ -1,26 +1,49 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Availability {
+    Ready,
+    Platform,
+    Capture,
+    Encoder,
+}
+
+impl Availability {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Platform => "platform",
+            Self::Capture => "capture",
+            Self::Encoder => "encoder",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceId {
-    Window(isize),
+    Window { hwnd: isize, pid: u32, class: u32 },
     Screen(isize),
 }
 
 impl SourceId {
     pub fn parse(text: &str) -> Option<Self> {
-        let (kind, raw) = text.split_once(':')?;
-        let raw = raw.parse().ok()?;
-        match kind {
-            "window" => Some(Self::Window(raw)),
-            "screen" => Some(Self::Screen(raw)),
-            _ => None,
-        }
+        let mut parts = text.split(':');
+        let source = match (parts.next()?, parts.next()?.parse().ok()?) {
+            ("window", hwnd) => Self::Window { hwnd, pid: parts.next()?.parse().ok()?, class: parts.next()?.parse().ok()? },
+            ("screen", monitor) => Self::Screen(monitor),
+            _ => return None,
+        };
+        parts.next().is_none().then_some(source)
     }
 
     pub fn key(self) -> String {
         match self {
-            Self::Window(raw) => format!("window:{raw}"),
-            Self::Screen(raw) => format!("screen:{raw}"),
+            Self::Window { hwnd, pid, class } => format!("window:{hwnd}:{pid}:{class}"),
+            Self::Screen(monitor) => format!("screen:{monitor}"),
         }
     }
+}
+
+pub fn class_hash(class: &str) -> u32 {
+    class.bytes().fold(0x811c_9dc5, |hash, byte| (hash ^ byte as u32).wrapping_mul(0x0100_0193))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,11 +104,13 @@ mod tests {
 
     #[test]
     fn source_ids_round_trip_through_text() {
-        for id in [SourceId::Window(0x1234), SourceId::Screen(-5)] {
+        for id in [SourceId::Window { hwnd: 0x1234, pid: 7, class: class_hash("GLFW30") }, SourceId::Screen(-5)] {
             assert_eq!(SourceId::parse(&id.key()), Some(id));
         }
         assert_eq!(SourceId::parse("tab:1"), None);
-        assert_eq!(SourceId::parse("window:x"), None);
+        assert_eq!(SourceId::parse("window:1"), None, "a window id carries its process and class");
+        assert_eq!(SourceId::parse("window:1:2:3:4"), None);
+        assert_ne!(class_hash("GLFW30"), class_hash("CabinetWClass"));
         assert_eq!(SourceId::parse(""), None);
     }
 

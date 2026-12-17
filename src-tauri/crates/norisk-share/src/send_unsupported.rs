@@ -1,6 +1,14 @@
-use crate::source::{Quality, ShareSource, SourceId, Thumbnail};
+use crate::source::{Availability, Quality, ShareSource, SourceId, Thumbnail};
 
-pub fn list_sources() -> Vec<ShareSource> {
+pub fn availability() -> Availability {
+    Availability::Platform
+}
+
+pub fn game_window() -> Option<SourceId> {
+    None
+}
+
+pub fn list_sources(_: Option<SourceId>) -> Vec<ShareSource> {
     Vec::new()
 }
 

@@ -19,15 +19,26 @@ use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THR
 use crate::decode::mf::Runtime;
 use crate::rtc::{Connection, Peer, Signal};
 use encoder::{Encoded, Encoder, Settings, Step};
-use crate::source::{Quality, SourceId};
-pub use sources::{list as list_sources, thumbnail};
+use crate::source::{Availability, Quality, SourceId};
+pub use sources::{game_window, list as list_sources, thumbnail};
 
 const RING: usize = 4;
 const QUEUE: usize = 8;
 const SEND_WAKE: Duration = Duration::from_millis(2);
 const ENCODER_IDLE: Duration = Duration::from_millis(1);
 const REPEAT_AFTER: Duration = Duration::from_secs(1);
+const SOURCE_GONE: &str = "the shared window or screen is gone";
 const SOURCE_CHECK: Duration = Duration::from_millis(500);
+
+pub fn availability() -> Availability {
+    if !norisk_wgc::wgc::is_supported() {
+        return Availability::Capture;
+    }
+    match Runtime::start() {
+        Ok(_runtime) if encoder::hardware_available() => Availability::Ready,
+        _ => Availability::Encoder,
+    }
+}
 
 pub struct Share {
     stop: Arc<AtomicBool>,
@@ -41,6 +52,10 @@ impl Share {
         let stop = Arc::new(AtomicBool::new(false));
         let quality_cell = Arc::new(AtomicU8::new(quality as u8));
         let failure = Arc::new(Mutex::new(None));
+        if !still_the_same(source) {
+            *failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(SOURCE_GONE.to_owned());
+            return Self { stop, quality: quality_cell, failure, threads: Vec::new() };
+        }
         let keyframe = Arc::new(AtomicBool::new(true));
         let (packets, received) = mpsc::sync_channel(QUEUE);
         let encode = Encode { source, quality: quality_cell.clone(), keyframe: keyframe.clone(), packets, stop: stop.clone() };
@@ -190,7 +205,7 @@ impl Encode {
     fn run(self, stop: &AtomicBool) -> Result<(), String> {
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
         let _runtime = Runtime::start()?;
-        let source = sources::resolve(self.source).ok_or("the shared window or screen is gone")?;
+        let source = sources::resolve(self.source).ok_or(SOURCE_GONE)?;
         let device = match source {
             Source::Window(hwnd) => CaptureDevice::new_for_window(hwnd),
             Source::Screen(monitor) => CaptureDevice::new_for_monitor(monitor),
@@ -242,8 +257,8 @@ impl Encode {
             };
             if checked.elapsed() >= SOURCE_CHECK {
                 checked = Instant::now();
-                if !source_alive(source) {
-                    return Err("the shared window was closed".into());
+                if !still_the_same(self.source) {
+                    return Err(SOURCE_GONE.to_owned());
                 }
             }
             if !busy && !fed {
@@ -288,11 +303,8 @@ fn source_size(source: Source) -> Option<(u32, u32)> {
     }
 }
 
-fn source_alive(source: Source) -> bool {
-    match source {
-        Source::Window(hwnd) => window::state_of(hwnd).alive,
-        Source::Screen(_) => true,
-    }
+fn still_the_same(id: SourceId) -> bool {
+    sources::resolve(id).is_some()
 }
 
 fn nv12_texture(device: &CaptureDevice, (width, height): (u32, u32)) -> Result<ID3D11Texture2D, String> {
@@ -333,17 +345,39 @@ mod tests {
     }
 
     #[test]
-    fn a_share_of_a_missing_window_fails_without_blocking() {
+    fn a_vanished_or_reused_source_is_refused_and_nothing_is_captured() {
+        let gone = SourceId::Window { hwnd: 1, pid: 1, class: 1 };
+        let reused = list_sources(None).into_iter().find_map(|s| match s.id {
+            SourceId::Window { hwnd, pid, class } => Some(SourceId::Window { hwnd, pid: pid + 1, class }),
+            SourceId::Screen(_) => None,
+        });
+        for id in [Some(gone), Some(SourceId::Screen(1)), reused].into_iter().flatten() {
+            assert!(sources::resolve(id).is_none(), "{id:?} resolved");
+            let (packets, received) = mpsc::sync_channel(4);
+            let encode = Encode { source: id, quality: Arc::new(AtomicU8::new(0)), keyframe: Arc::new(AtomicBool::new(true)), packets, stop: Arc::new(AtomicBool::new(false)) };
+            assert_eq!(encode.run(&AtomicBool::new(false)), Err(SOURCE_GONE.to_owned()));
+            assert!(received.try_recv().is_err(), "no frame left the encoder");
+        }
+        let share = Share::start("http://10.255.255.1:8211", "room", "token", gone, Quality::Hd30);
         let started = Instant::now();
-        let share = Share::start("http://10.255.255.1:8211", "room", "token", SourceId::Window(1), Quality::Hd30);
-        drop(share);
-        assert!(started.elapsed() < Duration::from_millis(500));
+        while share.is_running() && started.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!share.is_running());
+        assert_eq!(share.failure().as_deref(), Some(SOURCE_GONE));
+        assert!(started.elapsed() < Duration::from_millis(100), "refused before any thread or network");
+    }
+
+    #[test]
+    #[ignore = "needs a screen and a hardware h264 encoder"]
+    fn this_computer_can_share() {
+        assert_eq!(availability(), Availability::Ready);
     }
 
     #[test]
     #[ignore = "needs a screen and a hardware h264 encoder"]
     fn the_primary_screen_encodes_to_h264_with_parameter_sets() {
-        let screen = list_sources().into_iter().find(|s| s.primary).expect("primary screen");
+        let screen = list_sources(None).into_iter().find(|s| s.primary).expect("primary screen");
         let (packets, received) = mpsc::sync_channel(64);
         let stop = Arc::new(AtomicBool::new(false));
         let encode = Encode { source: screen.id, quality: Arc::new(AtomicU8::new(Quality::FullHd60 as u8)), keyframe: Arc::new(AtomicBool::new(true)), packets, stop: stop.clone() };

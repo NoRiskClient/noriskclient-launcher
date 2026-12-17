@@ -28,8 +28,8 @@ fn with_share<R>(read: impl FnOnce(&Share) -> R) -> Option<R> {
     SHARE.lock().ok()?.as_ref().map(read)
 }
 
-fn sources_json() -> String {
-    let sources: Vec<_> = norisk_share::list_sources()
+fn sources_json(game: Option<SourceId>) -> String {
+    let sources: Vec<_> = norisk_share::list_sources(game)
         .into_iter()
         .map(|source| {
             serde_json::json!({
@@ -47,8 +47,19 @@ fn sources_json() -> String {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_listShareSources(env: JNIEnv, _: JClass) -> jstring {
-    java_string(&env, Some(sources_json()))
+pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_listShareSources(mut env: JNIEnv, _: JClass, game: JString) -> jstring {
+    let game = text(&mut env, &game).as_deref().and_then(SourceId::parse);
+    java_string(&env, Some(sources_json(game)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_gameShareWindow(env: JNIEnv, _: JClass) -> jstring {
+    java_string(&env, norisk_share::game_window().map(SourceId::key))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_shareAvailability(env: JNIEnv, _: JClass) -> jstring {
+    java_string(&env, Some(norisk_share::availability().key().to_owned()))
 }
 
 #[no_mangle]

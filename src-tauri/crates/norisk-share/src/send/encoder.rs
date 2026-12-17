@@ -220,6 +220,10 @@ unsafe fn configure(codec: &ICodecAPI, settings: Settings) {
     }
 }
 
+pub fn hardware_available() -> bool {
+    !hardware_encoders(None).is_empty()
+}
+
 fn hardware_encoders(luid: Option<LUID>) -> Vec<IMFActivate> {
     let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_NV12 };
     let output = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_H264 };

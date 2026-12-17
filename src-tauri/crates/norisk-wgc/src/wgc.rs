@@ -71,6 +71,10 @@ pub enum Source {
     Screen(windows::Win32::Graphics::Gdi::HMONITOR),
 }
 
+pub fn is_supported() -> bool {
+    GraphicsCaptureSession::IsSupported().unwrap_or(false)
+}
+
 pub struct CaptureSession {
     hwnd: Option<HWND>,
     inner: Arc<Inner>,
