@@ -5,7 +5,7 @@ use std::time::Duration;
 use norisk_voice::audio::{AudioControls, AudioDevice, AudioStarted, CaptureSink, MicTest, PlaybackSource, TransmitMode, VoiceEngine};
 use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
-use norisk_voice::control::{CallEndReason, SecretInfo, ServerControl};
+use norisk_voice::control::{CallEndReason, ClientControl, SecretInfo, ServerControl, ShareToken};
 use norisk_voice::desktop::{input_devices, output_devices};
 use norisk_voice::session::{IncomingAudio, Session, SessionConfig, SessionEvent};
 use norisk_voice::view::VoiceView;
@@ -35,6 +35,9 @@ pub enum Command {
     Tuning(Tuning),
     ListDevices,
     MicTest { active: bool },
+    ShareStart { group: Uuid },
+    ShareStop { group: Uuid },
+    ShareWatch { group: Uuid, sharer: Uuid },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -80,6 +83,7 @@ pub enum Event {
     MicTest { active: bool },
     Level { db: f32 },
     Log { message: String },
+    ShareToken { group: Uuid, sharer: Uuid, role: String, token: String, url: String },
 }
 
 pub enum Output {
@@ -175,6 +179,9 @@ impl<O: Fn(Output)> Runtime<O> {
         match input {
             Input::Command(command) => self.command(command),
             Input::Frame(body) => match ServerControl::decode(&body) {
+                Ok(Some(ServerControl::ShareToken(ShareToken { group, sharer, role, token, url }))) => {
+                    self.emit(Event::ShareToken { group, sharer, role, token, url })
+                }
                 Ok(Some(message)) => self.step(|m| m.server(message)),
                 Ok(None) => {}
                 Err(e) => log::warn!("[Voice] Broken voice frame: {e}"),
@@ -224,6 +231,9 @@ impl<O: Fn(Output)> Runtime<O> {
             Command::Tuning(tuning) => self.tune(&tuning),
             Command::ListDevices => self.list_devices(),
             Command::MicTest { active } => self.set_mic_test(active),
+            Command::ShareStart { group } => self.send(&ClientControl::ShareStart(group)),
+            Command::ShareStop { group } => self.send(&ClientControl::ShareStop(group)),
+            Command::ShareWatch { group, sharer } => self.send(&ClientControl::ShareWatch { group, sharer }),
         }
     }
 
@@ -303,10 +313,16 @@ impl<O: Fn(Output)> Runtime<O> {
             }
             CallEffect::Ended(reason) => self.emit(Event::Ended { reason: reason.as_str() }),
             request => {
-                if let Some(body) = request.request(&self.name).and_then(|message| message.encode_valid()) {
-                    (self.output)(Output::Frame(body));
+                if let Some(message) = request.request(&self.name) {
+                    self.send(&message);
                 }
             }
+        }
+    }
+
+    fn send(&self, message: &ClientControl<'_>) {
+        if let Some(body) = message.encode_valid() {
+            (self.output)(Output::Frame(body));
         }
     }
 

@@ -23,16 +23,17 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn start(http_base: &str, room: &str, frames: Arc<LatestFrame>, decoder: Box<dyn Decoder>) -> Self {
+    pub fn start(http_base: &str, room: &str, token: &str, frames: Arc<LatestFrame>, decoder: Box<dyn Decoder>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let offer_url = format!("{}/share/{room}/offer?role=watch", http_base.trim_end_matches('/'));
+        let authorization = format!("Bearer {token}");
         let server = server_ip(http_base);
         let running = stop.clone();
         let thread = std::thread::Builder::new()
             .name("nrc-share-watch".into())
             .spawn(move || {
                 let mut session = Session { frames, decoder, stop: running, mid: None };
-                match server.and_then(|server| session.run(server, &offer_url)) {
+                match server.and_then(|server| session.run(server, &offer_url, &authorization)) {
                     Ok(()) => log::warn!("screen share ended"),
                     Err(e) => log::warn!("screen share failed: {e}"),
                 }
@@ -64,7 +65,7 @@ struct Session {
 }
 
 impl Session {
-    fn run(&mut self, server: IpAddr, offer_url: &str) -> Result<(), String> {
+    fn run(&mut self, server: IpAddr, offer_url: &str, authorization: &str) -> Result<(), String> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|e| e.to_string())?;
         let local = SocketAddr::new(local_ip(server)?, socket.local_addr().map_err(|e| e.to_string())?.port());
         let mut rtc = new_rtc();
@@ -74,6 +75,7 @@ impl Session {
         let (offer, pending) = api.apply().ok_or("no offer")?;
         let answer: SdpAnswer = ureq::post(offer_url)
             .timeout(SIGNAL_TIMEOUT)
+            .set("Authorization", authorization)
             .send_json(&offer)
             .map_err(|e| e.to_string())?
             .into_json()

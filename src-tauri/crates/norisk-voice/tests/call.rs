@@ -36,6 +36,7 @@ fn snapshot(group: Uuid, caller: Uuid, members: &[Uuid], ringing: &[Uuid]) -> Se
         started_at: 1_000,
         members: members.iter().copied().map(member).collect(),
         ringing: ringing.iter().map(|p| Ringing { player: *p, ms_left: 20_000 }).collect(),
+        sharers: vec![],
     })
 }
 
@@ -282,6 +283,7 @@ fn the_snapshot_is_the_truth_for_members_and_their_status() {
         started_at: 1_000,
         members: vec![member(ME), CallMember { player: FRIEND, muted: true, deafened: true }],
         ringing: vec![],
+        sharers: vec![],
     }));
     assert!(m.current_call().unwrap().members[1].deafened);
 }

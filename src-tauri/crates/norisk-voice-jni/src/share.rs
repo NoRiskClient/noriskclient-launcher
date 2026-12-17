@@ -18,12 +18,13 @@ fn replace_watch(next: Option<Watch>) {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_watchShare(mut env: JNIEnv, _: JClass, http_base: JString, room: JString) -> jboolean {
-    let (Ok(http_base), Ok(room)) = (env.get_string(&http_base).map(String::from), env.get_string(&room).map(String::from)) else { return 0 };
+pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_watchShare(mut env: JNIEnv, _: JClass, http_base: JString, room: JString, token: JString) -> jboolean {
+    let mut text = |value: &JString| env.get_string(value).map(String::from);
+    let (Ok(http_base), Ok(room), Ok(token)) = (text(&http_base), text(&room), text(&token)) else { return 0 };
     replace_watch(None);
     match OpenH264::new() {
         Ok(decoder) => {
-            replace_watch(Some(Watch::start(&http_base, &room, frames().clone(), Box::new(decoder))));
+            replace_watch(Some(Watch::start(&http_base, &room, &token, frames().clone(), Box::new(decoder))));
             1
         }
         Err(e) => {
