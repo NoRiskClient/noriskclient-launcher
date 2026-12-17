@@ -1,20 +1,19 @@
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use jni::objects::{JByteBuffer, JClass, JString};
 use jni::sys::{jboolean, jint, jlong};
 use jni::JNIEnv;
 use norisk_share::{LatestFrame, OpenH264, Watch};
 
-static FRAMES: OnceLock<Arc<LatestFrame>> = OnceLock::new();
 static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
-
-fn frames() -> &'static Arc<LatestFrame> {
-    FRAMES.get_or_init(Default::default)
-}
 
 fn replace_watch(next: Option<Watch>) {
     let previous = WATCH.lock().ok().and_then(|mut watch| std::mem::replace(&mut *watch, next));
     drop(previous);
+}
+
+fn watched_frames() -> Option<Arc<LatestFrame>> {
+    WATCH.lock().ok()?.as_ref().map(|watch| watch.frames().clone())
 }
 
 #[no_mangle]
@@ -24,7 +23,7 @@ pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_watchShare(mut e
     replace_watch(None);
     match OpenH264::new() {
         Ok(decoder) => {
-            replace_watch(Some(Watch::start(&http_base, &room, &token, frames().clone(), Box::new(decoder))));
+            replace_watch(Some(Watch::start(&http_base, &room, &token, Box::new(decoder))));
             1
         }
         Err(e) => {
@@ -37,7 +36,6 @@ pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_watchShare(mut e
 #[no_mangle]
 pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_stopShare(_: JNIEnv, _: JClass) {
     replace_watch(None);
-    frames().clear();
 }
 
 #[no_mangle]
@@ -47,12 +45,10 @@ pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_isWatchingShare(
 
 #[no_mangle]
 pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_shareFrame(env: JNIEnv, _: JClass, buffer: JByteBuffer, last_sequence: jint) -> jlong {
+    let Some(frames) = watched_frames() else { return 0 };
     let (Ok(address), Ok(capacity)) = (env.get_direct_buffer_address(&buffer), env.get_direct_buffer_capacity(&buffer)) else { return 0 };
-    frames()
-        .read(|frame| {
-            if frame.sequence == last_sequence as u32 || frame.rgba.is_empty() {
-                return 0;
-            }
+    frames
+        .read(last_sequence as u32, |frame| {
             if frame.rgba.len() <= capacity {
                 unsafe { std::ptr::copy_nonoverlapping(frame.rgba.as_ptr(), address, frame.rgba.len()) };
             }
