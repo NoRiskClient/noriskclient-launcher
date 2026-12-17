@@ -7,6 +7,7 @@ mod send;
 #[path = "send_unsupported.rs"]
 mod send;
 mod source;
+mod stats;
 mod watch;
 
 pub use decode::{Decoder, SystemDecoder};

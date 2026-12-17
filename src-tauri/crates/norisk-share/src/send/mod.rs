@@ -18,6 +18,7 @@ use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THR
 
 use crate::decode::mf::Runtime;
 use crate::rtc::{Connection, Peer, Signal};
+use crate::stats::Tally;
 use encoder::{Encoded, Encoder, Settings, Step};
 use crate::source::{Availability, Quality, SourceId};
 pub use sources::{game_window, list as list_sources, thumbnail};
@@ -59,7 +60,7 @@ impl Share {
         let keyframe = Arc::new(AtomicBool::new(true));
         let (packets, received) = mpsc::sync_channel(QUEUE);
         let encode = Encode { source, quality: quality_cell.clone(), keyframe: keyframe.clone(), packets, stop: stop.clone() };
-        let sender = Sender { packets: received, keyframe, mid: None, connected: false };
+        let sender = Sender { packets: received, keyframe, mid: None, connected: false, tally: Tally::new("screen share send") };
         let signal = Signal::new(http_base, room, "share", token);
         let http_base = http_base.to_owned();
         let threads = [
@@ -110,7 +111,9 @@ fn spawn(name: &str, stop: Arc<AtomicBool>, failure: Arc<Mutex<Option<String>>>,
 fn send(http_base: &str, signal: &Signal, mut sender: Sender, stop: &AtomicBool) -> Result<(), String> {
     let Some(mut connection) = Connection::open(http_base, signal, Direction::SendOnly, stop)? else { return Ok(()) };
     sender.mid = Some(connection.mid);
-    connection.pump(stop, &mut sender)?;
+    let pumped = connection.pump(stop, &mut sender);
+    sender.tally.report_now();
+    pumped?;
     Err("the share server closed the connection".into())
 }
 
@@ -119,6 +122,7 @@ struct Sender {
     keyframe: Arc<AtomicBool>,
     mid: Option<Mid>,
     connected: bool,
+    tally: Tally,
 }
 
 impl Peer for Sender {
@@ -128,16 +132,24 @@ impl Peer for Sender {
                 self.connected = true;
                 self.keyframe.store(true, Ordering::Relaxed);
             }
-            Event::KeyframeRequest(_) => self.keyframe.store(true, Ordering::Relaxed),
-            _ => {}
+            Event::KeyframeRequest(_) => {
+                self.tally.add("keyframe_requests", 1);
+                self.keyframe.store(true, Ordering::Relaxed);
+            }
+            other => self.tally.link_stats(&other),
         }
     }
 
     fn tick(&mut self, rtc: &mut Rtc) -> Result<(), String> {
+        self.tally.report_sometimes();
         while let Ok(packet) = self.packets.try_recv() {
             if !self.connected {
                 continue;
             }
+            self.tally.add("frames", 1);
+            self.tally.add("keyframes", packet.keyframe as u64);
+            self.tally.add("bytes", packet.annex_b.len() as u64);
+            self.tally.max("max_frame", packet.annex_b.len() as u64);
             let Some(writer) = self.mid.and_then(|mid| rtc.writer(mid)) else { continue };
             let Some(pt) = writer.payload_params().find(|p| p.spec().codec == Codec::H264).map(|p| p.pt()) else {
                 return Err("the share server accepts no h264".into());
@@ -274,6 +286,7 @@ impl Encode {
 
     fn deliver(&self, packet: Encoded) {
         if let Err(TrySendError::Full(_)) = self.packets.try_send(packet) {
+            log::info!("screen share send queue full, frame dropped");
             self.keyframe.store(true, Ordering::Relaxed);
         }
     }

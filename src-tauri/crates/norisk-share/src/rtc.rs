@@ -13,6 +13,9 @@ const MAX_DATAGRAM: usize = 2000;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(10);
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(3);
+const STATS_INTERVAL: Duration = Duration::from_secs(1);
+const REORDER_PACKETS: usize = 1000;
+const SOCKET_BUFFER: usize = 4 << 20;
 
 pub(crate) struct Signal {
     offer_url: String,
@@ -57,7 +60,7 @@ pub(crate) struct Connection {
 impl Connection {
     pub(crate) fn open(http_base: &str, signal: &Signal, direction: Direction, stop: &AtomicBool) -> Result<Option<Self>, String> {
         let server = server_addr(http_base)?;
-        let socket = UdpSocket::bind((unspecified(server), 0)).map_err(|e| e.to_string())?;
+        let socket = bind(unspecified(server)).map_err(|e| e.to_string())?;
         let local = SocketAddr::new(local_ip(server)?, socket.local_addr().map_err(|e| e.to_string())?.port());
         let mut rtc = new_rtc();
         rtc.add_local_candidate(Candidate::host(local, "udp").map_err(|e| e.to_string())?);
@@ -123,7 +126,7 @@ fn signal_error(e: ureq::Error) -> String {
 }
 
 fn new_rtc() -> Rtc {
-    let mut config = Rtc::builder().clear_codecs();
+    let mut config = Rtc::builder().clear_codecs().set_stats_interval(Some(STATS_INTERVAL)).set_reordering_size_video(REORDER_PACKETS);
     let codecs = config.codec_config();
     codecs.add_h264(108.into(), Some(109.into()), true, 0x42e01f);
     codecs.add_h264(127.into(), Some(121.into()), true, 0x42001f);
@@ -144,6 +147,15 @@ fn unspecified(server: IpAddr) -> IpAddr {
         IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
         IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
     }
+}
+
+fn bind(ip: IpAddr) -> std::io::Result<UdpSocket> {
+    let address = SocketAddr::new(ip, 0);
+    let socket = socket2::Socket::new(socket2::Domain::for_address(address), socket2::Type::DGRAM, Some(socket2::Protocol::UDP))?;
+    let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);
+    let _ = socket.set_send_buffer_size(SOCKET_BUFFER);
+    socket.bind(&address.into())?;
+    Ok(socket.into())
 }
 
 fn local_ip(server: IpAddr) -> Result<IpAddr, String> {

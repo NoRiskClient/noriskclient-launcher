@@ -23,7 +23,9 @@ struct GameLog(Mutex<mpsc::Sender<Output>>);
 
 impl log::Log for GameLog {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        ["norisk_voice", "nrc_voice", "norisk_share"].iter().any(|prefix| metadata.target().starts_with(prefix))
+        let target = metadata.target();
+        let ours = ["norisk_voice", "nrc_voice", "norisk_share"].iter().any(|prefix| target.starts_with(prefix));
+        ours && (metadata.level() <= log::Level::Warn || target.starts_with("norisk_share"))
     }
 
     fn log(&self, record: &log::Record) {
@@ -41,7 +43,7 @@ fn host() -> Option<&'static Host> {
     HOST.get_or_init(|| {
         let (sender, outputs) = mpsc::channel();
         if log::set_boxed_logger(Box::new(GameLog(Mutex::new(sender.clone())))).is_ok() {
-            log::set_max_level(log::LevelFilter::Warn);
+            log::set_max_level(log::LevelFilter::Info);
         }
         let inputs = runtime::start(move |output| {
             let _ = sender.send(output);

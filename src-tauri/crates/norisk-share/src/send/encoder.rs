@@ -30,6 +30,7 @@ pub struct Settings {
 pub struct Encoded {
     pub annex_b: Vec<u8>,
     pub time_100ns: i64,
+    pub keyframe: bool,
 }
 
 pub enum Step {
@@ -191,7 +192,7 @@ impl Encoder {
             buffer.Lock(&mut data, None, Some(&mut length)).map_err(|e| e.to_string())?;
             let bytes = std::slice::from_raw_parts(data, length as usize).to_vec();
             let _ = buffer.Unlock();
-            Ok(Encoded { annex_b: with_parameter_sets(bytes, keyframe, &self.sequence_header), time_100ns })
+            Ok(Encoded { annex_b: with_parameter_sets(bytes, keyframe, &self.sequence_header), time_100ns, keyframe })
         }
     }
 }

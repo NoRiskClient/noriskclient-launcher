@@ -9,6 +9,7 @@ use str0m::{Event, Rtc};
 use crate::decode::Decoder;
 use crate::frame::LatestFrame;
 use crate::rtc::{Connection, Peer, Signal};
+use crate::stats::Tally;
 
 const IDLE_WAKE: Duration = Duration::from_millis(100);
 const KEYFRAME_THROTTLE: Duration = Duration::from_millis(500);
@@ -25,7 +26,7 @@ impl Watch {
         let frames = Arc::new(LatestFrame::default());
         let signal = Signal::new(http_base, room, "watch", token);
         let http_base = http_base.to_owned();
-        let mut viewer = Viewer { frames: frames.clone(), decoder, mid: None, last_keyframe_request: None };
+        let mut viewer = Viewer { frames: frames.clone(), decoder, mid: None, last_keyframe_request: None, broken: true, tally: Tally::new("screen share watch") };
         let stopped = stop.clone();
         let thread = std::thread::Builder::new()
             .name("nrc-share-watch".into())
@@ -33,7 +34,9 @@ impl Watch {
                 let watched = Connection::open(&http_base, &signal, Direction::RecvOnly, &stopped).and_then(|connection| match connection {
                     Some(mut connection) => {
                         viewer.mid = Some(connection.mid);
-                        connection.pump(&stopped, &mut viewer)
+                        let pumped = connection.pump(&stopped, &mut viewer);
+                        viewer.tally.report_now();
+                        pumped
                     }
                     None => Ok(()),
                 });
@@ -69,16 +72,20 @@ struct Viewer {
     decoder: Box<dyn Decoder>,
     mid: Option<Mid>,
     last_keyframe_request: Option<Instant>,
+    broken: bool,
+    tally: Tally,
 }
 
 impl Peer for Viewer {
     fn on_event(&mut self, rtc: &mut Rtc, event: Event) {
-        if let Event::MediaData(data) = event {
-            self.on_media(rtc, &data);
+        match event {
+            Event::MediaData(data) => self.on_media(rtc, &data),
+            other => self.tally.link_stats(&other),
         }
     }
 
     fn tick(&mut self, _: &mut Rtc) -> Result<(), String> {
+        self.tally.report_sometimes();
         self.decoder.failure().map_or(Ok(()), Err)
     }
 
@@ -89,8 +96,22 @@ impl Peer for Viewer {
 
 impl Viewer {
     fn on_media(&mut self, rtc: &mut Rtc, data: &MediaData) {
-        let decoded = data.contiguous && self.decoder.decode(&data.data, &self.frames).is_ok();
-        if !decoded {
+        self.tally.add("frames", 1);
+        if !data.contiguous {
+            self.tally.add("gaps", 1);
+        }
+        self.broken |= !data.contiguous;
+        if self.broken && data.is_keyframe() {
+            self.broken = false;
+        }
+        if self.broken {
+            self.tally.add("skipped", 1);
+            self.request_keyframe(rtc);
+            return;
+        }
+        if self.decoder.decode(&data.data, &self.frames).is_err() {
+            self.tally.add("decode_errors", 1);
+            self.broken = true;
             self.request_keyframe(rtc);
         }
     }
@@ -103,6 +124,7 @@ impl Viewer {
         if let Some(mut writer) = self.mid.and_then(|mid| rtc.writer(mid)) {
             if writer.request_keyframe(None, KeyframeRequestKind::Pli).is_ok() {
                 self.last_keyframe_request = Some(now);
+                self.tally.add("plis_sent", 1);
             }
         }
     }
