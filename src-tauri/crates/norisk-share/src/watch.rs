@@ -16,6 +16,7 @@ use crate::frame::LatestFrame;
 const MAX_DATAGRAM: usize = 2000;
 const IDLE_WAKE: Duration = Duration::from_millis(100);
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(10);
+const LEAVE_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct Watch {
     stop: Arc<AtomicBool>,
@@ -25,7 +26,9 @@ pub struct Watch {
 impl Watch {
     pub fn start(http_base: &str, room: &str, token: &str, frames: Arc<LatestFrame>, decoder: Box<dyn Decoder>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let offer_url = format!("{}/share/{room}/offer?role=watch", http_base.trim_end_matches('/'));
+        let room_url = format!("{}/share/{room}", http_base.trim_end_matches('/'));
+        let offer_url = format!("{room_url}/offer?role=watch");
+        let leave_url = format!("{room_url}/leave?role=watch");
         let authorization = format!("Bearer {token}");
         let server = server_ip(http_base);
         let running = stop.clone();
@@ -38,6 +41,9 @@ impl Watch {
                     Err(e) => log::warn!("screen share failed: {e}"),
                 }
                 session.frames.clear();
+                if session.stop.load(Ordering::Relaxed) {
+                    leave(leave_url, authorization);
+                }
             })
             .ok();
         Self { stop, thread }
@@ -126,6 +132,14 @@ impl Session {
             }
         }
     }
+}
+
+fn leave(url: String, authorization: String) {
+    let _ = std::thread::Builder::new().name("nrc-share-leave".into()).spawn(move || {
+        if let Err(e) = ureq::post(&url).timeout(LEAVE_TIMEOUT).set("Authorization", &authorization).call() {
+            log::debug!("screen share leave not sent: {e}");
+        }
+    });
 }
 
 fn new_rtc() -> Rtc {
