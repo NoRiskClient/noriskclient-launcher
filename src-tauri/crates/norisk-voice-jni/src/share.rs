@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use jni::objects::{JByteBuffer, JClass, JString};
 use jni::sys::{jboolean, jint, jlong};
 use jni::JNIEnv;
-use norisk_share::{LatestFrame, OpenH264, Watch};
+use norisk_share::{LatestFrame, SystemDecoder, Watch};
 
 static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
 
@@ -21,7 +21,7 @@ pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_watchShare(mut e
     let mut text = |value: &JString| env.get_string(value).map(String::from);
     let (Ok(http_base), Ok(room), Ok(token)) = (text(&http_base), text(&room), text(&token)) else { return 0 };
     replace_watch(None);
-    match OpenH264::new() {
+    match SystemDecoder::new() {
         Ok(decoder) => {
             replace_watch(Some(Watch::start(&http_base, &room, &token, Box::new(decoder))));
             1
