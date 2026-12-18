@@ -93,6 +93,7 @@ pub enum Event {
     ShareToken { group: Uuid, sharer: Uuid, role: String, token: String, url: String },
     ShareError { reason: String },
     ControlAsk { group: Uuid, from: Uuid },
+    ControlDenied { group: Uuid, sharer: Uuid },
     ControlState { group: Uuid, sharer: Uuid, controller: Option<Uuid>, perms: u16, active: bool },
     ControlInput { from: Uuid, input: ControlInput },
 }
@@ -195,6 +196,7 @@ impl<O: Fn(Output)> Runtime<O> {
                 }
                 Ok(Some(ServerControl::ShareError { reason, .. })) => self.emit(Event::ShareError { reason }),
                 Ok(Some(ServerControl::ControlAsk { group, from })) => self.emit(Event::ControlAsk { group, from }),
+                Ok(Some(ServerControl::ControlDenied { group, sharer })) => self.emit(Event::ControlDenied { group, sharer }),
                 Ok(Some(ServerControl::ControlState(ControlState { group, sharer, controller, perms, active }))) => {
                     self.emit(Event::ControlState { group, sharer, controller, perms, active })
                 }

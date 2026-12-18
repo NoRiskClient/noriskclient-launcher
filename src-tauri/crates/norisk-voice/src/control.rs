@@ -45,6 +45,7 @@ pub mod ch {
     pub const CONTROL_GRANT: &str = "nrc:ctl_grant";
     pub const CONTROL_ACCEPT: &str = "nrc:ctl_accept";
     pub const CONTROL_DENY: &str = "nrc:ctl_deny";
+    pub const CONTROL_DENIED: &str = "nrc:ctl_denied";
     pub const CONTROL_PERMS: &str = "nrc:ctl_perms";
     pub const CONTROL_END: &str = "nrc:ctl_end";
     pub const CONTROL_INPUT: &str = "nrc:ctl_input";
@@ -476,6 +477,7 @@ pub enum ServerControl {
     ShareToken(ShareToken),
     ShareError { group: Uuid, reason: String },
     ControlAsk { group: Uuid, from: Uuid },
+    ControlDenied { group: Uuid, sharer: Uuid },
     ControlState(ControlState),
     ControlInput { group: Uuid, from: Uuid, input: ControlInput },
 }
@@ -536,6 +538,7 @@ impl ServerControl {
             }),
             ch::SHARE_ERROR => Self::ShareError { group: r.uuid()?, reason: r.string(MAX_SHARE_ROLE)?.to_owned() },
             ch::CONTROL_ASK => Self::ControlAsk { group: r.uuid()?, from: r.uuid()? },
+            ch::CONTROL_DENIED => Self::ControlDenied { group: r.uuid()?, sharer: r.uuid()? },
             ch::CONTROL_STATE => Self::ControlState(ControlState {
                 group: r.uuid()?,
                 sharer: r.uuid()?,
