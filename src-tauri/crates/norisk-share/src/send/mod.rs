@@ -29,6 +29,7 @@ use crate::source::{Availability, Quality, SourceId};
 pub use sources::{game_window, list as list_sources, thumbnail};
 
 const RING: usize = 4;
+const SMALLEST_SIDE: u32 = 160;
 const QUEUE: usize = 12;
 const SEND_WAKE: Duration = Duration::from_millis(100);
 const ENCODER_IDLE: Duration = Duration::from_millis(1);
@@ -66,7 +67,7 @@ impl Share {
         let (packets, received) = mpsc::sync_channel(QUEUE);
         let waker = Waker::default();
         let encode = Encode { source, quality: quality_cell.clone(), layers: layers.clone(), packets, waker: waker.clone(), stop: stop.clone() };
-        let sender = Sender { packets: received, layers, mid: None, channel: None, connected: false, tally: Tally::new("screen share send") };
+        let sender = Sender { packets: received, layers, mid: None, channel: None, connected: false, told_missing: false, tally: Tally::new("screen share send") };
         let signal = Signal::new(http_base, room, "share", token);
         let http_base = http_base.to_owned();
         let threads = [
@@ -120,7 +121,6 @@ fn send(http_base: &str, signal: Signal, mut sender: Sender, waker: Waker, stop:
     sender.channel = Some(connection.channel);
     let pumped = connection.pump(stop, &mut sender);
     sender.tally.report_now();
-    signal.leave();
     pumped?;
     Err("the share server closed the connection".into())
 }
@@ -129,6 +129,7 @@ fn send(http_base: &str, signal: Signal, mut sender: Sender, waker: Waker, stop:
 struct LayerState {
     keyframe: AtomicBool,
     paused: AtomicBool,
+    missing: AtomicBool,
 }
 
 type Layers = Arc<[LayerState; 2]>;
@@ -147,6 +148,7 @@ struct Sender {
     mid: Option<Mid>,
     channel: Option<ChannelId>,
     connected: bool,
+    told_missing: bool,
     tally: Tally,
 }
 
@@ -172,6 +174,7 @@ impl Peer for Sender {
 
     fn tick(&mut self, rtc: &mut Rtc) -> Result<(), String> {
         self.tally.report_sometimes();
+        self.tell_missing(rtc);
         while let Ok((layer, packet)) = self.packets.try_recv() {
             if !self.connected {
                 continue;
@@ -193,6 +196,14 @@ impl Peer for Sender {
 }
 
 impl Sender {
+    fn tell_missing(&mut self, rtc: &mut Rtc) {
+        if self.told_missing || !self.layers[Layer::Low.index()].missing.load(Ordering::Relaxed) {
+            return;
+        }
+        let Some(mut channel) = self.channel.and_then(|id| rtc.channel(id)) else { return };
+        self.told_missing = channel.write(false, layer::ONLY_HIGH).is_ok();
+    }
+
     fn request_keyframe(&self, layer: Option<Layer>) {
         for wanted in Layer::ALL.into_iter().filter(|each| layer.is_none_or(|layer| layer == *each)) {
             self.layers[wanted.index()].keyframe.store(true, Ordering::Relaxed);
@@ -291,7 +302,7 @@ impl Encode {
         let latest = Arc::new(Latest::default());
         let mut quality = self.current_quality();
         let mut high = Some(self.prepare(&device, source, Layer::High, quality)?);
-        let mut low = self.prepare(&device, source, Layer::Low, quality)?;
+        let mut low = self.prepare_low(&device, source, quality);
         let session = capture(&device, source, &latest)?;
         let started = Instant::now();
         let mut checked = Instant::now();
@@ -303,7 +314,7 @@ impl Encode {
                 high = Some(self.prepare(&device, source, Layer::High, quality)?);
             }
             let mut busy = false;
-            for lane in high.iter_mut().chain([&mut low]) {
+            for lane in high.iter_mut().chain(&mut low) {
                 busy |= self.step(lane, &latest, started.elapsed())?;
             }
             if checked.elapsed() >= SOURCE_CHECK {
@@ -364,12 +375,23 @@ impl Encode {
         self.waker.wake();
     }
 
+    fn prepare_low(&self, device: &CaptureDevice, source: Source, quality: Quality) -> Option<Lane> {
+        match self.prepare(device, source, Layer::Low, quality) {
+            Ok(lane) => Some(lane),
+            Err(e) => {
+                log::warn!("screen share sends only the full size: {e}");
+                self.layers[Layer::Low.index()].missing.store(true, Ordering::Relaxed);
+                None
+            }
+        }
+    }
+
     fn prepare(&self, device: &CaptureDevice, source: Source, layer: Layer, quality: Quality) -> Result<Lane, String> {
         let (cap, fps, bitrate) = match layer {
             Layer::High => (quality.cap(), quality.fps(), quality.bitrate()),
             Layer::Low => (Layer::LOW_CAP, Layer::LOW_FPS, Layer::LOW_BITRATE),
         };
-        let size = fit_output(source_size(source).unwrap_or(cap), cap);
+        let size = encodable(fit_output(source_size(source).unwrap_or(cap), cap));
         let window = match source {
             Source::Window(hwnd) => Some(hwnd),
             Source::Screen(_) => None,
@@ -380,6 +402,10 @@ impl Encode {
         let encoder = Encoder::new(&device.device, Settings { width: size.0, height: size.1, fps, bitrate })?;
         Ok(Lane { layer, encoder, converter, textures, next: 0, pacer: Pacer::new(fps), need_input: 0 })
     }
+}
+
+fn encodable((width, height): (u32, u32)) -> (u32, u32) {
+    (width.max(SMALLEST_SIDE), height.max(SMALLEST_SIDE))
 }
 
 fn capture(device: &CaptureDevice, source: Source, latest: &Arc<Latest>) -> Result<CaptureSession, String> {
@@ -427,6 +453,16 @@ mod tests {
     fn quality_caps_fit_the_source_without_upscaling() {
         assert_eq!(fit_output((2560, 1440), Quality::FullHd30.cap()), (1920, 1080));
         assert_eq!(fit_output((854, 480), Quality::Hd30.cap()), (854, 480));
+    }
+
+    #[test]
+    fn narrow_and_flat_windows_get_bars_instead_of_a_size_encoders_refuse() {
+        let low = |source| encodable(fit_output(source, Layer::LOW_CAP));
+        assert_eq!(low((400, 1000)), (160, 360));
+        assert_eq!(low((300, 1000)), (160, 360));
+        assert_eq!(low((1920, 120)), (640, 160));
+        assert_eq!(low((1920, 1080)), (640, 360));
+        assert_eq!(encodable(fit_output((100, 900), Quality::Hd30.cap())), (160, 720));
     }
 
     #[test]

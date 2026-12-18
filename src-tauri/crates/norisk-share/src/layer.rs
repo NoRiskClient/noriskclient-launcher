@@ -1,6 +1,7 @@
 use str0m::media::{Rid, Simulcast, SimulcastLayer};
 
 const WANTS_PREFIX: &str = "layers:";
+pub const ONLY_HIGH: &[u8] = b"sends:h";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layer {
