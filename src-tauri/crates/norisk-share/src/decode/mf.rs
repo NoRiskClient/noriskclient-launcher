@@ -1,14 +1,9 @@
 use std::mem::ManuallyDrop;
 
 use windows::core::{w, Interface, GUID};
-use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
-use windows::Win32::Graphics::Direct3D11::{D3D11CreateDevice, ID3D11Multithread, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION};
 use windows::Win32::Media::MediaFoundation::{
-    IMF2DBuffer, IMFDXGIBuffer, IMFDXGIDeviceManager, IMFMediaType, IMFSample, IMFTransform, MFCreateDXGIDeviceManager, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample, MFMediaType_Video, MFShutdown,
-    MFStartup, MFVideoArea, MFVideoFormat_H264, MFVideoFormat_NV12, MFSTARTUP_NOSOCKET, MFT_MESSAGE_COMMAND_FLUSH, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM, MFT_MESSAGE_SET_D3D_MANAGER,
-    MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_PROVIDES_SAMPLES, MF_E_NOTACCEPTING, MF_E_TRANSFORM_NEED_MORE_INPUT, MF_E_TRANSFORM_STREAM_CHANGE, MF_LOW_LATENCY, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
-    MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_SA_D3D11_AWARE, MF_VERSION,
+    IMF2DBuffer, IMFMediaBuffer, IMFMediaType, IMFSample, IMFTransform, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample, MFMediaType_Video, MFShutdown, MFStartup, MFVideoArea, MFVideoFormat_H264, MFVideoFormat_NV12, MFSTARTUP_NOSOCKET, MFT_MESSAGE_COMMAND_FLUSH, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
+    MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_PROVIDES_SAMPLES, MF_E_NOTACCEPTING, MF_E_TRANSFORM_NEED_MORE_INPUT, MF_E_TRANSFORM_STREAM_CHANGE, MF_LOW_LATENCY, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_VERSION,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::LibraryLoader::LoadLibraryW;
@@ -98,6 +93,7 @@ fn create_decoder() -> Result<IMFTransform, String> {
 struct Layout {
     width: u32,
     height: u32,
+    coded_width: u32,
     coded_height: u32,
 }
 
@@ -105,8 +101,6 @@ struct Pipeline {
     transform: IMFTransform,
     output: Option<IMFSample>,
     layout: Option<Layout>,
-    reported_path: bool,
-    _manager: Option<IMFDXGIDeviceManager>,
     _runtime: Runtime,
 }
 
@@ -114,8 +108,7 @@ impl Pipeline {
     fn new() -> Result<Self, String> {
         let runtime = Runtime::start()?;
         let transform = create_decoder()?;
-        let manager = attach_gpu(&transform);
-        let mut pipeline = Self { transform, output: None, layout: None, reported_path: false, _manager: manager, _runtime: runtime };
+        let mut pipeline = Self { transform, output: None, layout: None, _runtime: runtime };
         pipeline.configure().map_err(|e| format!("h264 decoder setup failed: {e}"))?;
         Ok(pipeline)
     }
@@ -177,6 +170,9 @@ impl Pipeline {
     fn drain(&mut self, back: &mut Frame) -> Result<bool, String> {
         let mut produced = false;
         loop {
+            if let Some(output) = &self.output {
+                unsafe { output.GetBufferByIndex(0).and_then(|buffer| buffer.SetCurrentLength(0)) }.map_err(|e| e.to_string())?;
+            }
             let mut buffers = [MFT_OUTPUT_DATA_BUFFER { dwStreamID: 0, pSample: ManuallyDrop::new(self.output.clone()), dwStatus: 0, pEvents: ManuallyDrop::new(None) }];
             let mut status = 0;
             let result = unsafe { self.transform.ProcessOutput(0, &mut buffers, &mut status) };
@@ -198,28 +194,55 @@ impl Pipeline {
     }
 
     fn copy(&mut self, sample: &IMFSample, back: &mut Frame) -> Result<(), String> {
-        let Layout { width, height, coded_height } = *self.layout.as_ref().ok_or("decoded frame without a format")?;
+        let Layout { width, height, coded_width, coded_height } = *self.layout.as_ref().ok_or("decoded frame without a format")?;
         let buffer = unsafe { sample.ConvertToContiguousBuffer() }.map_err(|e| e.to_string())?;
-        if !self.reported_path {
-            self.reported_path = true;
-            let path = if buffer.cast::<IMFDXGIBuffer>().is_ok() { "gpu (dxva)" } else { "cpu" };
-            log::info!("screen share decodes {width}x{height} on the {path}");
-        }
-        let planar = buffer.cast::<IMF2DBuffer>().map_err(|e| e.to_string())?;
-        let mut scanline = std::ptr::null_mut();
-        let mut pitch = 0;
-        unsafe { planar.Lock2D(&mut scanline, &mut pitch) }.map_err(|e| e.to_string())?;
-        let pitch = pitch.max(0) as usize;
-        let filled = pitch >= width as usize && !scanline.is_null() && {
-            let planes = unsafe { std::slice::from_raw_parts(scanline, pitch * coded_height as usize * 3 / 2) };
+        let locked = Locked::new(&buffer, coded_width as usize).map_err(|e| e.to_string())?;
+        let pitch = locked.pitch;
+        let filled = pitch >= width as usize && !locked.start.is_null() && {
+            let planes = unsafe { std::slice::from_raw_parts(locked.start, pitch * coded_height as usize * 3 / 2) };
             back.fill(width, height, |rgba| nv12_to_rgba(planes, pitch, width as usize, coded_height as usize, rgba))
         };
-        let _ = unsafe { planar.Unlock2D() };
+        drop(locked);
         filled.then_some(()).ok_or_else(|| format!("unusable frame: {width}x{height}"))
     }
 
     fn flush(&mut self) {
         let _ = unsafe { self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0) };
+    }
+}
+
+struct Locked {
+    buffer: IMFMediaBuffer,
+    planar: Option<IMF2DBuffer>,
+    start: *mut u8,
+    pitch: usize,
+}
+
+impl Locked {
+    fn new(buffer: &IMFMediaBuffer, coded_width: usize) -> windows::core::Result<Self> {
+        let planar = buffer.cast::<IMF2DBuffer>().ok();
+        let mut start = std::ptr::null_mut();
+        let pitch = match &planar {
+            Some(planar) => {
+                let mut pitch = 0;
+                unsafe { planar.Lock2D(&mut start, &mut pitch) }?;
+                pitch.max(0) as usize
+            }
+            None => {
+                unsafe { buffer.Lock(&mut start, None, None) }?;
+                coded_width
+            }
+        };
+        Ok(Self { buffer: buffer.clone(), planar, start, pitch })
+    }
+}
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        let _ = match &self.planar {
+            Some(planar) => unsafe { planar.Unlock2D() },
+            None => unsafe { self.buffer.Unlock() },
+        };
     }
 }
 
@@ -234,7 +257,7 @@ fn layout(output: &IMFMediaType) -> Option<Layout> {
         Ok(()) if area.Area.cx > 0 && area.Area.cy > 0 => (area.Area.cx as u32, area.Area.cy as u32),
         _ => (coded_width, coded_height),
     };
-    (width <= coded_width && height <= coded_height).then_some(Layout { width, height, coded_height })
+    (width <= coded_width && height <= coded_height).then_some(Layout { width, height, coded_width, coded_height })
 }
 
 fn input_sample(annex_b: &[u8]) -> windows::core::Result<IMFSample> {
@@ -248,25 +271,6 @@ fn input_sample(annex_b: &[u8]) -> windows::core::Result<IMFSample> {
         let sample = MFCreateSample()?;
         sample.AddBuffer(&buffer)?;
         Ok(sample)
-    }
-}
-
-fn attach_gpu(transform: &IMFTransform) -> Option<IMFDXGIDeviceManager> {
-    unsafe {
-        if transform.GetAttributes().ok()?.GetUINT32(&MF_SA_D3D11_AWARE).ok()? == 0 {
-            return None;
-        }
-        let mut device = None;
-        D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_VIDEO_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, None).ok()?;
-        let device = device?;
-        let _ = device.cast::<ID3D11Multithread>().ok()?.SetMultithreadProtected(true);
-        let mut token = 0;
-        let mut manager = None;
-        MFCreateDXGIDeviceManager(&mut token, &mut manager).ok()?;
-        let manager = manager?;
-        manager.ResetDevice(&device, token).ok()?;
-        transform.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, manager.as_raw() as usize).ok()?;
-        Some(manager)
     }
 }
 
