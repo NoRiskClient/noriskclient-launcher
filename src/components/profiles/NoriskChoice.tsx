@@ -5,7 +5,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import { usePacks } from "../../hooks/usePacks";
 import { useProjectIcons, type ProjectIconRef } from "../../hooks/useProjectIcons";
 import { useIconCacheStore } from "../../store/icon-cache-store";
-import { packModsFor, sortByPreviewRank } from "../../lib/pack-preview-order";
+import { ownModuleIcon, packModsFor, sortByPreviewRank } from "../../lib/pack-preview-order";
 import { NoriskPackBar } from "./v3/tabs/local-content/NoriskPackBar";
 import { TagBadge } from "../ui/TagBadge";
 import { loaderIconSrc, loaderLabel } from "../../lib/loader-icons";
@@ -32,7 +32,7 @@ export function usePackPreview(pack: NoriskPackDefinition | undefined, minecraft
   const modrinthIcons = useIconCacheStore((state) => state.modrinthIcons);
   useProjectIcons(packMods.flatMap(modrinthIconRef));
   const iconUrls = packMods.map((mod) =>
-    mod.source.type === "modrinth" ? modrinthIcons[mod.source.projectId] ?? null : null,
+    mod.source.type === "modrinth" ? modrinthIcons[mod.source.projectId] ?? null : ownModuleIcon(mod.id),
   );
   return { count: packMods.length, iconUrls };
 }

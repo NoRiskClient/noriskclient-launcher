@@ -17,6 +17,7 @@ import { parseErrorMessage } from "../utils/error-utils";
 import { logWarn } from '../utils/logging-utils';
 import { contentCacheKey, useContentCacheStore } from '../store/content-cache-store';
 import { archiveIconKey, useIconCacheStore } from '../store/icon-cache-store';
+import { ownModuleIcon } from '../lib/pack-preview-order';
 import { useProjectIcons } from './useProjectIcons';
 import type { ProjectIconRef } from './useProjectIcons';
 
@@ -359,12 +360,9 @@ export function useLocalContentManager<T extends LocalContentItem>({
           );
         }
         break;
-      case 'local':
-        return archiveIcons[archiveIconKey(item)] || null;
     }
 
-    // Fallback to local archive icon
-    return archiveIcons[archiveIconKey(item)] || null;
+    return archiveIcons[archiveIconKey(item)] || (item.norisk_info ? ownModuleIcon(item.norisk_info.mod_id) : null);
   }, [getItemPlatform, modrinthIcons, curseforgeIcons, archiveIcons]);
 
   // Helper function to get platform display name

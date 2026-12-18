@@ -1,9 +1,14 @@
 const FEATURED_MODS = ["sodium", "iris", "lithium", "immediatelyfast", "entityculling", "3d skin layers", "mod menu"];
 const LIBRARY_MARKERS = ["fabric api", "fabric language", "cloth config", "api", "lib"];
 const OWN_MODULE_PREFIX = "nrc-";
+const OWN_MODULE_ICON = "/nrc-mod.png";
 
 function isOwnModule(name: string): boolean {
   return name.toLowerCase().startsWith(OWN_MODULE_PREFIX);
+}
+
+export function ownModuleIcon(id: string): string | null {
+  return isOwnModule(id) ? OWN_MODULE_ICON : null;
 }
 
 function previewRank(name: string): number {

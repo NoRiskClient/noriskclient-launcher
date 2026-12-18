@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ownModulesLast, packModsFor, sortByPreviewRank } from "../../src/lib/pack-preview-order.ts";
+import { ownModuleIcon, ownModulesLast, packModsFor, sortByPreviewRank } from "../../src/lib/pack-preview-order.ts";
 
 const names = (list: string[]) => sortByPreviewRank(list, (name) => name);
 
@@ -34,4 +34,9 @@ test("pack mods for a target keep only mods built for that version and loader", 
     { id: "no-compat" },
   ];
   assert.deepEqual(packModsFor(mods, "1.21.11", "fabric").map((mod) => mod.id), ["sodium"]);
+});
+
+test("own nrc modules have a default icon and other mods do not", () => {
+  assert.equal(ownModuleIcon("nrc-client"), "/nrc-mod.png");
+  assert.equal(ownModuleIcon("sodium"), null);
 });
