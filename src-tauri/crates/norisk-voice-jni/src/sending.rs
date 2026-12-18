@@ -5,11 +5,9 @@ use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JNIEnv;
 use norisk_share::{Quality, Share, SourceId};
 
-static SHARE: Mutex<Option<Share>> = Mutex::new(None);
+use crate::text;
 
-fn text(env: &mut JNIEnv, value: &JString) -> Option<String> {
-    env.get_string(value).map(String::from).ok()
-}
+static SHARE: Mutex<Option<Share>> = Mutex::new(None);
 
 fn java_string(env: &JNIEnv, value: Option<String>) -> jstring {
     value.and_then(|value| env.new_string(value).ok()).map_or(std::ptr::null_mut(), |s| s.into_raw())

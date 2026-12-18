@@ -37,6 +37,10 @@ impl log::Log for GameLog {
     fn flush(&self) {}
 }
 
+fn text(env: &mut JNIEnv, value: &JString) -> Option<String> {
+    env.get_string(value).map(String::from).ok()
+}
+
 static HOST: OnceLock<Option<Host>> = OnceLock::new();
 
 fn host() -> Option<&'static Host> {
@@ -70,7 +74,7 @@ fn tagged(output: Output) -> Vec<u8> {
 
 #[no_mangle]
 pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_command(mut env: JNIEnv, _: JClass, json: JString) -> jboolean {
-    let Ok(json) = env.get_string(&json).map(String::from) else { return 0 };
+    let Some(json) = text(&mut env, &json) else { return 0 };
     let Ok(command) = serde_json::from_str::<Command>(&json) else { return 0 };
     deliver(Input::Command(command)).into()
 }

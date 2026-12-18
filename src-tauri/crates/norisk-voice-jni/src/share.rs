@@ -6,6 +6,8 @@ use jni::sys::{jboolean, jint, jlong};
 use jni::JNIEnv;
 use norisk_share::{Layer, LatestFrame, SystemDecoder, Watch};
 
+use crate::text;
+
 const MAX_WATCHES: usize = 4;
 
 static WATCHES: Mutex<Option<HashMap<String, Watch>>> = Mutex::new(None);
@@ -29,10 +31,6 @@ fn with_watch<T>(sharer: &str, read: impl FnOnce(&Watch) -> T) -> Option<T> {
 
 fn watched_frames(sharer: &str) -> Option<Arc<LatestFrame>> {
     with_watch(sharer, |watch| watch.frames().clone())
-}
-
-fn text(env: &mut JNIEnv, value: &JString) -> Option<String> {
-    env.get_string(value).map(String::from).ok()
 }
 
 #[no_mangle]
