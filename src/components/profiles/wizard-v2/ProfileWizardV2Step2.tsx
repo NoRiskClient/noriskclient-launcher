@@ -5,11 +5,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { Modal } from "../../ui/Modal";
 import { Button } from "../../ui/buttons/Button";
 import { StatusMessage } from "../../ui/StatusMessage";
-import { useThemeStore } from "../../../store/useThemeStore";
 import { Select } from "../../ui/Select";
 import { Tooltip } from "../../ui/Tooltip";
 import type { NrcCompatibilityData } from "../../../utils/nrc-compatibility";
 import { useTranslation } from "react-i18next";
+import { WizardChoiceCard } from "./WizardChoiceCard";
 import { parseErrorMessage } from "../../../utils/error-utils";
 
 function NrcLoaderCompatibleTooltipContent() {
@@ -50,7 +50,6 @@ export function ProfileWizardV2Step2({
   nrcCompatibility
 }: ProfileWizardV2Step2Props) {
   const { t } = useTranslation();
-  const accentColor = useThemeStore((state) => state.accentColor);
   const [error, setError] = useState<string | null>(null);
   const [selectedLoader, setSelectedLoader] = useState<ModLoader>("fabric");
   const [selectedLoaderVersion, setSelectedLoaderVersion] = useState<string | null>(null);
@@ -298,7 +297,6 @@ export function ProfileWizardV2Step2({
 
     return (
       <div className="h-[380px] flex flex-col space-y-6">
-        {/* Mod Loader Selection */}
         <div className="grid grid-cols-2 gap-3 flex-shrink-0">
           {modLoaders.map(loader => {
             const isUnavailable = unavailableLoaders.has(loader.key);
@@ -309,64 +307,26 @@ export function ProfileWizardV2Step2({
               ?.has(loader.key) ?? false;
 
             return (
-              <div
+              <WizardChoiceCard
                 key={loader.key}
-                className={`relative p-4 h-28 transition-all duration-200 rounded-lg overflow-hidden ${
-                  isDisabled
-                    ? "opacity-50 cursor-not-allowed pointer-events-none border-0"
-                    : selectedLoader === loader.key
-                    ? "border-2 border-current hover:bg-current/15 cursor-pointer"
-                    : "border-2 border-transparent hover:bg-black/30 cursor-pointer"
-                }`}
-                style={{
-                  backgroundImage: `url('${loader.backgroundImage}')`,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                  backgroundRepeat: 'no-repeat',
-                  border: isDisabled ? 'none' : undefined,
-                  ...(selectedLoader === loader.key && !isDisabled ? {
-                    borderColor: accentColor.value,
-                    color: accentColor.value
-                  } : {})
-                }}
-                onClick={() => !isDisabled && setSelectedLoader(loader.key)}
-              >
-                {/* NRC Compatibility Star */}
-                {isNrcCompatible && !isDisabled && (
-                  <div className="absolute top-2 right-2 z-20">
-                    <Tooltip content={<NrcLoaderCompatibleTooltipContent />}>
-                      <div className="flex items-center justify-center w-6 h-6 rounded-full">
-                        <Icon icon="solar:star-bold" className="w-4 h-4 text-yellow-400 drop-shadow-lg" />
-                      </div>
-                    </Tooltip>
-                  </div>
+                title={loader.label}
+                subtitle={isDisabled ? t('profiles.wizard.notAvailable') : undefined}
+                backgroundImage={loader.backgroundImage}
+                selected={selectedLoader === loader.key}
+                disabled={isDisabled}
+                onSelect={() => setSelectedLoader(loader.key)}
+                badge={isNrcCompatible && (
+                  <Tooltip content={<NrcLoaderCompatibleTooltipContent />}>
+                    <div className="flex items-center justify-center w-6 h-6 rounded-full">
+                      <Icon icon="solar:star-bold" className="w-4 h-4 text-yellow-400 drop-shadow-lg" />
+                    </div>
+                  </Tooltip>
                 )}
-                {/* Dark overlay for better text readability */}
-                <div className={`absolute inset-0 transition-all duration-200 ${
-                  selectedLoader === loader.key && !isDisabled
-                    ? "bg-black/40"
-                    : isDisabled
-                    ? "bg-black/80"
-                    : "bg-black/60"
-                }`} />
-
-                {/* Content */}
-                <div className="relative z-10 flex flex-col items-center text-center justify-center h-full">
-                  <h4 className="font-smallcaps text-xl text-white drop-shadow-lg">
-                    {loader.label}
-                  </h4>
-                  {isDisabled && (
-                    <p className="font-smallcaps text-base text-white/70 mt-1">
-                      {t('profiles.wizard.notAvailable')}
-                    </p>
-                  )}
-                </div>
-              </div>
+              />
             );
           })}
         </div>
 
-        {/* Version Selection */}
         <div className="h-20 flex items-center flex-shrink-0">
           {selectedLoader === "vanilla" ? (
             <div className="text-center w-full">
