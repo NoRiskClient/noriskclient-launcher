@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use jni::objects::{JByteBuffer, JClass, JString};
 use jni::sys::{jboolean, jint, jlong};
 use jni::JNIEnv;
-use norisk_share::{LatestFrame, SystemDecoder, Watch};
+use norisk_share::{Layer, LatestFrame, SystemDecoder, Watch};
 
 const MAX_WATCHES: usize = 4;
 
@@ -58,6 +58,14 @@ pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_stopShare(mut en
 #[no_mangle]
 pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_isWatchingShare(mut env: JNIEnv, _: JClass, sharer: JString) -> jboolean {
     text(&mut env, &sharer).and_then(|sharer| with_watch(&sharer, Watch::is_running)).unwrap_or(false).into()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_setShareLayer(mut env: JNIEnv, _: JClass, sharer: JString, high: jboolean) {
+    let layer = if high != 0 { Layer::High } else { Layer::Low };
+    if let Some(sharer) = text(&mut env, &sharer) {
+        with_watch(&sharer, |watch| watch.set_layer(layer));
+    }
 }
 
 #[no_mangle]

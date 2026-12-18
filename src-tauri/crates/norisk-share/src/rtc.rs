@@ -4,11 +4,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use str0m::change::SdpAnswer;
-use str0m::media::{Direction, MediaKind, Mid};
+use str0m::channel::ChannelId;
+use str0m::media::{Direction, MediaKind, Mid, Simulcast};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 use url::Url;
 
+const CHANNEL: &str = "layers";
 const MAX_DATAGRAM: usize = 2000;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -53,19 +55,21 @@ pub(crate) trait Peer {
 pub(crate) struct Connection {
     pub rtc: Rtc,
     pub mid: Mid,
+    pub channel: ChannelId,
     socket: UdpSocket,
     local: SocketAddr,
 }
 
 impl Connection {
-    pub(crate) fn open(http_base: &str, signal: &Signal, direction: Direction, stop: &AtomicBool) -> Result<Option<Self>, String> {
+    pub(crate) fn open(http_base: &str, signal: &Signal, direction: Direction, simulcast: Option<Simulcast>, stop: &AtomicBool) -> Result<Option<Self>, String> {
         let server = server_addr(http_base)?;
         let socket = bind(unspecified(server)).map_err(|e| e.to_string())?;
         let local = SocketAddr::new(local_ip(server)?, socket.local_addr().map_err(|e| e.to_string())?.port());
         let mut rtc = new_rtc();
         rtc.add_local_candidate(Candidate::host(local, "udp").map_err(|e| e.to_string())?);
         let mut api = rtc.sdp_api();
-        let mid = api.add_media(MediaKind::Video, direction, None, None, None);
+        let mid = api.add_media(MediaKind::Video, direction, None, None, simulcast);
+        let channel = api.add_channel(CHANNEL.into());
         let (offer, pending) = api.apply().ok_or("no offer")?;
         let answer: SdpAnswer = agent(SIGNAL_TIMEOUT)
             .post(&signal.offer_url)
@@ -78,7 +82,7 @@ impl Connection {
             return Ok(None);
         }
         rtc.sdp_api().accept_answer(pending, answer).map_err(|e| e.to_string())?;
-        Ok(Some(Self { rtc, mid, socket, local }))
+        Ok(Some(Self { rtc, mid, channel, socket, local }))
     }
 
     pub(crate) fn pump(&mut self, stop: &AtomicBool, peer: &mut impl Peer) -> Result<(), String> {
