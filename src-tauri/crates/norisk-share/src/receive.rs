@@ -1,4 +1,4 @@
-use std::io::{ErrorKind, Result};
+use std::io::{Error, ErrorKind, Result};
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
 
@@ -31,11 +31,19 @@ impl Receiver {
         wait_readable(&self.socket, &self.waker, wait)?;
         match self.socket.recv_from(buf) {
             Ok(datagram) => Ok(Some(datagram)),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionReset) => Ok(None),
+            Err(e) if is_harmless(&e) => Ok(None),
             Err(e) => Err(e),
         }
     }
 }
+
+fn is_harmless(e: &Error) -> bool {
+    let kind = matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionReset | ErrorKind::Interrupted);
+    kind || cfg!(windows) && matches!(e.raw_os_error(), Some(MESSAGE_TOO_LONG | NETWORK_RESET))
+}
+
+const MESSAGE_TOO_LONG: i32 = 10040;
+const NETWORK_RESET: i32 = 10052;
 
 #[cfg(windows)]
 mod signals {
@@ -164,6 +172,17 @@ mod tests {
             assert!(receiver.receive(&mut buf, Duration::from_secs(5)).unwrap().is_some());
             assert_eq!(buf[0], number);
         }
+    }
+
+    #[test]
+    fn an_oversized_datagram_is_skipped() {
+        let (receiver, address, sender) = pair();
+        sender.send_to(&[1; 64], address).unwrap();
+        sender.send_to(b"fits", address).unwrap();
+        let mut buf = [0; 16];
+        let next = std::iter::repeat_with(|| receiver.receive(&mut buf, Duration::from_secs(5)).unwrap()).take(2).flatten().last();
+        assert_eq!(next.map(|(length, _)| length), Some(4));
+        assert_eq!(&buf[..4], b"fits");
     }
 
     #[cfg(windows)]
