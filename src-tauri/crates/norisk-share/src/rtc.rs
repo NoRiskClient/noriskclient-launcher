@@ -1,4 +1,3 @@
-use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -9,6 +8,8 @@ use str0m::media::{Direction, MediaKind, Mid, Simulcast};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 use url::Url;
+
+use crate::receive::Receiver;
 
 const CHANNEL: &str = "layers";
 const MAX_DATAGRAM: usize = 2000;
@@ -56,7 +57,7 @@ pub(crate) struct Connection {
     pub rtc: Rtc,
     pub mid: Mid,
     pub channel: ChannelId,
-    socket: UdpSocket,
+    receiver: Receiver,
     local: SocketAddr,
 }
 
@@ -82,7 +83,8 @@ impl Connection {
             return Ok(None);
         }
         rtc.sdp_api().accept_answer(pending, answer).map_err(|e| e.to_string())?;
-        Ok(Some(Self { rtc, mid, channel, socket, local }))
+        let receiver = Receiver::new(socket).map_err(|e| e.to_string())?;
+        Ok(Some(Self { rtc, mid, channel, receiver, local }))
     }
 
     pub(crate) fn pump(&mut self, stop: &AtomicBool, peer: &mut impl Peer) -> Result<(), String> {
@@ -91,13 +93,11 @@ impl Connection {
             let deadline = self.drain(peer)?;
             peer.tick(&mut self.rtc)?;
             let wait = deadline.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), peer.idle_wake());
-            self.socket.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
-            let input = match self.socket.recv_from(&mut buf) {
-                Ok((n, source)) => Receive::new(Protocol::Udp, source, self.local, &buf[..n])
+            let input = match self.receiver.receive(&mut buf, wait).map_err(|e| e.to_string())? {
+                Some((n, source)) => Receive::new(Protocol::Udp, source, self.local, &buf[..n])
                     .map(|receive| Input::Receive(Instant::now(), receive))
                     .unwrap_or(Input::Timeout(Instant::now())),
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionReset) => Input::Timeout(Instant::now()),
-                Err(e) => return Err(e.to_string()),
+                None => Input::Timeout(Instant::now()),
             };
             self.rtc.handle_input(input).map_err(|e| e.to_string())?;
         }
@@ -109,7 +109,7 @@ impl Connection {
             match self.rtc.poll_output().map_err(|e| e.to_string())? {
                 Output::Timeout(t) => return Ok(t),
                 Output::Transmit(t) => {
-                    let _ = self.socket.send_to(&t.contents, t.destination);
+                    let _ = self.receiver.socket().send_to(&t.contents, t.destination);
                 }
                 Output::Event(Event::IceConnectionStateChange(IceConnectionState::Disconnected)) => self.rtc.disconnect(),
                 Output::Event(event) => peer.on_event(&mut self.rtc, event),
