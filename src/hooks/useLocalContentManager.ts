@@ -143,6 +143,42 @@ function mapBackendItemToFrontendType<T extends LocalContentItem>(rawItem: Profi
   return outputItem as T;
 }
 
+const PREFETCH_FRESH_MS = 5_000;
+const pendingPrefetches = new Set<string>();
+const prefetchedAt = new Map<string, number>();
+
+function takeFreshPrefetch(key: string): boolean {
+  const fetchedAt = prefetchedAt.get(key);
+  prefetchedAt.delete(key);
+  return fetchedAt !== undefined && Date.now() - fetchedAt < PREFETCH_FRESH_MS;
+}
+
+export async function prefetchLocalContent(profileId: string, contentType: LocalContentType): Promise<void> {
+  const key = contentCacheKey(profileId, contentType);
+  const cache = useContentCacheStore.getState();
+  if (pendingPrefetches.has(key) || cache.getEntry(key)) return;
+  pendingPrefetches.add(key);
+  try {
+    const items = await getLocalContent({
+      profile_id: profileId,
+      content_type: mapUiContentTypeToBackend(contentType),
+      calculate_hashes: true,
+      fetch_modrinth_data: true,
+      cache_behaviour: 'stale_while_revalidate',
+    }) as ProfileLocalContentItem[];
+    if (useContentCacheStore.getState().getEntry(key)) return;
+    useContentCacheStore.getState().setEntry(key, {
+      items: items.map(item => mapBackendItemToFrontendType(item)),
+      contentUpdates: {},
+    });
+    prefetchedAt.set(key, Date.now());
+  } catch (err) {
+    logWarn(`[${contentType}] Prefetch failed for profile ${profileId}: ${err}`);
+  } finally {
+    pendingPrefetches.delete(key);
+  }
+}
+
 // Helper function to create UninstallContentPayload
 function createUninstallPayload<T extends LocalContentItem>(
   item: T,
@@ -378,6 +414,14 @@ export function useLocalContentManager<T extends LocalContentItem>({
       ? useContentCacheStore.getState().getEntry<T>(key)
       : undefined;
 
+    if (cached && takeFreshPrefetch(key)) {
+      setItems(cached.items);
+      setContentUpdates(cached.contentUpdates);
+      setIsInitialLoadingState(false);
+      setIsRevalidating(false);
+      setIsInitialLoadProcessComplete(true);
+      return;
+    }
     if (cached) {
       setItems(cached.items);
       setContentUpdates(cached.contentUpdates);
@@ -493,8 +537,9 @@ export function useLocalContentManager<T extends LocalContentItem>({
       for (const item of items) {
         if (!item.path) continue;
         const lowerPath = item.path.toLowerCase();
-        const isArchive = contentType === 'NoRiskMod' ? lowerPath.endsWith('.jar') : lowerPath.endsWith('.zip');
-        if (!isArchive) continue;
+        const isJar = lowerPath.endsWith('.jar');
+        if (!isJar && !lowerPath.endsWith('.zip')) continue;
+        if (isJar && (item.modrinth_info || item.curseforge_info)) continue;
 
         const key = archiveIconKey(item);
         if (cached[key] !== undefined || wanted.has(key)) continue;

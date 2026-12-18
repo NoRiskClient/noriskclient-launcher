@@ -2068,12 +2068,23 @@ impl LocalContentLoader {
                                 }
                             };
 
-                            // Create LocalContentItem (using the identifier we created earlier)
+                            let metadata = if path_str.is_empty() {
+                                None
+                            } else {
+                                fs::metadata(&path_str).await.ok()
+                            };
+                            let file_size = match metadata {
+                                Some(metadata) => {
+                                    file_mtimes.insert(path_str.clone(), modified_ms(&metadata));
+                                    metadata.len()
+                                }
+                                None => 0,
+                            };
                             preliminary_items.push(LocalContentItem {
                                 filename: norisk_mod.id.clone(),
                                 path_str,
                                 sha1_hash: None,
-                                file_size: 0,
+                                file_size,
                                 is_disabled,
                                 is_directory: false,
                                 content_type: ContentType::NoRiskMod,
@@ -2321,12 +2332,7 @@ impl LocalContentLoader {
                 let file_name_str = file_name_os.to_string_lossy().to_string();
                 let metadata = fs::metadata(&path).await.map_err(|e| AppError::Io(e))?;
                 let file_size = metadata.len();
-                let mtime_ms = metadata
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_millis() as u64)
-                    .unwrap_or(0);
+                let mtime_ms = modified_ms(&metadata);
                 file_mtimes.insert(path.to_string_lossy().into_owned(), mtime_ms);
                 let is_disabled = file_name_str.ends_with(".disabled");
                 let base_filename = if is_disabled {
@@ -2418,7 +2424,7 @@ impl LocalContentLoader {
                 .iter()
                 .enumerate()
                 .filter(|(_, item)| {
-                    if item.is_directory {
+                    if item.is_directory || item.content_type == ContentType::NoRiskMod {
                         return false;
                     }
                     if item.content_type == ContentType::Mod {
@@ -2664,6 +2670,9 @@ impl LocalContentLoader {
         }
 
         if params.fetch_modrinth_data {
+            if params.content_type == ContentType::NoRiskMod {
+                Self::attach_pinned_modrinth_versions(&state, &mut final_items).await;
+            }
             Self::attach_project_details(&state, &mut final_items).await;
         }
 
@@ -2674,6 +2683,37 @@ impl LocalContentLoader {
             params.profile_id
         );
         Ok(final_items)
+    }
+
+    async fn attach_pinned_modrinth_versions(state: &Arc<State>, items: &mut [LocalContentItem]) {
+        let version_ids: Vec<String> = items
+            .iter()
+            .filter_map(|item| item.modrinth_info.as_ref().map(|info| info.version_id.clone()))
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect();
+        if version_ids.is_empty() {
+            return;
+        }
+
+        let versions = match state.content_cache.get_modrinth_versions_by_ids(version_ids).await {
+            Ok(versions) => versions,
+            Err(e) => {
+                debug!("Could not load pinned Modrinth versions: {}", e);
+                return;
+            }
+        };
+        for item in items.iter_mut() {
+            let Some(info) = item.modrinth_info.as_mut() else { continue };
+            let Some(version) = versions.get(&info.version_id) else { continue };
+            info.version_number = version.version_number.clone();
+            info.download_url = version
+                .files
+                .iter()
+                .find(|file| file.primary)
+                .or_else(|| version.files.first())
+                .map(|file| file.url.clone());
+        }
     }
 
     async fn attach_project_details(state: &Arc<State>, items: &mut [LocalContentItem]) {
@@ -2742,4 +2782,13 @@ impl LocalContentLoader {
             }
         }
     }
+}
+
+fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }

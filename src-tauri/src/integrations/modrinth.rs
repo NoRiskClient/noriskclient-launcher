@@ -771,6 +771,40 @@ pub async fn check_bulk_updates(
     Ok(updates_map)
 }
 
+pub async fn get_multiple_versions(ids: Vec<String>) -> Result<Vec<ModrinthVersion>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids_json = serde_json::to_string(&ids).map_err(AppError::Json)?;
+    let url = reqwest::Url::parse_with_params(
+        &format!("{}/versions", MODRINTH_API_BASE_URL),
+        &[("ids", ids_json)],
+    )
+    .map_err(|e| AppError::Other(format!("Failed to build Modrinth bulk versions URL: {}", e)))?;
+
+    log::info!("Getting Modrinth details for {} versions", ids.len());
+
+    let response = crate::config::HTTP_CLIENT
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| AppError::RequestError(format!("Modrinth bulk versions request failed: {}", e)))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response.text().await.unwrap_or_default();
+        return Err(AppError::Other(format!(
+            "Modrinth API returned error {} getting bulk versions: {}",
+            status, error_text
+        )));
+    }
+
+    response
+        .json::<Vec<ModrinthVersion>>()
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to parse Modrinth bulk versions response: {}", e)))
+}
+
 /// Fetches project details for multiple projects from Modrinth using a list of IDs or slugs.
 /// https://docs.modrinth.com/api/operations/getprojects/
 pub async fn get_multiple_projects(ids: Vec<String>) -> Result<Vec<ModrinthProject>> {

@@ -1707,7 +1707,6 @@ pub async fn get_local_content(
     // The loader_params creation is also simplified as params is already the correct type.
 
     match ProfileUtilLocalContentLoader::load_items(params.clone()).await {
-        // .clone() if params is used later, or pass directly
         Ok(items) => Ok(items),
         Err(e) => {
             error!(

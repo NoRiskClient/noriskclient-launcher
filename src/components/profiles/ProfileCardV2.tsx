@@ -18,6 +18,7 @@ import { usePinnedProfilesStore } from "../../store/usePinnedProfilesStore";
 import { useResolvedLoaderVersion } from "../../hooks/useResolvedLoaderVersion";
 import { loaderIconSrc } from "../../lib/loader-icons";
 import { ProfileCardBackdrop } from "./ProfileCardBackdrop";
+import { usePrefetchProfileContent } from "../../hooks/usePrefetchProfileContent";
 import { useProfileMenuItems } from "../../hooks/useProfileMenuItems";
 
 function TemporaryTag() {
@@ -98,6 +99,7 @@ export function ProfileCardV2({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isHovered, setIsHovered] = useState(false);
+  usePrefetchProfileContent(profile, isHovered);
   const accentColor = useThemeStore((state) => state.accentColor);
   const { openContextMenuId, setOpenContextMenuId } = useThemeStore();
   
