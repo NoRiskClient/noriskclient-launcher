@@ -1713,6 +1713,8 @@
   "profiles.v3.noriskPack.change": "Zmień",
   "profiles.v3.noriskPack.dialogTitle": "NoRisk Client",
   "profiles.v3.noriskPack.miniHint": "Znajomi, kosmetyki, emotki i hostowane światy w jednym małym modzie",
+  "profiles.v3.noriskPack.alsoDisabled": "Te mody wymagają {{name}}, więc też zostały wyłączone: {{mods}}",
+  "profiles.v3.noriskPack.alsoEnabled": "{{name}} wymaga tych modów, więc też zostały włączone: {{mods}}",
   "profiles.v3.noriskPack.morePacks": "Więcej paczek",
   "profiles.v3.noriskPack.vanilla": "Vanilla nie wczytuje modów. Wybierz mod loader, aby ich użyć.",
   "profiles.v3.noriskPack.unsupported": "NoRisk Client nie obsługuje jeszcze {{version}}. Wsparcie często pojawia się szybko.",

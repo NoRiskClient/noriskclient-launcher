@@ -1705,6 +1705,8 @@
   "profiles.v3.noriskPack.change": "Değiştir",
   "profiles.v3.noriskPack.dialogTitle": "NoRisk Client",
   "profiles.v3.noriskPack.miniHint": "Arkadaşlar, kozmetikler, ifadeler ve barındırılan dünyalar tek bir küçük modda",
+  "profiles.v3.noriskPack.alsoDisabled": "Bu modlar {{name}} gerektirir, bu yüzden onlar da kapatıldı: {{mods}}",
+  "profiles.v3.noriskPack.alsoEnabled": "{{name}} bu modları gerektirir, bu yüzden onlar da açıldı: {{mods}}",
   "profiles.v3.noriskPack.morePacks": "Diğer paketler",
   "profiles.v3.noriskPack.vanilla": "Vanilla mod yüklemez. Kullanmak için bir mod yükleyici seç.",
   "profiles.v3.noriskPack.unsupported": "NoRisk Client henüz {{version}} sürümünü desteklemiyor. Destek genellikle kısa sürede gelir.",

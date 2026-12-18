@@ -266,10 +266,16 @@ async fn toggle_single_asset_file(
 use crate::state::profile_state::NoriskModIdentifier;
 use std::collections::{HashMap, HashSet};
 
+#[derive(serde::Serialize, Debug)]
+pub struct NoriskModChange {
+    pub mod_id: String,
+    pub enabled: bool,
+}
+
 #[derive(serde::Serialize, Debug, Default)]
 pub struct BatchToggleResult {
     pub mods_changed: usize,
-    pub norisk_changed: usize,
+    pub norisk_changed: Vec<NoriskModChange>,
     pub files_changed: usize,
     pub failed: usize,
 }
@@ -372,7 +378,9 @@ pub async fn toggle_contents_from_profile(
             .set_norisk_mod_statuses(profile_id, &norisk)
             .await
         {
-            Ok(changed) => result.norisk_changed += changed,
+            Ok(changed) => result.norisk_changed.extend(changed.into_iter().map(
+                |(identifier, enabled)| NoriskModChange { mod_id: identifier.mod_id, enabled },
+            )),
             Err(e) => {
                 log::error!("Batch norisk toggle failed for profile {}: {}", profile_id, e);
                 result.failed += norisk.len();
@@ -396,7 +404,7 @@ pub async fn toggle_contents_from_profile(
     log::info!(
         "Batch toggle: {} mods, {} norisk entries, {} files, {} failed",
         result.mods_changed,
-        result.norisk_changed,
+        result.norisk_changed.len(),
         result.files_changed,
         result.failed
     );

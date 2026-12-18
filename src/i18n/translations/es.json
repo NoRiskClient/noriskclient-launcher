@@ -1705,6 +1705,8 @@
   "profiles.v3.noriskPack.change": "Cambiar",
   "profiles.v3.noriskPack.dialogTitle": "NoRisk Client",
   "profiles.v3.noriskPack.miniHint": "Amigos, cosméticos, emotes y mundos alojados en un pequeño mod",
+  "profiles.v3.noriskPack.alsoDisabled": "Estos mods necesitan {{name}}, así que también se desactivaron: {{mods}}",
+  "profiles.v3.noriskPack.alsoEnabled": "{{name}} necesita estos mods, así que también se activaron: {{mods}}",
   "profiles.v3.noriskPack.morePacks": "Más packs",
   "profiles.v3.noriskPack.vanilla": "Vanilla no carga mods. Elige un cargador de mods para usarlos.",
   "profiles.v3.noriskPack.unsupported": "NoRisk Client aún no es compatible con {{version}}. El soporte suele llegar pronto.",

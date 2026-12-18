@@ -973,6 +973,8 @@
   "profiles.v3.noriskPack.change": "Изменить",
   "profiles.v3.noriskPack.dialogTitle": "NoRisk Client",
   "profiles.v3.noriskPack.miniHint": "Друзья, косметика, эмоции и миры на хостинге в одном небольшом моде",
+  "profiles.v3.noriskPack.alsoDisabled": "Этим модам нужен {{name}}, поэтому они тоже отключены: {{mods}}",
+  "profiles.v3.noriskPack.alsoEnabled": "{{name}} нужны эти моды, поэтому они тоже включены: {{mods}}",
   "profiles.v3.noriskPack.morePacks": "Другие паки",
   "profiles.v3.noriskPack.vanilla": "Vanilla не загружает моды. Выбери мод-лоадер, чтобы их использовать.",
   "profiles.v3.noriskPack.unsupported": "NoRisk Client пока не поддерживает {{version}}. Поддержка обычно появляется скоро.",

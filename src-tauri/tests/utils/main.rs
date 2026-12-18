@@ -8,6 +8,7 @@ mod capture_runtime;
 mod clip_library;
 mod content_copy;
 mod mod_icon;
+mod norisk_dependencies;
 mod deep_link_utils;
 mod disk_space_utils;
 mod download_utils;
