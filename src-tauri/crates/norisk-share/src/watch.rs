@@ -10,6 +10,7 @@ use str0m::{Event, Rtc};
 use crate::decode::Decoder;
 use crate::frame::LatestFrame;
 use crate::layer::Layer;
+use crate::receive::Waker;
 use crate::rtc::{Connection, Peer, Signal};
 use crate::stats::Tally;
 
@@ -20,6 +21,7 @@ pub struct Watch {
     stop: Arc<AtomicBool>,
     frames: Arc<LatestFrame>,
     layer: Arc<AtomicU8>,
+    waker: Waker,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -43,11 +45,13 @@ impl Watch {
             broken: true,
             tally: Tally::new("screen share watch"),
         };
+        let waker = Waker::default();
+        let woken = waker.clone();
         let stopped = stop.clone();
         let thread = std::thread::Builder::new()
             .name("nrc-share-watch".into())
             .spawn(move || {
-                let watched = Connection::open(&http_base, &signal, Direction::RecvOnly, None, &stopped).and_then(|connection| match connection {
+                let watched = Connection::open(&http_base, &signal, Direction::RecvOnly, None, woken, &stopped).and_then(|connection| match connection {
                     Some(mut connection) => {
                         viewer.mid = Some(connection.mid);
                         viewer.channel = Some(connection.channel);
@@ -66,11 +70,13 @@ impl Watch {
                 }
             })
             .ok();
-        Self { stop, frames, layer, thread }
+        Self { stop, frames, layer, waker, thread }
     }
 
     pub fn set_layer(&self, layer: Layer) {
-        self.layer.store(layer as u8, Ordering::Relaxed);
+        if self.layer.swap(layer as u8, Ordering::Relaxed) != layer as u8 {
+            self.waker.wake();
+        }
     }
 
     pub fn frames(&self) -> &Arc<LatestFrame> {
@@ -85,6 +91,7 @@ impl Watch {
 impl Drop for Watch {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.waker.wake();
     }
 }
 

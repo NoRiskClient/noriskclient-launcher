@@ -1,4 +1,5 @@
 mod encoder;
+mod pacer;
 mod sources;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -7,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use norisk_wgc::wgc::Source;
-use norisk_wgc::{fit_output, screen, window, BgraFrame, CaptureDevice, CaptureSession, Converter};
+use norisk_wgc::wgc::{HeldFrame, Source};
+use norisk_wgc::{fit_output, screen, window, CaptureDevice, CaptureSession, Converter};
 use str0m::channel::ChannelId;
 use str0m::format::Codec;
 use str0m::media::{Direction, Frequency, MediaTime, Mid};
@@ -19,17 +20,19 @@ use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THR
 
 use crate::decode::mf::Runtime;
 use crate::layer::{self, Layer};
+use crate::receive::Waker;
 use crate::rtc::{Connection, Peer, Signal};
 use crate::stats::Tally;
 use encoder::{Encoded, Encoder, Settings, Step};
+use pacer::Pacer;
 use crate::source::{Availability, Quality, SourceId};
 pub use sources::{game_window, list as list_sources, thumbnail};
 
 const RING: usize = 4;
 const QUEUE: usize = 12;
-const SEND_WAKE: Duration = Duration::from_millis(2);
+const SEND_WAKE: Duration = Duration::from_millis(100);
 const ENCODER_IDLE: Duration = Duration::from_millis(1);
-const REPEAT_AFTER: Duration = Duration::from_secs(1);
+const CAPTURE_EVERY: Duration = Duration::from_micros(7500);
 const SOURCE_GONE: &str = "the shared window or screen is gone";
 const SOURCE_CHECK: Duration = Duration::from_millis(500);
 
@@ -61,13 +64,14 @@ impl Share {
         }
         let layers = new_layers();
         let (packets, received) = mpsc::sync_channel(QUEUE);
-        let encode = Encode { source, quality: quality_cell.clone(), layers: layers.clone(), packets, stop: stop.clone() };
+        let waker = Waker::default();
+        let encode = Encode { source, quality: quality_cell.clone(), layers: layers.clone(), packets, waker: waker.clone(), stop: stop.clone() };
         let sender = Sender { packets: received, layers, mid: None, channel: None, connected: false, tally: Tally::new("screen share send") };
         let signal = Signal::new(http_base, room, "share", token);
         let http_base = http_base.to_owned();
         let threads = [
             spawn("nrc-share-encode", stop.clone(), failure.clone(), move |stop| encode.run(stop)),
-            spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(&http_base, signal, sender, stop)),
+            spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(&http_base, signal, sender, waker, stop)),
         ];
         Self { stop, quality: quality_cell, failure, threads: threads.into_iter().flatten().collect() }
     }
@@ -110,8 +114,8 @@ fn spawn(name: &str, stop: Arc<AtomicBool>, failure: Arc<Mutex<Option<String>>>,
         .ok()
 }
 
-fn send(http_base: &str, signal: Signal, mut sender: Sender, stop: &AtomicBool) -> Result<(), String> {
-    let Some(mut connection) = Connection::open(http_base, &signal, Direction::SendOnly, Some(layer::simulcast()), stop)? else { return Ok(()) };
+fn send(http_base: &str, signal: Signal, mut sender: Sender, waker: Waker, stop: &AtomicBool) -> Result<(), String> {
+    let Some(mut connection) = Connection::open(http_base, &signal, Direction::SendOnly, Some(layer::simulcast()), waker, stop)? else { return Ok(()) };
     sender.mid = Some(connection.mid);
     sender.channel = Some(connection.channel);
     let pumped = connection.pump(stop, &mut sender);
@@ -229,58 +233,49 @@ struct Encode {
     quality: Arc<AtomicU8>,
     layers: Layers,
     packets: SyncSender<(Layer, Encoded)>,
+    waker: Waker,
     stop: Arc<AtomicBool>,
 }
 
-struct Ready {
-    texture: ID3D11Texture2D,
-}
-
-struct Target {
-    converter: Converter,
-    textures: Vec<ID3D11Texture2D>,
-    next: usize,
-}
-
 #[derive(Default)]
-struct Frames {
-    targets: Mutex<[Option<Target>; 2]>,
-    latest: Mutex<[Option<Ready>; 2]>,
-}
+struct Latest(Mutex<Option<(u64, Arc<HeldFrame>)>>);
 
-unsafe impl Send for Frames {}
-unsafe impl Sync for Frames {}
-
-impl Frames {
-    fn take(&self, frame: BgraFrame<'_>) {
-        let Ok(mut targets) = self.targets.lock() else { return };
-        for (index, target) in targets.iter_mut().enumerate() {
-            let Some(target) = target.as_mut() else { continue };
-            let texture = target.textures[target.next].clone();
-            target.next = (target.next + 1) % target.textures.len();
-            match target.converter.convert(frame.texture, (frame.width, frame.height), &texture, 0) {
-                Ok(()) => {
-                    if let Ok(mut latest) = self.latest.lock() {
-                        latest[index] = Some(Ready { texture });
-                    }
-                }
-                Err(e) => log::debug!("screen share frame dropped: {e:#}"),
-            }
-        }
+impl Latest {
+    fn put(&self, frame: HeldFrame) {
+        let Ok(mut latest) = self.0.lock() else { return };
+        let number = latest.as_ref().map_or(1, |(number, _)| number + 1);
+        let previous = latest.replace((number, Arc::new(frame)));
+        drop(latest);
+        drop(previous);
     }
 
-    fn take_latest(&self, layer: Layer) -> Option<Ready> {
-        self.latest.lock().ok()?[layer.index()].take()
+    fn get(&self) -> Option<(u64, Arc<HeldFrame>)> {
+        self.0.lock().ok()?.clone()
     }
 }
 
 struct Lane {
     layer: Layer,
     encoder: Encoder,
-    interval: Duration,
+    converter: Converter,
+    textures: Vec<ID3D11Texture2D>,
+    next: usize,
+    pacer: Pacer,
     need_input: usize,
-    last: Option<Ready>,
-    last_input: Instant,
+}
+
+impl Lane {
+    fn convert(&mut self, frame: &HeldFrame) -> Option<ID3D11Texture2D> {
+        let texture = self.textures[self.next].clone();
+        self.next = (self.next + 1) % self.textures.len();
+        match self.converter.convert(&frame.texture, (frame.width, frame.height), &texture, 0) {
+            Ok(()) => Some(texture),
+            Err(e) => {
+                log::debug!("screen share frame dropped: {e:#}");
+                None
+            }
+        }
+    }
 }
 
 impl Encode {
@@ -293,28 +288,28 @@ impl Encode {
             Source::Screen(monitor) => CaptureDevice::new_for_monitor(monitor),
         }
         .map_err(|e| format!("{e:#}"))?;
-        let frames = Arc::new(Frames::default());
+        let latest = Arc::new(Latest::default());
         let mut quality = self.current_quality();
-        let mut lanes = Layer::ALL.map(|layer| self.prepare(&device, source, layer, quality, &frames)).into_iter().collect::<Result<Vec<_>, _>>()?;
-        let mut session = capture(&device, source, quality, &frames)?;
+        let mut high = Some(self.prepare(&device, source, Layer::High, quality)?);
+        let mut low = self.prepare(&device, source, Layer::Low, quality)?;
+        let session = capture(&device, source, &latest)?;
         let started = Instant::now();
         let mut checked = Instant::now();
+        let mut tally = Tally::new("screen share capture");
         while !stop.load(Ordering::Relaxed) && !self.stop.load(Ordering::Relaxed) {
             if self.current_quality() != quality {
-                let previous = quality;
                 quality = self.current_quality();
-                lanes[Layer::High.index()] = self.prepare(&device, source, Layer::High, quality, &frames)?;
-                if quality.fps() != previous.fps() {
-                    drop(session);
-                    session = capture(&device, source, quality, &frames)?;
-                }
+                drop(high.take());
+                high = Some(self.prepare(&device, source, Layer::High, quality)?);
             }
             let mut busy = false;
-            for lane in &mut lanes {
-                busy |= self.step(lane, &frames, started)?;
+            for lane in high.iter_mut().chain([&mut low]) {
+                busy |= self.step(lane, &latest, started.elapsed())?;
             }
             if checked.elapsed() >= SOURCE_CHECK {
                 checked = Instant::now();
+                tally.max("arrived", session.stats().received);
+                tally.report_sometimes();
                 if !still_the_same(self.source) {
                     return Err(SOURCE_GONE.to_owned());
                 }
@@ -326,7 +321,7 @@ impl Encode {
         Ok(())
     }
 
-    fn step(&self, lane: &mut Lane, frames: &Frames, started: Instant) -> Result<bool, String> {
+    fn step(&self, lane: &mut Lane, latest: &Latest, now: Duration) -> Result<bool, String> {
         let busy = match lane.encoder.step()? {
             Step::NeedInput => {
                 lane.need_input += 1;
@@ -339,23 +334,21 @@ impl Encode {
             Step::Idle => false,
         };
         let state = &self.layers[lane.layer.index()];
-        if state.paused.load(Ordering::Relaxed) {
-            if let Some(frame) = frames.take_latest(lane.layer) {
-                lane.last = Some(frame);
-            }
+        if lane.need_input == 0 || state.paused.load(Ordering::Relaxed) {
             return Ok(busy);
         }
-        if lane.need_input == 0 || lane.last_input.elapsed() < lane.interval {
+        let Some((number, frame)) = latest.get() else { return Ok(busy) };
+        let keyframe = state.keyframe.load(Ordering::Relaxed) && lane.pacer.allows_keyframe(now);
+        if !lane.pacer.wants(now, number, keyframe) {
             return Ok(busy);
         }
-        let fresh = frames.take_latest(lane.layer);
-        let repeat = state.keyframe.load(Ordering::Relaxed) || lane.last_input.elapsed() >= REPEAT_AFTER;
-        let Some(frame) = fresh.or_else(|| lane.last.take().filter(|_| repeat)) else { return Ok(busy) };
-        let keyframe = state.keyframe.swap(false, Ordering::Relaxed);
-        lane.encoder.encode(&frame.texture, started.elapsed().as_nanos() as i64 / 100, keyframe)?;
+        lane.pacer.sent(now, number, keyframe);
+        let Some(texture) = lane.convert(&frame) else { return Ok(busy) };
+        if keyframe {
+            state.keyframe.store(false, Ordering::Relaxed);
+        }
+        lane.encoder.encode(&texture, now.as_nanos() as i64 / 100, keyframe)?;
         lane.need_input -= 1;
-        lane.last = Some(frame);
-        lane.last_input = Instant::now();
         Ok(true)
     }
 
@@ -368,9 +361,10 @@ impl Encode {
             log::info!("screen share send queue full, frame dropped");
             self.layers[layer.index()].keyframe.store(true, Ordering::Relaxed);
         }
+        self.waker.wake();
     }
 
-    fn prepare(&self, device: &CaptureDevice, source: Source, layer: Layer, quality: Quality, frames: &Frames) -> Result<Lane, String> {
+    fn prepare(&self, device: &CaptureDevice, source: Source, layer: Layer, quality: Quality) -> Result<Lane, String> {
         let (cap, fps, bitrate) = match layer {
             Layer::High => (quality.cap(), quality.fps(), quality.bitrate()),
             Layer::Low => (Layer::LOW_CAP, Layer::LOW_FPS, Layer::LOW_BITRATE),
@@ -382,23 +376,15 @@ impl Encode {
         };
         let converter = Converter::for_window(device, size, fps, window).map_err(|e| format!("{e:#}"))?;
         let textures = (0..RING).map(|_| nv12_texture(device, size)).collect::<Result<Vec<_>, _>>()?;
-        if let Ok(mut targets) = frames.targets.lock() {
-            targets[layer.index()] = Some(Target { converter, textures, next: 0 });
-        }
-        frames.take_latest(layer);
         self.layers[layer.index()].keyframe.store(true, Ordering::Relaxed);
         let encoder = Encoder::new(&device.device, Settings { width: size.0, height: size.1, fps, bitrate })?;
-        Ok(Lane { layer, encoder, interval: frame_interval(fps), need_input: 0, last: None, last_input: Instant::now() })
+        Ok(Lane { layer, encoder, converter, textures, next: 0, pacer: Pacer::new(fps), need_input: 0 })
     }
 }
 
-fn frame_interval(fps: u32) -> Duration {
-    Duration::from_secs(1) * 9 / (fps * 10)
-}
-
-fn capture(device: &CaptureDevice, source: Source, quality: Quality, frames: &Arc<Frames>) -> Result<CaptureSession, String> {
-    let sink = frames.clone();
-    CaptureSession::start(device.clone(), source, quality.fps(), true, move |frame: BgraFrame<'_>| sink.take(frame)).map_err(|e| format!("{e:#}"))
+fn capture(device: &CaptureDevice, source: Source, latest: &Arc<Latest>) -> Result<CaptureSession, String> {
+    let sink = latest.clone();
+    CaptureSession::start_holding(device.clone(), source, CAPTURE_EVERY, true, move |frame| sink.put(frame)).map_err(|e| format!("{e:#}"))
 }
 
 fn source_size(source: Source) -> Option<(u32, u32)> {
@@ -459,7 +445,7 @@ mod tests {
         for id in [Some(gone), Some(SourceId::Screen(1)), reused].into_iter().flatten() {
             assert!(sources::resolve(id).is_none(), "{id:?} resolved");
             let (packets, received) = mpsc::sync_channel(4);
-            let encode = Encode { source: id, quality: Arc::new(AtomicU8::new(0)), layers: new_layers(), packets, stop: Arc::new(AtomicBool::new(false)) };
+            let encode = Encode { source: id, quality: Arc::new(AtomicU8::new(0)), layers: new_layers(), packets, waker: Waker::default(), stop: Arc::new(AtomicBool::new(false)) };
             assert_eq!(encode.run(&AtomicBool::new(false)), Err(SOURCE_GONE.to_owned()));
             assert!(received.try_recv().is_err(), "no frame left the encoder");
         }
@@ -485,7 +471,7 @@ mod tests {
         let screen = list_sources(None).into_iter().find(|s| s.primary).expect("primary screen");
         let (packets, received) = mpsc::sync_channel(64);
         let stop = Arc::new(AtomicBool::new(false));
-        let encode = Encode { source: screen.id, quality: Arc::new(AtomicU8::new(Quality::FullHd60 as u8)), layers: new_layers(), packets, stop: stop.clone() };
+        let encode = Encode { source: screen.id, quality: Arc::new(AtomicU8::new(Quality::FullHd60 as u8)), layers: new_layers(), packets, waker: Waker::default(), stop: stop.clone() };
         let worker = std::thread::spawn(move || encode.run(&AtomicBool::new(false)));
         let mut got = Vec::new();
         let until = Instant::now() + Duration::from_secs(3);

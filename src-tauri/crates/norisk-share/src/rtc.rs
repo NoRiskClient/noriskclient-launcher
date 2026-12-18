@@ -9,7 +9,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 use url::Url;
 
-use crate::receive::Receiver;
+use crate::receive::{Receiver, Waker};
 
 const CHANNEL: &str = "layers";
 const MAX_DATAGRAM: usize = 2000;
@@ -62,7 +62,7 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    pub(crate) fn open(http_base: &str, signal: &Signal, direction: Direction, simulcast: Option<Simulcast>, stop: &AtomicBool) -> Result<Option<Self>, String> {
+    pub(crate) fn open(http_base: &str, signal: &Signal, direction: Direction, simulcast: Option<Simulcast>, waker: Waker, stop: &AtomicBool) -> Result<Option<Self>, String> {
         let server = server_addr(http_base)?;
         let socket = bind(unspecified(server)).map_err(|e| e.to_string())?;
         let local = SocketAddr::new(local_ip(server)?, socket.local_addr().map_err(|e| e.to_string())?.port());
@@ -83,16 +83,17 @@ impl Connection {
             return Ok(None);
         }
         rtc.sdp_api().accept_answer(pending, answer).map_err(|e| e.to_string())?;
-        let receiver = Receiver::new(socket).map_err(|e| e.to_string())?;
+        let receiver = Receiver::new(socket, waker).map_err(|e| e.to_string())?;
         Ok(Some(Self { rtc, mid, channel, receiver, local }))
     }
 
     pub(crate) fn pump(&mut self, stop: &AtomicBool, peer: &mut impl Peer) -> Result<(), String> {
         let mut buf = vec![0; MAX_DATAGRAM];
         while self.rtc.is_alive() && !stop.load(Ordering::Relaxed) {
-            let deadline = self.drain(peer)?;
+            self.drain(peer)?;
             peer.tick(&mut self.rtc)?;
-            let wait = deadline.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), peer.idle_wake());
+            let deadline = self.drain(peer)?;
+            let wait = deadline.saturating_duration_since(Instant::now()).min(peer.idle_wake());
             let input = match self.receiver.receive(&mut buf, wait).map_err(|e| e.to_string())? {
                 Some((n, source)) => Receive::new(Protocol::Udp, source, self.local, &buf[..n])
                     .map(|receive| Input::Receive(Instant::now(), receive))

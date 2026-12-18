@@ -4,9 +4,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use windows::core::{IInspectable, Interface};
-use windows::Foundation::{EventRegistrationToken, TypedEventHandler};
+use windows::Foundation::{EventRegistrationToken, TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{
-    Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
+    Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
 };
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
@@ -25,6 +25,34 @@ pub struct BgraFrame<'a> {
     pub width: u32,
     pub height: u32,
     pub timestamp_100ns: i64,
+}
+
+pub struct HeldFrame {
+    frame: Direct3D11CaptureFrame,
+    pub texture: ID3D11Texture2D,
+    pub width: u32,
+    pub height: u32,
+    timestamp_100ns: i64,
+}
+
+unsafe impl Send for HeldFrame {}
+unsafe impl Sync for HeldFrame {}
+
+impl HeldFrame {
+    fn as_bgra(&self) -> BgraFrame<'_> {
+        BgraFrame {
+            texture: &self.texture,
+            width: self.width,
+            height: self.height,
+            timestamp_100ns: self.timestamp_100ns,
+        }
+    }
+}
+
+impl Drop for HeldFrame {
+    fn drop(&mut self) {
+        let _ = self.frame.Close();
+    }
 }
 
 pub trait FrameSink: Send + Sync + 'static {
@@ -50,7 +78,7 @@ pub struct CaptureStats {
 
 struct Inner {
     device: CaptureDevice,
-    sink: Box<dyn FrameSink>,
+    sink: Box<dyn Fn(HeldFrame) + Send + Sync>,
     min_interval_100ns: i64,
     last_delivered_100ns: AtomicI64,
     last_frame_nanos: AtomicU64,
@@ -92,6 +120,34 @@ impl CaptureSession {
         border: bool,
         sink: impl FrameSink,
     ) -> Result<Self> {
+        let sink = move |frame: HeldFrame| sink.on_frame(frame.as_bgra());
+        Self::open(device, source, target_fps, border, Box::new(sink))
+    }
+
+    pub fn start_holding(
+        device: CaptureDevice,
+        source: Source,
+        update_every: Duration,
+        border: bool,
+        sink: impl Fn(HeldFrame) + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let capture = Self::open(device, source, 0, border, Box::new(sink))?;
+        let every = TimeSpan {
+            Duration: (update_every.as_nanos() / 100) as i64,
+        };
+        if let Err(e) = capture.session.SetMinUpdateInterval(every) {
+            log::debug!("This Windows picks the capture rate itself: {e}");
+        }
+        Ok(capture)
+    }
+
+    fn open(
+        device: CaptureDevice,
+        source: Source,
+        target_fps: u32,
+        border: bool,
+        sink: Box<dyn Fn(HeldFrame) + Send + Sync>,
+    ) -> Result<Self> {
         let interop: IGraphicsCaptureItemInterop =
             windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
                 .context("GraphicsCaptureItem interop factory unavailable")?;
@@ -120,7 +176,7 @@ impl CaptureSession {
 
         let inner = Arc::new(Inner {
             device,
-            sink: Box::new(sink),
+            sink,
             min_interval_100ns: if target_fps == 0 {
                 0
             } else {
@@ -238,17 +294,15 @@ impl Inner {
 
         self.received.fetch_add(1, Ordering::Relaxed);
 
-        if let Err(e) = self.handle(pool, &frame) {
+        if let Err(e) = self.handle(pool, frame) {
             log::warn!("Dropping frame: {e:#}");
         }
-
-        let _ = frame.Close();
     }
 
     fn handle(
         &self,
         pool: &Direct3D11CaptureFramePool,
-        frame: &windows::Graphics::Capture::Direct3D11CaptureFrame,
+        frame: Direct3D11CaptureFrame,
     ) -> Result<()> {
         let content = frame.ContentSize().context("frame has no content size")?;
 
@@ -285,6 +339,7 @@ impl Inner {
         let last = self.last_delivered_100ns.load(Ordering::Relaxed);
         if last != i64::MIN && timestamp.saturating_sub(last) < self.min_interval_100ns {
             self.gated.fetch_add(1, Ordering::Relaxed);
+            let _ = frame.Close();
             return Ok(());
         }
         self.last_delivered_100ns.store(timestamp, Ordering::Relaxed);
@@ -300,8 +355,9 @@ impl Inner {
         let texture: ID3D11Texture2D =
             unsafe { access.GetInterface() }.context("surface is not an ID3D11Texture2D")?;
 
-        self.sink.on_frame(BgraFrame {
-            texture: &texture,
+        (self.sink)(HeldFrame {
+            frame,
+            texture,
             width: content.Width.max(0) as u32,
             height: content.Height.max(0) as u32,
             timestamp_100ns: timestamp,

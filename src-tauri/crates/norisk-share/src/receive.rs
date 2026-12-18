@@ -2,23 +2,34 @@ use std::io::{ErrorKind, Result};
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
 
-pub(crate) struct Receiver(UdpSocket);
+#[cfg(not(windows))]
+use polling::wait_readable;
+#[cfg(windows)]
+use signals::wait_readable;
+
+#[cfg(not(windows))]
+pub(crate) use polling::Waker;
+#[cfg(windows)]
+pub(crate) use signals::Waker;
+
+pub(crate) struct Receiver {
+    socket: UdpSocket,
+    waker: Waker,
+}
 
 impl Receiver {
-    pub(crate) fn new(socket: UdpSocket) -> Result<Self> {
-        socket.set_nonblocking(cfg!(windows))?;
-        Ok(Self(socket))
+    pub(crate) fn new(socket: UdpSocket, waker: Waker) -> Result<Self> {
+        waker.watch(&socket)?;
+        Ok(Self { socket, waker })
     }
 
     pub(crate) fn socket(&self) -> &UdpSocket {
-        &self.0
+        &self.socket
     }
 
     pub(crate) fn receive(&self, buf: &mut [u8], wait: Duration) -> Result<Option<(usize, SocketAddr)>> {
-        if !wait_readable(&self.0, wait)? {
-            return Ok(None);
-        }
-        match self.0.recv_from(buf) {
+        wait_readable(&self.socket, &self.waker, wait)?;
+        match self.socket.recv_from(buf) {
             Ok(datagram) => Ok(Some(datagram)),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionReset) => Ok(None),
             Err(e) => Err(e),
@@ -27,22 +38,79 @@ impl Receiver {
 }
 
 #[cfg(windows)]
-fn wait_readable(socket: &UdpSocket, wait: Duration) -> Result<bool> {
+mod signals {
+    use std::io::{Error, Result};
+    use std::net::UdpSocket;
     use std::os::windows::io::AsRawSocket;
-    use windows::Win32::Networking::WinSock::{WSAPoll, POLLRDNORM, SOCKET, WSAPOLLFD};
+    use std::sync::Arc;
+    use std::time::Duration;
 
-    let mut polled = WSAPOLLFD { fd: SOCKET(socket.as_raw_socket() as usize), events: POLLRDNORM, ..Default::default() };
-    let millis = wait.as_micros().div_ceil(1000).min(i32::MAX as u128) as i32;
-    match unsafe { WSAPoll(&mut polled, 1, millis) } {
-        ready if ready < 0 => Err(std::io::Error::last_os_error()),
-        ready => Ok(ready > 0),
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_FAILED};
+    use windows::Win32::Networking::WinSock::{WSAEventSelect, FD_READ, SOCKET, WSAEVENT};
+    use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObject};
+
+    struct Signal(HANDLE);
+
+    unsafe impl Send for Signal {}
+    unsafe impl Sync for Signal {}
+
+    impl Drop for Signal {
+        fn drop(&mut self) {
+            let _ = unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    #[derive(Clone)]
+    pub(crate) struct Waker(Arc<Signal>);
+
+    impl Default for Waker {
+        fn default() -> Self {
+            Self(Arc::new(Signal(unsafe { CreateEventW(None, false, false, None) }.unwrap_or_default())))
+        }
+    }
+
+    impl Waker {
+        pub(crate) fn wake(&self) {
+            let _ = unsafe { SetEvent(self.0 .0) };
+        }
+
+        pub(super) fn watch(&self, socket: &UdpSocket) -> Result<()> {
+            match unsafe { WSAEventSelect(SOCKET(socket.as_raw_socket() as usize), WSAEVENT(self.0 .0 .0 as _), FD_READ as i32) } {
+                0 => Ok(()),
+                _ => Err(Error::last_os_error()),
+            }
+        }
+    }
+
+    pub(super) fn wait_readable(_: &UdpSocket, waker: &Waker, wait: Duration) -> Result<()> {
+        let millis = wait.as_micros().div_ceil(1000).min(i32::MAX as u128) as u32;
+        match unsafe { WaitForSingleObject(waker.0 .0, millis) } {
+            WAIT_FAILED => Err(Error::last_os_error()),
+            _ => Ok(()),
+        }
     }
 }
 
 #[cfg(not(windows))]
-fn wait_readable(socket: &UdpSocket, wait: Duration) -> Result<bool> {
-    socket.set_read_timeout(Some(wait))?;
-    Ok(true)
+mod polling {
+    use std::io::Result;
+    use std::net::UdpSocket;
+    use std::time::Duration;
+
+    #[derive(Clone, Default)]
+    pub(crate) struct Waker;
+
+    impl Waker {
+        pub(crate) fn wake(&self) {}
+
+        pub(super) fn watch(&self, _: &UdpSocket) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    pub(super) fn wait_readable(socket: &UdpSocket, _: &Waker, wait: Duration) -> Result<()> {
+        socket.set_read_timeout(Some(wait))
+    }
 }
 
 #[cfg(test)]
@@ -54,7 +122,7 @@ mod tests {
     fn pair() -> (Receiver, SocketAddr, UdpSocket) {
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = socket.local_addr().unwrap();
-        (Receiver::new(socket).unwrap(), address, UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap())
+        (Receiver::new(socket, Waker::default()).unwrap(), address, UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap())
     }
 
     #[test]
@@ -83,5 +151,30 @@ mod tests {
         assert_eq!(receiver.receive(&mut [0; 16], Duration::from_millis(50)).unwrap(), None);
         sender.send_to(b"still", address).unwrap();
         assert!(receiver.receive(&mut [0; 16], Duration::from_secs(5)).unwrap().is_some());
+    }
+
+    #[test]
+    fn every_queued_datagram_is_received_after_one_signal() {
+        let (receiver, address, sender) = pair();
+        for number in 0..20u8 {
+            sender.send_to(&[number], address).unwrap();
+        }
+        let mut buf = [0; 16];
+        for number in 0..20u8 {
+            assert!(receiver.receive(&mut buf, Duration::from_secs(5)).unwrap().is_some());
+            assert_eq!(buf[0], number);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_waker_ends_the_wait_at_once() {
+        let (receiver, _, _sender) = pair();
+        let waker = receiver.waker.clone();
+        let started = Instant::now();
+        let other = std::thread::spawn(move || waker.wake());
+        assert_eq!(receiver.receive(&mut [0; 16], Duration::from_secs(5)).unwrap(), None);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        other.join().unwrap();
     }
 }
