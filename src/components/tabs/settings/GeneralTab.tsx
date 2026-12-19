@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
 import { Select } from "../../ui/Select";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
+import { Input } from "../../ui/Input";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { ColorPicker } from "../../ColorPicker";
@@ -46,6 +47,10 @@ export function GeneralTab() {
     usePermission(PERMISSION.EXPERIMENTAL_MODE) ||
     !!tempConfig?.is_experimental ||
     !!config?.is_experimental;
+
+  const DEV_SERVER_PATTERN = /^([a-z0-9-]+\.){2,}noriskclient\.dev$/;
+  const devServer = tempConfig?.dev_server ?? "";
+  const devServerInvalid = devServer !== "" && !DEV_SERVER_PATTERN.test(devServer.toLowerCase());
 
   const handleAutoUpdatesChange = async (checked: boolean) => {
     if (!tempConfig) return;
@@ -265,6 +270,25 @@ export function GeneralTab() {
               disabled={saving}
               size="md"
             />
+          </SettingRow>
+        )}
+        {canShowExperimental && tempConfig?.is_experimental && (
+          <SettingRow
+            label={t("settings.dev_server")}
+            description={t("settings.dev_server.tooltip")}
+            searchKeywords={kw("settings.dev_server", "dev", "server", "backend", "staging")}
+            disabled={saving}
+          >
+            <div className="w-72">
+              <Input
+                value={devServer}
+                placeholder="twitch.jakubxyz.noriskclient.dev"
+                onChange={(e) => setTempConfig({ ...tempConfig, dev_server: e.target.value.trim() || null })}
+                error={devServerInvalid ? t("settings.dev_server.invalid") : undefined}
+                disabled={saving}
+                size="sm"
+              />
+            </div>
           </SettingRow>
         )}
         {!isMobile && (

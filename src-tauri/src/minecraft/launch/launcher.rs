@@ -450,6 +450,13 @@ impl MinecraftLauncher {
                     "-Dnorisk.experimental={}",
                     params.is_experimental_mode
                 ));
+                // The client reads NORISK_DOMAIN and talks to api., ws., ugc. below it.
+                if params.is_experimental_mode {
+                    if let Some(dev_server) = state.config_manager.get_config().await.dev_server {
+                        info!("[NoRisk Launcher] Using dev server: {}", dev_server);
+                        command.env("NORISK_DOMAIN", dev_server);
+                    }
+                }
 
                 // Forward the launcher's analytics opt-in (config flag) to the in-game client.
                 let enable_analytics = state.config_manager.get_config().await.enable_analytics;

@@ -63,11 +63,11 @@ pub fn build_updater(
     app_handle: &AppHandle,
     is_beta_channel: bool,
 ) -> AppResult<tauri_plugin_updater::Updater> {
-    let base_repo_url = if is_beta_channel {
-        "https://api-staging.norisk.gg/api/v1/launcher/releases-v2"
-    } else {
-        "https://api.norisk.gg/api/v1/launcher/releases-v2"
-    };
+    // Beta updates come from staging, never from a dev server.
+    let base_repo_url = format!(
+        "https://api.{}/api/v1/launcher/releases-v2",
+        if is_beta_channel { crate::utils::api_base::STAGING_DOMAIN } else { crate::utils::api_base::PROD_DOMAIN }
+    );
 
     let mut platform_specific_target = "{{target}}".to_string(); // Default: Tauri replaces {{target}}
 

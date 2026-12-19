@@ -297,7 +297,7 @@
           "https://www.youtube-nocookie.com",
           "https://player.vimeo.com",
           "https://api.norisk.gg",
-          "https://api-staging.norisk.gg"
+          "https://*.noriskclient.dev"
         ],
         "media-src": [
           "'self'",

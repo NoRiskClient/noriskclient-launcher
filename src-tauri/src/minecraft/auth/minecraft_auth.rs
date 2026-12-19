@@ -103,6 +103,9 @@ pub struct NoRiskCredentials {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct NoRiskToken {
     pub value: String,
+    /// Domain of the backend that issued it; staging and every dev server sign their own tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
     //TODO habs nichts hinbekommen jetzt erstmal bei jedem restart, pub expires: DateTime<Utc>,
 }
 
@@ -777,6 +780,12 @@ impl MinecraftAuthStore {
             return true;
         };
 
+        let backend = crate::utils::api_base::domain(experimental_mode);
+        if experimental_mode && token.domain.as_deref() != Some(backend.as_str()) {
+            info!("[Token Refresh] Token was issued by another backend than {}", backend);
+            return true;
+        }
+
         let key = DecodingKey::from_secret(&[]);
         let mut validation = Validation::new(Algorithm::HS256);
         validation.insecure_disable_signature_validation();
@@ -856,7 +865,7 @@ impl MinecraftAuthStore {
             let refreshed = match (creds.is_review(), creds.review_code.as_deref()) {
                 (true, Some(code)) => NoRiskApi::review_login(code, &system_id, experimental_mode)
                     .await
-                    .map(|login| NoRiskToken { value: login.value }),
+                    .map(|login| NoRiskToken { value: login.value, domain: None }),
                 (true, None) => Err(AppError::AccountError("Review account without code".to_string())),
                 (false, _) => {
                     NoRiskApi::refresh_norisk_token_v3(
@@ -873,6 +882,10 @@ impl MinecraftAuthStore {
             match refreshed {
                 Ok(norisk_token) => {
                     info!("[NoRisk Token] Successfully refreshed token");
+                    let norisk_token = NoRiskToken {
+                        domain: Some(crate::utils::api_base::domain(experimental_mode)),
+                        ..norisk_token
+                    };
                     let mut copied_credentials = creds.clone();
 
                     if experimental_mode {
@@ -1506,7 +1519,10 @@ pub fn review_credentials(
     experimental_mode: bool,
     now: DateTime<Utc>,
 ) -> Credentials {
-    let token = Some(NoRiskToken { value: login.value });
+    let token = Some(NoRiskToken {
+        value: login.value,
+        domain: Some(crate::utils::api_base::domain(experimental_mode)),
+    });
     let (production, experimental) = if experimental_mode { (None, token) } else { (token, None) };
     Credentials {
         id: login.uuid,

@@ -1,15 +1,60 @@
 use log::info;
+use std::sync::RwLock;
 
-const PROD_API: &str = "https://api.norisk.gg/api/v1";
-const STAGING_API: &str = "https://api-staging.norisk.gg/api/v1";
+pub const PROD_DOMAIN: &str = "norisk.gg";
+pub const STAGING_DOMAIN: &str = "noriskclient.dev";
 const BASE_VAR: &str = "NRC_API_BASE";
 const WS_VAR: &str = "NRC_WS_BASE";
+
+// Set from the launcher config; replaces staging while experimental mode is on.
+static DEV_SERVER: RwLock<Option<String>> = RwLock::new(None);
+
+pub fn set_dev_server(dev_server: Option<&str>) {
+    let dev_server = dev_server.and_then(normalize_dev_server);
+    if let Ok(mut current) = DEV_SERVER.write() {
+        if *current != dev_server {
+            info!("[API] Dev server -> {}", dev_server.as_deref().unwrap_or("none (staging)"));
+            *current = dev_server;
+        }
+    }
+}
+
+/// Dev servers are always `<what>.<developer>.noriskclient.dev`; anything else is refused.
+pub fn normalize_dev_server(raw: &str) -> Option<String> {
+    let host = raw.trim().to_ascii_lowercase();
+    let host = host.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
+    let name = host.strip_suffix(STAGING_DOMAIN)?.strip_suffix('.')?;
+    let labels: Vec<&str> = name.split('.').collect();
+    let valid = labels.len() >= 2
+        && labels.iter().all(|label| {
+            !label.is_empty() && label.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        });
+    valid.then(|| host.to_string())
+}
+
+pub fn hosted_domain(is_experimental: bool, dev_server: Option<&str>) -> String {
+    match (is_experimental, dev_server) {
+        (false, _) => PROD_DOMAIN.to_string(),
+        (true, Some(dev_server)) => dev_server.to_string(),
+        (true, None) => STAGING_DOMAIN.to_string(),
+    }
+}
+
+/// `norisk.gg`, `noriskclient.dev` or the dev server's domain.
+pub fn domain(is_experimental: bool) -> String {
+    let dev_server = DEV_SERVER.read().ok().and_then(|current| current.clone());
+    hosted_domain(is_experimental, dev_server.as_deref())
+}
+
+/// e.g. `https://ugc.noriskclient.dev/api/v1` for `service_base(true, "ugc")`.
+pub fn service_base(is_experimental: bool, service: &str) -> String {
+    format!("https://{service}.{}/api/v1", domain(is_experimental))
+}
 
 pub fn resolve_api_base(is_experimental: bool, override_base: Option<&str>) -> String {
     match non_empty(override_base) {
         Some(base) => base.trim_end_matches('/').to_string(),
-        None if is_experimental => STAGING_API.to_string(),
-        None => PROD_API.to_string(),
+        None => service_base(is_experimental, "api"),
     }
 }
 

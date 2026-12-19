@@ -17,7 +17,7 @@ fn the_live_connection_stays_off_outside_experimental_mode() {
 #[test]
 fn in_experimental_mode_the_launcher_connects_to_the_staging_gateway_as_a_launcher() {
     let url = gateway_url(true, GatewayClient::Launcher, &player()).unwrap();
-    assert!(url.starts_with("wss://api-staging.norisk.gg/"));
+    assert!(url.starts_with("wss://api.noriskclient.dev/"));
     assert!(url.contains("/launcher/"));
     assert!(url.contains("uuid=26a4fcde-de39-4ff0-8ea1-786582b7d8ee"));
 }

@@ -173,6 +173,7 @@ export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = {
 export interface LauncherConfig {
   version: number; // u32
   is_experimental: boolean;
+  dev_server: string | null; // e.g. twitch.jakubxyz.noriskclient.dev, replaces staging in experimental mode
   auto_check_updates: boolean;
   concurrent_downloads: number; // usize
   enable_discord_presence: boolean;

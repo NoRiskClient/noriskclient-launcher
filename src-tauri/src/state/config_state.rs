@@ -335,6 +335,9 @@ pub struct LauncherConfig {
     pub version: u32,
     #[serde(default)]
     pub is_experimental: bool,
+    /// e.g. `twitch.jakubxyz.noriskclient.dev`; used instead of staging while experimental mode is on.
+    #[serde(default)]
+    pub dev_server: Option<String>,
     // Add more configuration options as needed:
     #[serde(default)]
     pub auto_check_updates: bool,
@@ -589,6 +592,7 @@ impl Default for LauncherConfig {
         Self {
             version: CONFIG_CURRENT_VERSION,
             is_experimental: false,
+            dev_server: None,
             auto_check_updates: true,
             concurrent_downloads: default_concurrent_downloads(),
             enable_discord_presence: default_discord_presence(),
@@ -668,6 +672,7 @@ impl ConfigManager {
                 let mut config = self.config.write().await;
                 *config = loaded_config.clone();
                 CLOSE_TO_TRAY.store(loaded_config.close_to_tray, Ordering::Relaxed);
+                crate::utils::api_base::set_dev_server(loaded_config.dev_server.as_deref());
 
                 // Update cache
                 update_custom_game_dir(loaded_config.custom_game_directory);
@@ -778,6 +783,7 @@ impl ConfigManager {
                         let mut config = self.config.write().await;
                         *config = migrated_config.clone();
                         CLOSE_TO_TRAY.store(migrated_config.close_to_tray, Ordering::Relaxed);
+                        crate::utils::api_base::set_dev_server(migrated_config.dev_server.as_deref());
                         drop(config); // Release lock before save
 
                         // Save the migrated config
@@ -842,7 +848,8 @@ impl ConfigManager {
     }
 
     #[allow(deprecated)]
-    pub async fn set_config(&self, new_config: LauncherConfig) -> Result<()> {
+    pub async fn set_config(&self, mut new_config: LauncherConfig) -> Result<()> {
+        new_config.dev_server = new_config.dev_server.as_deref().and_then(crate::utils::api_base::normalize_dev_server);
         crate::utils::streaming_detect::set_watching(new_config.streamer_mode == StreamerMode::Auto);
         let should_save = {
             let mut config = self.config.write().await;
@@ -860,6 +867,11 @@ impl ConfigManager {
                         "Changing experimental mode: {} -> {}",
                         current.is_experimental, new_config.is_experimental
                     );
+                    crate::feature_flags::check_in_background();
+                }
+                if current.dev_server != new_config.dev_server {
+                    info!("Changing dev server: {:?} -> {:?}", current.dev_server, new_config.dev_server);
+                    crate::utils::api_base::set_dev_server(new_config.dev_server.as_deref());
                     crate::feature_flags::check_in_background();
                 }
                 if current.auto_check_updates != new_config.auto_check_updates {
@@ -980,6 +992,7 @@ impl ConfigManager {
                 *config = LauncherConfig {
                     version,
                     is_experimental: new_config.is_experimental,
+                    dev_server: new_config.dev_server.clone(),
                     auto_check_updates: new_config.auto_check_updates,
                     concurrent_downloads: new_config.concurrent_downloads,
                     enable_discord_presence: new_config.enable_discord_presence,

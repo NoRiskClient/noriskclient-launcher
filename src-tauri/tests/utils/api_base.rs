@@ -1,5 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::api_base::{
-    baked_override,
+    baked_override, hosted_domain, normalize_dev_server,
     resolve_api_base, resolve_api_url, resolve_ws_base, service_env_var, service_of,
 };
 
@@ -9,7 +9,7 @@ const LOCAL_SERVICE: &str = "http://127.0.0.1:8083/api/v1";
 #[test]
 fn without_an_override_production_and_staging_stay_as_before() {
     assert_eq!(resolve_api_base(false, None), "https://api.norisk.gg/api/v1");
-    assert_eq!(resolve_api_base(true, None), "https://api-staging.norisk.gg/api/v1");
+    assert_eq!(resolve_api_base(true, None), "https://api.noriskclient.dev/api/v1");
 }
 
 #[test]
@@ -24,7 +24,7 @@ fn without_any_override_launcher_mcreal_and_core_paths_stay_on_prod_and_staging(
     );
     assert_eq!(
         resolve_api_url(true, "/core/notifications", None, None),
-        "https://api-staging.norisk.gg/api/v1/core/notifications"
+        "https://api.noriskclient.dev/api/v1/core/notifications"
     );
 }
 
@@ -110,7 +110,7 @@ fn an_unknown_service_without_its_own_override_falls_back() {
 
 #[test]
 fn the_websocket_base_follows_the_http_scheme() {
-    assert_eq!(resolve_ws_base("https://api-staging.norisk.gg/api/v1", None), "wss://api-staging.norisk.gg/api/v1");
+    assert_eq!(resolve_ws_base("https://api.noriskclient.dev/api/v1", None), "wss://api.noriskclient.dev/api/v1");
     assert_eq!(resolve_ws_base("http://127.0.0.1:47180/api/v1/", None), "ws://127.0.0.1:47180/api/v1");
 }
 
@@ -136,4 +136,26 @@ fn overrides_baked_into_a_mobile_build_are_found_by_name() {
     assert_eq!(baked_override(spec, "NRC_API_BASE_MCREAL"), None);
     assert_eq!(baked_override(None, "NRC_API_BASE_LAUNCHER"), None);
     assert_eq!(baked_override(Some("NRC_API_BASE_LAUNCHER= "), "NRC_API_BASE_LAUNCHER"), None);
+}
+
+#[test]
+fn a_dev_server_replaces_staging_only_in_experimental_mode() {
+    let dev = Some("twitch.jakubxyz.noriskclient.dev");
+    assert_eq!(hosted_domain(true, dev), "twitch.jakubxyz.noriskclient.dev");
+    assert_eq!(hosted_domain(true, None), "noriskclient.dev");
+    assert_eq!(hosted_domain(false, dev), "norisk.gg");
+}
+
+#[test]
+fn dev_servers_are_named_what_dot_developer_dot_noriskclient_dev() {
+    assert_eq!(
+        normalize_dev_server(" https://Twitch.jakubxyz.noriskclient.dev/ ").as_deref(),
+        Some("twitch.jakubxyz.noriskclient.dev")
+    );
+    assert_eq!(normalize_dev_server("noriskclient.dev"), None);
+    assert_eq!(normalize_dev_server("jakubxyz.noriskclient.dev"), None);
+    assert_eq!(normalize_dev_server("twitch.jakubxyz.norisk.gg"), None);
+    assert_eq!(normalize_dev_server("twitch.jakubxyz.noriskclient.dev.evil.com"), None);
+    assert_eq!(normalize_dev_server("twitch..noriskclient.dev"), None);
+    assert_eq!(normalize_dev_server("twitch.jakub_xyz.noriskclient.dev"), None);
 }
