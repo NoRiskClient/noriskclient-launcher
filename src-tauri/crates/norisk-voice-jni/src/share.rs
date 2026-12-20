@@ -12,7 +12,7 @@ const MAX_WATCHES: usize = 4;
 
 static WATCHES: Mutex<Option<HashMap<String, Watch>>> = Mutex::new(None);
 
-fn replace_watch(sharer: &str, next: Option<Watch>) -> bool {
+pub fn replace_watch(sharer: &str, next: Option<Watch>) -> bool {
     let Ok(mut guard) = WATCHES.lock() else { return false };
     let watches = guard.get_or_insert_with(HashMap::new);
     let previous = match next {
@@ -29,7 +29,7 @@ fn with_watch<T>(sharer: &str, read: impl FnOnce(&Watch) -> T) -> Option<T> {
     WATCHES.lock().ok()?.as_ref()?.get(sharer).map(read)
 }
 
-fn watched_frames(sharer: &str) -> Option<Arc<LatestFrame>> {
+pub fn watched_frames(sharer: &str) -> Option<Arc<LatestFrame>> {
     with_watch(sharer, |watch| watch.frames().clone())
 }
 
@@ -78,15 +78,4 @@ pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_shareFrame(mut e
             ((frame.width as jlong) << 48) | ((frame.height as jlong) << 32) | frame.sequence as jlong
         })
         .unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stopping_an_unknown_sharer_is_harmless() {
-        assert!(replace_watch("nobody", None));
-        assert!(watched_frames("nobody").is_none());
-    }
 }

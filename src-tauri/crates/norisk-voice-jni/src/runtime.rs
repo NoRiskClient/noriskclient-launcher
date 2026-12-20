@@ -85,6 +85,8 @@ pub enum Event {
     State { view: Box<VoiceView> },
     Speaking { players: Vec<Uuid> },
     Ended { reason: &'static str },
+    Missed { from: Uuid },
+    NoAnswer { players: Vec<Uuid> },
     AudioError,
     Devices { inputs: Vec<String>, outputs: Vec<String> },
     MicTest { active: bool },
@@ -338,6 +340,8 @@ impl<O: Fn(Output)> Runtime<O> {
                 });
             }
             CallEffect::Ended(reason) => self.emit(Event::Ended { reason: reason.as_str() }),
+            CallEffect::Missed(ring) => self.emit(Event::Missed { from: ring.from }),
+            CallEffect::NoAnswer(players) => self.emit(Event::NoAnswer { players }),
             request => {
                 if let Some(message) = request.request(&self.name) {
                     self.send(&message);

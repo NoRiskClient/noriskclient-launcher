@@ -42,6 +42,13 @@ pub struct CallView {
     pub members: Vec<MemberView>,
     pub ringing: Vec<RingingView>,
     pub sharers: BTreeMap<Uuid, Vec<Uuid>>,
+    pub shares: Vec<ShareView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ShareView {
+    pub sharer: Uuid,
+    pub viewers: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -79,6 +86,7 @@ impl CallView {
             members: call.members.iter().map(|m| MemberView { uuid: m.player, muted: m.muted, deafened: m.deafened }).collect(),
             ringing: call.ringing.iter().map(|r| RingingView { uuid: r.player, ms_left: r.ms_left }).collect(),
             sharers: call.sharers.iter().map(|s| (s.player, s.watchers.clone())).collect(),
+            shares: call.sharers.iter().map(|s| ShareView { sharer: s.player, viewers: s.watchers.clone() }).collect(),
         }
     }
 }

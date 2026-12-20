@@ -1,6 +1,9 @@
 pub mod runtime;
 mod sending;
+#[cfg(not(feature = "test-api"))]
 mod share;
+#[cfg(feature = "test-api")]
+pub mod share;
 
 use std::sync::{mpsc, Mutex, OnceLock};
 

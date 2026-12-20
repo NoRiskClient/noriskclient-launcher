@@ -202,13 +202,55 @@ fn a_ring_stays_declined_until_the_server_rings_again() {
 }
 
 #[test]
-fn ringing_stops_quietly_when_answered_elsewhere_or_timed_out() {
-    for reason in [CallEndReason::Answered, CallEndReason::Timeout, CallEndReason::Declined] {
+fn ringing_stops_quietly_when_answered_or_declined_elsewhere() {
+    for reason in [CallEndReason::Answered, CallEndReason::Declined] {
         let mut m = ringing_me();
         assert!(m.server(end(GROUP, reason)).is_empty());
         assert!(m.rings().is_empty());
         assert_eq!(m.calls().count(), 1);
     }
+}
+
+#[test]
+fn a_ring_nobody_picked_up_is_a_missed_call() {
+    for reason in [CallEndReason::Timeout, CallEndReason::Cancelled] {
+        let mut m = ringing_me();
+        let effects = m.server(end(GROUP, reason));
+        assert!(matches!(&effects[..], [CallEffect::Missed(ring)] if ring.from == FRIEND));
+        assert!(m.server(end(GROUP, reason)).is_empty());
+    }
+}
+
+#[test]
+fn a_call_i_declined_is_not_missed() {
+    let mut m = ringing_me();
+    m.decline(GROUP);
+    assert!(m.server(end(GROUP, CallEndReason::Cancelled)).is_empty());
+}
+
+#[test]
+fn the_caller_hears_who_did_not_pick_up() {
+    let mut m = calling_friend();
+    assert!(m.server(snapshot(GROUP, ME, &[ME], &[FRIEND])).is_empty());
+    assert!(m.server(snapshot(GROUP, ME, &[ME], &[])).contains(&CallEffect::NoAnswer(vec![FRIEND])));
+    assert!(m.server(snapshot(GROUP, ME, &[ME], &[])).is_empty());
+}
+
+#[test]
+fn an_answer_or_hanging_up_is_not_a_missing_answer() {
+    let mut m = calling_friend();
+    assert!(m.server(snapshot(GROUP, ME, &[ME, FRIEND], &[])).is_empty());
+    let mut left = calling_friend();
+    left.hang_up();
+    assert!(left.server(snapshot(GROUP, ME, &[], &[])).is_empty());
+}
+
+#[test]
+fn my_own_ring_running_out_while_i_join_is_not_a_missing_answer() {
+    let mut m = ringing_me();
+    m.server(snapshot(GROUP, FRIEND, &[FRIEND], &[ME]));
+    m.join(GROUP);
+    assert!(m.server(snapshot(GROUP, FRIEND, &[FRIEND], &[])).is_empty());
 }
 
 #[test]
@@ -453,7 +495,7 @@ fn company_stops_the_wait_and_leaving_again_starts_a_new_one() {
     m.server(snapshot(GROUP, ME, &[ME], &[]));
     m.server(snapshot(GROUP, ME, &[ME], &[FRIEND]));
     assert!(m.watch_over(2).is_empty());
-    assert_eq!(m.server(snapshot(GROUP, ME, &[ME], &[])), [CallEffect::Watch { id: 3, after: ALONE_TIMEOUT }]);
+    assert_eq!(m.server(snapshot(GROUP, ME, &[ME], &[])), [CallEffect::NoAnswer(vec![FRIEND]), CallEffect::Watch { id: 3, after: ALONE_TIMEOUT }]);
     assert!(m.watch_over(2).is_empty(), "the first wait is over");
     assert_eq!(*m.link(), Link::InCall(GROUP));
 }
