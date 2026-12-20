@@ -7,8 +7,11 @@ import { useTranslation } from "react-i18next";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useLogSettingsStore } from "../../store/useLogSettingsStore";
 import { LogEntry, LogLevel } from "../../store/useProcessStore";
+import { holdPausedLogs } from "../../lib/paused-logs";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+
+const MAX_PAUSED_LOG_ENTRIES = 10_000;
 
 // Hex colors for filter buttons
 const LEVEL_COLORS: Record<LogLevel, string> = {
@@ -158,26 +161,32 @@ export function LogViewerCore({
   // State for delayed "NO LOGS YET" display
   const [showNoLogs, setShowNoLogs] = useState(false);
 
+  const [heldLogs, setHeldLogs] = useState(logs);
+  const shownLogs = isAutoscrollEnabled
+    ? logs
+    : holdPausedLogs(heldLogs, logs, MAX_PAUSED_LOG_ENTRIES);
+  if (shownLogs !== heldLogs) setHeldLogs(shownLogs);
+
   // Convert log entries to display format
   const displayLogs = useMemo(() => {
-    return logs.map(logEntryToDisplayLine);
-  }, [logs]);
+    return shownLogs.map(logEntryToDisplayLine);
+  }, [shownLogs]);
 
   // Filter logs based on search and level filters. Search uses React deferred input
   // so large log tails do not rescan synchronously on every keystroke.
-  const filteredLogs = useMemo(() => {
+  const matchesFilter = useCallback((log: Pick<LogEntry, "level" | "message" | "thread">) => {
+    if (!levelFilters[log.level]) return false;
     const searchLower = deferredSearchTerm.trim().toLowerCase();
-    return displayLogs.filter((log) => {
-      if (!levelFilters[log.level]) return false;
-      if (!searchLower) return true;
+    if (!searchLower) return true;
 
-      return (
-        log.message.toLowerCase().includes(searchLower) ||
-        log.thread?.toLowerCase().includes(searchLower) ||
-        log.level.toLowerCase().includes(searchLower)
-      );
-    });
-  }, [displayLogs, levelFilters, deferredSearchTerm]);
+    return (
+      log.message.toLowerCase().includes(searchLower) ||
+      log.thread?.toLowerCase().includes(searchLower) ||
+      log.level.toLowerCase().includes(searchLower)
+    );
+  }, [levelFilters, deferredSearchTerm]);
+
+  const filteredLogs = useMemo(() => displayLogs.filter(matchesFilter), [displayLogs, matchesFilter]);
 
   const filteredLogsRef = useRef(filteredLogs);
   filteredLogsRef.current = filteredLogs;
@@ -197,11 +206,13 @@ export function LogViewerCore({
     jumpToBottom();
     const raf = requestAnimationFrame(jumpToBottom);
     return () => cancelAnimationFrame(raf);
-  }, [filteredLogs.length, isAutoscrollEnabled]);
+  }, [filteredLogs, isAutoscrollEnabled]);
 
   const userScrollRef = useRef(false);
   const userScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollingUpRef = useRef(false);
   const markUserScroll = useCallback(() => {
+    scrollingUpRef.current = false;
     userScrollRef.current = true;
     if (userScrollTimer.current) clearTimeout(userScrollTimer.current);
     userScrollTimer.current = setTimeout(() => {
@@ -212,10 +223,22 @@ export function LogViewerCore({
     if (userScrollTimer.current) clearTimeout(userScrollTimer.current);
   }, []);
 
+  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    markUserScroll();
+    const scroller = event.currentTarget.querySelector("[data-virtuoso-scroller]");
+    if (!scroller) return;
+    if (event.deltaY < 0 && scroller.scrollTop > 0) {
+      scrollingUpRef.current = true;
+      setIsAutoscrollEnabled(false);
+    }
+    const distanceToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    if (event.deltaY > 0 && distanceToBottom < 1) setIsAutoscrollEnabled(true);
+  };
+
   const handleAtBottomChange = useCallback((atBottom: boolean) => {
     if (isMouseSelectingRef.current) return;
     if (atBottom) {
-      setIsAutoscrollEnabled(true);
+      if (!scrollingUpRef.current) setIsAutoscrollEnabled(true);
       return;
     }
     if (userScrollRef.current) setIsAutoscrollEnabled(false);
@@ -468,14 +491,15 @@ export function LogViewerCore({
   const [isUploading, setIsUploading] = useState(false);
 
   const handleUpload = async () => {
-    if (filteredLogs.length === 0) {
+    const liveLogs = logs.filter(matchesFilter).map(logEntryToDisplayLine);
+    if (liveLogs.length === 0) {
       toast.error(t('logs.no_logs_to_upload'));
       return;
     }
 
     setIsUploading(true);
     try {
-      const logText = filteredLogs
+      const logText = liveLogs
         .map((log) => formatLogLineForCopy(log, true))
         .join("\n");
 
@@ -487,9 +511,6 @@ export function LogViewerCore({
   };
 
   const scrollToBottom = () => {
-    if (virtuosoRef.current && filteredLogs.length > 0) {
-      virtuosoRef.current.scrollToIndex({ index: filteredLogs.length - 1, align: "end", behavior: "auto" });
-    }
     setIsAutoscrollEnabled(true);
   };
 
@@ -641,7 +662,7 @@ export function LogViewerCore({
         role="region"
         aria-label={t("logs.viewer_region")}
         onMouseDown={() => logContainerRef.current?.focus({ preventScroll: true })}
-        onWheel={markUserScroll}
+        onWheel={handleWheel}
         onTouchMove={markUserScroll}
         onPointerDown={markUserScroll}
         className="flex-1 min-h-0 flex flex-col p-4 font-mono text-sm rounded-lg bg-black/60 backdrop-blur-sm outline-none focus-visible:ring-1 focus-visible:ring-white/20"
