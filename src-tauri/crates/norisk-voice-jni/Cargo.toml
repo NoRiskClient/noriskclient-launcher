@@ -15,7 +15,7 @@ test-api = []
 [dependencies]
 jni = { version = "0.21", default-features = false }
 log = { version = "0.4", features = ["std"] }
-norisk-voice = { path = "../norisk-voice", features = ["desktop-audio"] }
+norisk-voice = { path = "../norisk-voice", features = ["desktop-audio", "game-control"] }
 norisk-share = { path = "../norisk-share" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

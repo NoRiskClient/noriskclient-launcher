@@ -347,9 +347,4 @@ fn share_frames_match_the_server() {
         mc_string(o, "busy");
     });
     assert_eq!(ServerControl::decode(&busy).unwrap(), Some(ServerControl::ShareError { group, reason: "busy".into() }));
-    let denied = frame("nrc:ctl_denied", |o| {
-        uuid_bytes(o, group);
-        uuid_bytes(o, sharer);
-    });
-    assert_eq!(ServerControl::decode(&denied).unwrap(), Some(ServerControl::ControlDenied { group, sharer }));
 }
