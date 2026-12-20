@@ -2,9 +2,14 @@ use crate::error::{AppError, Result};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "friends";
+const CHAT_PREFIX: &str = "chat_";
 pub const OPEN_EVENT: &str = "friends-window:open";
 
 static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub fn is_friends_or_chat(label: &str) -> bool {
+    label == LABEL || label.starts_with(CHAT_PREFIX)
+}
 
 pub async fn open(app: &AppHandle) -> Result<()> {
     let _opening = OPENING.lock().await;
@@ -42,7 +47,7 @@ pub fn destroyed(app: &AppHandle, label: &str) {
 
 pub async fn open_chat(app: &AppHandle, friend_uuid: uuid::Uuid) -> Result<()> {
     let _opening = OPENING.lock().await;
-    let label = format!("chat_{}", friend_uuid.simple());
+    let label = format!("{CHAT_PREFIX}{}", friend_uuid.simple());
 
     if let Some(window) = app.get_window(&label) {
         crate::utils::window_focus::bring_to_front(&window)

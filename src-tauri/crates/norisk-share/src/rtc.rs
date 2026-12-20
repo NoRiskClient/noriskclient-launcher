@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -7,7 +8,7 @@ use str0m::channel::ChannelId;
 use str0m::media::{Direction, MediaKind, Mid, Simulcast};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
-use url::Url;
+use url::{Host, Url};
 
 use crate::receive::{Receiver, Waker};
 
@@ -17,33 +18,37 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(10);
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(3);
 const STATS_INTERVAL: Duration = Duration::from_secs(1);
+const MAX_ANSWER_BYTES: u64 = 256 * 1024;
 const REORDER_PACKETS: usize = 1000;
 const SOCKET_BUFFER: usize = 4 << 20;
 
 pub struct Signal {
+    server: Url,
     pub offer_url: String,
     pub leave_url: String,
     pub authorization: String,
 }
 
 impl Signal {
-    pub fn new(http_base: &str, room: &str, role: &str, token: &str) -> Self {
-        let room_url = format!("{}/share/{room}", http_base.trim_end_matches('/'));
-        Self {
+    pub fn new(http_base: &str, room: &str, role: &str, token: &str) -> Result<Self, String> {
+        let server = server_url(http_base)?;
+        let room_url = format!("{}/share/{room}", server.as_str().trim_end_matches('/'));
+        Ok(Self {
+            server,
             offer_url: format!("{room_url}/offer?role={role}"),
             leave_url: format!("{room_url}/leave?role={role}"),
             authorization: format!("Bearer {token}"),
-        }
+        })
+    }
+
+    pub fn server_addr(&self) -> Result<IpAddr, String> {
+        let addresses = self.server.socket_addrs(|| None).map_err(|e| e.to_string())?;
+        addresses.first().map(|address| address.ip()).ok_or_else(|| "share server has no address".to_owned())
     }
 
     pub(crate) fn offer(&self, offer: serde_json::Value) -> Result<serde_json::Value, String> {
-        agent(SIGNAL_TIMEOUT)
-            .post(&self.offer_url)
-            .set("Authorization", &self.authorization)
-            .send_json(offer)
-            .map_err(signal_error)?
-            .into_json()
-            .map_err(|e| e.to_string())
+        let answer = agent(SIGNAL_TIMEOUT).post(&self.offer_url).set("Authorization", &self.authorization).send_json(offer).map_err(signal_error)?;
+        serde_json::from_reader(answer.into_reader().take(MAX_ANSWER_BYTES)).map_err(|e| e.to_string())
     }
 
     pub(crate) fn leave(self) {
@@ -72,8 +77,8 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    pub(crate) fn open(http_base: &str, signal: &Signal, direction: Direction, simulcast: Option<Simulcast>, waker: Waker, stop: &AtomicBool) -> Result<Option<Self>, String> {
-        let server = server_addr(http_base)?;
+    pub(crate) fn open(signal: &Signal, direction: Direction, simulcast: Option<Simulcast>, waker: Waker, stop: &AtomicBool) -> Result<Option<Self>, String> {
+        let server = signal.server_addr()?;
         let socket = bind(unspecified(server)).map_err(|e| e.to_string())?;
         let local = SocketAddr::new(local_ip(server)?, socket.local_addr().map_err(|e| e.to_string())?.port());
         let mut rtc = new_rtc();
@@ -125,7 +130,7 @@ impl Connection {
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(timeout).build()
+    ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(timeout).redirects(0).build()
 }
 
 fn signal_error(e: ureq::Error) -> String {
@@ -143,13 +148,26 @@ fn new_rtc() -> Rtc {
     config.build(Instant::now())
 }
 
-pub fn server_addr(http_base: &str) -> Result<IpAddr, String> {
+fn server_url(http_base: &str) -> Result<Url, String> {
     let url = Url::parse(http_base).map_err(|e| e.to_string())?;
-    url.socket_addrs(|| None)
-        .map_err(|e| e.to_string())?
-        .first()
-        .map(|addr| addr.ip())
-        .ok_or_else(|| "share server has no address".to_owned())
+    let is_encrypted = url.scheme() == "https";
+    if !is_encrypted && !(url.scheme() == "http" && is_this_computer(&url)) {
+        return Err("the share server does not use https".into());
+    }
+    let has_extras = !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some();
+    if has_extras {
+        return Err("the share server address has more than a host and a path".into());
+    }
+    Ok(url)
+}
+
+fn is_this_computer(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(Host::Domain(name)) => name == "localhost",
+        None => false,
+    }
 }
 
 pub fn unspecified(server: IpAddr) -> IpAddr {

@@ -7,7 +7,7 @@ pub use crate::decode::mf::{nv12_to_rgba, starts_a_picture};
 pub use crate::decode::videotoolbox::bgra_to_rgba;
 pub use crate::layer::parse_wants;
 pub use crate::receive::{Receiver, Waker};
-pub use crate::rtc::{server_addr, unspecified, Signal};
+pub use crate::rtc::{unspecified, Signal};
 #[cfg(windows)]
 pub use crate::send::encoder::{has_sps, pair, with_parameter_sets, Encoded};
 #[cfg(windows)]

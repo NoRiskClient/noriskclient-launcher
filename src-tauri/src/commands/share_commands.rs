@@ -15,17 +15,20 @@ pub async fn share_own() -> OwnShare {
 }
 
 #[tauri::command]
-pub async fn share_sources() -> Vec<ShareSource> {
-    share::sources().await
+pub async fn share_sources(webview: Webview) -> Result<Vec<ShareSource>, CommandError> {
+    share::require_call_window(webview.label())?;
+    Ok(share::sources().await)
 }
 
 #[tauri::command]
-pub async fn share_thumbnail(source: String) -> Option<String> {
-    share::thumbnail(&source).await
+pub async fn share_thumbnail(webview: Webview, source: String) -> Result<Option<String>, CommandError> {
+    share::require_call_window(webview.label())?;
+    Ok(share::thumbnail(&source).await)
 }
 
 #[tauri::command]
-pub async fn share_start(app: AppHandle, source: String, quality: String) -> Result<(), CommandError> {
+pub async fn share_start(app: AppHandle, webview: Webview, source: String, quality: String) -> Result<(), CommandError> {
+    share::require_call_window(webview.label())?;
     Ok(voice().shares().start(&app, &source, &quality).await?)
 }
 
@@ -41,6 +44,7 @@ pub async fn share_stop(app: AppHandle) {
 
 #[tauri::command]
 pub async fn share_watch(app: AppHandle, webview: Webview, sharer: Uuid, offer: String) -> Result<Watched, CommandError> {
+    share::require_call_window(webview.label())?;
     Ok(voice().shares().watch(&app, webview.label(), sharer, offer).await?)
 }
 

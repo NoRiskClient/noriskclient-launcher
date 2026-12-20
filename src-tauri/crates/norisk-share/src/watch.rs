@@ -30,7 +30,6 @@ impl Watch {
         let stop = Arc::new(AtomicBool::new(false));
         let frames = Arc::new(LatestFrame::default());
         let signal = Signal::new(http_base, room, "watch", token);
-        let http_base = http_base.to_owned();
         let layer = Arc::new(AtomicU8::new(Layer::Low as u8));
         let mut viewer = Viewer {
             frames: frames.clone(),
@@ -51,7 +50,7 @@ impl Watch {
         let thread = std::thread::Builder::new()
             .name("nrc-share-watch".into())
             .spawn(move || {
-                let watched = Connection::open(&http_base, &signal, Direction::RecvOnly, None, woken, &stopped).and_then(|connection| match connection {
+                let watched = signal.as_ref().map_err(Clone::clone).and_then(|signal| Connection::open(signal, Direction::RecvOnly, None, woken, &stopped)).and_then(|connection| match connection {
                     Some(mut connection) => {
                         viewer.mid = Some(connection.mid);
                         viewer.channel = Some(connection.channel);
@@ -66,7 +65,7 @@ impl Watch {
                     Err(e) => log::warn!("screen share failed: {e}"),
                 }
                 if stopped.load(Ordering::Relaxed) {
-                    signal.leave();
+                    let _ = signal.map(Signal::leave);
                 }
             })
             .ok();

@@ -76,10 +76,9 @@ impl Share {
         let encode = Encode { source, quality: quality_cell.clone(), layers: layers.clone(), packets, waker: waker.clone(), stop: stop.clone() };
         let sender = Sender { packets: received, layers, mid: None, channel: None, connected: connected.clone(), told_missing: false, tally: Tally::new("screen share send") };
         let signal = Signal::new(http_base, room, "share", token);
-        let http_base = http_base.to_owned();
         let threads = [
             spawn("nrc-share-encode", stop.clone(), failure.clone(), move |stop| encode.run(stop)),
-            spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(&http_base, signal, sender, waker, stop)),
+            spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(signal?, sender, waker, stop)),
         ];
         Self { stop, quality: quality_cell, failure, connected, threads: threads.into_iter().flatten().collect() }
     }
@@ -130,8 +129,8 @@ fn spawn(name: &str, stop: Arc<AtomicBool>, failure: Arc<Mutex<Option<String>>>,
         .ok()
 }
 
-fn send(http_base: &str, signal: Signal, mut sender: Sender, waker: Waker, stop: &AtomicBool) -> Result<(), String> {
-    let Some(mut connection) = Connection::open(http_base, &signal, Direction::SendOnly, Some(layer::simulcast()), waker, stop)? else { return Ok(()) };
+fn send(signal: Signal, mut sender: Sender, waker: Waker, stop: &AtomicBool) -> Result<(), String> {
+    let Some(mut connection) = Connection::open(&signal, Direction::SendOnly, Some(layer::simulcast()), waker, stop)? else { return Ok(()) };
     sender.mid = Some(connection.mid);
     sender.channel = Some(connection.channel);
     let pumped = connection.pump(stop, &mut sender);
@@ -233,7 +232,7 @@ impl Sender {
                 state.keyframe.store(true, Ordering::Relaxed);
             }
             if was_paused == wanted {
-                log::info!("screen share layer {} {}", layer.name(), if wanted { "resumed" } else { "paused" });
+                log::debug!("screen share layer {} {}", layer.name(), if wanted { "resumed" } else { "paused" });
             }
         }
     }

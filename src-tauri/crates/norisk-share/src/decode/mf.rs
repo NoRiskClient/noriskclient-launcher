@@ -1,12 +1,13 @@
 use std::mem::ManuallyDrop;
 
 use windows::core::{w, Interface, GUID};
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Media::MediaFoundation::{
     IMF2DBuffer, IMFMediaBuffer, IMFMediaType, IMFSample, IMFTransform, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample, MFMediaType_Video, MFShutdown, MFStartup, MFVideoArea, MFVideoFormat_H264, MFVideoFormat_NV12, MFSTARTUP_NOSOCKET, MFT_MESSAGE_COMMAND_FLUSH, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
     MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_PROVIDES_SAMPLES, MF_E_NOTACCEPTING, MF_E_TRANSFORM_NEED_MORE_INPUT, MF_E_TRANSFORM_STREAM_CHANGE, MF_LOW_LATENCY, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_VERSION,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
-use windows::Win32::System::LibraryLoader::LoadLibraryW;
+use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 
 use super::Decoder;
 use crate::frame::{Frame, LatestFrame};
@@ -66,7 +67,7 @@ pub(crate) struct Runtime;
 
 impl Runtime {
     pub(crate) fn start() -> Result<Self, String> {
-        unsafe { LoadLibraryW(w!("mfplat.dll")) }.map_err(|e| format!("media foundation missing: {e}"))?;
+        unsafe { LoadLibraryExW(w!("mfplat.dll"), HANDLE::default(), LOAD_LIBRARY_SEARCH_SYSTEM32) }.map_err(|e| format!("media foundation missing: {e}"))?;
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().map_err(|e| format!("com init failed: {e}"))?;
         if let Err(e) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) } {
             unsafe { CoUninitialize() };

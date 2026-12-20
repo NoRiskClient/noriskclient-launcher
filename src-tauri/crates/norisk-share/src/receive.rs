@@ -105,6 +105,8 @@ mod polling {
     use std::net::UdpSocket;
     use std::time::Duration;
 
+    const SHORTEST_TIMEOUT: Duration = Duration::from_millis(1);
+
     #[derive(Clone, Default)]
     pub struct Waker;
 
@@ -117,6 +119,6 @@ mod polling {
     }
 
     pub(super) fn wait_readable(socket: &UdpSocket, _: &Waker, wait: Duration) -> Result<()> {
-        socket.set_read_timeout(Some(wait))
+        socket.set_read_timeout(Some(wait.max(SHORTEST_TIMEOUT)))
     }
 }

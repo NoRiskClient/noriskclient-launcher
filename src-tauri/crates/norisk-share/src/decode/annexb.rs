@@ -128,7 +128,7 @@ pub fn sps_dimensions(sps: &[u8]) -> Option<(u32, u32)> {
                     let (mut last, mut next) = (8i32, 8i32);
                     for _ in 0..size {
                         if next != 0 {
-                            next = (last + r.se()? + 256) % 256;
+                            next = last.checked_add(r.se()?)?.checked_add(256)? % 256;
                         }
                         if next != 0 {
                             last = next;
@@ -176,7 +176,12 @@ pub fn sps_dimensions(sps: &[u8]) -> Option<(u32, u32)> {
         2 => (2, 2 - frame_mbs_only),
         _ => (1, 2 - frame_mbs_only),
     };
-    let width = (width_mbs * 16).checked_sub(crop_x * (left + right))?;
-    let height = ((2 - frame_mbs_only) * height_map_units * 16).checked_sub(crop_y * (top + bottom))?;
-    (width > 0 && height > 0).then_some((width, height))
+    let width = cropped(width_mbs, crop_x, [left, right])?;
+    let height = cropped((2 - frame_mbs_only).checked_mul(height_map_units)?, crop_y, [top, bottom])?;
+    Some((width, height))
+}
+
+fn cropped(macroblocks: u32, crop_unit: u32, cut: [u32; 2]) -> Option<u32> {
+    let cut = cut[0].checked_add(cut[1])?.checked_mul(crop_unit)?;
+    macroblocks.checked_mul(16)?.checked_sub(cut).filter(|size| *size > 0)
 }

@@ -1,6 +1,7 @@
 use crate::error::CommandError;
 use crate::feature_flags;
 use crate::state::state_manager::State;
+use crate::utils::{friends_window, main_window};
 use crate::voice::service::{lock, voice};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use image::codecs::jpeg::JpegEncoder;
@@ -292,8 +293,20 @@ pub async fn availability() -> ShareAvailability {
     ShareAvailability { can_send: reason.is_none(), reason }
 }
 
+pub fn require_call_window(label: &str) -> Result<()> {
+    if main_window::is_main(label) || friends_window::is_friends_or_chat(label) {
+        return Ok(());
+    }
+    log::warn!("[Voice] Refused a screen share command from window '{label}'");
+    Err(Reason::Unavailable)
+}
+
+async fn is_in_call() -> bool {
+    voice().with_machine(|m| joined_call(m, is_enabled()).is_some()).await
+}
+
 pub async fn sources() -> Vec<ShareSource> {
-    if !is_enabled() {
+    if !is_in_call().await {
         return Vec::new();
     }
     let listed = tokio::task::spawn_blocking(|| norisk_share::list_sources(None)).await.unwrap_or_default();
@@ -301,7 +314,10 @@ pub async fn sources() -> Vec<ShareSource> {
 }
 
 pub async fn thumbnail(source: &str) -> Option<String> {
-    let id = SourceId::parse(source).filter(|_| is_enabled())?;
+    let id = SourceId::parse(source)?;
+    if !is_in_call().await {
+        return None;
+    }
     let drawn = tokio::task::spawn_blocking(move || norisk_share::thumbnail(id, THUMBNAIL_SIZE).and_then(data_url));
     tokio::time::timeout(THUMBNAIL_TIMEOUT, drawn).await.ok()?.ok()?
 }
@@ -333,8 +349,8 @@ impl Shares {
         }
         let quality = Quality::parse(quality).ok_or(Reason::Unavailable)?;
         let id = SourceId::parse(source).ok_or(Reason::Gone)?;
-        let source = sources().await.into_iter().find(|listed| listed.id == source).ok_or(Reason::Gone)?;
         let (me, group, sharers) = voice().with_machine(|m| joined_call(m, is_enabled()).map(|(group, sharers)| (m.me(), group, sharers))).await.ok_or(Reason::Unavailable)?;
+        let source = sources().await.into_iter().find(|listed| listed.id == source).ok_or(Reason::Gone)?;
         if sharers.iter().filter(|sharer| **sharer != me).count() >= MAX_SHARES {
             return Err(Reason::Full);
         }

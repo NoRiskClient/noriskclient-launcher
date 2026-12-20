@@ -51,7 +51,7 @@ fn a_vanished_or_reused_source_is_refused_and_nothing_is_captured() {
         assert_eq!(encode.run(&AtomicBool::new(false)), Err(SOURCE_GONE.to_owned()));
         assert!(received.try_recv().is_err(), "no frame left the encoder");
     }
-    let share = Share::start("http://10.255.255.1:8211", "room", "token", gone, Quality::Hd30);
+    let share = Share::start("https://10.255.255.1:8211", "room", "token", gone, Quality::Hd30);
     let started = Instant::now();
     while share.is_running() && started.elapsed() < Duration::from_secs(2) {
         std::thread::sleep(Duration::from_millis(10));

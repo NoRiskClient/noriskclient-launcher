@@ -1,6 +1,6 @@
 use norisk_share::{Quality, SourceId, Thumbnail};
 use noriskclient_launcher_v3_lib::error::CommandError;
-use noriskclient_launcher_v3_lib::voice::share::{data_url, joined_call, Reason, ShareSource, Standing};
+use noriskclient_launcher_v3_lib::voice::share::{data_url, joined_call, require_call_window, Reason, ShareSource, Standing};
 use norisk_voice::call::CallMachine;
 use norisk_voice::control::{CallMember, CallSnapshot, ServerControl, Sharer};
 use serde_json::json;
@@ -103,4 +103,14 @@ fn thumbnails_become_jpeg_data_urls() {
     let url = data_url(Thumbnail { width: 2, height: 2, rgba: vec![200; 16] }).unwrap();
     assert!(url.starts_with("data:image/jpeg;base64,/9j/"));
     assert!(data_url(Thumbnail { width: 2, height: 2, rgba: vec![0; 3] }).is_none());
+}
+
+#[test]
+fn only_windows_that_show_calls_may_list_and_share_screens() {
+    for window in ["main", "friends", "chat_0f3c9a1b"] {
+        assert_eq!(require_call_window(window), Ok(()), "{window}");
+    }
+    for window in ["updater", "clip-overlay", "single_log_window_1", "signin", "friends_2", ""] {
+        assert_eq!(require_call_window(window), Err(Reason::Unavailable), "{window}");
+    }
 }
