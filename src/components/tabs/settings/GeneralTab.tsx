@@ -48,9 +48,14 @@ export function GeneralTab() {
     !!tempConfig?.is_experimental ||
     !!config?.is_experimental;
 
-  const DEV_SERVER_PATTERN = /^([a-z0-9-]+\.){2,}noriskclient\.dev$/;
+  // Mirrors normalize_dev_server: any host name, optionally with scheme, port and trailing slash.
+  const DEV_SERVER_HOST = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?\/?$/;
+  // The usual naming; anything else still works but gets a warning.
+  const DEV_SERVER_CONVENTION = /^(https?:\/\/)?([a-z0-9-]+\.){2,}noriskclient\.dev(:\d{1,5})?\/?$/;
   const devServer = tempConfig?.dev_server ?? "";
-  const devServerInvalid = devServer !== "" && !DEV_SERVER_PATTERN.test(devServer.toLowerCase());
+  const devServerLower = devServer.toLowerCase();
+  const devServerInvalid = devServer !== "" && !DEV_SERVER_HOST.test(devServerLower);
+  const devServerUnusual = devServer !== "" && !devServerInvalid && !DEV_SERVER_CONVENTION.test(devServerLower);
 
   const handleAutoUpdatesChange = async (checked: boolean) => {
     if (!tempConfig) return;
@@ -282,12 +287,14 @@ export function GeneralTab() {
             <div className="w-72">
               <Input
                 value={devServer}
-                placeholder="twitch.jakubxyz.noriskclient.dev"
                 onChange={(e) => setTempConfig({ ...tempConfig, dev_server: e.target.value.trim() || null })}
                 error={devServerInvalid ? t("settings.dev_server.invalid") : undefined}
                 disabled={saving}
                 size="sm"
               />
+              {devServerUnusual && (
+                <p className="mt-1 text-sm text-yellow-400 font-smallcaps">{t("settings.dev_server.unusual")}</p>
+              )}
             </div>
           </SettingRow>
         )}

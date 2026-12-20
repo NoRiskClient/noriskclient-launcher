@@ -1,4 +1,4 @@
-use log::info;
+use log::{info, warn};
 use std::sync::RwLock;
 
 pub const PROD_DOMAIN: &str = "norisk.gg";
@@ -14,22 +14,36 @@ pub fn set_dev_server(dev_server: Option<&str>) {
     if let Ok(mut current) = DEV_SERVER.write() {
         if *current != dev_server {
             info!("[API] Dev server -> {}", dev_server.as_deref().unwrap_or("none (staging)"));
+            if let Some(host) = dev_server.as_deref().filter(|host| !is_conventional_dev_server(host)) {
+                warn!("[API] Dev server {host} is not under <what>.<developer>.{STAGING_DOMAIN}");
+            }
             *current = dev_server;
         }
     }
 }
 
-/// Dev servers are always `<what>.<developer>.noriskclient.dev`; anything else is refused.
+/// Any host name (optionally with a port) is accepted; scheme and trailing slash are dropped.
+/// Dev servers usually live under `noriskclient.dev`, but that is only a hint in the UI.
 pub fn normalize_dev_server(raw: &str) -> Option<String> {
     let host = raw.trim().to_ascii_lowercase();
     let host = host.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
-    let name = host.strip_suffix(STAGING_DOMAIN)?.strip_suffix('.')?;
-    let labels: Vec<&str> = name.split('.').collect();
-    let valid = labels.len() >= 2
-        && labels.iter().all(|label| {
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let valid_port = port.map_or(true, |p| !p.is_empty() && p.parse::<u16>().is_ok());
+    let valid_name = !name.is_empty()
+        && name.split('.').all(|label| {
             !label.is_empty() && label.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         });
-    valid.then(|| host.to_string())
+    (valid_name && valid_port).then(|| host.to_string())
+}
+
+/// True for the usual `<what>.<developer>.noriskclient.dev` naming.
+pub fn is_conventional_dev_server(host: &str) -> bool {
+    host.strip_suffix(STAGING_DOMAIN)
+        .and_then(|name| name.strip_suffix('.'))
+        .is_some_and(|name| name.split('.').count() >= 2)
 }
 
 pub fn hosted_domain(is_experimental: bool, dev_server: Option<&str>) -> String {

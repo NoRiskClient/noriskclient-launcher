@@ -335,7 +335,7 @@ pub struct LauncherConfig {
     pub version: u32,
     #[serde(default)]
     pub is_experimental: bool,
-    /// e.g. `twitch.jakubxyz.noriskclient.dev`; used instead of staging while experimental mode is on.
+    /// Dev server host; used instead of staging while experimental mode is on.
     #[serde(default)]
     pub dev_server: Option<String>,
     // Add more configuration options as needed:

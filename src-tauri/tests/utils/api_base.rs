@@ -1,5 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::api_base::{
-    baked_override, hosted_domain, normalize_dev_server,
+    baked_override, hosted_domain, is_conventional_dev_server, normalize_dev_server,
     resolve_api_base, resolve_api_url, resolve_ws_base, service_env_var, service_of,
 };
 
@@ -140,22 +140,32 @@ fn overrides_baked_into_a_mobile_build_are_found_by_name() {
 
 #[test]
 fn a_dev_server_replaces_staging_only_in_experimental_mode() {
-    let dev = Some("twitch.jakubxyz.noriskclient.dev");
-    assert_eq!(hosted_domain(true, dev), "twitch.jakubxyz.noriskclient.dev");
+    let dev = Some("feature.developer.noriskclient.dev");
+    assert_eq!(hosted_domain(true, dev), "feature.developer.noriskclient.dev");
     assert_eq!(hosted_domain(true, None), "noriskclient.dev");
     assert_eq!(hosted_domain(false, dev), "norisk.gg");
 }
 
 #[test]
-fn dev_servers_are_named_what_dot_developer_dot_noriskclient_dev() {
+fn any_host_is_accepted_as_dev_server() {
     assert_eq!(
-        normalize_dev_server(" https://Twitch.jakubxyz.noriskclient.dev/ ").as_deref(),
-        Some("twitch.jakubxyz.noriskclient.dev")
+        normalize_dev_server(" https://Feature.developer.noriskclient.dev/ ").as_deref(),
+        Some("feature.developer.noriskclient.dev")
     );
-    assert_eq!(normalize_dev_server("noriskclient.dev"), None);
-    assert_eq!(normalize_dev_server("jakubxyz.noriskclient.dev"), None);
-    assert_eq!(normalize_dev_server("twitch.jakubxyz.norisk.gg"), None);
-    assert_eq!(normalize_dev_server("twitch.jakubxyz.noriskclient.dev.evil.com"), None);
-    assert_eq!(normalize_dev_server("twitch..noriskclient.dev"), None);
-    assert_eq!(normalize_dev_server("twitch.jakub_xyz.noriskclient.dev"), None);
+    assert_eq!(normalize_dev_server("dev.example.com").as_deref(), Some("dev.example.com"));
+    assert_eq!(normalize_dev_server("localhost:8080").as_deref(), Some("localhost:8080"));
+    assert_eq!(normalize_dev_server("feature..noriskclient.dev"), None);
+    assert_eq!(normalize_dev_server("feature.dev_eloper.noriskclient.dev"), None);
+    assert_eq!(normalize_dev_server("dev.example.com/path"), None);
+    assert_eq!(normalize_dev_server("localhost:99999"), None);
+    assert_eq!(normalize_dev_server("localhost:"), None);
+    assert_eq!(normalize_dev_server(""), None);
+}
+
+#[test]
+fn the_usual_naming_is_only_a_hint() {
+    assert!(is_conventional_dev_server("feature.developer.noriskclient.dev"));
+    assert!(!is_conventional_dev_server("developer.noriskclient.dev"));
+    assert!(!is_conventional_dev_server("feature.developer.noriskclient.dev.example.com"));
+    assert!(!is_conventional_dev_server("dev.example.com"));
 }
