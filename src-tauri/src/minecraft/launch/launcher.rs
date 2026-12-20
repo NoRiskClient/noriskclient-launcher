@@ -12,6 +12,7 @@ use crate::minecraft::JvmArguments;
 use crate::minecraft::{sets_gc, DEFAULT_GC_ARGS};
 use crate::state::profile_state::{ImageSource, Profile, ProfileBanner, WindowSize};
 use crate::state::state_manager::State;
+use crate::utils::mod_cache_cleanup::remove_broken_jars;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -664,6 +665,8 @@ impl MinecraftLauncher {
         // Get post-exit hook from config at launch time (not at exit time)
         let launcher_config = state.config_manager.get_config().await;
         let post_exit_hook = launcher_config.hooks.post_exit.clone();
+
+        remove_broken_jars(&self.game_directory.join(".fabric").join("processedMods")).await;
 
         // Clear latest.log before launch to avoid mixing logs from previous sessions
         let latest_log = self.game_directory.join("logs").join("latest.log");

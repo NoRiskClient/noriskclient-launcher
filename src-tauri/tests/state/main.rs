@@ -4,6 +4,7 @@ mod config_state;
 mod content_cache_state;
 mod db;
 mod event_state;
+mod launch_once;
 mod launcher_news_cache;
 mod player_names;
 mod profile_patch;

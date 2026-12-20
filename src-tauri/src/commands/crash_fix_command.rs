@@ -1,7 +1,7 @@
 use crate::error::{AppError, CommandError};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
-use crate::state::profile_state::{mod_platform_ids, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile};
+use crate::state::profile_state::{mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
@@ -57,11 +57,7 @@ pub enum AppliedFix {
     Enable { profile_id: Uuid, mod_id: Uuid },
     NoriskMod {
         profile_id: Uuid,
-        pack_id: String,
-        mod_id: String,
-        game_version: String,
-        loader: ModLoader,
-        prev_disabled: bool,
+        changed: Vec<(NoriskModIdentifier, bool)>,
     },
     Install { profile_id: Uuid, new_mod_id: Uuid },
     Loader {
@@ -449,20 +445,16 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
                 Some(p) => p.clone(),
                 None => return Ok(skip(&action.target)), // no NoRisk pack selected
             };
-            let mod_id = action.target.clone();
-            let gv = profile.game_version.clone();
-            let loader = profile.loader.clone();
-            let ident = NoriskModIdentifier {
-                pack_id: pack_id.clone(),
-                mod_id: mod_id.clone(),
-                game_version: gv.clone(),
-                loader: loader.clone(),
+            let identifier = NoriskModIdentifier {
+                pack_id,
+                mod_id: action.target.clone(),
+                game_version: profile.game_version.clone(),
+                loader: profile.loader.clone(),
             };
-            let prev_disabled = profile.disabled_norisk_mods_detailed.contains(&ident);
-            pm.set_norisk_mod_status(profile_id, pack_id.clone(), mod_id.clone(), gv.clone(), loader.clone(), disabled).await?;
+            let changed = pm.set_norisk_mod_statuses(profile_id, &[(identifier, !disabled)]).await?;
             let _ = state.event_state.trigger_profile_update(profile_id).await; // refresh NoRiskModsTab
             Ok(ApplyOutcome::Applied {
-                fix: AppliedFix::NoriskMod { profile_id, pack_id, mod_id, game_version: gv, loader, prev_disabled },
+                fix: AppliedFix::NoriskMod { profile_id, changed },
             })
         }
 
@@ -502,8 +494,9 @@ pub async fn revert_crash_fix(applied: AppliedFix) -> Result<(), CommandError> {
         AppliedFix::Enable { profile_id, mod_id } => {
             pm.set_mod_enabled(profile_id, mod_id, false).await?;
         }
-        AppliedFix::NoriskMod { profile_id, pack_id, mod_id, game_version, loader, prev_disabled } => {
-            pm.set_norisk_mod_status(profile_id, pack_id, mod_id, game_version, loader, prev_disabled).await?;
+        AppliedFix::NoriskMod { profile_id, changed } => {
+            let previous: Vec<_> = changed.into_iter().map(|(identifier, enabled)| (identifier, !enabled)).collect();
+            pm.set_norisk_mod_statuses(profile_id, &previous).await?;
             let _ = state.event_state.trigger_profile_update(profile_id).await; // refresh NoRiskModsTab
         }
         AppliedFix::Install { profile_id, new_mod_id } => {

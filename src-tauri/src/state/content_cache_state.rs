@@ -38,6 +38,7 @@ const SINGLETON: &str = "__singleton__";
 mod kind {
     pub const FILE_HASH: &str = "file_hash";
     pub const MODRINTH_VERSION: &str = "modrinth_version";
+    pub const MODRINTH_VERSION_BY_ID: &str = "modrinth_version_by_id";
     pub const MODRINTH_PROJECT: &str = "modrinth_project";
     pub const CURSEFORGE_MOD: &str = "curseforge_mod";
     pub const UNIFIED_UPDATE: &str = "unified_update";
@@ -591,6 +592,38 @@ impl ContentCacheManager {
             });
         }
 
+        Ok(result)
+    }
+
+    #[cfg(desktop)]
+    pub async fn get_modrinth_versions_by_ids(
+        &self,
+        ids: Vec<String>,
+    ) -> Result<HashMap<String, ModrinthVersion>> {
+        let cached = self
+            .get_entries::<ModrinthVersion>(kind::MODRINTH_VERSION_BY_ID, &ids)
+            .await;
+        let mut result: HashMap<String, ModrinthVersion> = cached
+            .into_iter()
+            .filter_map(|(id, entry)| entry.data.map(|version| (id, version)))
+            .collect();
+        let missing: Vec<String> = ids.into_iter().filter(|id| !result.contains_key(id)).collect();
+        if missing.is_empty() {
+            return Ok(result);
+        }
+
+        let fetched = modrinth::get_multiple_versions(missing).await?;
+        let rows = fetched
+            .iter()
+            .map(|version| Row2Write {
+                id: version.id.clone(),
+                alias: None,
+                data: Some(version.clone()),
+                ttl_ms: TTL_IMMUTABLE_MS,
+            })
+            .collect();
+        self.put_entries(kind::MODRINTH_VERSION_BY_ID, rows).await;
+        result.extend(fetched.into_iter().map(|version| (version.id.clone(), version)));
         Ok(result)
     }
 

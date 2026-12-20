@@ -7,11 +7,8 @@ import { StatusMessage } from "../../ui/StatusMessage";
 import { useThemeStore } from "../../../store/useThemeStore";
 import { SearchStyleInput } from "../../ui/Input";
 import { RangeSlider } from "../../ui/RangeSlider";
-import { Card } from "../../ui/Card";
 import { Checkbox } from "../../ui/Checkbox";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { NoriskModEntryDefinition } from "../../../types/noriskPacks";
-import { loadPacks, usePacks } from "../../../hooks/usePacks";
 import { useTranslation } from "react-i18next";
 import { useGlobalModal } from "../../../hooks/useGlobalModal";
 import { IconPicker, type ChosenIcon } from "../IconPicker";
@@ -19,10 +16,11 @@ import { handleIconImgLoad } from "../../../lib/texture-image";
 import { getRandomBlockIcon } from "../../../data/block-icons";
 import { getDefaultMemoryMaxMb, getSystemRamMb } from "../../../services/profile-service";
 import { logError } from "../../../utils/logging-utils";
+import { finalProfileName } from "../../../lib/profile-name";
+import { loaderLabel } from "../../../lib/loader-icons";
 import { parseErrorMessage } from "../../../utils/error-utils";
 
 const forbiddenChars = /[<>:"/\\|?*]/g;
-const forbiddenTrailing = /[ .]$/;
 
 interface ProfileWizardV2Step3Props {
     onClose: () => void;
@@ -41,7 +39,29 @@ interface ProfileWizardV2Step3Props {
     selectedMinecraftVersion: string;
     selectedLoader: ModLoader;
     selectedLoaderVersion: string | null;
+    selectedNoriskPackId: string | null;
     defaultGroup?: string | null;
+}
+
+const FALLBACK_MEMORY_MB = 4096;
+
+interface MemoryDefaults {
+    systemMb: number;
+    recommendedMb: number;
+}
+
+let cachedMemoryDefaults: MemoryDefaults | null = null;
+
+export async function loadMemoryDefaults(): Promise<MemoryDefaults> {
+    if (cachedMemoryDefaults) return cachedMemoryDefaults;
+    try {
+        const [systemMb, recommendedMb] = await Promise.all([getSystemRamMb(), getDefaultMemoryMaxMb()]);
+        cachedMemoryDefaults = { systemMb, recommendedMb };
+        return cachedMemoryDefaults;
+    } catch (e) {
+        logError(`[ProfileWizard] Failed to load memory defaults: ${e}`);
+        return { systemMb: 16384, recommendedMb: FALLBACK_MEMORY_MB };
+    }
 }
 
 export function ProfileWizardV2Step3({
@@ -51,6 +71,7 @@ export function ProfileWizardV2Step3({
     selectedMinecraftVersion,
     selectedLoader,
     selectedLoaderVersion,
+    selectedNoriskPackId,
     defaultGroup
 }: ProfileWizardV2Step3Props) {
     const { t } = useTranslation();
@@ -59,42 +80,25 @@ export function ProfileWizardV2Step3({
     const [chosenIcon, setChosenIcon] = useState<ChosenIcon>(() => ({ url: getRandomBlockIcon().url }));
     const [profileName, setProfileName] = useState("");
     const [profileGroup, setProfileGroup] = useState(defaultGroup || "");
+    const [memoryDefaults, setMemoryDefaults] = useState<MemoryDefaults | null>(cachedMemoryDefaults);
     const [memoryMaxMb, setMemoryMaxMb] = useState<number>(0);
-    const [systemRamMb, setSystemRamMb] = useState<number>(16384);
-    const [recommendedRam, setRecommendedRam] = useState<number>(0);
-    const [selectedNoriskPackId, setSelectedNoriskPackId] = useState<string | null>(null);
-    const { packs: noriskPacks, loading: packsLoading } = usePacks();
-    const [packCompatibilityWarning, setPackCompatibilityWarning] = useState<string | null>(null);
-    const [showYellowWarning, setShowYellowWarning] = useState(false);
     const [useSharedMinecraftFolder, setUseSharedMinecraftFolder] = useState(
         defaultGroup && defaultGroup.toLowerCase() !== "modpacks"
     ); // Default to true when group exists and is not "modpacks"
-    const effectiveMemoryMaxMb = memoryMaxMb || recommendedRam || 4096;
+    const recommendedRam = memoryDefaults?.recommendedMb ?? FALLBACK_MEMORY_MB;
+    const systemRamMb = memoryDefaults?.systemMb ?? FALLBACK_MEMORY_MB;
+    const effectiveMemoryMaxMb = memoryMaxMb || recommendedRam;
 
     useEffect(() => {
+        if (memoryDefaults) return;
         let cancelled = false;
-        const loadMemoryDefaults = async () => {
-            try {
-                const [systemRam, recommended] = await Promise.all([
-                    getSystemRamMb(),
-                    getDefaultMemoryMaxMb(),
-                ]);
-                if (cancelled) return;
-                setSystemRamMb(systemRam);
-                setRecommendedRam(recommended);
-                setMemoryMaxMb((current) => (current === 0 ? recommended : current));
-            } catch (e) {
-                logError(`[ProfileWizard] Failed to load memory defaults: ${e}`);
-                if (cancelled) return;
-                setRecommendedRam(4096);
-                setMemoryMaxMb((current) => (current === 0 ? 4096 : current));
-            }
-        };
-        loadMemoryDefaults();
+        loadMemoryDefaults().then((defaults) => {
+            if (!cancelled) setMemoryDefaults(defaults);
+        });
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [memoryDefaults]);
 
     // Update profile group when defaultGroup changes
     useEffect(() => {
@@ -110,102 +114,18 @@ export function ProfileWizardV2Step3({
         );
     }, [defaultGroup]);
 
-    const [checkingCompatibility, setCheckingCompatibility] = useState(false);
     const [creating, setCreating] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const defaultNoriskPackId = noriskPacks["norisk-prod"]
-        ? "norisk-prod"
-        : Object.keys(noriskPacks)[0] ?? null;
-
-    useEffect(() => {
-        if (defaultNoriskPackId) setSelectedNoriskPackId(defaultNoriskPackId);
-    }, [defaultNoriskPackId]);
-
-    const getLoaderDisplayName = (loader: ModLoader) => {
-        const names = {
-            vanilla: "Vanilla",
-            fabric: "Fabric",
-            forge: "Forge",
-            neoforge: "NeoForge",
-            quilt: "Quilt"
-        };
-        return names[loader] || loader;
-    };
 
     const handleMemoryChange = (value: number) => {
         setMemoryMaxMb(value);
     };
 
 
-    // Check pack compatibility when selection changes
-    useEffect(() => {
-        const checkPackCompatibility = async () => {
-            if (!selectedNoriskPackId || selectedNoriskPackId === "") {
-                setPackCompatibilityWarning(null);
-                setShowYellowWarning(false);
-                return;
-            }
-
-            setCheckingCompatibility(true);
-            setPackCompatibilityWarning(null);
-            setShowYellowWarning(false);
-
-            try {
-                // Get resolved packs with all mods
-                const resolvedPacks = { packs: await loadPacks() };
-
-                // Check if the selected pack has NoRisk Client mods for this version/loader
-                const selectedPack = resolvedPacks.packs[selectedNoriskPackId];
-
-                if (!selectedPack) {
-                    setShowYellowWarning(true);
-                    return;
-                }
-
-                // Get the mods in the pack
-                const mods = selectedPack.mods || [];
-
-                // Check if any NoRisk Client mod exists and is compatible with the selected version/loader
-                const hasCompatibleNoRiskClient = mods.some((mod: NoriskModEntryDefinition) => {
-                    // Check if this is a NoRisk Client mod
-                    if (mod.id === "noriskclient-client" || mod.id === "nrc-client") {
-                        // Check if it has compatibility for the selected version and loader
-                        const versionCompat = mod.compatibility?.[selectedMinecraftVersion];
-                        const loaderCompat = versionCompat?.[selectedLoader];
-                        console.log(`Checking mod ${mod.id} compatibility:`, {
-                            version: selectedMinecraftVersion,
-                            loader: selectedLoader,
-                            versionCompat,
-                            loaderCompat,
-                            hasCompat: !!loaderCompat
-                        });
-                        return !!loaderCompat; // Returns true if compatibility exists
-                    }
-                    return false;
-                });
-
-                console.log("Pack mods for", selectedNoriskPackId, selectedMinecraftVersion, selectedLoader, ":", mods);
-                console.log("Has compatible NoRisk Client:", hasCompatibleNoRiskClient);
-
-                if (!hasCompatibleNoRiskClient) {
-                    setShowYellowWarning(true);
-                }
-            } catch (err) {
-                console.warn("Failed to check pack compatibility:", err);
-                setShowYellowWarning(true);
-            } finally {
-                setCheckingCompatibility(false);
-            }
-        };
-
-        checkPackCompatibility();
-    }, [selectedNoriskPackId, selectedMinecraftVersion, selectedLoader]);
-
     // Auto-generate profile name based on loader and minecraft version
     useEffect(() => {
         const generateProfileName = () => {
-            const loaderName = getLoaderDisplayName(selectedLoader);
+            const loaderName = loaderLabel(selectedLoader);
             return `${loaderName} ${selectedMinecraftVersion}`;
         };
 
@@ -223,7 +143,8 @@ export function ProfileWizardV2Step3({
     };
 
     const handleCreate = async () => {
-        if (!profileName.trim()) {
+        const name = finalProfileName(profileName);
+        if (!name) {
             setError(t('profiles.wizard.nameRequired'));
             return;
         }
@@ -233,7 +154,7 @@ export function ProfileWizardV2Step3({
 
         try {
             await onCreate({
-                name: profileName.trim(),
+                name,
                 group: profileGroup.trim() || null,
                 minecraftVersion: selectedMinecraftVersion,
                 loader: selectedLoader,
@@ -251,19 +172,13 @@ export function ProfileWizardV2Step3({
         }
     };
 
-    // ProfileName ForbiddenCharacter Event Handler
     const [profileCharRemoved, setProfileCharRemoved] = useState(false);
-    const [profileNameHasForbiddenEnding, setProfileNameHasForbiddenEnding] = useState(false);
 
     const handleProfileNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const value = e.target.value;
         const cleanValue = value.replace(forbiddenChars, "");
 
-        if (value !== cleanValue) {
-            setProfileCharRemoved(true);
-        }
-
-        setProfileNameHasForbiddenEnding(forbiddenTrailing.test(cleanValue));
+        setProfileCharRemoved(value !== cleanValue);
 
         setProfileName(cleanValue);
     };
@@ -277,9 +192,7 @@ export function ProfileWizardV2Step3({
 
         return (
             <div className="space-y-8">
-                {/* Profile Details */}
                 <div className="flex gap-4 items-end">
-                    {/* Profile Icon — no label so it doesn't add a row that offsets the inputs */}
                     <button
                         type="button"
                         onClick={openIconPicker}
@@ -299,22 +212,21 @@ export function ProfileWizardV2Step3({
                         <label className="block text-base font-minecraft text-white/50">
                             {t('profiles.wizard.profileName')}
                         </label>
-                        <SearchStyleInput
-                            value={profileName}
-                            onChange={handleProfileNameChange}
-                            placeholder={t('profiles.wizard.enterProfileName')}
-                            required
-                        />
-                        {profileCharRemoved && (
-                            <p className="text-xs text-red-400 font-minecraft mt-1">
-                                {t('profiles.wizard.forbiddenChars')}
-                            </p>
-                        )}
-                        {profileNameHasForbiddenEnding && (
-                            <p className="text-xs text-red-400 font-minecraft mt-1">
-                                {t('profiles.wizard.forbiddenEnding')}
-                            </p>
-                        )}
+                        <div className="relative">
+                            <SearchStyleInput
+                                value={profileName}
+                                onChange={handleProfileNameChange}
+                                placeholder={t('profiles.wizard.enterProfileName')}
+                                required
+                            />
+                            <div className="absolute left-0 top-full mt-1 space-y-0.5">
+                                {profileCharRemoved && (
+                                    <p className="text-xs text-red-400 font-minecraft">
+                                        {t('profiles.wizard.forbiddenChars')}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
                     </div>
 
                     <div className="space-y-2">
@@ -348,9 +260,9 @@ export function ProfileWizardV2Step3({
                 </div>
 
                 {/* RAM Settings */}
-                <div className="space-y-3">
+                <div className={`space-y-3 ${memoryDefaults ? "" : "invisible"}`}>
                     <label className="block text-base font-minecraft text-white/50">
-                        {t('profiles.wizard.recommendedRam', { ram: recommendedRam || 4096 })}
+                        {t('profiles.wizard.recommendedRam', { ram: recommendedRam })}
                     </label>
                     <RangeSlider
                         value={effectiveMemoryMaxMb}
@@ -367,56 +279,6 @@ export function ProfileWizardV2Step3({
                     />
                 </div>
 
-                {/* NoRisk Client features */}
-                <div className="space-y-2">
-                    <Checkbox
-                        label={t('profiles.wizard.useNrcFeatures')}
-                        checked={Boolean(selectedNoriskPackId)}
-                        onChange={(event) =>
-                            setSelectedNoriskPackId(
-                                event.target.checked ? defaultNoriskPackId : null,
-                            )
-                        }
-                        size="lg"
-                        disabled={packsLoading || !defaultNoriskPackId}
-                    />
-
-                    {showYellowWarning ? (
-                        <p className="text-sm text-yellow-400 font-minecraft">
-                            {t('profiles.wizard.nrcIncompatibleWarning')}
-                        </p>
-                    ) : (
-                        <p className="text-sm text-white/50 font-minecraft">
-                            {t('profiles.wizard.noriskPackDescription')}
-                        </p>
-                    )}
-
-                    {checkingCompatibility && (
-                        <div className="flex items-center gap-2 text-white/70">
-                            <Icon icon="svg-spinners:ring-resize" className="w-4 h-4" />
-                            <span className="text-sm font-minecraft">
-                                {t('profiles.wizard.checkingCompatibility')}
-                            </span>
-                        </div>
-                    )}
-
-                    {packCompatibilityWarning && (
-                        <Card
-                            variant="flat"
-                            className="p-3 bg-red-900/20 border border-red-500/30"
-                        >
-                            <div className="flex items-start gap-2">
-                                <Icon
-                                    icon="solar:danger-triangle-bold"
-                                    className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5"
-                                />
-                                <p className="text-xs text-red-300 font-minecraft">
-                                    {packCompatibilityWarning}
-                                </p>
-                            </div>
-                        </Card>
-                    )}
-                </div>
             </div>
         );
     };
@@ -440,8 +302,7 @@ export function ProfileWizardV2Step3({
                 onClick={handleCreate}
                 disabled={
                     creating ||
-                    !profileName.trim() ||
-                    profileNameHasForbiddenEnding
+                    !finalProfileName(profileName)
                 }
                 size="md"
                 className="min-w-[180px] text-sm"
@@ -466,7 +327,7 @@ export function ProfileWizardV2Step3({
             width="lg"
             footer={renderFooter()}
         >
-            <div className="min-h-[500px] p-6 overflow-hidden">
+            <div className="min-h-[500px] p-6 overflow-hidden flex flex-col justify-center">
                 {renderContent()}
             </div>
         </Modal>

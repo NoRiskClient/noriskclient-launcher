@@ -43,20 +43,30 @@ export function ConfirmDeleteDialog({
 
   const dialogTitle = title || t('confirm_delete.title', { name: itemName });
   const dialogMessage = message || (
-    <p className="text-white/80 font-minecraft">
-      {t('confirm_delete.message', { name: itemName })}
-      <br />
-      {t('confirm_delete.cannot_undo')}
-    </p>
+    <div className="flex items-center gap-5">
+      <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-lg border border-red-500/25 bg-red-500/10">
+        <Icon icon="solar:trash-bin-trash-bold-duotone" className="h-8 w-8 text-red-400" />
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="font-minecraft text-xl leading-snug text-white/90 break-words">
+          {t('confirm_delete.message', { name: itemName })}
+        </p>
+        <p className="flex items-center gap-2 font-minecraft text-base text-red-300/85">
+          <Icon icon="solar:danger-triangle-bold" className="h-4 w-4 flex-shrink-0" />
+          {t('confirm_delete.cannot_undo')}
+        </p>
+      </div>
+    </div>
   );
 
   const dialogFooter = (
     <div className="flex justify-end items-center gap-3">
-      <Button variant="secondary" onClick={onClose} disabled={busy}>
+      <Button variant="secondary" size="lg" onClick={onClose} disabled={busy}>
         {t('common.cancel')}
       </Button>
       <Button
         variant="destructive"
+        size="lg"
         onClick={confirm}
         disabled={busy}
         icon={busy ? <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" /> : null}
@@ -69,12 +79,11 @@ export function ConfirmDeleteDialog({
   return (
     <Modal
       title={dialogTitle}
-      titleIcon={<Icon icon="solar:trash-bin-trash-bold-duotone" className="w-6 h-6 text-red-400" />}
       onClose={onClose}
-      width="sm"
+      width="md"
       footer={dialogFooter}
     >
-      <div className="p-6">
+      <div className="px-6 py-7">
         {dialogMessage}
       </div>
     </Modal>

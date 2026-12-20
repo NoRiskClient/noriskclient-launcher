@@ -63,7 +63,7 @@ export function ProfileLeftRailV3({ profile, activeNavItem, onNavChange }: Profi
   const groups: NavGroup[] = [
     {
       labelKey: "profiles.tabs.content",
-      items: CONTENT_TABS.map(({ key, icon, labelKey }) => ({
+      items: CONTENT_TABS.filter(({ key }) => key !== "nrc").map(({ key, icon, labelKey }) => ({
         key,
         icon,
         labelKey,

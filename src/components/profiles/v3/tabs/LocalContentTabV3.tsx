@@ -22,7 +22,6 @@ import { ModUpdateText } from "../../../ui/ModUpdateText";
 import { ConfirmDeleteDialog } from "../../../modals/ConfirmDeleteDialog";
 import { BrowseContentSideSheetV3 } from "../BrowseContentSideSheetV3";
 import { preloadIcons } from "../../../../lib/icon-utils";
-import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { EmptyStateV3 } from "../shared/EmptyStateV3";
 import { FloatingActionBar, useSelectAllUndo, type FABActionConfig } from "../shared/FloatingActionBar";
 import { SearchWithFilters } from "../../../ui/SearchWithFilters";
@@ -30,9 +29,14 @@ import { ContentActionButtons, type ContentActionButton } from "../../../ui/Cont
 import type { DropdownOption } from "../../../ui/CustomDropdown";
 import { ContentTile } from "./local-content/ContentTile";
 import { NoriskPackSelector } from "./local-content/NoriskPackSelector";
+import { NoriskPackDialog } from "./local-content/NoriskPackDialog";
+import { NoriskPackPrefetch } from "../../NoriskChoice";
 import { SyncModTile } from "./local-content/SyncModTile";
 import { useProfileSyncMods } from "./local-content/useProfileSyncMods";
 import { ContentGroupDivider } from "./local-content/ContentGroupDivider";
+import { ContentGridSkeleton } from "./local-content/ContentGridSkeleton";
+import { NoriskPackBar } from "./local-content/NoriskPackBar";
+import { ownModulesLast, sortByPreviewRank } from "../../../../lib/pack-preview-order";
 import { CopyContentDialog } from "./local-content/CopyContentDialog";
 import { syncModKey, syncModPlatform, type ProfileSyncPackMod } from "../../../../types/syncPacks";
 import {
@@ -57,6 +61,10 @@ preloadIcons([
   "solar:sort-from-top-to-bottom-bold", "solar:ruler-bold", "solar:list-bold",
   "solar:hand-stars-bold", "solar:link-round-bold", "solar:copy-bold", "solar:copy-bold-duotone",
 ]);
+
+const NRC_GROUP_ID = "norisk-pack";
+
+type ContentManager<T extends LocalContentItem> = ReturnType<typeof useLocalContentManager<T>>;
 
 type SortKey = "name" | "size" | "type" | "updates";
 type FilterKey =
@@ -184,22 +192,35 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     );
   }, [contentType, getItemPlatformAndProjectId, profile, versionOptions]);
 
-  const handleSwitchVersion = useCallback(async (item: LocalContentItem, newVersion: UnifiedVersion) => {
+  const handleSwitchVersion = useCallback(async (owner: ContentManager<T>, item: T, newVersion: UnifiedVersion) => {
     versionOptions.close();
     setSwitchingVersionFor(item.filename);
     try {
-      await manager.handleSwitchContentVersion(item as T, newVersion);
+      await owner.handleSwitchContentVersion(item, newVersion);
     } catch (err) {
       console.error("[V3] Failed to switch version:", err);
       toast.error(t("profiles.v3.versions.switchFailed"));
     } finally {
       setSwitchingVersionFor(null);
     }
-  }, [manager, t, versionOptions]);
+  }, [t, versionOptions]);
 
+  const isNrc = contentType === "NoRiskMod";
+  const selectedPackId = profile?.selected_norisk_pack_id ?? null;
+
+  const isVanillaModList = contentType === "Mod" && profile.loader === "vanilla";
+  const showsNrcGroup = contentType === "Mod" && !isVanillaModList;
+  const hasNrcPack = showsNrcGroup && !!selectedPackId;
+  const nrcManager = useLocalContentManager<T>({
+    profile: hasNrcPack ? profile : undefined,
+    contentType: "NoRiskMod",
+    getDisplayFileName,
+  });
   const runBatch = useCallback(async (enabled: boolean) => {
     const syncChanged = await sync.setHere(sync.selectedMods, enabled);
     sync.clearSelection();
+    const nrcChanged = nrcManager.selectedItemIds.size > 0 ? await nrcManager.handleBatchSetEnabled(enabled) : 0;
+    nrcManager.handleSelectAllToggle(false);
 
     const targets = manager.items.filter(
       (item) => manager.selectedItemIds.has(item.filename) && item.is_disabled === enabled,
@@ -216,11 +237,11 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     }
     manager.handleSelectAllToggle(false);
 
-    const changed = localChanged + syncChanged;
+    const changed = localChanged + syncChanged + nrcChanged;
     if (changed > 0) {
       toast.success(t(enabled ? "profiles.v3.batch.enabled" : "profiles.v3.batch.disabled", { count: changed }));
     }
-  }, [manager, sync, t]);
+  }, [manager, nrcManager, sync, t]);
 
   const handleBatchEnable = useCallback(() => runBatch(true), [runBatch]);
   const handleBatchDisable = useCallback(() => runBatch(false), [runBatch]);
@@ -254,8 +275,10 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     manager.handleSelectAllToggle(false);
   }, [manager, batchUpdateChecksConfig]);
 
-  const isNrc = contentType === "NoRiskMod";
-  const selectedPackId = profile?.selected_norisk_pack_id ?? null;
+  const setNrcSearchQuery = nrcManager.setSearchQuery;
+  useEffect(() => {
+    setNrcSearchQuery(manager.searchQuery);
+  }, [manager.searchQuery, setNrcSearchQuery]);
 
   const [isBlockedConfigLoaded, setIsBlockedConfigLoaded] = useState(false);
   useEffect(() => {
@@ -271,13 +294,12 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     }
   }, [profile?.selected_norisk_pack_id]);
 
-  const hasUpdate = useCallback((item: LocalContentItem) => {
-    const key = getUpdateIdentifier(item);
-    return !!(key && manager.contentUpdates[key]);
-  }, [manager.contentUpdates]);
-
-  const visibleItems = useMemo(() => {
-    let list = manager.filteredItems;
+  const filterAndSort = useCallback((owner: ContentManager<T>): T[] => {
+    const hasUpdate = (item: LocalContentItem) => {
+      const key = getUpdateIdentifier(item);
+      return !!(key && owner.contentUpdates[key]);
+    };
+    let list = owner.filteredItems;
 
     switch (filter) {
       case "enabled":       list = list.filter(i => !i.is_disabled); break;
@@ -307,7 +329,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         sorted.sort((a, b) => (b.file_size ?? 0) - (a.file_size ?? 0));
         break;
       case "type":
-        sorted.sort((a, b) => manager.getItemPlatformDisplayName(a).localeCompare(manager.getItemPlatformDisplayName(b)));
+        sorted.sort((a, b) => owner.getItemPlatformDisplayName(a).localeCompare(owner.getItemPlatformDisplayName(b)));
         break;
       case "updates":
         sorted.sort((a, b) => {
@@ -319,7 +341,16 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         break;
     }
     return sorted;
-  }, [manager.filteredItems, manager.getItemPlatformDisplayName, filter, sortBy, getDisplayFileName, hasUpdate, isBlockedConfigLoaded]);
+  }, [filter, sortBy, getDisplayFileName, isBlockedConfigLoaded]);
+
+  const visibleItems = useMemo(
+    () => filterAndSort(manager),
+    [filterAndSort, manager.filteredItems, manager.contentUpdates, manager.getItemPlatformDisplayName],
+  );
+  const nrcItems = useMemo(
+    () => (hasNrcPack ? ownModulesLast(filterAndSort(nrcManager), getDisplayFileName) : []),
+    [filterAndSort, getDisplayFileName, hasNrcPack, nrcManager.filteredItems, nrcManager.contentUpdates, nrcManager.getItemPlatformDisplayName],
+  );
 
   const canBrowse = contentType !== "NoRiskMod";
   const [isBrowseSheetOpen, setBrowseSheetOpen] = useState(false);
@@ -341,8 +372,9 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     [visibleItems, visibleSyncMods, sortBy, getDisplayFileName],
   );
 
-  const grouped = sync.mods.length > 0;
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const grouped = sync.mods.length > 0 || contentType === "Mod";
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set([NRC_GROUP_ID]));
+  const [nrcDialogOpen, setNrcDialogOpen] = useState(false);
 
   const toggleGroup = useCallback((id: string) => {
     setCollapsedGroups((current) => {
@@ -388,17 +420,29 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   );
 
   const isWaitingForContent = !sync.ready || (manager.isLoading && gridEntries.length === 0);
-  const shouldShowLoadingSpinner = useDelayedTrue(
-    isWaitingForContent,
-    500,
-  );
 
   const clearSelectionRef = useRef(() => {});
   clearSelectionRef.current = () => {
     manager.handleSelectAllToggle(false);
+    nrcManager.handleSelectAllToggle(false);
     sync.clearSelection();
   };
-  const selectionCount = manager.selectedItemIds.size + sync.selection.size;
+  const nrcSelectionCount = nrcManager.selectedItemIds.size;
+  const selectionCount = manager.selectedItemIds.size + sync.selection.size + nrcSelectionCount;
+  const nrcScope = nrcSelectionCount > 0;
+  const hasOwnSelection = manager.selectedItemIds.size + sync.selection.size > 0;
+  useEffect(() => {
+    if (sync.selection.size > 0) nrcManager.setSelectedItemIds(new Set());
+  }, [sync.selection.size, nrcManager.setSelectedItemIds]);
+  const toggleTileSelection = (owner: ContentManager<T>, filename: string) => {
+    const isNrcTile = owner === nrcManager;
+    if (isNrcTile && hasOwnSelection) {
+      manager.handleSelectAllToggle(false);
+      sync.clearSelection();
+    }
+    if (!isNrcTile && nrcScope) nrcManager.handleSelectAllToggle(false);
+    owner.handleItemSelectionChange(filename, !owner.selectedItemIds.has(filename));
+  };
   const hasSelection = selectionCount > 0;
   useEffect(() => {
     if (!hasSelection) return;
@@ -409,25 +453,31 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     return () => window.removeEventListener("keydown", onKey);
   }, [hasSelection]);
 
-  const allSelected =
-    manager.areAllFilteredSelected && visibleSyncMods.every((entry) => sync.selection.has(syncModKey(entry)));
+  const allSelected = nrcScope
+    ? nrcManager.areAllFilteredSelected
+    : manager.areAllFilteredSelected && visibleSyncMods.every((entry) => sync.selection.has(syncModKey(entry)));
   const selectAllUndo = useSelectAllUndo(
     allSelected,
-    () => ({ local: new Set(manager.selectedItemIds), synced: new Set(sync.selection) }),
+    () => ({ local: new Set(manager.selectedItemIds), synced: new Set(sync.selection), nrc: new Set(nrcManager.selectedItemIds) }),
     (previous) => {
       manager.setSelectedItemIds(previous.local);
       sync.setSelection(previous.synced);
+      nrcManager.setSelectedItemIds(previous.nrc);
     },
     () => {
+      if (nrcScope) return nrcManager.handleSelectAllToggle(true);
       manager.handleSelectAllToggle(true);
       sync.selectAll(visibleSyncMods);
     },
   );
 
   const batchBusy = manager.isBatchToggling || !!batchProgress;
-  const fabActions: FABActionConfig[] = [
+  const toggleActions: FABActionConfig[] = [
     { icon: "solar:play-bold",  label: t("profiles.v3.fab.enable"),  onClick: handleBatchEnable,  disabled: batchBusy },
     { icon: "solar:pause-bold", label: t("profiles.v3.fab.disable"), onClick: handleBatchDisable, disabled: batchBusy },
+  ];
+  const fabActions: FABActionConfig[] = nrcScope ? toggleActions : [
+    ...toggleActions,
     ...(batchUpdateChecksConfig ? [{
       icon: batchUpdateChecksConfig.shouldEnable ? "solar:volume-loud-bold" : "solar:volume-cross-bold",
       label: t(batchUpdateChecksConfig.shouldEnable ? "profiles.v3.fab.resumeChecks" : "profiles.v3.fab.muteChecks"),
@@ -500,10 +550,13 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         />
       );
     }
-    const item = gridEntry.item;
+    return renderLocalTile(gridEntry.item, manager);
+  };
+
+  const renderLocalTile = (item: T, owner: ContentManager<T>) => {
     const key = localItemKey(item);
     const updateKey = getUpdateIdentifier(item);
-    const updateAvailable = updateKey ? manager.contentUpdates[updateKey] ?? null : null;
+    const updateAvailable = updateKey ? owner.contentUpdates[updateKey] ?? null : null;
     const noRiskStatus = isBlockedConfigLoaded
       ? FeatureFlagsService.getModNoRiskStatus(
           item.filename,
@@ -516,21 +569,21 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         key={key}
         item={item}
         displayName={getDisplayFileName(item)}
-        iconUrl={manager.getItemIcon(item)}
-        platformLabel={manager.getItemPlatformDisplayName(item)}
-        busy={manager.itemBeingToggled === item.filename || manager.itemBeingDeleted === item.filename}
-        onToggle={() => manager.handleToggleItemEnabled(item)}
-        onDelete={() => manager.handleDeleteItem(item)}
-        onOpenFolder={() => manager.handleOpenItemFolder(item)}
+        iconUrl={owner.getItemIcon(item)}
+        platformLabel={owner.getItemPlatformDisplayName(item)}
+        busy={owner.itemBeingToggled === item.filename || owner.itemBeingDeleted === item.filename}
+        onToggle={() => owner.handleToggleItemEnabled(item)}
+        onDelete={() => owner.handleDeleteItem(item)}
+        onOpenFolder={() => owner.handleOpenItemFolder(item)}
         onNameClick={(item.modrinth_info?.project_id || item.curseforge_info?.project_id) ? () => navigateToModDetail(item) : undefined}
         menuOpen={hoverMenuId === item.filename}
         onMenuToggle={(open) => setHoverMenuId(open ? item.filename : null)}
         selectMode={hasSelection}
-        isSelected={manager.selectedItemIds.has(item.filename)}
-        onToggleSelection={() => manager.handleItemSelectionChange(item.filename, !manager.selectedItemIds.has(item.filename))}
-        onToggleUpdateChecks={item.id ? () => manager.handleToggleItemUpdatesEnabled(item) : undefined}
+        isSelected={owner.selectedItemIds.has(item.filename)}
+        onToggleSelection={() => toggleTileSelection(owner, item.filename)}
+        onToggleUpdateChecks={item.id ? () => owner.handleToggleItemUpdatesEnabled(item) : undefined}
         onQuickUpdate={updateAvailable
-          ? () => manager.handleUpdateContentItem(item, updateAvailable)
+          ? () => owner.handleUpdateContentItem(item, updateAvailable)
           : undefined}
         quickUpdateDisabled={!!updateAvailable && (() => {
           const isFromModPack = !!item.modpack_origin;
@@ -551,7 +604,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
             </div>
           )
           : undefined}
-        isQuickUpdating={manager.itemsBeingUpdated.has(item.filename)}
+        isQuickUpdating={owner.itemsBeingUpdated.has(item.filename)}
         noRiskStatus={noRiskStatus}
         overridesPack={(() => {
           const projectId = item.modrinth_info?.project_id || item.curseforge_info?.project_id;
@@ -562,12 +615,55 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         isLoadingVersions={versionOptions.loadingFor(key)}
         versionError={versionOptions.errorFor(key)}
         onVersionClick={() => handleOpenVersionDropdown(item)}
-        onSwitchVersion={(v) => handleSwitchVersion(item, v)}
+        onSwitchVersion={(v) => handleSwitchVersion(owner, item, v)}
         updateAvailable={updateAvailable}
         isSwitchingVersion={switchingVersionFor === item.filename}
       />
     );
   };
+
+  const isNrcGroupCollapsed = collapsedGroups.has(NRC_GROUP_ID) && !manager.searchQuery.trim();
+  const nrcPreviewIcons = sortByPreviewRank(nrcItems, getDisplayFileName).map((item) => nrcManager.getItemIcon(item));
+  const vanillaHint = isVanillaModList && (
+    <div className="flex h-10 items-center gap-2 px-1">
+      <Icon icon="solar:info-circle-linear" className="h-4 w-4 flex-shrink-0 text-white/40" />
+      <span className="truncate font-minecraft text-xs text-white/40">{t("profiles.v3.noriskPack.vanilla")}</span>
+    </div>
+  );
+  const nrcGroup = vanillaHint || showsNrcGroup && (
+    <div>
+      <NoriskPackBar
+        iconUrls={nrcPreviewIcons}
+        packSelected={hasNrcPack}
+        loading={hasNrcPack && nrcManager.isLoading}
+        count={nrcItems.length}
+        onToggle={() => toggleGroup(NRC_GROUP_ID)}
+        collapsed={isNrcGroupCollapsed}
+        emptyLabel={t("profiles.v3.noriskPack.unsupported", { version: profile.game_version })}
+        trailing={
+          <button
+            type="button"
+            onClick={() => setNrcDialogOpen(true)}
+            className="flex items-center gap-1.5 rounded-md px-2 py-1 font-minecraft text-xs text-white/50 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <Icon icon="solar:pen-linear" className="h-3.5 w-3.5" />
+            {t("profiles.v3.noriskPack.change")}
+          </button>
+        }
+      />
+      {!isNrcGroupCollapsed && nrcItems.length > 0 && (
+        <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {nrcItems.map((item) => (
+            <div key={localItemKey(item)}>{renderLocalTile(item, nrcManager)}</div>
+          ))}
+        </div>
+      )}
+      <NoriskPackPrefetch minecraftVersion={profile.game_version} loader={profile.loader} />
+      {nrcDialogOpen && (
+        <NoriskPackDialog profile={profile} onClose={() => setNrcDialogOpen(false)} onChanged={onRefreshRequired} />
+      )}
+    </div>
+  );
 
   return (
     <div className="flex flex-col min-h-0 flex-1 relative">
@@ -629,15 +725,11 @@ export function LocalContentTabV3<T extends LocalContentItem>({
             hint={t("profiles.v3.content.noPackHint")}
           />
         ) : isWaitingForContent ? (
-          shouldShowLoadingSpinner ? (
-            <div className="flex items-center justify-center h-40 text-white/40 font-minecraft text-sm animate-in fade-in duration-300">
-              <Icon icon="svg-spinners:ring-resize" className="w-4 h-4 mr-2" />
-              {t("profiles.v3.content.loading")}
-            </div>
-          ) : (
-            <div className="h-40" />
-          )
-        ) : gridEntries.length === 0 ? (
+          <div className="space-y-4">
+            {nrcGroup}
+            <ContentGridSkeleton />
+          </div>
+        ) : gridEntries.length === 0 && contentType !== "Mod" ? (
           <EmptyStateV3
             icon={emptyStateIconOverride ?? "solar:widget-bold-duotone"}
             title={manager.searchQuery
@@ -650,6 +742,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         ) : (
           grouped ? (
             <div className="space-y-4">
+              {nrcGroup}
               {entryGroups.map((group) => {
                 const isCollapsed = collapsedGroups.has(group.id);
                 return (
@@ -675,6 +768,23 @@ export function LocalContentTabV3<T extends LocalContentItem>({
                   </div>
                 );
               })}
+              {gridEntries.length === 0 && (
+                <div>
+                  <ContentGroupDivider
+                    label={t("profiles.v3.groups.profile")}
+                    count={0}
+                    collapsed={false}
+                    onToggle={() => {}}
+                  />
+                  <button
+                    onClick={handleAddClick}
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/10 py-4 font-minecraft text-xs text-white/40 transition-colors hover:border-white/25 hover:text-white/70"
+                  >
+                    <Icon icon="solar:add-circle-bold" className="h-4 w-4" />
+                    {t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: itemTypeNamePlural.toLowerCase() })}
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
           <VirtuosoGrid
@@ -691,7 +801,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
       <FloatingActionBar
         visible={hasSelection || !!batchProgress}
         count={selectionCount}
-        totalCount={visibleItems.length + visibleSyncMods.length}
+        totalCount={nrcScope ? nrcItems.length : visibleItems.length + visibleSyncMods.length}
         accent={accentColor.value}
         allSelected={allSelected}
         onSelectAll={selectAllUndo.onSelectAll}

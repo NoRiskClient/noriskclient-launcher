@@ -9,7 +9,8 @@ import { StatusMessage } from "../../ui/StatusMessage";
 import { useThemeStore } from "../../../store/useThemeStore";
 import { SearchWithFilters } from "../../ui/SearchWithFilters";
 import { ProfileWizardV2Step2 } from "./ProfileWizardV2Step2";
-import { ProfileWizardV2Step3 } from "./ProfileWizardV2Step3";
+import { ProfileWizardV2Step3, loadMemoryDefaults } from "./ProfileWizardV2Step3";
+import { ProfileWizardV2NoriskStep } from "./ProfileWizardV2NoriskStep";
 import { useProfileStore } from "../../../store/profile-store";
 import type { CreateProfileParams } from "../../../types/profile";
 import type { ChosenIcon } from "../IconPicker";
@@ -48,7 +49,7 @@ function NrcCompatibleTooltipContent() {
   );
 }
 
-type WizardStep = 0 | 1 | 2 | 3 | "launcher" | "launcher-review";
+type WizardStep = 0 | 1 | 2 | "norisk" | 3 | "launcher" | "launcher-review";
 
 interface ProfileWizardV2Props {
   onClose: () => void;
@@ -86,6 +87,11 @@ export function ProfileWizardV2({
   // Step 2 data
   const [selectedLoader, setSelectedLoader] = useState<ModLoader>("fabric");
   const [selectedLoaderVersion, setSelectedLoaderVersion] = useState<string | null>(null);
+  const [selectedNoriskPackId, setSelectedNoriskPackId] = useState<string | null>(null);
+  const [wantsNorisk, setWantsNorisk] = useState(true);
+  useEffect(() => {
+    loadMemoryDefaults();
+  }, []);
 
   // NRC compatibility data
   const [nrcCompatibility, setNrcCompatibility] = useState<NrcCompatibilityData | null>(null);
@@ -162,6 +168,17 @@ export function ProfileWizardV2({
   const handleStep2Next = (loader: ModLoader, loaderVersion: string | null) => {
     setSelectedLoader(loader);
     setSelectedLoaderVersion(loaderVersion);
+    if (loader === "vanilla") {
+      setSelectedNoriskPackId(null);
+      setCurrentStep(3);
+    } else {
+      setWantsNorisk(nrcCompatibility?.compatibleLoadersByVersion.get(selectedVersion)?.has(loader) ?? false);
+      setCurrentStep("norisk");
+    }
+  };
+
+  const handleNoriskChosen = (packId: string | null) => {
+    setSelectedNoriskPackId(packId);
     setCurrentStep(3);
   };
 
@@ -225,6 +242,10 @@ export function ProfileWizardV2({
 
   const handleBackToStep2 = () => {
     setCurrentStep(2);
+  };
+
+  const handleBackFromDetails = () => {
+    setCurrentStep(selectedLoader === "vanilla" ? 2 : "norisk");
   };
 
   const renderContent = () => {
@@ -420,7 +441,6 @@ export function ProfileWizardV2({
     );
   }
 
-  // Show Step 2 if we're on step 2
   if (currentStep === 2) {
     return (
       <ProfileWizardV2Step2
@@ -433,16 +453,31 @@ export function ProfileWizardV2({
     );
   }
 
-  // Show Step 3 if we're on step 3
+  if (currentStep === "norisk") {
+    return (
+      <ProfileWizardV2NoriskStep
+        onClose={onClose}
+        onBack={handleBackToStep2}
+        onChoose={handleNoriskChosen}
+        minecraftVersion={selectedVersion}
+        loader={selectedLoader}
+        wantsNorisk={wantsNorisk}
+        onWantsNoriskChange={setWantsNorisk}
+        compatible={nrcCompatibility?.compatibleLoadersByVersion.get(selectedVersion)?.has(selectedLoader) ?? false}
+      />
+    );
+  }
+
   if (currentStep === 3) {
     return (
       <ProfileWizardV2Step3
         onClose={onClose}
-        onBack={handleBackToStep2}
+        onBack={handleBackFromDetails}
         onCreate={handleStep3Create}
         selectedMinecraftVersion={selectedVersion}
         selectedLoader={selectedLoader}
         selectedLoaderVersion={selectedLoaderVersion}
+        selectedNoriskPackId={selectedNoriskPackId}
         defaultGroup={defaultGroup}
       />
     );

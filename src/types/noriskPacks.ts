@@ -10,8 +10,8 @@ export interface CompatibilityTarget {
 
 // Corresponds to Rust enum NoriskModSourceDefinition
 export type NoriskModSourceDefinition =
-    | { type: 'modrinth'; project_id: string; project_slug: string } // Renamed fields to snake_case
-    | { type: 'maven'; repository_ref: string; group_id: string; artifact_id: string } // Renamed fields to snake_case
+    | { type: 'modrinth'; projectId: string; projectSlug: string }
+    | { type: 'maven'; repositoryRef: string; groupId: string; artifactId: string }
     | { type: 'url' };
 
 // Corresponds to Rust struct NoriskModEntryDefinition (previously NoriskPackMod)

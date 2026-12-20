@@ -22,6 +22,9 @@ pub mod download_utils; // Central download utility for robust file downloads
 pub mod mod_cache_cleanup; // mod_cache keep-set + debounced startup orphan cleanup (trash)
 pub mod file_names;
 pub mod file_utils; // Utilities for file operations like reading archives
+pub mod mod_icon;
+#[cfg(desktop)]
+pub mod norisk_dependencies;
 #[cfg(desktop)]
 pub mod export_utils;
 pub mod hash_utils;

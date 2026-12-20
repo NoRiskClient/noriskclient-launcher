@@ -2,10 +2,12 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::AppError;
 use crate::error::Result;
 use crate::integrations::modrinth::{self, ModrinthDependencyType, ModrinthVersion};
+use crate::integrations::norisk_packs::NoriskPackDefinition;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::backup_utils::{self, BackupConfig};
 use crate::utils::hash_utils;
 use crate::utils::mc_utils;
+use crate::utils::norisk_dependencies::with_following_modules;
 use crate::utils::path_utils;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -2015,15 +2017,16 @@ impl ProfileManager {
         &self,
         profile_id: Uuid,
         entries: &[(NoriskModIdentifier, bool)],
-    ) -> Result<usize> {
+    ) -> Result<Vec<(NoriskModIdentifier, bool)>> {
         if entries.is_empty() {
-            return Ok(0);
+            return Ok(Vec::new());
         }
 
+        let entries = Self::with_dependent_norisk_mods(entries).await?;
         let (applied, persistable) = self
             .edit_mods(profile_id, |profile| {
                 let mut applied = Vec::new();
-                for (identifier, enabled) in entries {
+                for (identifier, enabled) in &entries {
                     let touched = if *enabled {
                         profile.disabled_norisk_mods_detailed.remove(identifier)
                     } else {
@@ -2045,7 +2048,30 @@ impl ProfileManager {
                 .await?;
             self.forget_persisted(profile_id).await;
         }
-        Ok(applied.len())
+        Ok(applied)
+    }
+
+    async fn with_dependent_norisk_mods(
+        entries: &[(NoriskModIdentifier, bool)],
+    ) -> Result<Vec<(NoriskModIdentifier, bool)>> {
+        let config = crate::state::State::get().await?.norisk_pack_manager.get_config().await;
+        let mut packs: HashMap<String, NoriskPackDefinition> = HashMap::new();
+        for (identifier, _) in entries {
+            if let Ok(pack) = config.get_resolved_pack_definition(&identifier.pack_id) {
+                packs.insert(identifier.pack_id.clone(), pack);
+            }
+        }
+        Ok(with_following_modules(entries, |module| {
+            packs.get(&module.pack_id).is_some_and(|pack| {
+                pack.mods.iter().any(|entry| {
+                    entry.id == module.mod_id
+                        && entry
+                            .compatibility
+                            .get(&module.game_version)
+                            .is_some_and(|loaders| loaders.contains_key(module.loader.as_str()))
+                })
+            })
+        }))
     }
 
     pub async fn set_mod_enabled(

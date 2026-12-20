@@ -9,7 +9,7 @@ import { ContentType as NrContentType } from '../types/content';
 import type { ToggleContentPayload, UninstallContentPayload } from '../types/content';
 import UnifiedService from '../services/unified-service';
 import { getLocalContent } from '../services/profile-service';
-import { toggleContentFromProfile, toggleContentsFromProfile, uninstallContentFromProfile, uninstallContentsFromProfile, toggleModUpdates, bulkToggleModUpdates } from '../services/content-service';
+import { type BatchToggleResult, toggleContentFromProfile, toggleContentsFromProfile, uninstallContentFromProfile, uninstallContentsFromProfile, toggleModUpdates, bulkToggleModUpdates } from '../services/content-service';
 import { openPath } from '@tauri-apps/plugin-opener';
 import { revealItemInDir } from '../utils/opener-utils';
 import { getUpdateIdentifier, getContentPlatform } from '../utils/update-identifier-utils';
@@ -17,6 +17,7 @@ import { parseErrorMessage } from "../utils/error-utils";
 import { logWarn } from '../utils/logging-utils';
 import { contentCacheKey, useContentCacheStore } from '../store/content-cache-store';
 import { archiveIconKey, useIconCacheStore } from '../store/icon-cache-store';
+import { ownModuleIcon } from '../lib/pack-preview-order';
 import { useProjectIcons } from './useProjectIcons';
 import type { ProjectIconRef } from './useProjectIcons';
 
@@ -141,6 +142,50 @@ function mapBackendItemToFrontendType<T extends LocalContentItem>(rawItem: Profi
   // However, LocalContentItem (the type T extends) currently inherits path_str from ProfileLocalContentItem.
   // delete (outputItem as any).path_str;
   return outputItem as T;
+}
+
+function withNoriskChanges<T extends LocalContentItem>(items: T[], changes: BatchToggleResult['norisk_changed']): T[] {
+  const enabledById = new Map(changes.map((change) => [change.mod_id, change.enabled]));
+  return items.map((item) => {
+    const enabled = enabledById.get(item.filename);
+    return enabled === undefined ? item : { ...item, is_disabled: !enabled };
+  });
+}
+
+const PREFETCH_FRESH_MS = 5_000;
+const pendingPrefetches = new Set<string>();
+const prefetchedAt = new Map<string, number>();
+
+function takeFreshPrefetch(key: string): boolean {
+  const fetchedAt = prefetchedAt.get(key);
+  prefetchedAt.delete(key);
+  return fetchedAt !== undefined && Date.now() - fetchedAt < PREFETCH_FRESH_MS;
+}
+
+export async function prefetchLocalContent(profileId: string, contentType: LocalContentType): Promise<void> {
+  const key = contentCacheKey(profileId, contentType);
+  const cache = useContentCacheStore.getState();
+  if (pendingPrefetches.has(key) || cache.getEntry(key)) return;
+  pendingPrefetches.add(key);
+  try {
+    const items = await getLocalContent({
+      profile_id: profileId,
+      content_type: mapUiContentTypeToBackend(contentType),
+      calculate_hashes: true,
+      fetch_modrinth_data: true,
+      cache_behaviour: 'stale_while_revalidate',
+    }) as ProfileLocalContentItem[];
+    if (useContentCacheStore.getState().getEntry(key)) return;
+    useContentCacheStore.getState().setEntry(key, {
+      items: items.map(item => mapBackendItemToFrontendType(item)),
+      contentUpdates: {},
+    });
+    prefetchedAt.set(key, Date.now());
+  } catch (err) {
+    logWarn(`[${contentType}] Prefetch failed for profile ${profileId}: ${err}`);
+  } finally {
+    pendingPrefetches.delete(key);
+  }
 }
 
 // Helper function to create UninstallContentPayload
@@ -323,12 +368,9 @@ export function useLocalContentManager<T extends LocalContentItem>({
           );
         }
         break;
-      case 'local':
-        return archiveIcons[archiveIconKey(item)] || null;
     }
 
-    // Fallback to local archive icon
-    return archiveIcons[archiveIconKey(item)] || null;
+    return archiveIcons[archiveIconKey(item)] || (item.norisk_info ? ownModuleIcon(item.norisk_info.mod_id) : null);
   }, [getItemPlatform, modrinthIcons, curseforgeIcons, archiveIcons]);
 
   // Helper function to get platform display name
@@ -378,6 +420,14 @@ export function useLocalContentManager<T extends LocalContentItem>({
       ? useContentCacheStore.getState().getEntry<T>(key)
       : undefined;
 
+    if (cached && takeFreshPrefetch(key)) {
+      setItems(cached.items);
+      setContentUpdates(cached.contentUpdates);
+      setIsInitialLoadingState(false);
+      setIsRevalidating(false);
+      setIsInitialLoadProcessComplete(true);
+      return;
+    }
     if (cached) {
       setItems(cached.items);
       setContentUpdates(cached.contentUpdates);
@@ -493,8 +543,9 @@ export function useLocalContentManager<T extends LocalContentItem>({
       for (const item of items) {
         if (!item.path) continue;
         const lowerPath = item.path.toLowerCase();
-        const isArchive = contentType === 'NoRiskMod' ? lowerPath.endsWith('.jar') : lowerPath.endsWith('.zip');
-        if (!isArchive) continue;
+        const isJar = lowerPath.endsWith('.jar');
+        if (!isJar && !lowerPath.endsWith('.zip')) continue;
+        if (isJar && (item.modrinth_info || item.curseforge_info)) continue;
 
         const key = archiveIconKey(item);
         if (cached[key] !== undefined || wanted.has(key)) continue;
@@ -594,6 +645,12 @@ export function useLocalContentManager<T extends LocalContentItem>({
 
     try {
       const result = await toggleContentsFromProfile(payloads);
+      if (contentType === 'NoRiskMod') {
+        const requested = targets.map((item) => ({ mod_id: item.filename, enabled }));
+        setItems((prev) => withNoriskChanges(prev, result.failed > 0 ? result.norisk_changed : [...requested, ...result.norisk_changed]));
+        if (result.failed > 0) toast.error(i18n.t('content_manager.errors.batch_partial', { count: result.failed }));
+        return result.norisk_changed.length;
+      }
 
       const touched = new Set(targets.map((item) => item.filename));
       setItems((prev) =>
@@ -608,9 +665,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
         }),
       );
 
-      if (contentType !== 'NoRiskMod' && onRefreshRequiredRef.current) {
-        onRefreshRequiredRef.current();
-      }
+      onRefreshRequiredRef.current?.();
       if (result.failed > 0) {
         toast.error(
           i18n.t('content_manager.errors.batch_partial', { count: result.failed }),
@@ -623,6 +678,20 @@ export function useLocalContentManager<T extends LocalContentItem>({
       return 0;
     }
   }, [profile, items, selectedItemIds, contentType]);
+
+  const toggleNoriskMod = useCallback(async (item: T, payload: ToggleContentPayload) => {
+    const { enabled } = payload;
+    const result = await toggleContentsFromProfile([payload]);
+    if (result.failed > 0) throw new Error(i18n.t('content_manager.errors.batch_partial', { count: result.failed }));
+
+    const alsoChanged = result.norisk_changed.filter((change) => change.mod_id !== item.filename);
+    setItems((prev) => withNoriskChanges(prev, [{ mod_id: item.filename, enabled }, ...alsoChanged]));
+    if (alsoChanged.length === 0) return;
+    toast.success(i18n.t(
+      enabled ? 'profiles.v3.noriskPack.alsoEnabled' : 'profiles.v3.noriskPack.alsoDisabled',
+      { name: getDisplayFileName(item), mods: alsoChanged.map((change) => change.mod_id).join(', ') },
+    ));
+  }, [getDisplayFileName]);
 
   const handleToggleItemEnabled = useCallback(async (item: T) => {
     if (!profile) {
@@ -645,6 +714,10 @@ export function useLocalContentManager<T extends LocalContentItem>({
     }
 
     try {
+      if (contentType === 'NoRiskMod') {
+        await toggleNoriskMod(item, payload);
+        return;
+      }
       await toggleContentFromProfile(payload);
 
       setItems(prevItems =>
@@ -663,9 +736,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
           return i;
         })
       );
-      if (contentType !== 'NoRiskMod' && onRefreshRequiredRef.current) {
-        onRefreshRequiredRef.current();
-      }
+      onRefreshRequiredRef.current?.();
     } catch (err) {
       console.error(`Failed to toggle ${getDisplayFileName(item)}:`, err);
       const errorMsg = parseErrorMessage(err);
@@ -673,7 +744,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
     } finally {
       setItemBeingToggled(null);
     }
-  }, [profile, contentType, getDisplayFileName]); 
+  }, [profile, contentType, getDisplayFileName, toggleNoriskMod]);
 
   const handleDeleteItem = useCallback((item: T) => {
     if (!item.path) { // Use path

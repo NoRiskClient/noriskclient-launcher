@@ -10,10 +10,11 @@ use crate::state::event_state::{
 use crate::state::{self, post_init::PostInitializationHandler, State};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use dashmap::DashMap;
+use dashmap::{DashMap, Entry};
 use log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
@@ -1276,10 +1277,8 @@ impl ProcessManager {
         }
     }
 
-    /// Adds a task handle to the launching_processes map
-    pub fn add_launching_process(&self, profile_id: Uuid, handle: JoinHandle<()>) {
-        log::info!("Adding launching task for profile ID: {}", profile_id);
-        self.launching_processes.insert(profile_id, handle);
+    pub fn launch_once(&self, profile_id: Uuid, launch: impl Future<Output = ()> + Send + 'static) {
+        spawn_once(&self.launching_processes, profile_id, launch);
     }
 
     /// Removes a task handle from the launching_processes map
@@ -1486,6 +1485,22 @@ impl PostInitializationHandler for ProcessManager {
 
         log::trace!("ProcessManager: Successfully completed on_state_ready.");
         Ok(())
+    }
+}
+
+pub fn spawn_once(
+    launches: &DashMap<Uuid, JoinHandle<()>>,
+    profile_id: Uuid,
+    launch: impl Future<Output = ()> + Send + 'static,
+) {
+    match launches.entry(profile_id) {
+        Entry::Occupied(running) if !running.get().is_finished() => {
+            log::info!("Profile {} is already starting, ignoring the second start", profile_id);
+        }
+        entry => {
+            log::info!("Adding launching task for profile ID: {}", profile_id);
+            entry.insert(tokio::spawn(launch));
+        }
     }
 }
 

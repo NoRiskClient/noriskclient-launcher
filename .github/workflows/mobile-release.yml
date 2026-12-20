@@ -139,7 +139,7 @@ jobs:
   ios:
     if: github.event_name != 'workflow_dispatch' || inputs.ios
     needs: version
-    runs-on: macos-latest
+    runs-on: xcode-27
     environment: signing
     steps:
       - id: signing
