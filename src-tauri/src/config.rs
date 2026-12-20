@@ -7,11 +7,15 @@ use std::time::Duration;
 
 pub static LAUNCHER_DIRECTORY: Lazy<ProjectDirs> =
     Lazy::new(
-        || match ProjectDirs::from("gg", "norisk", "NoRiskClientV3") {
+        || match development_directory().and_then(ProjectDirs::from_path).or_else(|| ProjectDirs::from("gg", "norisk", "NoRiskClientV3")) {
             Some(proj_dirs) => proj_dirs,
             None => panic!("Failed to get application directory"),
         },
     );
+
+pub fn development_directory() -> Option<PathBuf> {
+    std::env::var_os("NRC_LAUNCHER_DIR").map(PathBuf::from).filter(|path| cfg!(debug_assertions) && path.is_absolute())
+}
 
 pub static CUSTOM_GAME_DIR_CACHE: Lazy<RwLock<Option<Option<PathBuf>>>> = 
     Lazy::new(|| RwLock::new(None));
