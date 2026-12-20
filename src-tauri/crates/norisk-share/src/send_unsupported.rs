@@ -29,6 +29,14 @@ impl Share {
         false
     }
 
+    pub fn is_connected(&self) -> bool {
+        false
+    }
+
+    pub fn lost_source(&self) -> bool {
+        false
+    }
+
     pub fn failure(&self) -> Option<String> {
         Some("screen sharing is not available on this system yet".into())
     }

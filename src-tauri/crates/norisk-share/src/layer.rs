@@ -57,23 +57,3 @@ pub fn parse_wants(message: &[u8]) -> Option<[bool; 2]> {
     let wanted = |layer: Layer| names.split(',').any(|name| name == layer.name());
     Some(Layer::ALL.map(wanted))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wants_name_the_layers_anyone_watches() {
-        assert_eq!(parse_wants(b"layers:h,l"), Some([true, true]));
-        assert_eq!(parse_wants(b"layers:l"), Some([false, true]));
-        assert_eq!(parse_wants(b"layers:"), Some([false, false]));
-        assert_eq!(parse_wants(b"high"), None);
-    }
-
-    #[test]
-    fn rids_map_back_to_layers() {
-        assert_eq!(Layer::from_rid(Some(Layer::Low.rid())), Some(Layer::Low));
-        assert_eq!(Layer::from_rid(None), None);
-        assert_eq!(Layer::from_rid(Some("x".into())), None);
-    }
-}

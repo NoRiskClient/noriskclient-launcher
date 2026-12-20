@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Gdi::{
     BI_RGB, DIB_RGB_COLORS, HALFTONE, HDC, HMONITOR, MONITORINFO, SRCCOPY,
 };
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
-use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetClassNameW, GetWindowLongW, IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW};
+use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetClassNameW, GetWindowLongW, IsHungAppWindow, IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW};
 
 use crate::source::{class_hash, ShareSource, SourceId, Thumbnail};
 
@@ -78,7 +78,7 @@ fn is_pickable(hwnd: HWND) -> bool {
     !tool && !hidden
 }
 
-pub(crate) fn resolve(id: SourceId) -> Option<Source> {
+pub fn resolve(id: SourceId) -> Option<Source> {
     match id {
         SourceId::Window { hwnd, .. } => {
             let hwnd = HWND(hwnd as *mut _);
@@ -96,6 +96,9 @@ pub fn thumbnail(id: SourceId, max: (u32, u32)) -> Option<Thumbnail> {
 }
 
 fn window_thumbnail(hwnd: HWND, max: (u32, u32)) -> Option<Thumbnail> {
+    if unsafe { IsHungAppWindow(hwnd) }.as_bool() {
+        return None;
+    }
     let (width, height) = window::client_size(hwnd).or_else(|| window_size(hwnd))?;
     snapshot((width, height), max, |dc| unsafe { PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT).as_bool() })
 }
@@ -170,40 +173,9 @@ unsafe fn read_rgba(dc: HDC, bitmap: windows::Win32::Graphics::Gdi::HBITMAP, wid
     Some(pixels)
 }
 
-fn bgra_to_rgba(pixels: &mut [u8]) {
+pub fn bgra_to_rgba(pixels: &mut [u8]) {
     for pixel in pixels.chunks_exact_mut(4) {
         pixel.swap(0, 2);
         pixel[3] = 255;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_thread_without_windows_has_no_game_window() {
-        assert_eq!(game_window(), None);
-        assert!(list(Some(SourceId::Window { hwnd: 1, pid: 1, class: 1 })).iter().all(|s| !s.own));
-    }
-
-    #[test]
-    fn bgra_turns_into_opaque_rgba() {
-        let mut pixels = vec![1, 2, 3, 0, 4, 5, 6, 9];
-        bgra_to_rgba(&mut pixels);
-        assert_eq!(pixels, vec![3, 2, 1, 255, 6, 5, 4, 255]);
-    }
-
-    #[test]
-    fn screens_are_listed_after_windows_and_resolve() {
-        let sources = list(None);
-        let first_screen = sources.iter().position(|s| matches!(s.id, SourceId::Screen(_)));
-        if let Some(first) = first_screen {
-            assert!(sources[first..].iter().all(|s| matches!(s.id, SourceId::Screen(_))));
-            assert!(resolve(sources[first].id).is_some());
-            let thumb = thumbnail(sources[first].id, (160, 90)).expect("screen thumbnail");
-            assert!(thumb.width <= 160 && thumb.height <= 90);
-            assert_eq!(thumb.rgba.len(), (thumb.width * thumb.height * 4) as usize);
-        }
     }
 }

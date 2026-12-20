@@ -259,7 +259,7 @@ impl VideoToolbox {
     }
 }
 
-fn bgra_to_rgba(source: &[u8], stride: usize, width: usize, rgba: &mut [u8]) {
+pub fn bgra_to_rgba(source: &[u8], stride: usize, width: usize, rgba: &mut [u8]) {
     for (row, out) in source.chunks(stride).zip(rgba.chunks_exact_mut(width * 4)) {
         for (src, dst) in row[..width * 4].chunks_exact(4).zip(out.chunks_exact_mut(4)) {
             dst.copy_from_slice(&[src[2], src[1], src[0], 255]);
@@ -312,25 +312,5 @@ impl Decoder for VideoToolbox {
         }
         self.decode_slices(&access.slices)?;
         self.publish(into)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn swizzles_bgra_rows_with_padding() {
-        let source = [1, 2, 3, 0, 9, 9, 4, 5, 6, 0, 9, 9];
-        let mut rgba = [0u8; 8];
-        bgra_to_rgba(&source, 6, 1, &mut rgba);
-        assert_eq!(rgba, [3, 2, 1, 255, 6, 5, 4, 255]);
-    }
-
-    #[test]
-    fn parameter_sets_without_slices_produce_no_frame() {
-        let mut decoder = VideoToolbox::new().unwrap();
-        let latest = LatestFrame::default();
-        assert_eq!(decoder.decode(&[0, 0, 0, 1, 0x09, 0xf0], &latest), Ok(false));
     }
 }

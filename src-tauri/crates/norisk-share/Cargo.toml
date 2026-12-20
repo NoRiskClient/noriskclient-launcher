@@ -5,6 +5,9 @@ edition = "2021"
 publish = false
 description = "Call screen sharing over WebRTC (str0m): watch with system H.264 decoders, send window or screen captures with hardware H.264 encoders."
 
+[features]
+test-api = []
+
 [dependencies]
 log = "0.4"
 serde_json = "1.0"
@@ -19,7 +22,7 @@ openh264 = { version = "0.9", default-features = false, features = ["libloading"
 sha2 = "0.10"
 
 [dev-dependencies]
-sha2 = "0.10"
+norisk-share = { path = ".", features = ["test-api"] }
 
 [target.'cfg(windows)'.dependencies]
 norisk-wgc = { path = "../norisk-wgc" }

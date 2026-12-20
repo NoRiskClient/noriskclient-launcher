@@ -58,7 +58,7 @@ impl Decoder for MfDecoder {
     }
 }
 
-fn starts_a_picture(annex_b: &[u8]) -> bool {
+pub fn starts_a_picture(annex_b: &[u8]) -> bool {
     annex_b.windows(4).any(|w| w[..3] == [0, 0, 1] && matches!(w[3] & 0x1f, NAL_IDR | NAL_SPS))
 }
 
@@ -274,7 +274,7 @@ fn input_sample(annex_b: &[u8]) -> windows::core::Result<IMFSample> {
     }
 }
 
-fn nv12_to_rgba(planes: &[u8], pitch: usize, width: usize, coded_height: usize, rgba: &mut [u8]) {
+pub fn nv12_to_rgba(planes: &[u8], pitch: usize, width: usize, coded_height: usize, rgba: &mut [u8]) {
     let (luma, chroma) = planes.split_at(pitch * coded_height);
     for (row, out) in rgba.chunks_exact_mut(width * 4).enumerate() {
         let luma_row = &luma[row * pitch..][..width];
@@ -288,29 +288,5 @@ fn nv12_to_rgba(planes: &[u8], pitch: usize, width: usize, coded_height: usize, 
             pixel[2] = ((y + 516 * u + 128) >> 8).clamp(0, 255) as u8;
             pixel[3] = 255;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_keyframe_is_an_idr_slice_or_a_parameter_set() {
-        assert!(starts_a_picture(&[0, 0, 0, 1, 0x67, 1, 2]));
-        assert!(starts_a_picture(&[0, 0, 1, 0x65, 1]));
-        assert!(!starts_a_picture(&[0, 0, 0, 1, 0x41, 1, 2]));
-        assert!(!starts_a_picture(&[]));
-    }
-
-    #[test]
-    fn nv12_grey_and_white_convert_to_rgba() {
-        let pitch = 4;
-        let mut planes = vec![16u8; pitch * 2];
-        planes[1] = 235;
-        planes.extend_from_slice(&[128; 4]);
-        let mut rgba = vec![0; 2 * 2 * 4];
-        nv12_to_rgba(&planes, pitch, 2, 2, &mut rgba);
-        assert_eq!(&rgba[..8], &[0, 0, 0, 255, 255, 255, 255, 255]);
     }
 }

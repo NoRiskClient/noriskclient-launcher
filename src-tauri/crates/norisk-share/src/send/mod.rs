@@ -1,6 +1,6 @@
-mod encoder;
-mod pacer;
-mod sources;
+pub(crate) mod encoder;
+pub(crate) mod pacer;
+pub(crate) mod sources;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
@@ -34,15 +34,20 @@ const QUEUE: usize = 12;
 const SEND_WAKE: Duration = Duration::from_millis(100);
 const ENCODER_IDLE: Duration = Duration::from_millis(1);
 const CAPTURE_EVERY: Duration = Duration::from_micros(7500);
-const SOURCE_GONE: &str = "the shared window or screen is gone";
+pub const SOURCE_GONE: &str = "the shared window or screen is gone";
 const SOURCE_CHECK: Duration = Duration::from_millis(500);
 
 pub fn availability() -> Availability {
     if !norisk_wgc::wgc::is_supported() {
         return Availability::Capture;
     }
-    match Runtime::start() {
-        Ok(_runtime) if encoder::hardware_available() => Availability::Ready,
+    let checked = std::thread::spawn(|| Runtime::start().map(|_runtime| encoder::hardware_available())).join();
+    match checked {
+        Ok(Ok(true)) => Availability::Ready,
+        Ok(Err(e)) => {
+            log::warn!("screen share encoder check failed: {e}");
+            Availability::Encoder
+        }
         _ => Availability::Encoder,
     }
 }
@@ -51,6 +56,7 @@ pub struct Share {
     stop: Arc<AtomicBool>,
     quality: Arc<AtomicU8>,
     failure: Arc<Mutex<Option<String>>>,
+    connected: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
 
@@ -59,22 +65,23 @@ impl Share {
         let stop = Arc::new(AtomicBool::new(false));
         let quality_cell = Arc::new(AtomicU8::new(quality as u8));
         let failure = Arc::new(Mutex::new(None));
+        let connected = Arc::new(AtomicBool::new(false));
         if !still_the_same(source) {
             *failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(SOURCE_GONE.to_owned());
-            return Self { stop, quality: quality_cell, failure, threads: Vec::new() };
+            return Self { stop, quality: quality_cell, failure, connected, threads: Vec::new() };
         }
         let layers = new_layers();
         let (packets, received) = mpsc::sync_channel(QUEUE);
         let waker = Waker::default();
         let encode = Encode { source, quality: quality_cell.clone(), layers: layers.clone(), packets, waker: waker.clone(), stop: stop.clone() };
-        let sender = Sender { packets: received, layers, mid: None, channel: None, connected: false, told_missing: false, tally: Tally::new("screen share send") };
+        let sender = Sender { packets: received, layers, mid: None, channel: None, connected: connected.clone(), told_missing: false, tally: Tally::new("screen share send") };
         let signal = Signal::new(http_base, room, "share", token);
         let http_base = http_base.to_owned();
         let threads = [
             spawn("nrc-share-encode", stop.clone(), failure.clone(), move |stop| encode.run(stop)),
             spawn("nrc-share-send", stop.clone(), failure.clone(), move |stop| send(&http_base, signal, sender, waker, stop)),
         ];
-        Self { stop, quality: quality_cell, failure, threads: threads.into_iter().flatten().collect() }
+        Self { stop, quality: quality_cell, failure, connected, threads: threads.into_iter().flatten().collect() }
     }
 
     pub fn set_quality(&self, quality: Quality) {
@@ -83,6 +90,14 @@ impl Share {
 
     pub fn is_running(&self) -> bool {
         !self.threads.is_empty() && self.threads.iter().all(|t| !t.is_finished())
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Relaxed) && self.is_running()
+    }
+
+    pub fn lost_source(&self) -> bool {
+        self.failure().as_deref() == Some(SOURCE_GONE)
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -126,15 +141,15 @@ fn send(http_base: &str, signal: Signal, mut sender: Sender, waker: Waker, stop:
 }
 
 #[derive(Default)]
-struct LayerState {
+pub struct LayerState {
     keyframe: AtomicBool,
     paused: AtomicBool,
     missing: AtomicBool,
 }
 
-type Layers = Arc<[LayerState; 2]>;
+pub type Layers = Arc<[LayerState; 2]>;
 
-fn new_layers() -> Layers {
+pub fn new_layers() -> Layers {
     let layers: Layers = Arc::default();
     for state in layers.iter() {
         state.keyframe.store(true, Ordering::Relaxed);
@@ -147,7 +162,7 @@ struct Sender {
     layers: Layers,
     mid: Option<Mid>,
     channel: Option<ChannelId>,
-    connected: bool,
+    connected: Arc<AtomicBool>,
     told_missing: bool,
     tally: Tally,
 }
@@ -156,7 +171,7 @@ impl Peer for Sender {
     fn on_event(&mut self, _: &mut Rtc, event: Event) {
         match event {
             Event::Connected => {
-                self.connected = true;
+                self.connected.store(true, Ordering::Relaxed);
                 self.request_keyframe(None);
             }
             Event::KeyframeRequest(req) => {
@@ -176,7 +191,7 @@ impl Peer for Sender {
         self.tally.report_sometimes();
         self.tell_missing(rtc);
         while let Ok((layer, packet)) = self.packets.try_recv() {
-            if !self.connected {
+            if !self.connected.load(Ordering::Relaxed) {
                 continue;
             }
             self.count(layer, &packet);
@@ -235,17 +250,17 @@ impl Sender {
     }
 }
 
-fn rtp_time(time_100ns: i64) -> u64 {
+pub fn rtp_time(time_100ns: i64) -> u64 {
     time_100ns.max(0) as u64 * 9 / 1000
 }
 
-struct Encode {
-    source: SourceId,
-    quality: Arc<AtomicU8>,
-    layers: Layers,
-    packets: SyncSender<(Layer, Encoded)>,
-    waker: Waker,
-    stop: Arc<AtomicBool>,
+pub struct Encode {
+    pub source: SourceId,
+    pub quality: Arc<AtomicU8>,
+    pub layers: Layers,
+    pub packets: SyncSender<(Layer, Encoded)>,
+    pub waker: Waker,
+    pub stop: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -265,8 +280,29 @@ impl Latest {
     }
 }
 
+pub struct SourceSize {
+    built: (u32, u32),
+    seen: (u32, u32),
+}
+
+impl SourceSize {
+    pub fn new(size: (u32, u32)) -> Self {
+        Self { built: size, seen: size }
+    }
+
+    pub fn settled(&mut self, now: (u32, u32)) -> bool {
+        let settled = now == self.seen && now != self.built;
+        self.seen = now;
+        if settled {
+            self.built = now;
+        }
+        settled
+    }
+}
+
 struct Lane {
     layer: Layer,
+    size: (u32, u32),
     encoder: Encoder,
     converter: Converter,
     textures: Vec<ID3D11Texture2D>,
@@ -290,7 +326,7 @@ impl Lane {
 }
 
 impl Encode {
-    fn run(self, stop: &AtomicBool) -> Result<(), String> {
+    pub fn run(self, stop: &AtomicBool) -> Result<(), String> {
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
         let _runtime = Runtime::start()?;
         let source = sources::resolve(self.source).ok_or(SOURCE_GONE)?;
@@ -303,6 +339,7 @@ impl Encode {
         let mut quality = self.current_quality();
         let mut high = Some(self.prepare(&device, source, Layer::High, quality)?);
         let mut low = self.prepare_low(&device, source, quality);
+        let mut size = SourceSize::new(source_size(source).unwrap_or_default());
         let session = capture(&device, source, &latest)?;
         let started = Instant::now();
         let mut checked = Instant::now();
@@ -323,6 +360,12 @@ impl Encode {
                 tally.report_sometimes();
                 if !still_the_same(self.source) {
                     return Err(SOURCE_GONE.to_owned());
+                }
+                let now = source_size(source).filter(|(width, height)| *width > 0 && *height > 0);
+                if now.is_some_and(|now| size.settled(now)) {
+                    for lane in high.iter_mut().chain(&mut low) {
+                        self.fit(lane, &device, source, quality);
+                    }
                 }
             }
             if !busy {
@@ -386,12 +429,22 @@ impl Encode {
         }
     }
 
+    fn fit(&self, lane: &mut Lane, device: &CaptureDevice, source: Source, quality: Quality) {
+        if lane.size == output_size(source, lane.layer, quality) {
+            return;
+        }
+        match self.prepare(device, source, lane.layer, quality) {
+            Ok(fitted) => *lane = fitted,
+            Err(e) => log::warn!("screen share layer {} keeps its size: {e}", lane.layer.name()),
+        }
+    }
+
     fn prepare(&self, device: &CaptureDevice, source: Source, layer: Layer, quality: Quality) -> Result<Lane, String> {
-        let (cap, fps, bitrate) = match layer {
-            Layer::High => (quality.cap(), quality.fps(), quality.bitrate()),
-            Layer::Low => (Layer::LOW_CAP, Layer::LOW_FPS, Layer::LOW_BITRATE),
+        let (fps, bitrate) = match layer {
+            Layer::High => (quality.fps(), quality.bitrate()),
+            Layer::Low => (Layer::LOW_FPS, Layer::LOW_BITRATE),
         };
-        let size = encodable(fit_output(source_size(source).unwrap_or(cap), cap));
+        let size = output_size(source, layer, quality);
         let window = match source {
             Source::Window(hwnd) => Some(hwnd),
             Source::Screen(_) => None,
@@ -400,11 +453,19 @@ impl Encode {
         let textures = (0..RING).map(|_| nv12_texture(device, size)).collect::<Result<Vec<_>, _>>()?;
         self.layers[layer.index()].keyframe.store(true, Ordering::Relaxed);
         let encoder = Encoder::new(&device.device, Settings { width: size.0, height: size.1, fps, bitrate })?;
-        Ok(Lane { layer, encoder, converter, textures, next: 0, pacer: Pacer::new(fps), need_input: 0 })
+        Ok(Lane { layer, size, encoder, converter, textures, next: 0, pacer: Pacer::new(fps), need_input: 0 })
     }
 }
 
-fn encodable((width, height): (u32, u32)) -> (u32, u32) {
+fn output_size(source: Source, layer: Layer, quality: Quality) -> (u32, u32) {
+    let cap = match layer {
+        Layer::High => quality.cap(),
+        Layer::Low => Layer::LOW_CAP,
+    };
+    encodable(fit_output(source_size(source).unwrap_or(cap), cap))
+}
+
+pub fn encodable((width, height): (u32, u32)) -> (u32, u32) {
     (width.max(SMALLEST_SIDE), height.max(SMALLEST_SIDE))
 }
 
@@ -443,83 +504,4 @@ fn nv12_texture(device: &CaptureDevice, (width, height): (u32, u32)) -> Result<I
     create(describe((D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_VIDEO_ENCODER.0) as u32))
         .or_else(|| create(describe(D3D11_BIND_RENDER_TARGET.0 as u32)))
         .ok_or_else(|| format!("no {width}x{height} video surface on this graphics card"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quality_caps_fit_the_source_without_upscaling() {
-        assert_eq!(fit_output((2560, 1440), Quality::FullHd30.cap()), (1920, 1080));
-        assert_eq!(fit_output((854, 480), Quality::Hd30.cap()), (854, 480));
-    }
-
-    #[test]
-    fn narrow_and_flat_windows_get_bars_instead_of_a_size_encoders_refuse() {
-        let low = |source| encodable(fit_output(source, Layer::LOW_CAP));
-        assert_eq!(low((400, 1000)), (160, 360));
-        assert_eq!(low((300, 1000)), (160, 360));
-        assert_eq!(low((1920, 120)), (640, 160));
-        assert_eq!(low((1920, 1080)), (640, 360));
-        assert_eq!(encodable(fit_output((100, 900), Quality::Hd30.cap())), (160, 720));
-    }
-
-    #[test]
-    fn rtp_time_runs_at_ninety_khz() {
-        assert_eq!(rtp_time(10_000_000), 90_000);
-        assert_eq!(rtp_time(-1), 0);
-    }
-
-    #[test]
-    fn a_vanished_or_reused_source_is_refused_and_nothing_is_captured() {
-        let gone = SourceId::Window { hwnd: 1, pid: 1, class: 1 };
-        let reused = list_sources(None).into_iter().find_map(|s| match s.id {
-            SourceId::Window { hwnd, pid, class } => Some(SourceId::Window { hwnd, pid: pid + 1, class }),
-            SourceId::Screen(_) => None,
-        });
-        for id in [Some(gone), Some(SourceId::Screen(1)), reused].into_iter().flatten() {
-            assert!(sources::resolve(id).is_none(), "{id:?} resolved");
-            let (packets, received) = mpsc::sync_channel(4);
-            let encode = Encode { source: id, quality: Arc::new(AtomicU8::new(0)), layers: new_layers(), packets, waker: Waker::default(), stop: Arc::new(AtomicBool::new(false)) };
-            assert_eq!(encode.run(&AtomicBool::new(false)), Err(SOURCE_GONE.to_owned()));
-            assert!(received.try_recv().is_err(), "no frame left the encoder");
-        }
-        let share = Share::start("http://10.255.255.1:8211", "room", "token", gone, Quality::Hd30);
-        let started = Instant::now();
-        while share.is_running() && started.elapsed() < Duration::from_secs(2) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(!share.is_running());
-        assert_eq!(share.failure().as_deref(), Some(SOURCE_GONE));
-        assert!(started.elapsed() < Duration::from_millis(100), "refused before any thread or network");
-    }
-
-    #[test]
-    #[ignore = "needs a screen and a hardware h264 encoder"]
-    fn this_computer_can_share() {
-        assert_eq!(availability(), Availability::Ready);
-    }
-
-    #[test]
-    #[ignore = "needs a screen and a hardware h264 encoder"]
-    fn the_primary_screen_encodes_to_h264_with_parameter_sets() {
-        let screen = list_sources(None).into_iter().find(|s| s.primary).expect("primary screen");
-        let (packets, received) = mpsc::sync_channel(64);
-        let stop = Arc::new(AtomicBool::new(false));
-        let encode = Encode { source: screen.id, quality: Arc::new(AtomicU8::new(Quality::FullHd60 as u8)), layers: new_layers(), packets, waker: Waker::default(), stop: stop.clone() };
-        let worker = std::thread::spawn(move || encode.run(&AtomicBool::new(false)));
-        let mut got = Vec::new();
-        let until = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < until {
-            if let Ok(packet) = received.recv_timeout(Duration::from_millis(100)) {
-                got.push(packet);
-            }
-        }
-        stop.store(true, Ordering::Relaxed);
-        worker.join().unwrap().unwrap();
-        assert!(!got.is_empty(), "no encoded frames");
-        assert!(encoder::has_sps(&got[0].1.annex_b), "first frame lacks parameter sets");
-        eprintln!("{} frames, first {} bytes", got.len(), got[0].1.annex_b.len());
-    }
 }

@@ -1,11 +1,11 @@
-#[cfg(any(target_os = "macos", test))]
-mod annexb;
+#[cfg(any(target_os = "macos", feature = "test-api"))]
+pub(crate) mod annexb;
 #[cfg(windows)]
 pub(crate) mod mf;
-#[cfg(any(target_os = "linux", test))]
-mod cisco;
+#[cfg(target_os = "linux")]
+pub(crate) mod cisco;
 #[cfg(target_os = "macos")]
-mod videotoolbox;
+pub(crate) mod videotoolbox;
 
 #[cfg(windows)]
 pub use mf::MfDecoder as SystemDecoder;

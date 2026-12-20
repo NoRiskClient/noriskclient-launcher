@@ -20,20 +20,30 @@ const STATS_INTERVAL: Duration = Duration::from_secs(1);
 const REORDER_PACKETS: usize = 1000;
 const SOCKET_BUFFER: usize = 4 << 20;
 
-pub(crate) struct Signal {
-    offer_url: String,
-    leave_url: String,
-    authorization: String,
+pub struct Signal {
+    pub offer_url: String,
+    pub leave_url: String,
+    pub authorization: String,
 }
 
 impl Signal {
-    pub(crate) fn new(http_base: &str, room: &str, role: &str, token: &str) -> Self {
+    pub fn new(http_base: &str, room: &str, role: &str, token: &str) -> Self {
         let room_url = format!("{}/share/{room}", http_base.trim_end_matches('/'));
         Self {
             offer_url: format!("{room_url}/offer?role={role}"),
             leave_url: format!("{room_url}/leave?role={role}"),
             authorization: format!("Bearer {token}"),
         }
+    }
+
+    pub(crate) fn offer(&self, offer: serde_json::Value) -> Result<serde_json::Value, String> {
+        agent(SIGNAL_TIMEOUT)
+            .post(&self.offer_url)
+            .set("Authorization", &self.authorization)
+            .send_json(offer)
+            .map_err(signal_error)?
+            .into_json()
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn leave(self) {
@@ -72,13 +82,8 @@ impl Connection {
         let mid = api.add_media(MediaKind::Video, direction, None, None, simulcast);
         let channel = api.add_channel(CHANNEL.into());
         let (offer, pending) = api.apply().ok_or("no offer")?;
-        let answer: SdpAnswer = agent(SIGNAL_TIMEOUT)
-            .post(&signal.offer_url)
-            .set("Authorization", &signal.authorization)
-            .send_json(&offer)
-            .map_err(signal_error)?
-            .into_json()
-            .map_err(|e| e.to_string())?;
+        let answer = signal.offer(serde_json::to_value(&offer).map_err(|e| e.to_string())?)?;
+        let answer: SdpAnswer = serde_json::from_value(answer).map_err(|e| e.to_string())?;
         if stop.load(Ordering::Relaxed) {
             return Ok(None);
         }
@@ -138,7 +143,7 @@ fn new_rtc() -> Rtc {
     config.build(Instant::now())
 }
 
-fn server_addr(http_base: &str) -> Result<IpAddr, String> {
+pub fn server_addr(http_base: &str) -> Result<IpAddr, String> {
     let url = Url::parse(http_base).map_err(|e| e.to_string())?;
     url.socket_addrs(|| None)
         .map_err(|e| e.to_string())?
@@ -147,7 +152,7 @@ fn server_addr(http_base: &str) -> Result<IpAddr, String> {
         .ok_or_else(|| "share server has no address".to_owned())
 }
 
-fn unspecified(server: IpAddr) -> IpAddr {
+pub fn unspecified(server: IpAddr) -> IpAddr {
     match server {
         IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
         IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
@@ -167,26 +172,4 @@ fn local_ip(server: IpAddr) -> Result<IpAddr, String> {
     let probe = UdpSocket::bind((unspecified(server), 0)).map_err(|e| e.to_string())?;
     probe.connect((server, 9)).map_err(|e| e.to_string())?;
     probe.local_addr().map(|addr| addr.ip()).map_err(|e| e.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn share_hosts_may_be_ipv4_or_ipv6_literals() {
-        assert_eq!(server_addr("http://127.0.0.1:8211"), Ok(Ipv4Addr::LOCALHOST.into()));
-        assert_eq!(server_addr("http://[::1]:8211/"), Ok(Ipv6Addr::LOCALHOST.into()));
-        assert_eq!(server_addr("https://[::1]"), Ok(Ipv6Addr::LOCALHOST.into()));
-        assert!(server_addr("not a url").is_err());
-        assert_eq!(unspecified(Ipv6Addr::LOCALHOST.into()), IpAddr::from(Ipv6Addr::UNSPECIFIED));
-    }
-
-    #[test]
-    fn signal_urls_carry_the_role() {
-        let signal = Signal::new("http://host:8211/", "room", "share", "t");
-        assert_eq!(signal.offer_url, "http://host:8211/share/room/offer?role=share");
-        assert_eq!(signal.leave_url, "http://host:8211/share/room/leave?role=share");
-        assert_eq!(signal.authorization, "Bearer t");
-    }
 }

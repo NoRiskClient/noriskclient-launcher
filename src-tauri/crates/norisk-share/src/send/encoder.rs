@@ -268,15 +268,15 @@ fn output_sample(size: u32) -> windows::core::Result<IMFSample> {
     }
 }
 
-fn pair(high: u32, low: u32) -> u64 {
+pub fn pair(high: u32, low: u32) -> u64 {
     ((high as u64) << 32) | low as u64
 }
 
-pub(super) fn has_sps(annex_b: &[u8]) -> bool {
+pub fn has_sps(annex_b: &[u8]) -> bool {
     annex_b.windows(4).any(|w| w[..3] == [0, 0, 1] && w[3] & 0x1f == NAL_SPS)
 }
 
-fn with_parameter_sets(frame: Vec<u8>, keyframe: bool, sequence_header: &[u8]) -> Vec<u8> {
+pub fn with_parameter_sets(frame: Vec<u8>, keyframe: bool, sequence_header: &[u8]) -> Vec<u8> {
     if !keyframe || sequence_header.is_empty() || has_sps(&frame) {
         return frame;
     }
@@ -284,25 +284,4 @@ fn with_parameter_sets(frame: Vec<u8>, keyframe: bool, sequence_header: &[u8]) -
     out.extend_from_slice(sequence_header);
     out.extend_from_slice(&frame);
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keyframes_without_sps_get_the_sequence_header() {
-        let header = [0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x68, 2];
-        let idr = vec![0, 0, 0, 1, 0x65, 9];
-        assert_eq!(with_parameter_sets(idr.clone(), true, &header), [&header[..], &idr[..]].concat());
-        assert_eq!(with_parameter_sets(idr.clone(), false, &header), idr);
-        let full = [&header[..], &idr[..]].concat();
-        assert_eq!(with_parameter_sets(full.clone(), true, &header), full);
-        assert_eq!(with_parameter_sets(idr.clone(), true, &[]), idr);
-    }
-
-    #[test]
-    fn frame_size_and_rate_pack_high_then_low() {
-        assert_eq!(pair(1920, 1080), (1920u64 << 32) | 1080);
-    }
 }
