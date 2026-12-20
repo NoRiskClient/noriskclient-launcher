@@ -15,6 +15,7 @@ import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
 import { IncomingCallPopup } from "../../voice/IncomingCallPopup";
 import { VoiceSounds } from "../../voice/VoiceSounds";
+import { useShareStore } from "../../../store/share-store";
 import { useVoiceStore } from "../../../store/voice-store";
 import "./friends-window.css";
 
@@ -47,6 +48,7 @@ export function FriendsWindow() {
   }, []);
 
   useEffect(() => useVoiceStore.getState().init({ announcing: !POPOUT_CHAT_UUID }), []);
+  useEffect(() => useShareStore.getState().init(), []);
 
   useEffect(() => {
     const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => {

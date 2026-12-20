@@ -32,7 +32,11 @@ pub struct FeatureFlags {
 impl FeatureFlags {
     #[cfg(feature = "test-api")]
     pub fn is_on(&self, key: &str) -> bool {
-        self.flags.get(key).is_some_and(|flag| flag.enabled)
+        self.is_on_or(key, false)
+    }
+
+    pub fn is_on_or(&self, key: &str, default: bool) -> bool {
+        self.flags.get(key).map_or(default, |flag| flag.enabled)
     }
 
     pub fn value(&self, key: &str) -> Option<&Value> {
@@ -152,6 +156,10 @@ async fn active_source() -> Option<FlagSource> {
     Some(FlagSource::new(is_experimental, uuid))
 }
 
+pub fn snapshot() -> Arc<FeatureFlags> {
+    STORE.snapshot()
+}
+
 pub async fn current() -> Arc<FeatureFlags> {
     let Some(source) = active_source().await else {
         return STORE.snapshot();
@@ -160,6 +168,8 @@ pub async fn current() -> Arc<FeatureFlags> {
     if changed {
         if let Some(app) = APP.get() {
             let _ = app.emit(UPDATED_EVENT, flags.as_ref());
+            #[cfg(desktop)]
+            crate::voice::service::flags_changed(app);
         }
     }
     flags

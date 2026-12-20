@@ -4854,6 +4854,7 @@ version = "0.1.0"
 dependencies = [
  "bzip2",
  "log",
+ "norisk-share",
  "norisk-wgc",
  "openh264",
  "serde_json",
@@ -4890,6 +4891,7 @@ dependencies = [
  "log",
  "norisk-share",
  "norisk-voice",
+ "norisk-voice-jni",
  "serde",
  "serde_json",
  "tokio",
@@ -4944,6 +4946,7 @@ dependencies = [
  "norisk-capture",
  "norisk-ipc",
  "norisk-logging",
+ "norisk-share",
  "norisk-voice",
  "noriskclient-launcher-v3",
  "objc2 0.6.5",

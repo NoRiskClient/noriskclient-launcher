@@ -64,6 +64,7 @@ import { useSkinStore } from "./store/useSkinStore";
 import { invalidatePlayerAppearance } from "./services/cosmetic-cache";
 import { useTranslation } from "react-i18next";
 import { IncomingCallPopup } from "./components/voice/IncomingCallPopup";
+import { useShareStore } from "./store/share-store";
 import { useVoiceStore } from "./store/voice-store";
 import { useAnnounceWhileFriendsHidden } from "./components/voice/hooks";
 
@@ -319,6 +320,7 @@ export function App() {
   }, []);
 
   useEffect(() => useVoiceStore.getState().init({ announcing: true }), []);
+  useEffect(() => useShareStore.getState().init(), []);
   useAnnounceWhileFriendsHidden();
 
   useEffect(() => {

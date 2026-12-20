@@ -297,6 +297,12 @@ pub fn run() {
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 utils::friends_window::destroyed(window.app_handle(), window.label());
+                voice::service::window_gone(window.label());
+            }
+        })
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                voice::service::window_gone(webview.label());
             }
         })
         .plugin(tauri_plugin_deep_link::init())
@@ -561,7 +567,9 @@ pub fn run() {
 
             // --- Deep Link Setup ---
             // Register deep link schemes (needed for dev mode on Windows/Linux)
-            if let Err(e) = app.deep_link().register_all() {
+            if config::development_directory().is_some() {
+                info!("Deep link schemes left alone, this launcher runs in its own directory");
+            } else if let Err(e) = app.deep_link().register_all() {
                 error!("Failed to register deep link schemes: {}", e);
             } else {
                 info!("Deep link schemes registered successfully.");
@@ -1090,6 +1098,24 @@ pub fn run() {
             commands::voice_commands::voice_start_mic_test,
             #[cfg(desktop)]
             commands::voice_commands::voice_stop_mic_test,
+            #[cfg(desktop)]
+            commands::share_commands::share_availability,
+            #[cfg(desktop)]
+            commands::share_commands::share_own,
+            #[cfg(desktop)]
+            commands::share_commands::share_sources,
+            #[cfg(desktop)]
+            commands::share_commands::share_thumbnail,
+            #[cfg(desktop)]
+            commands::share_commands::share_start,
+            #[cfg(desktop)]
+            commands::share_commands::share_set_quality,
+            #[cfg(desktop)]
+            commands::share_commands::share_stop,
+            #[cfg(desktop)]
+            commands::share_commands::share_watch,
+            #[cfg(desktop)]
+            commands::share_commands::share_unwatch,
             add_message_reaction,
             remove_message_reaction,
             #[cfg(desktop)]

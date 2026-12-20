@@ -6,6 +6,7 @@ import { toast } from "../components/ui/GlobalToaster";
 import { isMobile } from "../lib/platform";
 import { callEndMessageKey, commandErrorKey, IDLE_VOICE, withPeerVoice, type AudioDevices, type ChatCalls, type PeerVoice, type PeerVoices, type Speaking, type VoiceView } from "../lib/voice-call";
 import { sameUuid } from "../lib/uuid";
+import { useFriendsStore } from "./friends-store";
 
 interface VoiceState {
   view: VoiceView;
@@ -57,6 +58,10 @@ export async function saveVoiceSetting(command: string, args: Record<string, unk
   } catch {
     toast.error(i18n.t("voice.settings.save_failed"));
   }
+}
+
+function friendName(uuid: string): string | undefined {
+  return useFriendsStore.getState().friends.find((friend) => sameUuid(friend.uuid, uuid))?.username;
 }
 
 export const useVoiceStore = create<VoiceState>((set, get) => {
@@ -139,6 +144,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           if (!key || !get().announcing) return;
           if (QUIET_ENDS.includes(payload.reason)) toast.info(i18n.t(key));
           else toast.error(i18n.t(key));
+        }),
+        listen<{ from: string; name: string | null }>("voice:missed", ({ payload }) => {
+          if (get().announcing) toast.info(i18n.t("voice.card.missed", { name: friendName(payload.from) ?? payload.name ?? "?" }));
+        }),
+        listen<{ players: string[] }>("voice:no_answer", ({ payload }) => {
+          if (!get().announcing) return;
+          payload.players.map(friendName).forEach((name) => toast.info(name ? i18n.t("voice.no_answer", { name }) : i18n.t("voice.end.timeout")));
         }),
         listen<string>("voice:audio_error", () => {
           if (get().announcing) toast.error(i18n.t("voice.audio_error"));

@@ -30,7 +30,7 @@ function RingCard({ ring }: { ring: RingView }) {
         <p className="fw-meta fw-muted">{others > 0 ? t("voice.incoming_group", { count: others }) : t("voice.incoming")}</p>
         {busy && <p className="fw-meta fw-faint mt-1">{t("voice.incoming_busy")}</p>}
       </div>
-      <div className="mt-1 flex w-full gap-2">
+      <div className="mt-1 flex w-full flex-wrap gap-2">
         <button type="button" className="fw-btn fw-btn-danger flex-1" onClick={() => void decline(ring.group)}>
           <Icon icon="solar:end-call-bold" className="h-4 w-4" />
           {t("voice.decline")}

@@ -308,9 +308,9 @@
   font-size: var(--fw-text-2xs);
 }
 
-.fw-popover {
+.fw-portal.fw-popover {
   position: fixed;
-  z-index: 60;
+  z-index: 1001;
   animation: fw-pop-in 120ms var(--fw-ease);
 }
 @keyframes fw-pop-in {

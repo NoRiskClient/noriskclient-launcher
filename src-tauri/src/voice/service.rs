@@ -1,6 +1,7 @@
 use crate::error::{AppError, Result};
 use crate::state::config_state::{PeerVoice, VoiceTuning};
 use crate::state::state_manager::State;
+use crate::voice::share::{self, Shares};
 use norisk_voice::audio::{AudioControls, AudioStarted, CaptureSink, MicTest, PlaybackSource, VoiceEngine};
 use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
@@ -31,6 +32,7 @@ enum Inbound {
     Frame(Vec<u8>),
     Reconnected,
     SignedOut,
+    FlagsChanged,
     WatchOver(u64),
     AudioFailed(u64),
 }
@@ -66,8 +68,19 @@ pub fn signed_out(app: &AppHandle) {
     inbound(app, Inbound::SignedOut);
 }
 
+pub fn flags_changed(app: &AppHandle) {
+    inbound(app, Inbound::FlagsChanged);
+}
+
+pub fn window_gone(label: &str) {
+    if let Some(service) = VOICE.get() {
+        service.shares.window_gone(label);
+    }
+}
+
 pub fn shut_down() {
     let Some(service) = VOICE.get().filter(|_| State::initialized()) else { return };
+    service.shares.close();
     let (done, finished) = std::sync::mpsc::channel();
     tauri::async_runtime::spawn(async move {
         let hang_up = async {
@@ -89,7 +102,7 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -116,6 +129,7 @@ pub struct VoiceService {
     generation: AtomicU64,
     members: StdMutex<Vec<Uuid>>,
     heard: StdMutex<HashMap<Uuid, u64>>,
+    shares: Shares,
 }
 
 impl VoiceService {
@@ -135,6 +149,7 @@ impl VoiceService {
             generation: AtomicU64::new(0),
             members: StdMutex::default(),
             heard: StdMutex::default(),
+            shares: Shares::default(),
         }
     }
 
@@ -144,7 +159,19 @@ impl VoiceService {
 
     fn view_of(inner: &Inner) -> VoiceView {
         let started = inner.session.is_some();
-        VoiceView { audio_connected: inner.audio_connected, microphone: !started || inner.microphone, ..VoiceView::of(&inner.machine) }
+        let mut view = VoiceView { audio_connected: inner.audio_connected, microphone: !started || inner.microphone, ..VoiceView::of(&inner.machine) };
+        if !share::is_enabled() {
+            view.calls.iter_mut().for_each(|call| call.shares.clear());
+        }
+        view
+    }
+
+    pub fn shares(&self) -> &Shares {
+        &self.shares
+    }
+
+    pub(super) async fn with_machine<T>(&self, read: impl FnOnce(&CallMachine) -> T) -> T {
+        read(&self.inner.lock().await.machine)
     }
 
     pub async fn call(&self, app: &AppHandle, players: Vec<Uuid>) -> Result<()> {
@@ -199,10 +226,13 @@ impl VoiceService {
                 })
                 .await;
             }
+            Inbound::FlagsChanged => self.run(app, &state, |_| Vec::new()).await,
             Inbound::SignedOut => self.run(app, &state, CallMachine::disconnected).await,
             Inbound::WatchOver(id) => self.run(app, &state, |m| m.watch_over(id)).await,
             Inbound::AudioFailed(generation) => self.recover_audio(app, generation).await,
             Inbound::Frame(body) => match ServerControl::decode(&body) {
+                Ok(Some(ServerControl::ShareToken(token))) => self.shares.on_token(token),
+                Ok(Some(ServerControl::ShareError { group, reason })) => self.shares.on_error(group, &reason),
                 Ok(Some(message)) => self.run(app, &state, |m| m.server(message)).await,
                 Ok(None) => {}
                 Err(e) => return Err(AppError::Other(format!("Broken voice frame: {e}"))),
@@ -233,6 +263,7 @@ impl VoiceService {
         self.controls.set_muted(muted);
         self.controls.set_deafened(deafened);
         self.forget_departed(&inner.machine);
+        self.shares.follow(app, state, &inner.machine);
         let _ = app.emit("voice:state", Self::view_of(&inner));
     }
 
@@ -283,6 +314,18 @@ impl VoiceService {
                 CallEffect::Ended(reason) => {
                     if let Some(app) = app {
                         let _ = app.emit("voice:ended", json!({ "reason": reason.as_str() }));
+                    }
+                    true
+                }
+                CallEffect::Missed(ring) => {
+                    if let Some(app) = app {
+                        let _ = app.emit("voice:missed", json!({ "from": ring.from, "name": ring.from_name }));
+                    }
+                    true
+                }
+                CallEffect::NoAnswer(players) => {
+                    if let Some(app) = app {
+                        let _ = app.emit("voice:no_answer", json!({ "players": players }));
                     }
                     true
                 }
