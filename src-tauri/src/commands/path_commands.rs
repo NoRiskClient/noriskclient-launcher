@@ -305,10 +305,7 @@ pub async fn upload_profile_images(payload: UploadProfileImagesPayload) -> Resul
         info!("No source path or URL provided for profile image upload for profile {}. Ensuring directory exists and profile will point to standard image path.", payload.profile_id);
     }
 
-    let relative_image_path_str = PathBuf::from(target_sub_dir_name)
-        .join(&target_image_filename) // Use new filename
-        .to_string_lossy()
-        .to_string();
+    let relative_image_path_str = format!("{}/{}", target_sub_dir_name, target_image_filename);
 
     // Update the profile to use this new image path
     let mut profile = profile_manager.get_profile(profile_uuid).await?;
