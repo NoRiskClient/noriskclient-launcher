@@ -197,23 +197,9 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.10.1.tgz",
-        "sha512": "84a2ff8d67f6f77503494374f6b47af61ad3a3221705bf028c66960bb81f8a7be742b055be72ebd3c15e162dfc831b6e80057255c4dae7f143fd79e46f5b2207",
-        "dest-filename": "@tauri-apps-api-2.10.1.tgz",
-        "dest": "flatpak-node/yarn-mirror"
-    },
-    {
-        "type": "file",
         "url": "https://registry.npmjs.org/@tauri-apps/plugin-clipboard-manager/-/plugin-clipboard-manager-2.3.2.tgz",
         "sha512": "09495be47aa2da865b7197f8554c941f9dd758f3ddb69c38dc45290b36b91d6649c311280e8c05ccd503b75b5151703c52af973e7d7b62c7e9b62a77dec1b879",
         "dest-filename": "@tauri-apps-plugin-clipboard-manager-2.3.2.tgz",
-        "dest": "flatpak-node/yarn-mirror"
-    },
-    {
-        "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.6.0.tgz",
-        "sha512": "ab852adde63ced375c6335c00a26123e19a9040efab2182642cc06912562a380bcd92cf65b889e85ef539ca6306eaef078788bf3c630d7d5d99bbbf6f3e32272",
-        "dest-filename": "@tauri-apps-plugin-dialog-2.6.0.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
@@ -2535,93 +2521,100 @@
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/api/-/api-2.12.5.tgz#e7484e38aede505c74ec258b10b703262dcda787",
-        "sha512": "1bd40832de5fcc40fe692e108552b7c351d62caa4b2301ff327a42afdcf5ba01841e74b63919aaacb91cd2e00b3a344ae2a5c9cbee188b0f0b0e5fca89c0b51e",
-        "dest-filename": "@tauri-apps-api-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/api/-/api-2.13.0.tgz#cc6d3d266205af240ab9ff83d30dda7f3a67d26f",
+        "sha512": "3b4b8ba4e65c1716c732d912bfcb04e96353ba852ee29387b4a427d11e863c014d25a3a06856be2eb4777a6c358d1580f5e6d50bc3d9512dd0da9f3cd7214dac",
+        "dest-filename": "@tauri-apps-api-2.13.0.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.12.5.tgz#51779c6e0d0176ed7154f2fc5633cbc1a2762d08",
-        "sha512": "555bc1441753145ec13fb46a19e22da7dc838b25e3d0323595a44210ddaae862eb364c38c2b1de580c47a76dcfc2d42d9ff5c44fec933758ce2ababe628af93d",
-        "dest-filename": "@tauri-apps-cli-darwin-arm64-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.13.1.tgz#1640edabf0a416b64a8a83311e0712003b8d7f51",
+        "sha512": "b4ed5c72c9168ca2fdde0da8e10c3a371590f3357d12754cce18e6190e67796fc7efefac67160869cdd9847115c8cb714eb99665587ea07fa6d716050eb63bb2",
+        "dest-filename": "@tauri-apps-cli-darwin-arm64-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.12.5.tgz#0d1ec70d607d1e9f85e1197e14c7b0db4d2c22d6",
-        "sha512": "03ce1060d8fdde4686d3a37698814145933f5f795ff53c80550790c0e98fd80259db00add562c32601d10af8de266c098c9e547748d46c829b5e0f0d106bec55",
-        "dest-filename": "@tauri-apps-cli-darwin-x64-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.13.1.tgz#837fc8afc7493822046d9a34e229ee82fe5bace0",
+        "sha512": "87d73e559b656ca49b44eb1f6df6f1eca3fc73dbb280bcf81765f248edc193b87e5b7dc6e4b4cc179a4c1af722558dc9967810a487b75b8af27480e0ec13e2b9",
+        "dest-filename": "@tauri-apps-cli-darwin-x64-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.12.5.tgz#c3650e101e5f41de38246664952ebac83e8a1b4e",
-        "sha512": "b5bff9c46e4757a08947d0190664f22361828b4e6f707f175235088c1aae031ef1f801387f5bcc5a782fabb256d80a982bc9cd97bf4b247d4647d1dfe5041ce6",
-        "dest-filename": "@tauri-apps-cli-linux-arm-gnueabihf-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.13.1.tgz#d474c3acadccb7d3db1068ed7c9b55837a0e59d9",
+        "sha512": "5a8b20c64814168333d178d9491cd1d6f651680d26a6cb1543399fd95b256039ce07f5ccecd7e414d477773df9161239a85ab6ff379106b268b173242bb81d46",
+        "dest-filename": "@tauri-apps-cli-linux-arm-gnueabihf-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.12.5.tgz#fd3bfd0aa5b2a0165e15801f40da24983d5196e6",
-        "sha512": "55bed295b21696622a7a47ec1984fae301f5710360e4c113f171724faa5495527b63fcfa2ec3888783146a5d19e4508f2fcdc632e114371a58507a6ddfab5e1d",
-        "dest-filename": "@tauri-apps-cli-linux-arm64-gnu-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.13.1.tgz#2c0055ca52b5a5c88fc116acdefee928fc13ac07",
+        "sha512": "911ed6ee510b3b1e8511877f71166e20ed6a2b56b05e8167e34af8f24a137d02d26f6d6f2eef4fa1997f5fe4796000c2074014f846f52837c0a48079fac0876f",
+        "dest-filename": "@tauri-apps-cli-linux-arm64-gnu-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.12.5.tgz#c25d4f2184697f35d8dd8933e261d3f4626a01ff",
-        "sha512": "6ff61f546b9ea133ad10d407635493045f57954e2e643b4e88c504ae9d8d6a8fd8ac35822a0823c71059537c9c6de0d6518c65f14f0cf6c784e0761a835c6389",
-        "dest-filename": "@tauri-apps-cli-linux-arm64-musl-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.13.1.tgz#08c4fa72cafd73e41840a7817cb3bfa1d3c86147",
+        "sha512": "373471f8bac6318feee615be87fb006c1a9ed2bdfab121a6e068d469aad3dbc3e7a6cb6e97b29349d08c522089413a259fa35de3ad90a5483523cd747a36e7cc",
+        "dest-filename": "@tauri-apps-cli-linux-arm64-musl-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.12.5.tgz#a8d9e355e33877a5fad85fc6adc67a2058e18ae9",
-        "sha512": "fc45db4df13d14cf462924912fd61344770c8254d53736dcc1e817334301477a33560a04fa916ae3a123fc89c906cd65fac8d2a6eea3ca2dfc319fb1c94ff735",
-        "dest-filename": "@tauri-apps-cli-linux-riscv64-gnu-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.13.1.tgz#99973220b5b58a7dff869f01a8fedf90af3b7876",
+        "sha512": "6b5bfbdb08ed8b520c7c6ef1a4cb2a3e633267e736f3ce84c50236f754810df0d98136d629877a35d5eb2b48eb446524d3d82e1c9f8074c3cb761b6a84a9b333",
+        "dest-filename": "@tauri-apps-cli-linux-riscv64-gnu-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.12.5.tgz#25c013bf94f1ac8aea3772e28d7e4fcae596554a",
-        "sha512": "388ba7e7be10b142f1699e5298f0d7e03f1b3bde51066609b21bbcc86172d114b208c284b3fcbea37053868b787db0afe2db42d53aba1f3b744111d7088829ef",
-        "dest-filename": "@tauri-apps-cli-linux-x64-gnu-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.13.1.tgz#6b24abee357efbbc39e70f0d3ec2f3b721206a95",
+        "sha512": "cf08c58ce8a9773d97e96f47efbc824063d53eb1f2eea4217982b35575d7a10477f485ac4aaca582380867e6adabf1cea1a10cca7e4ec6786080782307b36052",
+        "dest-filename": "@tauri-apps-cli-linux-x64-gnu-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.12.5.tgz#c387878499dd6866052a06ad2d513233a95112af",
-        "sha512": "183cd671bffa3b326b1e754643f9f75e774b6a7ebb6d9edcbb8cc937dfb3166575d270602b3e630c39bcb1140ee2c19bedbbba66d8b2f809765d8da9b5163445",
-        "dest-filename": "@tauri-apps-cli-linux-x64-musl-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.13.1.tgz#b692269d6a754f6839c160f8cd399ab233d0f83d",
+        "sha512": "1161cbd736f4773c2884f4759996f5d35a8ccf1fb15ba68a1c0c2f1a08278d37cc8ab92caa5f728f9e7ecbb94274343c8040b549b856ea981cefedac1e642888",
+        "dest-filename": "@tauri-apps-cli-linux-x64-musl-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.12.5.tgz#535ff54a78f622c145ac5fe821fc857fc6018e5a",
-        "sha512": "eb52825f9be8d2f7b1ecffcfeec6d775f1611eab3eac5686f945cafd4070cff5652ef783c7abe0a47905fab7d421f0aa8f456f2c0ae9c51dfead0233470c4a83",
-        "dest-filename": "@tauri-apps-cli-win32-arm64-msvc-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.13.1.tgz#ef607e9c7d3814b02e9d5dc00530a318a7d6d53f",
+        "sha512": "353f0b0001fa5ab4867e72e017e2ca0a83655d6cf3b11c3f7703b6cc5b77739f3725984c2ab1eef82943c2090e7b72ff7abce54d3352cec6087b73a73513945e",
+        "dest-filename": "@tauri-apps-cli-win32-arm64-msvc-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.12.5.tgz#3aff88290919cbc135ef77e8aeb19f6b9dba7b17",
-        "sha512": "986ba38d1fcc957c0989072e7b8c255eb05894811d0c2a1aa7483e18d3e52c26fbe629526d6302f2a4ec5d5b8670b20cba6209bdcdaffaf7839c21e77a5b3f66",
-        "dest-filename": "@tauri-apps-cli-win32-ia32-msvc-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.13.1.tgz#945a99dcefb5da90463dd97c404c6e2cafc6af40",
+        "sha512": "6b7030121e1be177797277e5b53654f8804b6090698b1026cda74695936bd81ce3276651113a5e844e7ceda6f43580ade0b4a709a1c41ed14fb88e529519eeef",
+        "dest-filename": "@tauri-apps-cli-win32-ia32-msvc-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.12.5.tgz#5b67daf070c8c957746af4b2958655c623c7ca18",
-        "sha512": "a35f843a3be2fe71702b1e576a60974abf8652bda4a3c4c7efed309d6b998c4fa567013efd55826c4e3d1cf1dadff579f4cddb2747652b5ca1a20190d793953e",
-        "dest-filename": "@tauri-apps-cli-win32-x64-msvc-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.1.tgz#ed1790a2b5e9a63587f33f6f45875745cdfc1fbc",
+        "sha512": "151e5eead8b934a431a2af1f67708860783ebd7213a1e2eaa19ad69b116f2f845ec5f292cdd5ef9bfd5906d8d260be84119a17a981a7fe22f3c544fa0ab1c915",
+        "dest-filename": "@tauri-apps-cli-win32-x64-msvc-2.13.1.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
         "type": "file",
-        "url": "https://registry.yarnpkg.com/@tauri-apps/cli/-/cli-2.12.5.tgz#6f18e78a5ac54b4cb97f5703178e0955003e9a30",
-        "sha512": "0e6f2cff86a2139d87b0187e1b3dee4ab87e7c4ca4448080d55a009d003cd08a87a1346770f83eab8ac6bee866c8db0750f83742b3e352b4d449f5a65cb55513",
-        "dest-filename": "@tauri-apps-cli-2.12.5.tgz",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/cli/-/cli-2.13.1.tgz#cbf884782c50cb44111648fbfdc690734aba84b6",
+        "sha512": "bd667058a4289d8563f36296c4b5d77d8e2feb06a8e77b7ec85683bf07bec2276ca31ed4276c8997333f44a3c54728cd001920f514c6ea6ed0a6b999bb21e4ee",
+        "dest-filename": "@tauri-apps-cli-2.13.1.tgz",
+        "dest": "flatpak-node/yarn-mirror"
+    },
+    {
+        "type": "file",
+        "url": "https://registry.yarnpkg.com/@tauri-apps/plugin-dialog/-/plugin-dialog-2.9.0.tgz#455f77ec2dde74f02948635dae40b43105891b2d",
+        "sha512": "d883076dc9c11aeae61047bcf2e3dddffa2451974bf518009107a6ecdd653560e77a0b2742e7c7c9ebbbf6c226f80db419e377e23665c63e4a11c9004085a4eb",
+        "dest-filename": "@tauri-apps-plugin-dialog-2.9.0.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
