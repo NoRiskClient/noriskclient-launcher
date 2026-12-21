@@ -175,7 +175,7 @@ pub async fn upload_profile_images(payload: UploadProfileImagesPayload) -> Resul
         }
     }
 
-    let target_image_filename = format!("{}{}", image_type, extension);
+    let target_image_filename = format!("{}-{}{}", image_type, profile_uuid, extension);
 
     let target_dir = profile_instance_path.join(target_sub_dir_name);
     let target_file_path = target_dir.join(&target_image_filename); // Use new filename
