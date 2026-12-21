@@ -61,6 +61,9 @@ pub enum AppError {
     #[error("Other error: {0}")]
     Other(String),
 
+    #[error("This file is not a modpack")]
+    NotAModpack,
+
     #[error("The clip engine is not running")]
     ClipEngineOff,
 

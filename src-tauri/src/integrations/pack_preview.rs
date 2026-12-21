@@ -306,7 +306,9 @@ async fn read_mrpack(zip: &mut PackZip) -> Result<PackDetails> {
 }
 
 async fn read_curseforge(zip: &mut PackZip) -> Result<PackDetails> {
-    let raw = read_zip_entry(zip, &["manifest.json"]).await?;
+    let raw = read_zip_entry(zip, &["manifest.json"])
+        .await
+        .map_err(|_| AppError::NotAModpack)?;
     let manifest: CurseForgeManifest = serde_json::from_str(&raw).map_err(AppError::Json)?;
 
     let mut loader = None;

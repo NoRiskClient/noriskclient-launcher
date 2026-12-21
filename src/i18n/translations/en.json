@@ -1222,6 +1222,7 @@
   "dragdrop.content_import_failed": "Failed to import {{itemType}}: {{error}}",
   "dragdrop.no_matching_files": "No files matching expected types ({{extensions}}) for {{itemType}} were dropped.",
   "dragdrop.drop_hint": "Drop files onto an active profile content area to import them, or drop a .noriskpack/.mrpack/.zip file anywhere to import a profile.",
+  "dragdrop.not_a_modpack": "This .zip is not a modpack. To add a mod, resource pack or shader, open a profile, go to the matching tab and drop the file there.",
   "dragdrop.not_configured": "Drag and drop not configured for content type: {{type}}",
   "dragdrop.listener_init_failed": "Could not initialize drag & drop listener.",
   "content_manager.errors.profile_missing_toggle": "Profile missing for toggle.",
