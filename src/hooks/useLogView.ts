@@ -145,5 +145,5 @@ export function useLogView(sessionId: string | null, filter: LogViewFilter) {
     [sessionId],
   );
 
-  return { status, version, load, row, text };
+  return { status, pending: sessionId !== null && status === null, version, load, row, text };
 }

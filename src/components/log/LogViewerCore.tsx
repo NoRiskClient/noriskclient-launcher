@@ -1,5 +1,5 @@
 import { shareLogWithToast } from "../share/share-toast";
-import { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
@@ -8,6 +8,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import { useLogSettingsStore } from "../../store/useLogSettingsStore";
 import { LogEntry, LogLevel, useProcessStore } from "../../store/useProcessStore";
 import { useLogView } from "../../hooks/useLogView";
+import { useDebounce } from "../../hooks/useDebounce";
 import { parseLogLine } from "../../lib/log-line";
 import type { LogViewRow } from "../../services/process-service";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -124,7 +125,7 @@ export function LogViewerCore({
   const showThreadPrefix = useLogSettingsStore((state) => state.showThreadPrefix);
   const toggleShowThreadPrefix = useLogSettingsStore((state) => state.toggleShowThreadPrefix);
   const [searchTerm, setSearchTerm] = useState("");
-  const deferredSearchTerm = useDeferredValue(searchTerm);
+  const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [levelFilters, setLevelFilters] = useState<Record<LogLevel, boolean>>({
     ERROR: true,
     WARN: true,
@@ -151,7 +152,7 @@ export function LogViewerCore({
   // State for delayed "NO LOGS YET" display
   const [showNoLogs, setShowNoLogs] = useState(false);
 
-  const searchQuery = deferredSearchTerm.trim().toLowerCase();
+  const searchQuery = debouncedSearchTerm.trim().toLowerCase();
   const fromLine = useProcessStore((state) => (sessionId ? state.logClearLines.get(sessionId) ?? 0 : 0));
   const clearSessionLog = useProcessStore((state) => state.clearSessionLog);
   const logFilter = useMemo(
@@ -720,7 +721,12 @@ export function LogViewerCore({
         className="flex-1 min-h-0 flex flex-col p-4 font-mono text-sm rounded-lg bg-black/60 backdrop-blur-sm outline-none focus-visible:ring-1 focus-visible:ring-white/20"
         style={{ boxShadow: `0 4px 20px ${accentColor.value}15` }}
       >
-        {rowCount === 0 ? (
+        {rowCount === 0 && sessionLog.pending ? (
+          <div className="flex items-center justify-center h-full text-white/30 gap-2">
+            <Icon icon="svg-spinners:pulse-3" className="w-5 h-5" />
+            <p className="font-minecraft">{t('logs.loading')}</p>
+          </div>
+        ) : rowCount === 0 ? (
           showNoLogs && showNoLogsMessage && (
             <div className="flex items-center justify-center h-full text-white/30">
               <div className="text-center">
