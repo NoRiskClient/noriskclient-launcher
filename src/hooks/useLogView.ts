@@ -8,6 +8,7 @@ import {
   type LogViewStatus,
 } from "../services/process-service";
 import { logError } from "../utils/logging-utils";
+import { parseErrorMessage } from "../utils/error-utils";
 
 const PAGE_ROWS = 200;
 const MAX_PAGES = 60;
@@ -32,6 +33,9 @@ function sameStatus(a: LogViewStatus | null, b: LogViewStatus): boolean {
 export function useLogView(sessionId: string | null, filter: LogViewFilter) {
   const [status, setStatus] = useState<LogViewStatus | null>(null);
   const [version, setVersion] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
   const pages = useRef(new Map<number, Page>());
   const loading = useRef(new Set<number>());
   const generation = useRef<number | null>(null);
@@ -64,6 +68,7 @@ export function useLogView(sessionId: string | null, filter: LogViewFilter) {
     pages.current.clear();
     loading.current.clear();
     setStatus(null);
+    setFailed(false);
     setVersion((v) => v + 1);
     if (!sessionId) return;
 
@@ -74,9 +79,12 @@ export function useLogView(sessionId: string | null, filter: LogViewFilter) {
       if (cancelled || polling) return;
       polling = true;
       try {
-        accept(key, await getLogViewStatus(sessionId, filterRef.current));
+        if (accept(key, await getLogViewStatus(sessionId, filterRef.current))) setFailed(false);
       } catch (e) {
-        logError(`[useLogView] status for session ${sessionId} failed: ${e}`);
+        if (key === requestKeyRef.current && !failedRef.current) {
+          logError(`[useLogView] status for session ${sessionId} failed: ${parseErrorMessage(e)}`);
+          setFailed(true);
+        }
       } finally {
         polling = false;
       }
@@ -108,7 +116,7 @@ export function useLogView(sessionId: string | null, filter: LogViewFilter) {
         }
         setVersion((v) => v + 1);
       } catch (e) {
-        logError(`[useLogView] rows for session ${sessionId} failed: ${e}`);
+        logError(`[useLogView] rows for session ${sessionId} failed: ${parseErrorMessage(e)}`);
         setTimeout(() => setVersion((v) => v + 1), POLL_INTERVAL_MS);
       } finally {
         loading.current.delete(page);
@@ -145,5 +153,5 @@ export function useLogView(sessionId: string | null, filter: LogViewFilter) {
     [sessionId],
   );
 
-  return { status, pending: sessionId !== null && status === null, version, load, row, text };
+  return { status, pending: sessionId !== null && status === null && !failed, version, load, row, text };
 }
