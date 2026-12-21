@@ -1245,6 +1245,7 @@
   "dragdrop.content_import_failed": "Échec de l'importation de {{itemType}}: {{error}}",
   "dragdrop.no_matching_files": "Aucun fichier correspondant aux types attendus ({{extensions}}) pour {{itemType}} n'a été déposé.",
   "dragdrop.drop_hint": "Déposez des fichiers sur une zone de contenu de profil actif pour les importer, ou déposez un fichier .noriskpack/.mrpack/.zip n'importe où pour importer un profil.",
+  "dragdrop.not_a_modpack": "Ce .zip n'est pas un modpack. Pour ajouter un mod, un pack de ressources ou un shader, ouvrez un profil, allez dans l'onglet correspondant et déposez-y le fichier.",
   "dragdrop.not_configured": "Glisser-déposer non configuré pour le type de contenu: {{type}}",
   "dragdrop.listener_init_failed": "Impossible d'initialiser l'écouteur de glisser-déposer.",
   "content_manager.errors.profile_missing_toggle": "Profil manquant pour le basculement.",

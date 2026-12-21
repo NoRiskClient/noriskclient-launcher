@@ -1251,6 +1251,7 @@
   "dragdrop.content_import_failed": "Nie udało się zaimportować {{itemType}}: {{error}}",
   "dragdrop.no_matching_files": "Nie upuszczono plików pasujących do oczekiwanych typów ({{extensions}}) dla {{itemType}}.",
   "dragdrop.drop_hint": "Upuść pliki na aktywny obszar zawartości profilu, aby je zaimportować, lub upuść plik .noriskpack/.mrpack/.zip gdziekolwiek, aby zaimportować profil.",
+  "dragdrop.not_a_modpack": "Ten plik .zip nie jest modpackiem. Aby dodać moda, paczkę zasobów lub shader, otwórz profil, przejdź do odpowiedniej zakładki i upuść tam plik.",
   "dragdrop.not_configured": "Przeciągnij i upuść nie jest skonfigurowane dla typu zawartości: {{type}}",
   "dragdrop.listener_init_failed": "Nie udało się zainicjować nasłuchiwania przeciągnij i upuść.",
   "content_manager.errors.profile_missing_toggle": "Brak profilu do przełączenia.",

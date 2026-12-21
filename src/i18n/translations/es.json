@@ -1245,6 +1245,7 @@
   "dragdrop.content_import_failed": "Error al importar {{itemType}}: {{error}}",
   "dragdrop.no_matching_files": "No se soltaron archivos que coincidan con los tipos esperados ({{extensions}}) para {{itemType}}.",
   "dragdrop.drop_hint": "Suelta archivos en un área de contenido de perfil activo para importarlos, o suelta un archivo .noriskpack/.mrpack/.zip en cualquier lugar para importar un perfil.",
+  "dragdrop.not_a_modpack": "Este .zip no es un modpack. Para añadir un mod, un paquete de recursos o un shader, abre un perfil, ve a la pestaña correspondiente y suelta el archivo allí.",
   "dragdrop.not_configured": "Arrastrar y soltar no configurado para tipo de contenido: {{type}}",
   "dragdrop.listener_init_failed": "No se pudo inicializar el listener de arrastrar y soltar.",
   "content_manager.errors.profile_missing_toggle": "Perfil faltante para alternar.",
