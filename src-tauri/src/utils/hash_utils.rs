@@ -1,3 +1,4 @@
+use md5::Md5;
 use sha1::{Digest, Sha1};
 use sha2::Sha256;
 use std::io;
@@ -63,6 +64,10 @@ pub async fn calculate_sha256_from_file<P: AsRef<Path>>(path: P) -> Result<Strin
 /// Calculates the SHA256 hash of a byte slice.
 pub fn calculate_sha256_from_bytes(bytes: &[u8]) -> String {
     hex_lower(&Sha256::digest(bytes))
+}
+
+pub fn calculate_md5_from_bytes(bytes: &[u8]) -> String {
+    hex_lower(&Md5::digest(bytes))
 }
 
 fn is_curseforge_stripped(byte: u8) -> bool {

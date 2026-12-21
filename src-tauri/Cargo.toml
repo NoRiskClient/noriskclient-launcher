@@ -124,6 +124,7 @@ futures = "0.3"
 tauri = { version = "2.13.1", features = ["protocol-asset", "image-png", "macos-private-api", "unstable"] }
 tauri-plugin-opener = "2.5.3"
 sha1 = "0.10.6"
+md-5 = "0.10.6"
 zip = "2.6.1"
 flate2 = "1.0"
 tar = "0.4"

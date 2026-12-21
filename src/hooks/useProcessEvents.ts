@@ -13,7 +13,6 @@ const LAUNCH_STATUS_EVENTS = new Set([
   EventType.DownloadingAssets,
   EventType.ReusingMinecraftAssets,
   EventType.CopyingInitialData,
-  EventType.CopyingNoRiskClientAssets,
   EventType.DownloadingNoRiskClientAssets,
   EventType.DownloadingClient,
   EventType.InstallingFabric,

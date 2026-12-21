@@ -4844,6 +4844,7 @@ dependencies = [
  "log",
  "log4rs",
  "machineid-rs",
+ "md-5",
  "modrinth-sandbox",
  "norisk-capture",
  "norisk-ipc",

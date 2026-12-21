@@ -971,6 +971,10 @@ impl ProcessManager {
             .collect()
     }
 
+    pub async fn is_game_active(&self) -> bool {
+        !self.launching_processes.is_empty() || !self.processes.read().await.is_empty()
+    }
+
     async fn periodic_process_check(
         _app_handle: Arc<tauri::AppHandle>,
         processes_arc: Arc<RwLock<HashMap<Uuid, Process>>>,

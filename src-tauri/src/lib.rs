@@ -446,6 +446,7 @@ pub fn run() {
                 {
                 utils::background_updater::install_from_last_session(&state_init_app_handle, updater_window.clone()).await;
                 utils::background_updater::spawn(state_init_app_handle.clone());
+                utils::asset_sync::spawn();
                 }
 
                 if let Some(win) = updater_window.await {

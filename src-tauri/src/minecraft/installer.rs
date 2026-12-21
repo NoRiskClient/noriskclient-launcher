@@ -12,7 +12,8 @@ use crate::minecraft::downloads::mc_libraries_download::MinecraftLibrariesDownlo
 use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadService;
 use crate::minecraft::downloads::norisk_natives_download::{NoriskNativesDownloadService, FFMPEG};
 use crate::minecraft::downloads::NoriskPackDownloadService;
-use crate::minecraft::downloads::{ModDownloadService, NoriskClientAssetsDownloadService};
+use crate::minecraft::downloads::norisk_assets_download::install_asset_overrides;
+use crate::minecraft::downloads::ModDownloadService;
 use crate::minecraft::dto::JavaDistribution;
 use crate::minecraft::launch::launch_summary::LaunchSummary;
 use crate::minecraft::{
@@ -477,9 +478,6 @@ pub async fn install_minecraft_version(
     let assets_service = MinecraftAssetsDownloadService::new()
         .with_concurrent_downloads(launcher_config.concurrent_downloads)
         .with_stats(summary.assets.clone());
-    let norisk_assets_service = NoriskClientAssetsDownloadService::new()
-        .with_concurrent_downloads(launcher_config.concurrent_downloads)
-        .with_stats(summary.nrc_assets.clone());
 
     // Libraries, natives and MC assets (the last handles progress events internally)
     let vanilla_steps = async {
@@ -498,18 +496,22 @@ pub async fn install_minecraft_version(
         })
     };
 
-    // NoRiskClient assets (handles progress events internally)
-    let norisk_assets_step = async {
+    let norisk_overrides_step = async {
         summary_phase!(summary, "nrc assets", {
-            norisk_assets_service
-                .download_nrc_assets_for_profile(&profile, credentials.as_ref(), is_experimental_mode)
-                .await
+            install_asset_overrides(
+                profile,
+                credentials.as_ref(),
+                is_experimental_mode,
+                launcher_config.concurrent_downloads,
+                &summary.nrc_assets,
+            )
+            .await
         })
     };
 
-    let (vanilla_result, norisk_assets_result) = tokio::join!(vanilla_steps, norisk_assets_step);
+    let (vanilla_result, norisk_overrides_result) = tokio::join!(vanilla_steps, norisk_overrides_step);
     vanilla_result?;
-    norisk_assets_result?;
+    norisk_overrides_result?;
 
     NoriskNativesDownloadService::install_in_background(&FFMPEG);
 

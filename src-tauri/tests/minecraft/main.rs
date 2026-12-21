@@ -9,6 +9,7 @@ mod loader_overwrite;
 mod logging_config_download;
 mod minecraft_auth;
 mod mod_resolver;
+mod norisk_asset_bucket;
 mod norisk_natives_download;
 mod pack_jvm_rules;
 mod review_account;
