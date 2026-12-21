@@ -15,7 +15,7 @@ const STARTUP_DELAY: Duration = Duration::from_secs(15);
 const SYNC_INTERVAL_SECS: std::ops::RangeInclusive<u64> = 30 * 60..=60 * 60;
 const RETRY_DELAY: Duration = Duration::from_secs(10 * 60);
 const WAITING_DELAY: Duration = Duration::from_secs(60);
-const CONCURRENT_DOWNLOADS: usize = 4;
+const MAX_BACKGROUND_DOWNLOADS: usize = 4;
 const DISK_SPACE_BUFFER: f64 = 0.25;
 
 enum SyncPass {
@@ -133,8 +133,10 @@ async fn download_missing(
     .await?;
 
     info!("[Asset Sync] '{}': {} files missing ({})", bucket_id, count, format_bytes(size));
+    let config = state.config_manager.get_config().await;
+    let concurrent_downloads = config.concurrent_downloads.min(MAX_BACKGROUND_DOWNLOADS);
     let report = bucket
-        .download(missing, CONCURRENT_DOWNLOADS, None, || {
+        .download(missing, concurrent_downloads, None, || {
             state.process_manager.is_game_active()
         })
         .await;
