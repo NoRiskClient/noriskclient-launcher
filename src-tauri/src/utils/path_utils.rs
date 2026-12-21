@@ -914,3 +914,7 @@ pub fn to_launchable_ascii(segment: &str) -> String {
     }
     format!("profile-{:06x}", hash & 0xffffff)
 }
+
+pub fn to_forward_slashes(path: &str) -> String {
+    path.replace('\\', "/")
+}
