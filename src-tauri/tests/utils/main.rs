@@ -27,6 +27,7 @@ mod hotkey_manager;
 #[cfg(target_os = "linux")]
 mod hotkey_manager_linux;
 mod import_safety;
+mod log_view;
 #[cfg(target_os = "linux")]
 mod media_server;
 mod migration_utils;

@@ -6,12 +6,16 @@ import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useLogSettingsStore } from "../../store/useLogSettingsStore";
-import { LogEntry, LogLevel } from "../../store/useProcessStore";
-import { holdPausedLogs } from "../../lib/paused-logs";
+import { LogEntry, LogLevel, useProcessStore } from "../../store/useProcessStore";
+import { useLogView } from "../../hooks/useLogView";
+import { parseLogLine } from "../../lib/log-line";
+import type { LogViewRow } from "../../services/process-service";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
-const MAX_PAUSED_LOG_ENTRIES = 10_000;
+const MAX_LOG_TEXT_BYTES = 5 * 1024 * 1024;
+const PREFETCH_ROWS = 100;
+const LOG_LEVELS: LogLevel[] = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE", "UNKNOWN"];
 
 // Hex colors for filter buttons
 const LEVEL_COLORS: Record<LogLevel, string> = {
@@ -42,15 +46,12 @@ function getLevelColorClass(level: LogLevel | undefined): string {
 }
 
 interface DisplayLogLine {
-  id: string;
   timestamp: string | null;
   level: LogLevel;
   thread: string | null;
   message: string;
-  processId: string;
 }
 
-// Convert LogEntry to DisplayLogLine
 function logEntryToDisplayLine(entry: LogEntry): DisplayLogLine {
   const timestamp = entry.timestamp
     ? entry.timestamp.toLocaleTimeString("de-DE", {
@@ -61,22 +62,20 @@ function logEntryToDisplayLine(entry: LogEntry): DisplayLogLine {
     : null;
 
   return {
-    id: entry.id,
     timestamp,
     level: entry.level,
     thread: entry.thread,
     message: entry.message,
-    processId: entry.processId,
   };
 }
 
-function formatLogLineForCopy(log: DisplayLogLine, showThreadPrefix: boolean): string {
-  if (log.timestamp) {
-    if (showThreadPrefix) {
-      return `[${log.timestamp}] [${log.thread || "main"}/${log.level}] ${log.message}`;
-    }
-    return `[${log.timestamp}] ${log.message}`;
-  }
+function logRowToDisplayLine(row: LogViewRow): DisplayLogLine {
+  const { timestamp, thread, message } = parseLogLine(row.text);
+  return { timestamp, level: row.level, thread, message };
+}
+
+function formatLogLineForCopy(log: DisplayLogLine): string {
+  if (log.timestamp) return `[${log.timestamp}] [${log.thread || "main"}/${log.level}] ${log.message}`;
   return `    ${log.message}`;
 }
 
@@ -93,19 +92,9 @@ function getLogIndexFromPoint(clientX: number, clientY: number): number | null {
   return getLogIndexFromNode(document.elementFromPoint(clientX, clientY));
 }
 
-function buildLogCopyText(
-  logs: DisplayLogLine[],
-  range: { start: number; end: number },
-  showThreadPrefix: boolean,
-): string {
-  return logs
-    .slice(range.start, range.end + 1)
-    .map((log) => formatLogLineForCopy(log, showThreadPrefix))
-    .join("\n");
-}
-
 export interface LogViewerCoreProps {
-  logs: LogEntry[];
+  sessionId?: string | null;
+  launcherLogs: LogEntry[];
   onClear?: () => void;
   showNoLogsMessage?: boolean;
   noLogsIcon?: string;
@@ -118,7 +107,8 @@ export interface LogViewerCoreProps {
 }
 
 export function LogViewerCore({
-  logs,
+  sessionId = null,
+  launcherLogs,
   onClear,
   showNoLogsMessage = true,
   noLogsIcon = "solar:document-text-bold",
@@ -161,52 +151,110 @@ export function LogViewerCore({
   // State for delayed "NO LOGS YET" display
   const [showNoLogs, setShowNoLogs] = useState(false);
 
-  const [heldLogs, setHeldLogs] = useState(logs);
-  const shownLogs = isAutoscrollEnabled
-    ? logs
-    : holdPausedLogs(heldLogs, logs, MAX_PAUSED_LOG_ENTRIES);
-  if (shownLogs !== heldLogs) setHeldLogs(shownLogs);
+  const searchQuery = deferredSearchTerm.trim().toLowerCase();
+  const fromLine = useProcessStore((state) => (sessionId ? state.logClearLines.get(sessionId) ?? 0 : 0));
+  const clearSessionLog = useProcessStore((state) => state.clearSessionLog);
+  const logFilter = useMemo(
+    () => ({ levels: LOG_LEVELS.filter((level) => levelFilters[level]), search: searchQuery, fromLine }),
+    [levelFilters, searchQuery, fromLine],
+  );
+  const sessionLog = useLogView(sessionId, logFilter);
+  const sessionStatus = sessionLog.status;
+  const showsSession = sessionStatus !== null && sessionStatus.lineEnd > 0;
 
-  // Convert log entries to display format
-  const displayLogs = useMemo(() => {
-    return shownLogs.map(logEntryToDisplayLine);
-  }, [shownLogs]);
+  const launcherLines = useMemo(
+    () =>
+      launcherLogs
+        .filter(
+          (log) =>
+            levelFilters[log.level] &&
+            (!searchQuery ||
+              log.message.toLowerCase().includes(searchQuery) ||
+              log.thread?.toLowerCase().includes(searchQuery) ||
+              log.level.toLowerCase().includes(searchQuery)),
+        )
+        .map(logEntryToDisplayLine),
+    [launcherLogs, levelFilters, searchQuery],
+  );
 
-  // Filter logs based on search and level filters. Search uses React deferred input
-  // so large log tails do not rescan synchronously on every keystroke.
-  const matchesFilter = useCallback((log: Pick<LogEntry, "level" | "message" | "thread">) => {
-    if (!levelFilters[log.level]) return false;
-    const searchLower = deferredSearchTerm.trim().toLowerCase();
-    if (!searchLower) return true;
+  const firstRow = showsSession ? sessionStatus.first : 0;
+  const totalRows = showsSession ? sessionStatus.total : launcherLines.length;
+  const rowCount = totalRows - firstRow;
+  const listKey = showsSession ? `session-${sessionStatus.generation}-${firstRow}` : "launcher";
+  const topRowRef = useRef<{ row: number; offset: number } | null>(null);
+  const rememberTopRow = useCallback(() => {
+    const scroller = logContainerRef.current?.querySelector("[data-virtuoso-scroller]");
+    if (!scroller) return;
+    const top = scroller.getBoundingClientRect().top;
+    const rows = scroller.querySelectorAll<HTMLElement>("[data-log-index]");
+    for (const row of rows) {
+      const box = row.getBoundingClientRect();
+      if (box.bottom <= top) continue;
+      topRowRef.current = { row: Number(row.dataset.logIndex), offset: top - box.top };
+      return;
+    }
+  }, []);
+  const topRow = topRowRef.current;
+  const initialLocation =
+    isAutoscrollEnabled || !topRow || topRow.row >= totalRows
+      ? Math.max(0, rowCount - 1)
+      : topRow.row < firstRow
+        ? 0
+        : { index: topRow.row - firstRow, align: "start" as const, offset: topRow.offset };
 
-    return (
-      log.message.toLowerCase().includes(searchLower) ||
-      log.thread?.toLowerCase().includes(searchLower) ||
-      log.level.toLowerCase().includes(searchLower)
-    );
-  }, [levelFilters, deferredSearchTerm]);
+  const lineAt = (index: number): DisplayLogLine | undefined => {
+    if (!showsSession) return launcherLines[index];
+    const row = sessionLog.row(index);
+    return row ? logRowToDisplayLine(row) : undefined;
+  };
 
-  const filteredLogs = useMemo(() => displayLogs.filter(matchesFilter), [displayLogs, matchesFilter]);
+  const readRows = useCallback(
+    async (start: number, end: number): Promise<string> => {
+      if (showsSession) return sessionLog.text(start, end, MAX_LOG_TEXT_BYTES);
+      return launcherLines
+        .slice(start, end + 1)
+        .map(formatLogLineForCopy)
+        .join("\n");
+    },
+    [showsSession, sessionLog, launcherLines],
+  );
+  const readRowsRef = useRef(readRows);
+  readRowsRef.current = readRows;
 
-  const filteredLogsRef = useRef(filteredLogs);
-  filteredLogsRef.current = filteredLogs;
+  const visibleRangeRef = useRef({ start: 0, end: 0 });
+  const { load: loadSessionRows } = sessionLog;
+  const loadAround = useCallback(
+    (start: number, end: number) => {
+      visibleRangeRef.current = { start, end };
+      loadSessionRows(start - PREFETCH_ROWS, end + PREFETCH_ROWS);
+    },
+    [loadSessionRows],
+  );
+  useEffect(() => {
+    const { start, end } = visibleRangeRef.current;
+    loadSessionRows(start - PREFETCH_ROWS, end + PREFETCH_ROWS);
+  }, [sessionStatus, sessionLog.version, loadSessionRows]);
+
+  useEffect(() => {
+    if (sessionId && sessionStatus && fromLine > sessionStatus.lineEnd) clearSessionLog(sessionId, 0);
+  }, [sessionId, sessionStatus, fromLine, clearSessionLog]);
+
   const selectionRangeRef = useRef(selectionRange);
   selectionRangeRef.current = selectionRange;
 
   useEffect(() => {
     if (isMouseSelectingRef.current) return;
-    if (!isAutoscrollEnabled || filteredLogs.length === 0) return;
-    const lastIndex = filteredLogs.length - 1;
+    if (!isAutoscrollEnabled || rowCount === 0) return;
     const jumpToBottom = () =>
       virtuosoRef.current?.scrollToIndex({
-        index: lastIndex,
+        index: rowCount - 1,
         align: "end",
         behavior: "auto",
       });
     jumpToBottom();
     const raf = requestAnimationFrame(jumpToBottom);
     return () => cancelAnimationFrame(raf);
-  }, [filteredLogs, isAutoscrollEnabled]);
+  }, [rowCount, totalRows, sessionLog.version, listKey, isAutoscrollEnabled]);
 
   const userScrollRef = useRef(false);
   const userScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -247,11 +295,11 @@ export function LogViewerCore({
   // Delay showing "NO LOGS YET" by 1 second to avoid flicker
   useEffect(() => {
     setShowNoLogs(false);
-    if (filteredLogs.length === 0) {
+    if (rowCount === 0) {
       const timer = setTimeout(() => setShowNoLogs(true), 1000);
       return () => clearTimeout(timer);
     }
-  }, [filteredLogs.length]);
+  }, [rowCount]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -290,15 +338,14 @@ export function LogViewerCore({
     const range = selectionRangeRef.current;
     if (!range) return false;
 
-    const text = buildLogCopyText(filteredLogsRef.current, range, showThreadPrefix);
-    if (!text) return false;
-
-    void writeText(text).catch((error) => {
-      console.error("Failed to copy selected logs:", error);
-      toast.error(t("logs.copy_failed", { defaultValue: "Failed to copy logs" }));
-    });
+    void readRowsRef.current(range.start, range.end)
+      .then((text) => (text ? writeText(text) : undefined))
+      .catch((error) => {
+        console.error("Failed to copy selected logs:", error);
+        toast.error(t("logs.copy_failed", { defaultValue: "Failed to copy logs" }));
+      });
     return true;
-  }, [showThreadPrefix, t]);
+  }, [t]);
 
   useEffect(() => {
     selectionAnchorIndexRef.current = null;
@@ -307,7 +354,7 @@ export function LogViewerCore({
     if (selection?.anchorNode && logContainerRef.current?.contains(selection.anchorNode)) {
       selection.removeAllRanges();
     }
-  }, [searchTerm, levelFilters, selectedLogPath]);
+  }, [searchTerm, levelFilters, selectedLogPath, listKey]);
 
   useEffect(() => {
     const container = logContainerRef.current;
@@ -491,18 +538,14 @@ export function LogViewerCore({
   const [isUploading, setIsUploading] = useState(false);
 
   const handleUpload = async () => {
-    const liveLogs = logs.filter(matchesFilter).map(logEntryToDisplayLine);
-    if (liveLogs.length === 0) {
+    if (rowCount === 0) {
       toast.error(t('logs.no_logs_to_upload'));
       return;
     }
 
     setIsUploading(true);
     try {
-      const logText = liveLogs
-        .map((log) => formatLogLineForCopy(log, true))
-        .join("\n");
-
+      const logText = await readRows(firstRow, totalRows - 1);
       const name = selectedLogPath?.split(/[\\/]/).pop() || "latest.log";
       await shareLogWithToast(logText, name);
     } finally {
@@ -510,19 +553,27 @@ export function LogViewerCore({
     }
   };
 
+  const handleClear = () => {
+    if (sessionId && sessionStatus) clearSessionLog(sessionId, sessionStatus.lineEnd);
+    onClear?.();
+  };
+
   const scrollToBottom = () => {
     setIsAutoscrollEnabled(true);
   };
 
-  const renderLogLine = (index: number, log: DisplayLogLine) => {
+  const renderLogLine = (index: number) => {
+    const log = lineAt(index);
     const isSelected =
       selectionRange !== null && index >= selectionRange.start && index <= selectionRange.end;
-    const isLast = index === filteredLogs.length - 1;
+    const isLast = index === totalRows - 1;
+
+    if (!log) {
+      return <div data-log-index={index} className="py-0.5">{"\u00a0"}</div>;
+    }
 
     return (
       <div
-        key={log.id}
-        data-log-id={log.id}
         data-log-index={index}
         className={`flex flex-nowrap items-start py-0.5 px-2 -mx-2 rounded ${isLast ? "pb-2" : ""} ${
           isSelected ? "" : "hover:bg-white/5"
@@ -663,12 +714,13 @@ export function LogViewerCore({
         aria-label={t("logs.viewer_region")}
         onMouseDown={() => logContainerRef.current?.focus({ preventScroll: true })}
         onWheel={handleWheel}
+        onScrollCapture={rememberTopRow}
         onTouchMove={markUserScroll}
         onPointerDown={markUserScroll}
         className="flex-1 min-h-0 flex flex-col p-4 font-mono text-sm rounded-lg bg-black/60 backdrop-blur-sm outline-none focus-visible:ring-1 focus-visible:ring-white/20"
         style={{ boxShadow: `0 4px 20px ${accentColor.value}15` }}
       >
-        {filteredLogs.length === 0 ? (
+        {rowCount === 0 ? (
           showNoLogs && showNoLogsMessage && (
             <div className="flex items-center justify-center h-full text-white/30">
               <div className="text-center">
@@ -683,12 +735,14 @@ export function LogViewerCore({
             ref={virtuosoRef}
             className={`custom-scrollbar overflow-x-hidden ${isPointerSelecting ? "select-none" : "select-text"}`}
             style={{ flex: 1, minHeight: 0 }}
-            data={filteredLogs}
-            computeItemKey={(_index, log) => log.id}
+            key={listKey}
+            totalCount={rowCount}
+            computeItemKey={(index) => firstRow + index}
+            rangeChanged={({ startIndex, endIndex }) => loadAround(firstRow + startIndex, firstRow + endIndex)}
             increaseViewportBy={{ top: 400, bottom: 400 }}
             atBottomStateChange={handleAtBottomChange}
-            initialTopMostItemIndex={filteredLogs.length > 0 ? filteredLogs.length - 1 : 0}
-            itemContent={(index, log) => renderLogLine(index, log)}
+            initialTopMostItemIndex={initialLocation}
+            itemContent={(index) => renderLogLine(firstRow + index)}
           />
         )}
       </div>
@@ -701,7 +755,7 @@ export function LogViewerCore({
         <div className="flex items-center gap-4 text-white/50 font-minecraft text-xs">
           <span className="flex items-center gap-1.5">
             <Icon icon="solar:document-text-bold" className="w-4 h-4" />
-            {t('logs.lines', { count: filteredLogs.length })}
+            {t('logs.lines', { count: rowCount })}
           </span>
           <button
             onClick={() =>
@@ -732,9 +786,9 @@ export function LogViewerCore({
         </div>
 
         <div className="flex items-center gap-2">
-          {onClear && (
+          {(onClear || sessionId) && (
             <button
-              onClick={onClear}
+              onClick={handleClear}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded hover:bg-white/10 transition-colors text-white/60 hover:text-white/90 font-minecraft text-xs"
             >
               <Icon icon="solar:trash-bin-trash-bold" className="w-4 h-4" />
