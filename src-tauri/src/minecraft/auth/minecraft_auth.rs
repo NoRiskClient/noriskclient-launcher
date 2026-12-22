@@ -490,64 +490,18 @@ impl MinecraftAuthStore {
 
     pub async fn login_begin(&self, redirect_uri: Option<&str>) -> Result<MinecraftLoginFlow> {
         info!("[Auth Flow] Starting login_begin process");
-        info!("[Auth Flow] Initializing device token refresh");
-        let (key, token, current_date, valid_date) =
+        let (key, token, current_date, is_new_key) =
             self.refresh_and_get_device_token(Utc::now(), false).await?;
 
-        info!("[Auth Flow] Generating OAuth challenge");
-        let verifier = generate_oauth_challenge();
-        let mut hasher = sha2::Sha256::new();
-        hasher.update(&verifier);
-        let result = hasher.finalize();
-        let challenge = BASE64_URL_SAFE_NO_PAD.encode(result);
-
-        match sisu_authenticate(&token.token, &challenge, &key, current_date, redirect_uri).await {
-            Ok((session_id, redirect_uri)) => {
-                info!("[Auth Flow] SISU authentication successful");
-                info!(
-                    "[Auth Flow] Session ID generated: {}",
-                    crate::utils::security_utils::mask_identifier(&session_id)
-                );
-                Ok(MinecraftLoginFlow {
-                    verifier,
-                    challenge,
-                    session_id,
-                    redirect_uri: redirect_uri.value.msa_oauth_redirect,
-                })
-            }
-            Err(err) => {
+        match begin_sisu_login(&token.token, &key, current_date, redirect_uri).await {
+            Err(err) if !is_new_key => {
                 info!("[Auth Flow] SISU authentication failed: {:?}", err);
-                if !valid_date {
-                    info!("[Auth Flow] Retrying with new device token due to invalid date");
-                    let (key, token, current_date, _) =
-                        self.refresh_and_get_device_token(Utc::now(), false).await?;
-
-                    info!("[Auth Flow] Regenerating OAuth challenge for retry");
-                    let verifier = generate_oauth_challenge();
-                    let mut hasher = sha2::Sha256::new();
-                    hasher.update(&verifier);
-                    let result = hasher.finalize();
-                    let challenge = BASE64_URL_SAFE_NO_PAD.encode(result);
-
-                    info!("[Auth Flow] Retrying SISU authentication");
-                    let (session_id, redirect_uri) =
-                        sisu_authenticate(&token.token, &challenge, &key, current_date, redirect_uri).await?;
-
-                    info!(
-                        "[Auth Flow] Retry successful - New session ID: {}",
-                        session_id
-                    );
-                    Ok(MinecraftLoginFlow {
-                        verifier,
-                        challenge,
-                        session_id,
-                        redirect_uri: redirect_uri.value.msa_oauth_redirect,
-                    })
-                } else {
-                    info!("[Auth Flow] Authentication failed and no retry possible");
-                    Err(err)
-                }
+                info!("[Auth Flow] Retrying with a new device token and the server's time");
+                let (key, token, current_date, _) =
+                    self.refresh_and_get_device_token(Utc::now(), true).await?;
+                begin_sisu_login(&token.token, &key, current_date, redirect_uri).await
             }
+            result => result,
         }
     }
 
@@ -1685,6 +1639,30 @@ pub async fn device_token(
 #[serde(rename_all = "PascalCase")]
 struct RedirectUri {
     pub msa_oauth_redirect: String,
+}
+
+async fn begin_sisu_login(
+    token: &str,
+    key: &DeviceTokenKey,
+    current_date: DateTime<Utc>,
+    redirect_uri: Option<&str>,
+) -> Result<MinecraftLoginFlow> {
+    let verifier = generate_oauth_challenge();
+    let challenge = BASE64_URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(&verifier));
+
+    let (session_id, redirect_uri) =
+        sisu_authenticate(token, &challenge, key, current_date, redirect_uri).await?;
+    info!(
+        "[Auth Flow] SISU authentication successful, session ID: {}",
+        crate::utils::security_utils::mask_identifier(&session_id)
+    );
+
+    Ok(MinecraftLoginFlow {
+        verifier,
+        challenge,
+        session_id,
+        redirect_uri: redirect_uri.value.msa_oauth_redirect,
+    })
 }
 
 async fn sisu_authenticate(
