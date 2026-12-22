@@ -506,6 +506,7 @@ pub fn run() {
 
             #[cfg(desktop)]
             tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
+                .transparent(cfg!(not(target_os = "linux")))
                 .on_page_load(|webview, payload| {
                     if payload.event() == tauri::webview::PageLoadEvent::Started {
                         ads::launcher_page_reloaded(webview.app_handle());
