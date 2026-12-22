@@ -18,4 +18,5 @@ mod player_skin;
 mod share_details;
 mod temp_profile;
 mod twitch_auth;
+mod username_setup;
 mod wishlist;

@@ -145,6 +145,18 @@ impl EventState {
         self.emit(payload).await // Use the existing emit method
     }
 
+    pub async fn accounts_renamed(&self) -> Result<()> {
+        self.emit(EventPayload {
+            event_id: Uuid::new_v4(),
+            event_type: EventType::AccountRefresh,
+            target_id: None,
+            message: "Account names changed, UI refresh triggered.".to_string(),
+            progress: None,
+            error: None,
+        })
+        .await
+    }
+
     pub async fn skin_changed(&self, account_id: Option<Uuid>) -> Result<()> {
         let payload = EventPayload {
             event_id: Uuid::new_v4(),

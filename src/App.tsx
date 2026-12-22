@@ -44,6 +44,9 @@ import { setScreenTimeTab, trackEvent } from "./services/analytics-service";
 
 let launcherStartTracked = false;
 
+const USERNAME_SETUP_MODAL_ID = "username-setup";
+const ABOVE_DROPDOWNS = 1002;
+
 import { Button } from "./components/ui/buttons/Button";
 import { GuardedButton } from "./components/ui/buttons/GuardedButton";
 import { LauncherNoticeBanner } from "./components/ui/LauncherNoticeBanner";
@@ -51,6 +54,7 @@ import ChildProtectionModal from "./components/modals/ChildProtectionModal";
 import { NotificationModal } from "./components/modals/NotificationModal";
 import { useNotificationStore } from "./store/notification-store";
 import { useMinecraftAuthStore } from "./store/minecraft-auth-store";
+import { UsernameSetupModal } from "./components/account/UsernameSetupModal";
 import { useWelcomeStore } from "./store/welcome-store";
 import { useTwitchDeepLinkRequests } from "./components/account/TwitchLinkCard";
 import { useDeepLinkHandler } from "./hooks/useDeepLinkHandler";
@@ -89,6 +93,16 @@ export function App() {
   useEffect(() => {
     initializeAccounts();
   }, [initializeAccounts]);
+
+  const awaitingUsername = useMinecraftAuthStore((s) => s.awaitingUsername);
+  const resumeUsernameSetup = useMinecraftAuthStore((s) => s.resumeUsernameSetup);
+  useEffect(() => {
+    resumeUsernameSetup();
+  }, [resumeUsernameSetup]);
+  useEffect(() => {
+    if (awaitingUsername) showModal(USERNAME_SETUP_MODAL_ID, <UsernameSetupModal />, ABOVE_DROPDOWNS);
+    else hideModal(USERNAME_SETUP_MODAL_ID);
+  }, [awaitingUsername]);
 
   const welcomeSkipped = useWelcomeStore((s) => s.skipped);
   const acceptedLegacyTerms = useThemeStore((s) => s.hasAcceptedTermsOfService);
@@ -173,6 +187,10 @@ export function App() {
             console.log("[App.tsx] Global MinecraftSkinChanged event");
             invalidatePlayerAppearance();
             useSkinStore.getState().bumpSkinRevision();
+            return;
+          }
+          if (event.payload.event_type === FrontendEventType.AccountRefresh) {
+            useMinecraftAuthStore.getState().initializeAccounts();
             return;
           }
           if (event.payload.event_type === FrontendEventType.OfflineMode) {
