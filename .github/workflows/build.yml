@@ -380,6 +380,7 @@ jobs:
           
           echo "Removing conflicting libraries..."
           find squashfs-root -name "*wayland*" -prune -exec rm -rf {} +
+          bash "$GITHUB_WORKSPACE/packaging/appimage/install-system-trust.sh" squashfs-root
           chmod -R a+rX squashfs-root
 
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
