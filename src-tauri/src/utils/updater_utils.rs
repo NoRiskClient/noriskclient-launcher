@@ -5,6 +5,7 @@ use serde::Serialize;
 use std::sync::Mutex;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::time::{sleep, Duration};
 
@@ -59,6 +60,29 @@ pub fn is_flatpak() -> bool {
     is_flatpak
 }
 
+const DEFAULT_TARGET: &str = "{{target}}";
+
+pub fn linux_update_target(is_appimage: bool, bundle: Option<BundleType>) -> Option<&'static str> {
+    match bundle {
+        _ if is_appimage => Some(DEFAULT_TARGET),
+        Some(BundleType::Deb) => Some("debian"),
+        Some(BundleType::Rpm) => Some("rpm"),
+        _ => None,
+    }
+}
+
+fn update_target() -> Option<&'static str> {
+    if cfg!(target_os = "linux") {
+        linux_update_target(std::env::var_os("APPIMAGE").is_some(), bundle_type())
+    } else {
+        Some(DEFAULT_TARGET)
+    }
+}
+
+pub fn can_self_update() -> bool {
+    update_target().is_some()
+}
+
 pub fn build_updater(
     app_handle: &AppHandle,
     is_beta_channel: bool,
@@ -69,26 +93,11 @@ pub fn build_updater(
         "https://api.norisk.gg/api/v1/launcher/releases-v2"
     };
 
-    let mut platform_specific_target = "{{target}}".to_string(); // Default: Tauri replaces {{target}}
+    let platform_specific_target = update_target().ok_or_else(|| {
+        AppError::Other("This installation is updated by its package manager".to_string())
+    })?;
+    info!("Updater uses target {}", platform_specific_target);
 
-    if cfg!(target_os = "linux") {
-        if std::env::var("APPIMAGE").is_ok() {
-            info!("Linux AppImage detected. Updater will use default target for manifest URL.");
-            // platform_specific_target remains "{{target}}" for AppImage
-        } else {
-            let package_target = match tauri::utils::platform::bundle_type() {
-                Some(tauri::utils::config::BundleType::Rpm) => "rpm",
-                _ => "debian",
-            };
-            info!(
-                "Linux package install detected. Modifying manifest URL to use target: {}",
-                package_target
-            );
-            platform_specific_target = package_target.to_string();
-        }
-    }
-
-    // Construct the final update URL string
     let update_url_str = std::env::var("NRC_UPDATE_ENDPOINT").unwrap_or_else(|_| {
         format!(
             "{}/{}/{{{{arch}}}}/{{{{current_version}}}}",
@@ -132,6 +141,11 @@ pub async fn check_update_available_detailed(
         "Checking for available updates (detailed) (Current: {}). Channel: {}",
         current_version, channel
     );
+
+    if !can_self_update() {
+        info!("Update check skipped: the package manager updates this installation");
+        return Ok(None);
+    }
 
     let updater = build_updater(app_handle, is_beta_channel)?;
 
