@@ -20,6 +20,7 @@ use std::sync::Arc;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
 use tokio::fs::{self as async_fs};
 use tokio::sync::Mutex;
+use tokio::sync::OnceCell;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 use tokio::time::{interval, Duration};
@@ -32,6 +33,7 @@ pub struct ProcessManager {
     processes: Arc<RwLock<HashMap<Uuid, Process>>>,
     processes_file_path: PathBuf,
     save_lock: Mutex<()>,
+    loaded: OnceCell<()>,
     launching_processes: Arc<DashMap<Uuid, JoinHandle<()>>>,
 
     crash_report_contents: Arc<DashMap<Uuid, String>>,
@@ -291,9 +293,15 @@ impl ProcessManager {
             processes,
             processes_file_path,
             save_lock,
+            loaded: OnceCell::new(),
             launching_processes,
             crash_report_contents,
         })
+    }
+
+    async fn ensure_loaded(&self) -> Result<()> {
+        self.loaded.get_or_try_init(|| self.load_processes()).await?;
+        Ok(())
     }
 
     async fn load_processes(&self) -> Result<()> {
@@ -976,6 +984,18 @@ impl ProcessManager {
         is_launching || !self.processes.read().await.is_empty()
     }
 
+    pub async fn is_account_in_game(&self, account_id: Uuid) -> bool {
+        if let Err(e) = self.ensure_loaded().await {
+            log::warn!("Could not load the running games: {}", e);
+        }
+        let account_id = account_id.to_string();
+        self.processes
+            .read()
+            .await
+            .values()
+            .any(|process| process.metadata.account_uuid.as_ref() == Some(&account_id))
+    }
+
     async fn periodic_process_check(
         _app_handle: Arc<tauri::AppHandle>,
         processes_arc: Arc<RwLock<HashMap<Uuid, Process>>>,
@@ -1472,7 +1492,7 @@ impl PostInitializationHandler for ProcessManager {
     async fn on_state_ready(&self, app_handle: Arc<tauri::AppHandle>) -> Result<()> {
         log::trace!("ProcessManager: on_state_ready called. Performing post-initialization tasks.");
 
-        self.load_processes().await?;
+        self.ensure_loaded().await?;
         log::trace!("ProcessManager: Finished load_processes.");
 
         let manager_clone_periodic_check_processes = Arc::clone(&self.processes);

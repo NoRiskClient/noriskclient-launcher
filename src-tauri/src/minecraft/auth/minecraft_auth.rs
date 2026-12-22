@@ -1305,12 +1305,11 @@ impl MinecraftAuthStore {
             creds.expires
         );
 
-        // Refresh on the Minecraft token's own expiry (12h buffer, Prism-style); None = legacy
-        // account → refresh once to populate the field.
-        if mc_token_stale(creds) {
+        let in_game = is_account_in_game(creds.id).await?;
+        if mc_token_stale(creds, in_game) {
             let _refreshing = MC_TOKEN_REFRESH.lock().await;
             if let Some(stored) = self.get_account_by_id(creds.id).await? {
-                if !mc_token_stale(&stored) {
+                if !mc_token_stale(&stored, in_game) {
                     return Ok(Some(stored));
                 }
             }
@@ -1598,11 +1597,22 @@ pub async fn norisk_system_id() -> Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-pub fn mc_token_stale(creds: &Credentials) -> bool {
+pub fn mc_token_stale(creds: &Credentials, in_game: bool) -> bool {
+    let renew_before_expiry = if in_game { Duration::zero() } else { Duration::hours(12) };
     !creds.is_review()
         && creds
-        .mc_access_token_expires
-        .map_or(true, |exp| exp <= Utc::now() + Duration::hours(12))
+            .mc_access_token_expires
+            .is_none_or(|expires| expires <= Utc::now() + renew_before_expiry)
+}
+
+#[cfg(desktop)]
+async fn is_account_in_game(id: Uuid) -> Result<bool> {
+    Ok(State::get().await?.process_manager.is_account_in_game(id).await)
+}
+
+#[cfg(mobile)]
+async fn is_account_in_game(_id: Uuid) -> Result<bool> {
+    Ok(false)
 }
 
 fn refresh_unreachable_recently(id: Uuid) -> bool {
