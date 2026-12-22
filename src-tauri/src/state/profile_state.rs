@@ -5,6 +5,7 @@ use crate::integrations::modrinth::{self, ModrinthDependencyType, ModrinthVersio
 use crate::integrations::norisk_packs::NoriskPackDefinition;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::backup_utils::{self, BackupConfig};
+use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::hash_utils;
 use crate::utils::mc_utils;
 use crate::utils::norisk_dependencies::with_following_modules;
@@ -2763,7 +2764,7 @@ impl ProfileManager {
         let mut current = source.to_path_buf();
 
         for attempt in 0..2 {
-            let raw = fs::read_to_string(&current).await?;
+            let raw = read_file_content_lossy(&current).await?;
             if serde_json::from_str::<Vec<serde_json::Value>>(&raw).is_ok() {
                 return Ok(raw);
             }

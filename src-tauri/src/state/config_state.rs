@@ -3,6 +3,7 @@ use crate::error::Result;
 use crate::state::post_init::PostInitializationHandler;
 #[cfg(desktop)]
 use crate::state::profile_state::MemorySettings;
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
@@ -653,7 +654,7 @@ impl ConfigManager {
             "Loading launcher configuration from: {:?}",
             self.config_path
         );
-        let config_data = fs::read_to_string(&self.config_path).await?;
+        let config_data = read_file_content_lossy(&self.config_path).await?;
 
         match serde_json::from_str::<LauncherConfig>(&config_data) {
             Ok(mut loaded_config) => {

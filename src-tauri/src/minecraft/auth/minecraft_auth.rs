@@ -45,7 +45,7 @@ use crate::minecraft::api::norisk_api::ReviewLogin;
 use crate::minecraft::auth::twitch_auth::{self, RefreshOutcome, TwitchToken};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::state_manager::State;
-use crate::utils::file_utils::write_atomic;
+use crate::utils::file_utils::{read_file_content_lossy, write_atomic};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct NoRiskTokenClaims {
@@ -300,7 +300,7 @@ impl MinecraftAuthStore {
                 "[Storage] Account file exists at: {}",
                 self.store_path.display()
             );
-            let data = fs::read_to_string(&self.store_path).await?;
+            let data = read_file_content_lossy(&self.store_path).await?;
             trace!(
                 "[Storage] Successfully read data, length: {} bytes",
                 data.len()

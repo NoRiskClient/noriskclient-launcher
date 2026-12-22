@@ -1,6 +1,7 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::Result;
 use crate::state::post_init::PostInitializationHandler;
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
@@ -72,7 +73,7 @@ impl SkinManager {
         }
 
         trace!("Loading skins database from: {:?}", self.skins_path);
-        let skins_data = fs::read_to_string(&self.skins_path).await?;
+        let skins_data = read_file_content_lossy(&self.skins_path).await?;
 
         match serde_json::from_str::<SkinDatabase>(&skins_data) {
             Ok(loaded_skins) => {

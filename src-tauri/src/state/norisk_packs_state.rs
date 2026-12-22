@@ -3,6 +3,7 @@ use crate::error::Result;
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::state::post_init::PostInitializationHandler;
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace};
 use std::collections::HashMap;
@@ -60,7 +61,7 @@ impl NoriskPackManager {
             });
         }
 
-        let data = fs::read_to_string(path).await?;
+        let data = read_file_content_lossy(path).await?;
 
         match serde_json::from_str(&data) {
             Ok(config) => Ok(config),

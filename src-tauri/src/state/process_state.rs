@@ -8,6 +8,7 @@ use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use dashmap::{DashMap, Entry};
@@ -314,9 +315,7 @@ impl ProcessManager {
             return Ok(());
         }
         log::trace!("Loading processes metadata from '{:?}'...", file_path);
-        let json_content = async_fs::read_to_string(&file_path)
-            .await
-            .map_err(AppError::Io)?;
+        let json_content = read_file_content_lossy(file_path).await?;
 
         match serde_json::from_str::<Vec<ProcessMetadata>>(&json_content) {
             Ok(loaded_metadata) => {

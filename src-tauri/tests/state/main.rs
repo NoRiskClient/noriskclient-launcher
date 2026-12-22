@@ -1,4 +1,5 @@
 mod harness;
+mod active_skin_state;
 mod ads_choice_store;
 mod config_state;
 mod content_cache_state;

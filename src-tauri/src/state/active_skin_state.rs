@@ -2,6 +2,7 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::Result;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::mc_utils::{fetch_skin_base64_for_uuid, normalize_uuid};
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
@@ -60,7 +61,7 @@ impl ActiveSkinManager {
             return Ok(());
         }
 
-        let data = fs::read_to_string(&self.path).await?;
+        let data = read_file_content_lossy(&self.path).await?;
         match serde_json::from_str::<ActiveSkinDatabase>(&data) {
             Ok(loaded) => {
                 info!(
