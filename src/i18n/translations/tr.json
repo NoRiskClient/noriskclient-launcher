@@ -214,6 +214,7 @@
   "header.update.failed": "Güncelleme başarısız: {{error}}",
   "header.update.tooltip_updating": "Güncelleme indiriliyor...",
   "header.update.tooltip_available": "Güncellemek için tıklayın: {{version}}",
+  "header.update.tooltip_store": "{{version}} güncellemesi hazır. Yazılım merkezinden yüklemek için tıklayın.",
   "header.update.tooltip_ready": "{{version}} güncellemesi hazır. Başlatıcıyı kapattığında yüklenecek ya da şimdi yeniden başlatmak için tıkla.",
   "header.update.reminder": "{{version}} güncellemesi bir gündür hazır. Kullanmak için şimdi yeniden başlat.",
   "header.update.restart_now": "Şimdi yeniden başlat",

@@ -179,6 +179,7 @@
   "header.update.failed": "Update fehlgeschlagen: {{error}}",
   "header.update.tooltip_updating": "Update wird heruntergeladen...",
   "header.update.tooltip_available": "Klicke zum Aktualisieren: {{version}}",
+  "header.update.tooltip_store": "Update {{version}} ist da. Klicke, um es im Software-Center zu installieren.",
   "header.update.tooltip_ready": "Update {{version}} ist bereit. Es wird beim Schließen des Launchers installiert, oder klicke, um jetzt neu zu starten.",
   "header.update.reminder": "Update {{version}} liegt seit einem Tag bereit. Starte jetzt neu, um es zu nutzen.",
   "header.update.restart_now": "Jetzt neu starten",

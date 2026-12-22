@@ -39,6 +39,11 @@ import { isMobile } from "../../lib/platform";
 import { McRealOverlay } from "../mcreal/McRealOverlay";
 import { useMcRealOverlayStore } from "../../store/mcreal-overlay-store";
 
+const updateTooltip = (update: LauncherUpdate) => {
+  if (update.from_store) return 'header.update.tooltip_store';
+  return update.ready ? 'header.update.tooltip_ready' : 'header.update.tooltip_available';
+};
+
 const appConfig = {
   version: "v0.5.22",
 };
@@ -225,6 +230,13 @@ function HeaderBar() {
   const handleUpdateClick = async () => {
     if (isUpdating) return; // Prevent multiple simultaneous downloads
 
+    if (availableUpdate?.from_store) {
+      downloadAndInstallUpdate().catch((err) => {
+        toast.error(t('header.update.failed', { error: parseErrorMessage(err) }));
+      });
+      return;
+    }
+
     setIsUpdating(true);
     try {
       await toast.promise(
@@ -309,7 +321,7 @@ function HeaderBar() {
               NoRiskClient
             </h1>
             {availableUpdate && (
-              <Tooltip content={isUpdating ? t('header.update.tooltip_updating') : t(availableUpdate.ready ? 'header.update.tooltip_ready' : 'header.update.tooltip_available', { version: availableUpdate.version })}>
+              <Tooltip content={isUpdating ? t('header.update.tooltip_updating') : t(updateTooltip(availableUpdate), { version: availableUpdate.version })}>
                 <div
                   className={isUpdating ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}
                   onClick={handleUpdateClick}

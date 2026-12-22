@@ -15,6 +15,7 @@ mod download_utils;
 mod export_utils;
 mod file_names;
 mod file_utils;
+mod flathub;
 mod flathub_metainfo;
 mod game_detect;
 #[cfg(target_os = "linux")]

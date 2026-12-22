@@ -1,5 +1,6 @@
 use crate::config::HTTP_CONNECT_TIMEOUT;
 use crate::error::{AppError, Result as AppResult};
+use crate::utils::flathub;
 use log::{debug, error, info, trace};
 use serde::Serialize;
 use std::sync::Mutex;
@@ -166,7 +167,7 @@ pub async fn check_update_available_detailed(
                 version: update.version.clone(),
                 date: update.date.map(|d| format!("{}", d)),
                 body: update.body.clone(),
-                download_url: None, // TODO: Convert update.download_url to String
+                from_store: false,
             };
 
             info!(
@@ -222,6 +223,11 @@ pub async fn check_update_available(
         debug!("Update check: serving cached result");
         return Ok(cached);
     }
+    if is_flatpak() {
+        let found = flathub::find_update(&app_handle.package_info().version).await?;
+        remember_update_check(is_beta_channel, found.clone());
+        return Ok(found);
+    }
     // Use the detailed version but only return the UpdateInfo part
     match check_update_available_detailed(app_handle, is_beta_channel).await? {
         Some(result) => Ok(Some(result.update_info)),
@@ -245,7 +251,7 @@ pub struct UpdateInfo {
     pub version: String,
     pub date: Option<String>,
     pub body: Option<String>,
-    pub download_url: Option<String>,
+    pub from_store: bool,
 }
 
 // Structure to hold update information along with the pending update
@@ -318,6 +324,10 @@ pub async fn download_and_install_update(
     app_handle: &AppHandle,
     is_beta_channel: bool,
 ) -> AppResult<()> {
+    if is_flatpak() {
+        return flathub::open_store_page(app_handle).await;
+    }
+
     info!("Starting manual update download and installation process...");
 
     if let Some(pending) = crate::utils::background_updater::take_pending() {

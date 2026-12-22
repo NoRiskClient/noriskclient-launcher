@@ -112,6 +112,8 @@ pub mod system_info; // <-- Hinzufügen
 pub mod background_updater;
 #[cfg(desktop)]
 pub mod updater_utils;
+#[cfg(desktop)]
+pub mod flathub;
 pub mod verified_files;
 #[cfg(desktop)]
 pub mod world_utils; // <-- Hinzugefügt
