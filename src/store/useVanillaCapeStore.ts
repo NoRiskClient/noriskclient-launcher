@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { VanillaCapeService } from "../services/vanilla-cape-service";
-import { invalidateEquippedCosmetics } from "../services/cosmetic-cache";
+import { invalidateVanillaCape } from "../services/cosmetic-cache";
 import type { VanillaCape } from "../types/vanillaCapes";
 
 interface VanillaCapeState {
@@ -69,7 +69,7 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
       }
 
       await VanillaCapeService.equipVanillaCape(capeId);
-      invalidateEquippedCosmetics();
+      invalidateVanillaCape();
 
       set(state => ({
         ownedCapes: state.ownedCapes.map(cape => ({
