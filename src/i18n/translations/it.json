@@ -1086,6 +1086,7 @@
   "content.search.sort.newest": "Più recenti",
   "content.search.sort.updated": "Aggiornati",
   "content.install.missing_info": "Informazioni di installazione mancanti",
+  "content.install.datapack_as_mod": "{{title}} è stato installato come mod. Lo trovi in Mod.",
   "content.install.no_file": "Nessun file di download disponibile per la versione selezionata.",
   "content.install.modpack_as_profile": "I modpack devono essere installati come nuovi profili.",
   "content.install.failed": "Installazione fallita: {{error}}",

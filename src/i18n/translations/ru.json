@@ -1277,6 +1277,7 @@
   "content.search.sort.newest": "Новейшие",
   "content.search.sort.updated": "Обновлённые",
   "content.install.missing_info": "Отсутствует необходимая информация для установки",
+  "content.install.datapack_as_mod": "{{title}} установлен как мод. Он находится в разделе «Моды».",
   "content.install.no_file": "Нет файла для загрузки выбранной версии.",
   "content.install.modpack_as_profile": "Модпаки должны устанавливаться как новые профили.",
   "content.install.failed": "Не удалось установить: {{error}}",

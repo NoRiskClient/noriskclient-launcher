@@ -1090,6 +1090,7 @@
   "content.search.sort.newest": "Najnowsze",
   "content.search.sort.updated": "Zaktualizowane",
   "content.install.missing_info": "Brakuje wymaganych informacji o instalacji",
+  "content.install.datapack_as_mod": "{{title}} zainstalowano jako mod. Znajdziesz go w zakładce Mody.",
   "content.install.no_file": "Brak pliku do pobrania dla wybranej wersji.",
   "content.install.modpack_as_profile": "Modpacki muszą być instalowane jako nowe profile.",
   "content.install.failed": "Nie udało się zainstalować: {{error}}",

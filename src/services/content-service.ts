@@ -1,4 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-hot-toast';
+import i18n from '../i18n/i18n';
+import { ContentType } from '../types/content';
 import type { ContentInstallTarget, UninstallContentPayload, ToggleContentPayload, InstallContentPayload, InstallLocalContentPayload, SwitchContentVersionPayload, ToggleModUpdatesPayload, BulkToggleModUpdatesPayload, CopyContentsRequest, CopyContentsResult } from '../types/content';
 import { addContentToSyncPack, removeContentFromSyncPack } from './sync-pack-service';
 
@@ -91,7 +94,10 @@ export async function installContentToProfile(
   payload: InstallContentPayload,
 ): Promise<void> {
   try {
-    await invoke<void>('install_content_to_profile', { payload });
+    const installedAs = await invoke<ContentType>('install_content_to_profile', { payload });
+    if (payload.content_type === ContentType.DataPack && installedAs === ContentType.Mod) {
+      toast(i18n.t('content.install.datapack_as_mod', { title: payload.content_name || payload.file_name }));
+    }
     console.log(
       `Successfully requested content installation for profile ${payload.profile_id}, type: ${payload.content_type}, source: ${payload.source}, name: ${payload.content_name || payload.file_name} with criteria:`,
       payload

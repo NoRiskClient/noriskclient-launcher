@@ -1090,6 +1090,7 @@
   "content.search.sort.newest": "नवीनतम",
   "content.search.sort.updated": "अपडेट किया गया",
   "content.install.missing_info": "आवश्यक इंस्टॉलेशन जानकारी गुम",
+  "content.install.datapack_as_mod": "{{title}} को मॉड के रूप में इंस्टॉल किया गया। यह Mods में मिलेगा।",
   "content.install.no_file": "चयनित संस्करण के लिए कोई डाउनलोड फ़ाइल उपलब्ध नहीं।",
   "content.install.modpack_as_profile": "Modpacks को नई प्रोफ़ाइल के रूप में इंस्टॉल किया जाना चाहिए।",
   "content.install.failed": "इंस्टॉल करने में विफल: {{error}}",

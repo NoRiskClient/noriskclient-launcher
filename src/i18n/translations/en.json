@@ -1055,6 +1055,7 @@
   "content.search.sort.newest": "Newest",
   "content.search.sort.updated": "Updated",
   "content.install.missing_info": "Missing required installation information",
+  "content.install.datapack_as_mod": "{{title}} was installed as a mod. You can find it under Mods.",
   "content.install.no_file": "No download file available for the selected version.",
   "content.install.modpack_as_profile": "Modpacks must be installed as new profiles.",
   "content.install.failed": "Failed to install: {{error}}",

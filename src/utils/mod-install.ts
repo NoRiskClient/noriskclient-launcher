@@ -14,10 +14,13 @@ export interface VersionFilters {
   loaders?: string[] | null;
 }
 
-const DATAPACK_LOADER = 'datapack';
+export const DATAPACK_LOADER = 'datapack';
 
-export const versionLoadersForProject = (projectType?: string | null): string[] | undefined =>
-  projectType === 'datapack' ? [DATAPACK_LOADER] : undefined;
+export const versionLoadersForProject = (
+  projectType?: string | null,
+  profileLoader?: string | null,
+): string[] | undefined =>
+  projectType === 'datapack' && profileLoader ? [DATAPACK_LOADER, profileLoader] : undefined;
 
 export const versionLoadersForContent = (
   contentType: string,
@@ -70,7 +73,6 @@ export const fetchVersions = async (
   const response = await UnifiedService.getModVersions({
     source: project.source,
     project_id: project.project_id,
-    loaders: versionLoadersForProject(project.project_type),
   });
   if (!response.versions?.length) {
     throw new Error(i18n.t("mod_install.no_versions_found", { title: project.title }));
@@ -94,10 +96,10 @@ export const selectVersion = (
 
   if (filters.loaders?.length) {
     const wanted = filters.loaders.map((l) => l.toLowerCase());
-    const matching = candidates.filter((v) =>
-      (v.loaders || []).some((l) => wanted.includes(l.toLowerCase())),
-    );
-    if (matching.length > 0) candidates = matching;
+    const supporting = (loaders: string[]) =>
+      candidates.filter((v) => (v.loaders || []).some((l) => loaders.includes(l.toLowerCase())));
+    const matching = [supporting(wanted), supporting([DATAPACK_LOADER])].find((m) => m.length > 0);
+    if (matching) candidates = matching;
   }
 
   const newest = [...candidates].sort((a, b) =>
@@ -130,7 +132,6 @@ export async function resolveVersionFiles(
   const response = await UnifiedService.getModVersions({
     source: project.source,
     project_id: project.project_id,
-    loaders: versionLoadersForProject(project.project_type),
   });
   const versions = response.versions || [];
   const resolved =

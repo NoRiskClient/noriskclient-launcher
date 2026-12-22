@@ -1086,6 +1086,7 @@
   "content.search.sort.newest": "En Yeni",
   "content.search.sort.updated": "Güncellenen",
   "content.install.missing_info": "Gerekli kurulum bilgisi eksik",
+  "content.install.datapack_as_mod": "{{title}} mod olarak yüklendi. Modlar altında bulabilirsin.",
   "content.install.no_file": "Seçilen sürüm için indirme dosyası mevcut değil.",
   "content.install.modpack_as_profile": "Modpack'ler yeni profil olarak kurulmalıdır.",
   "content.install.failed": "Kurulum başarısız: {{error}}",

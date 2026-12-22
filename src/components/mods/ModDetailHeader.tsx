@@ -21,7 +21,7 @@ import { installContentToProfile, installContentToTarget } from "../../services/
 import { ContentType, type ContentInstallTarget, type InstallContentPayload } from "../../types/content";
 import { EventType, type EventPayload } from "../../types/events";
 import { useNavigate } from "react-router-dom";
-import { versionLoadersForProject } from "../../utils/mod-install";
+import { findBestVersionForProfile } from "../../utils/content-status";
 import { formatCompactNumber } from "../../utils/format-number";
 
 interface ModDetailHeaderProps {
@@ -60,31 +60,6 @@ function mapProjectTypeToContentType(projectType: string): ContentType | null {
     default:
       return null;
   }
-}
-
-// Helper to find best version for a profile
-function findBestVersionForProfile(profile: Profile, versions: UnifiedVersion[]): UnifiedVersion | null {
-  if (!profile || !versions || versions.length === 0) return null;
-
-  // First try: find a version matching both game version and loader
-  if (profile.game_version && profile.loader) {
-    const exactMatch = versions.find(v =>
-      v.game_versions.includes(profile.game_version!) &&
-      v.loaders.map(l => l.toLowerCase()).includes(profile.loader!.toLowerCase())
-    );
-    if (exactMatch) return exactMatch;
-  }
-
-  // Second try: match just game version
-  if (profile.game_version) {
-    const gameVersionMatch = versions.find(v =>
-      v.game_versions.includes(profile.game_version!)
-    );
-    if (gameVersionMatch) return gameVersionMatch;
-  }
-
-  // Last resort: just return the latest version
-  return versions[0];
 }
 
 export function ModDetailHeader({ project, accentColor, showVersions, onToggleVersions, targetProfile, installTarget }: ModDetailHeaderProps) {
@@ -297,7 +272,6 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
       const response = await UnifiedService.getModVersions({
         source: project.source,
         project_id: project.id,
-        loaders: versionLoadersForProject(project.project_type),
       });
 
       if (response.versions.length === 0) {

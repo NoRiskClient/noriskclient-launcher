@@ -231,10 +231,11 @@ pub async fn add_content(
     payload: &InstallContentPayload,
     pin_version: bool,
 ) -> Result<()> {
-    if !matches!(payload.content_type, ContentType::Mod) {
+    let content_type = payload.target_content_type();
+    if content_type != ContentType::Mod {
         return Err(AppError::Other(format!(
             "Sync packs only hold mods, not {:?}",
-            payload.content_type
+            content_type
         )));
     }
 

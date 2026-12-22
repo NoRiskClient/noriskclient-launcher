@@ -23,9 +23,19 @@ fn target_for(content_type: ContentType, file_name: &str, loaders: &[&str]) -> C
 }
 
 #[test]
-fn only_datapack_zips_leave_the_mods_folder() {
+fn a_datapack_zip_goes_to_datapacks_even_when_sent_as_a_mod() {
     assert_eq!(target_for(ContentType::Mod, "Terralith.zip", &["datapack"]), ContentType::DataPack);
+    assert_eq!(target_for(ContentType::DataPack, "Terralith.zip", &["datapack", "fabric"]), ContentType::DataPack);
+}
+
+#[test]
+fn a_mod_jar_goes_to_mods_even_when_sent_as_a_datapack() {
+    assert_eq!(target_for(ContentType::DataPack, "Terralith.jar", &["fabric"]), ContentType::Mod);
     assert_eq!(target_for(ContentType::Mod, "Terralith.jar", &["fabric", "datapack"]), ContentType::Mod);
-    assert_eq!(target_for(ContentType::Mod, "Terralith.jar", &["fabric"]), ContentType::Mod);
+}
+
+#[test]
+fn files_without_a_matching_loader_keep_the_requested_type() {
+    assert_eq!(target_for(ContentType::DataPack, "Pack.zip", &[]), ContentType::DataPack);
     assert_eq!(target_for(ContentType::ResourcePack, "Pack.zip", &["minecraft"]), ContentType::ResourcePack);
 }

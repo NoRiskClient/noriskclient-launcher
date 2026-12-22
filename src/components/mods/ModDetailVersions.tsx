@@ -106,7 +106,7 @@ export function ModDetailVersions({ project, targetProfile, installTarget }: Mod
         const response = await UnifiedService.getModVersions({
           source: project.source,
           project_id: project.id,
-          loaders: versionLoadersForProject(project.project_type),
+          loaders: versionLoadersForProject(project.project_type, targetProfile?.loader),
         });
 
         // Sort by date, newest first
@@ -124,7 +124,7 @@ export function ModDetailVersions({ project, targetProfile, installTarget }: Mod
     }
 
     loadVersions();
-  }, [project.source, project.id, project.project_type]);
+  }, [project.source, project.id, project.project_type, targetProfile?.loader]);
 
   // Get unique game versions and loaders for filters
   const availableGameVersions = useMemo(() => {

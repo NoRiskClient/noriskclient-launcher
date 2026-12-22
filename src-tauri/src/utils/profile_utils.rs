@@ -674,6 +674,11 @@ pub async fn check_content_installed(params: CheckContentParams) -> Result<Conte
                             "No matching data pack found locally installed in profile {}",
                             params.profile_id
                         );
+                        return Box::pin(check_content_installed(CheckContentParams {
+                            project_type: Some("mod".to_string()),
+                            ..params
+                        }))
+                        .await;
                     }
                 }
                 Err(e) => {
@@ -1289,6 +1294,15 @@ pub async fn check_content_installed_batch(
         results.push(None);
     }
 
+    // Process data packs
+    if !datapack_requests.is_empty() {
+        debug!("Processing {} data pack requests", datapack_requests.len());
+        process_datapack_requests(&profile, &datapack_requests, &mut results).await?;
+        mod_requests.extend(datapack_requests.into_iter().filter(|(_, idx)| {
+            !results[*idx].as_ref().is_some_and(|result| result.status.is_installed)
+        }));
+    }
+
     // Process mods
     if !mod_requests.is_empty() {
         debug!("Processing {} mod requests", mod_requests.len());
@@ -1311,12 +1325,6 @@ pub async fn check_content_installed_batch(
             shaderpack_requests.len()
         );
         process_shaderpack_requests(&profile, &shaderpack_requests, &mut results).await?;
-    }
-
-    // Process data packs
-    if !datapack_requests.is_empty() {
-        debug!("Processing {} data pack requests", datapack_requests.len());
-        process_datapack_requests(&profile, &datapack_requests, &mut results).await?;
     }
 
     // Process other content types individually

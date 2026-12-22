@@ -1,16 +1,18 @@
 use crate::commands::file_command; // Added import for file_command
 use crate::error::{AppError, CommandError};
 use crate::integrations::unified_mod::UnifiedVersion; // Added for unified version support
-use crate::state::profile_state::ModSource;
+use crate::state::profile_state::{ModLoader, ModSource};
 use crate::integrations::unified_mod::ModPlatform; // Import unified ModPlatform
 use crate::state::state_manager::State as AppStateManager;
 use crate::utils::datapack_utils::DataPackInfo;
+use crate::utils::profile_utils::ContentType;
 use crate::utils::hash_utils; // For calculate_sha1
 use crate::utils::resourcepack_utils::ResourcePackInfo;
 use crate::utils::shaderpack_utils::ShaderPackInfo;
 use crate::utils::{datapack_utils, profile_utils, resourcepack_utils, shaderpack_utils};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use std::sync::Arc;
 use tokio::fs;
 use uuid::Uuid;
@@ -34,19 +36,34 @@ pub struct InstallContentPayload {
 }
 
 impl InstallContentPayload {
-    pub fn target_content_type(&self) -> profile_utils::ContentType {
-        let is_datapack_zip = self.file_name.to_lowercase().ends_with(".zip")
-            && self
-                .loaders
-                .iter()
-                .flatten()
-                .any(|loader| loader.eq_ignore_ascii_case("datapack"));
-        if self.content_type == profile_utils::ContentType::Mod && is_datapack_zip {
-            profile_utils::ContentType::DataPack
+    pub fn target_content_type(&self) -> ContentType {
+        let is_mod_or_datapack = matches!(self.content_type, ContentType::Mod | ContentType::DataPack);
+        if is_mod_or_datapack && self.has_extension("zip") && self.has_loader(is_datapack_loader) {
+            ContentType::DataPack
+        } else if is_mod_or_datapack && self.has_extension("jar") && self.has_loader(is_mod_loader) {
+            ContentType::Mod
         } else {
             self.content_type.clone()
         }
     }
+
+    fn has_extension(&self, extension: &str) -> bool {
+        Path::new(&self.file_name)
+            .extension()
+            .is_some_and(|found| found.eq_ignore_ascii_case(extension))
+    }
+
+    fn has_loader(&self, matches: fn(&str) -> bool) -> bool {
+        self.loaders.iter().flatten().any(|loader| matches(loader))
+    }
+}
+
+fn is_datapack_loader(loader: &str) -> bool {
+    loader.eq_ignore_ascii_case("datapack")
+}
+
+fn is_mod_loader(loader: &str) -> bool {
+    ModLoader::from_str(loader).is_ok_and(|loader| loader != ModLoader::Vanilla)
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1093,7 +1110,7 @@ pub async fn copy_contents_to_profile(
 #[tauri::command]
 pub async fn install_content_to_profile(
     payload: InstallContentPayload,
-) -> Result<(), CommandError> {
+) -> Result<ContentType, CommandError> {
     let content_type = payload.target_content_type();
     log::info!(
         "Executing install_content_to_profile for profile {} with content type {:?} from source {:?}",
@@ -1102,7 +1119,7 @@ pub async fn install_content_to_profile(
         payload.source
     );
 
-    match content_type {
+    let installed: Result<(), CommandError> = match content_type {
         profile_utils::ContentType::Mod => {
             match payload.source {
                 ModPlatform::Modrinth | ModPlatform::CurseForge => {
@@ -1182,7 +1199,8 @@ pub async fn install_content_to_profile(
             .await
             .map_err(CommandError::from)
         }
-    }
+    };
+    installed.map(|()| content_type)
 }
 
 // --- New Struct and Command for Installing Local Content (e.g., JARs) ---
