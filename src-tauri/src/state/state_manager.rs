@@ -29,8 +29,6 @@ use tokio::task::JoinHandle;
 // Global state that will be initialized once
 static LAUNCHER_STATE: OnceCell<Arc<State>> = OnceCell::const_new();
 
-const USERNAME_SYNC_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
-
 pub struct State {
     #[cfg(desktop)]
     pub profile_manager: ProfileManager,
@@ -67,6 +65,12 @@ where
     step.await?;
     log::info!("{} ready ({}ms)", name, start.elapsed().as_millis());
     Ok(())
+}
+
+async fn sync_usernames(state: Arc<State>) {
+    if let Err(e) = state.minecraft_account_manager_v2.sync_usernames().await {
+        log::warn!("Could not sync account names: {}", e);
+    }
 }
 
 impl State {
@@ -191,19 +195,7 @@ impl State {
         }
         log::trace!("State::init - Auth handback watcher started.");
 
-        let username_state = initial_state_arc.clone();
-        tokio::spawn(async move {
-            loop {
-                match username_state.minecraft_account_manager_v2.sync_usernames().await {
-                    Ok(true) => {
-                        let _ = username_state.event_state.accounts_renamed().await;
-                    }
-                    Ok(false) => {}
-                    Err(e) => log::warn!("State::init - Could not sync account names: {}", e),
-                }
-                tokio::time::sleep(USERNAME_SYNC_INTERVAL).await;
-            }
-        });
+        tokio::spawn(sync_usernames(initial_state_arc.clone()));
 
         ready_step("SkinManager", initial_state_arc.skin_manager.on_state_ready(app.clone())).await?;
         ready_step("ActiveSkinManager", initial_state_arc.active_skin_manager.on_state_ready(app.clone())).await?;

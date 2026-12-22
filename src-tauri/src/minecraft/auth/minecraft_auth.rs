@@ -737,9 +737,7 @@ impl MinecraftAuthStore {
     }
 
     async fn store_sign_in(&self, sign_in: MicrosoftSignIn, profile: MinecraftProfile) -> Result<Credentials> {
-        let id = profile.id.unwrap_or_default();
-        info!("[Auth Flow] Profile retrieved - ID: {}, Name: {}", id, profile.name);
-
+        let id = profile.id;
         let existing = self.get_account_by_id(id).await?;
         let credentials = Credentials {
             id,
@@ -802,35 +800,37 @@ impl MinecraftAuthStore {
         self.store_sign_in(sign_in, profile).await
     }
 
-    async fn rename_account(&self, id: Uuid, username: &str) -> Result<bool> {
+    async fn rename_account(&self, id: Uuid, username: &str) -> Result<()> {
         {
             let mut accounts = self.accounts.write().await;
             let Some(account) = accounts
                 .iter_mut()
                 .find(|acc| acc.id == id && acc.username != username)
             else {
-                return Ok(false);
+                return Ok(());
             };
-            info!("[Account Manager] Account {} is now called {}", id, username);
+            info!("[Account Manager] The Minecraft name of account {} changed", id);
             account.username = username.to_string();
         }
         self.save().await?;
-        Ok(true)
+        if let Err(e) = State::get().await?.event_state.accounts_renamed().await {
+            warn!("[Account Manager] Could not announce the new account name: {}", e);
+        }
+        Ok(())
     }
 
-    pub async fn sync_usernames(&self) -> Result<bool> {
+    pub async fn sync_usernames(&self) -> Result<()> {
         let api = MinecraftApiService::new();
-        let mut changed = false;
         for account in self.get_all_accounts().await? {
             if account.is_review() {
                 continue;
             }
             match api.get_user_profile(&account.id.simple().to_string()).await {
-                Ok(profile) => changed |= self.rename_account(account.id, &profile.name).await?,
+                Ok(profile) => self.rename_account(account.id, &profile.name).await?,
                 Err(e) => debug!("[Account Manager] Could not look up the name of {}: {}", account.id, e),
             }
         }
-        Ok(changed)
+        Ok(())
     }
 
     pub async fn login_review(&self, code: &str, experimental_mode: bool) -> Result<Credentials> {
@@ -988,6 +988,20 @@ impl MinecraftAuthStore {
             debug!("[Token Refresh] Token is still valid, no refresh needed");
             Ok((creds.clone(), false))
         }
+    }
+
+    async fn refresh_token_and_username(&self, creds: &Credentials) -> Result<Option<Credentials>> {
+        let Some(mut refreshed) = self.refresh_token(creds).await? else {
+            return Ok(None);
+        };
+        match minecraft_profile(&refreshed.access_token).await {
+            Ok(profile) => {
+                self.rename_account(refreshed.id, &profile.name).await?;
+                refreshed.username = profile.name;
+            }
+            Err(e) => warn!("[Token Refresh] Could not read the current name, keeping the old one: {}", e),
+        }
+        Ok(Some(refreshed))
     }
 
     async fn refresh_token(&self, creds: &Credentials) -> Result<Option<Credentials>> {
@@ -1307,7 +1321,7 @@ impl MinecraftAuthStore {
             info!("[Token Check] Minecraft token stale or nearing expiry, initiating proactive refresh");
             let old_credentials = creds.clone();
 
-            let res = self.refresh_token(&old_credentials).await;
+            let res = self.refresh_token_and_username(&old_credentials).await;
 
             match res {
                 Ok(val) => {
@@ -2215,7 +2229,7 @@ async fn minecraft_token(
 
 #[derive(Deserialize, Debug)]
 pub struct MinecraftProfile {
-    pub id: Option<Uuid>,
+    pub id: Uuid,
     pub name: String,
 }
 
@@ -2280,13 +2294,19 @@ pub fn parse_profile_response(
     if status == reqwest::StatusCode::NOT_FOUND {
         return Err(MinecraftAuthenticationError::NoMinecraftProfile);
     }
-    serde_json::from_str(&text).map_err(|source| {
-        MinecraftAuthenticationError::DeserializeResponse {
-            source,
-            raw: text,
-            step: MinecraftAuthStep::MinecraftProfile,
-            status_code: status,
-        }
+    parse_auth_response(status, text, MinecraftAuthStep::MinecraftProfile)
+}
+
+fn parse_auth_response<T: DeserializeOwned>(
+    status: reqwest::StatusCode,
+    text: String,
+    step: MinecraftAuthStep,
+) -> std::result::Result<T, MinecraftAuthenticationError> {
+    serde_json::from_str(&text).map_err(|source| MinecraftAuthenticationError::DeserializeResponse {
+        source,
+        raw: text,
+        step,
+        status_code: status,
     })
 }
 
@@ -2343,14 +2363,8 @@ pub fn parse_availability_response(
         status: UsernameAvailability,
     }
 
-    serde_json::from_str::<Availability>(&text)
+    parse_auth_response::<Availability>(status, text, MinecraftAuthStep::UsernameAvailability)
         .map(|body| body.status)
-        .map_err(|source| MinecraftAuthenticationError::DeserializeResponse {
-            source,
-            raw: text,
-            step: MinecraftAuthStep::UsernameAvailability,
-            status_code: status,
-        })
 }
 
 #[derive(Deserialize, Debug)]

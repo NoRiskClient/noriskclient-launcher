@@ -36,6 +36,12 @@ fn existing_profile_is_read() {
 }
 
 #[test]
+fn profile_without_an_id_is_rejected() {
+    let body = r#"{ "name": "Notch" }"#;
+    assert!(parse_profile_response(StatusCode::OK, body.to_string()).is_err());
+}
+
+#[test]
 fn availability_answers_are_understood() {
     for (answer, expected) in [
         ("AVAILABLE", UsernameAvailability::Available),
