@@ -18,6 +18,7 @@ import type {
 import { CapeList, type CapeSelection } from "./CapeList";
 import { CapePanel } from "./CapePanel";
 import { useEquippedCosmetics } from "../../hooks/useEquippedCosmetics";
+import { getEquippedCosmetics } from "../../services/cosmetic-equip-service";
 import { RailPanel } from "../ads/AdRail";
 import { NO_CAPE_ID, NO_CAPE_SELECTION, createNoCapePlaceholder } from "./noCape";
 import type { CapeFiltersData } from "./CapeFilters";
@@ -125,16 +126,16 @@ export function CapeBrowser(): JSX.Element {
   const [equippedNoriskOverride, setEquippedNoriskOverride] = useState<string | null | undefined>(undefined);
 
   const equippedCapeId = useMemo(() => {
+    const noriskCapeHash = equippedNoriskOverride !== undefined ? equippedNoriskOverride : customCapeHash;
     if (filters.showVanillaOnly) {
-      return equippedCape?.id || NO_CAPE_ID;
+      return noriskCapeHash ? null : equippedCape?.id || NO_CAPE_ID;
     }
-    const hash = equippedNoriskOverride !== undefined ? equippedNoriskOverride : customCapeHash;
-    return hash || NO_CAPE_ID;
+    return noriskCapeHash || NO_CAPE_ID;
   }, [filters.showVanillaOnly, equippedCape, equippedNoriskOverride, customCapeHash]);
 
   const panelSelection = useMemo<CapeSelection | null>(() => {
     if (selectedCape) return selectedCape;
-    if (filters.showVanillaOnly || equippedCapeId === NO_CAPE_ID) return null;
+    if (filters.showVanillaOnly || !equippedCapeId || equippedCapeId === NO_CAPE_ID) return null;
     return { capeId: equippedCapeId, capeUrl: getCapeImageUrl(equippedCapeId, isExperimental), uses: null };
   }, [selectedCape, filters.showVanillaOnly, equippedCapeId, isExperimental]);
 
@@ -642,6 +643,18 @@ export function CapeBrowser(): JSX.Element {
     }
   };
 
+  const unequipNoriskCape = async () => {
+    if (!activeAccount) return;
+    const { customCapeHash: wornCapeHash } = await getEquippedCosmetics(activeAccount.id);
+    if (wornCapeHash) await unequipCape();
+    setEquippedNoriskOverride(null);
+  };
+
+  const equipVanillaCape = async (capeId: string) => {
+    await useVanillaCapeStore.getState().equipCape(capeId);
+    await unequipNoriskCape();
+  };
+
   const handleEquipCape = async (capeHash: string) => {
     if (capeHash === NO_CAPE_ID) {
       await handleUnequipCape(filters.showVanillaOnly);
@@ -651,7 +664,7 @@ export function CapeBrowser(): JSX.Element {
     setIsEquippingCapeId(capeHash);
 
     const promise = filters.showVanillaOnly
-      ? useVanillaCapeStore.getState().equipCape(capeHash)
+      ? equipVanillaCape(capeHash)
       : equipCape(capeHash);
 
     toast.promise(promise, {
@@ -673,12 +686,11 @@ export function CapeBrowser(): JSX.Element {
     setIsEquippingCapeId(NO_CAPE_ID);
     try {
       await Promise.all([
-        unequipCape(),
+        unequipNoriskCape(),
         ...(alsoUnequipVanillaCape
           ? [useVanillaCapeStore.getState().equipCape(null)]
           : []),
       ]);
-      setEquippedNoriskOverride(null);
       setSelectedCape(NO_CAPE_SELECTION);
       toast.success(t('capes.capeUnequippedSuccess'));
     } catch (err: any) {
