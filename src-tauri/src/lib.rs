@@ -240,7 +240,7 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
     #[cfg(target_os = "linux")]
-    let webkit_video_note = utils::webkit_video_linux::prepare();
+    let webkit_notes = [utils::webkit_gpu_linux::prepare(), utils::webkit_video_linux::prepare()];
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
@@ -255,7 +255,7 @@ pub fn run() {
     info!("Starting NoRiskClient Launcher...");
     utils::api_base::log_active_overrides();
     #[cfg(target_os = "linux")]
-    if let Some(note) = webkit_video_note {
+    for note in webkit_notes.into_iter().flatten() {
         info!("{note}");
     }
 
@@ -1176,6 +1176,7 @@ pub fn run() {
             commands::clip_commands::capture_status,
             #[cfg(desktop)]
             commands::clip_commands::capture_supported,
+            commands::config_commands::webview_paints_on_cpu,
             #[cfg(desktop)]
             commands::capture_permissions::capture_permissions,
             #[cfg(desktop)]

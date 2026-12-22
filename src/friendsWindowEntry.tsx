@@ -7,10 +7,15 @@ import { FriendsWindow } from "./components/friends/window/FriendsWindow";
 import { GlobalToaster } from "./components/ui/GlobalToaster";
 import { GlobalModalPortal } from "./components/ui/GlobalModalPortal";
 import i18n, { i18nReady } from "./i18n/i18n";
+import { logError } from "./utils/logging-utils";
+import { initializePaintMode } from "./utils/platform";
 import { revealAfterFirstPaint } from "./utils/reveal-window";
 import "./styles/globals.css";
 
-i18nReady.then(() => {
+Promise.all([
+  i18nReady,
+  initializePaintMode().catch((error) => logError(`Could not check how the window is drawn: ${error}`)),
+]).then(() => {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
       <I18nextProvider i18n={i18n}>

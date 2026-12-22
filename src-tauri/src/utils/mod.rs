@@ -70,6 +70,8 @@ pub mod clip_trigger;
 #[cfg(target_os = "linux")]
 pub mod media_server;
 #[cfg(target_os = "linux")]
+pub mod webkit_gpu_linux;
+#[cfg(target_os = "linux")]
 pub mod webkit_video_linux;
 #[cfg(target_os = "linux")]
 pub mod appimage_env;

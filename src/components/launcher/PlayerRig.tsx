@@ -18,6 +18,7 @@ import { capeCosmetic } from '../../services/cosmetic-equip-service';
 import { useMinecraftAuthStore } from '../../store/minecraft-auth-store';
 import { useQualitySettingsStore } from '../../store/quality-settings-store';
 import { useThemeStore } from '../../store/useThemeStore';
+import { paintsOnCpu } from '../../utils/platform';
 
 const NO_ACCOUNT_SKIN_URL = "/skins/steve.png";
 const RIG_SHADOW = 'drop-shadow(5px 10px 5px rgba(0,0,0,0.75))';
@@ -91,7 +92,7 @@ export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRi
   const idleEmote = useIdleEmote();
   const wants3d = useQualitySettingsStore((s) => s.cosmeticRenderer3d);
   const webglOk = isWebGLAvailable();
-  const animated = wants3d && webglOk;
+  const animated = wants3d && webglOk && !paintsOnCpu();
   const isWindowFocused = useWindowFocus();
   const hasAccount = !!shownId;
   const loading = useMinLoading(

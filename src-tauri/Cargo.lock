@@ -4889,6 +4889,7 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid 1.29.3",
+ "webkit2gtk",
  "webview2-com",
  "windows 0.58.0",
  "windows-core 0.62.0",

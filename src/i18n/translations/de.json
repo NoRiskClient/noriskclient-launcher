@@ -60,6 +60,7 @@
   "settings.background.skin_animation": "Skin-Animation",
   "settings.background.quality_low": "Niedrig",
   "settings.background.quality_high": "Hoch",
+  "settings.background.cpu_painted": "Aus, weil dein System den Launcher ohne Grafikkarte zeichnet.",
   "settings.background.snow": "Schnee-Effekt",
   "settings.background.quality": "Qualität",
   "settings.custom_background.title": "Eigener Hintergrund",

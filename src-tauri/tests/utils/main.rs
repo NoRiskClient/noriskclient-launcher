@@ -43,5 +43,7 @@ mod server_list;
 mod streaming_detect;
 mod updater_utils;
 #[cfg(target_os = "linux")]
+mod webkit_gpu_linux;
+#[cfg(target_os = "linux")]
 mod webkit_video_linux;
 mod world_utils;
