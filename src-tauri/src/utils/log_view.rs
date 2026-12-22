@@ -17,6 +17,7 @@ pub const MAX_ROWS_PER_REQUEST: u32 = 2_000;
 const CHECKPOINT_STRIDE: usize = 128;
 const MAX_OPEN_VIEWS: usize = 8;
 const HEAD_BYTES: usize = 256;
+const GZ_CHECKSUM_BYTES: usize = 8;
 const MASK_BATCH_LINES: usize = 64;
 const LEVEL_NAMES: [&str; 6] = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE", "UNKNOWN"];
 const INFO: u8 = 2;
@@ -250,6 +251,22 @@ fn contains_lowercase(text: &str, needle: &str, scratch: &mut String) -> bool {
 struct Fingerprint {
     len: u64,
     modified: Option<SystemTime>,
+    checksum: [u8; GZ_CHECKSUM_BYTES],
+}
+
+impl Fingerprint {
+    fn of_gz(path: &Path) -> io::Result<Self> {
+        let mut file = File::open(path)?;
+        let meta = file.metadata()?;
+        let mut checksum = [0; GZ_CHECKSUM_BYTES];
+        file.seek(SeekFrom::End(-(GZ_CHECKSUM_BYTES as i64)))?;
+        file.read_exact(&mut checksum)?;
+        Ok(Self {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+            checksum,
+        })
+    }
 }
 
 struct Segment {
@@ -353,16 +370,7 @@ impl LogView {
     fn list_gz(&self) -> Vec<(u32, Fingerprint)> {
         (1..=ROTATED_BACKUP_COUNT)
             .rev()
-            .filter_map(|index| {
-                let meta = std::fs::metadata(self.gz_path(index)).ok()?;
-                Some((
-                    index,
-                    Fingerprint {
-                        len: meta.len(),
-                        modified: meta.modified().ok(),
-                    },
-                ))
-            })
+            .filter_map(|index| Some((index, Fingerprint::of_gz(&self.gz_path(index)).ok()?)))
             .collect()
     }
 

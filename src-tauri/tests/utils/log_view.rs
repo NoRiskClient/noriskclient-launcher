@@ -340,3 +340,33 @@ async fn polls_during_each_step_of_a_rotation_keep_numbering() {
     let last = log_view_rows(&path, &f, status.total - 1, 1).unwrap().rows;
     assert_eq!(last[0].text, info(89).trim_end());
 }
+
+#[tokio::test]
+async fn segments_with_equal_size_and_time_keep_numbering() {
+    use std::io::Write;
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nrc-process.log");
+    let f = everything();
+    let same_time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let chunk = |step: usize| (step * 10..step * 10 + 10).map(info).collect::<String>();
+    std::fs::write(&path, chunk(0)).unwrap();
+    let generation = log_view_status(&path, &f).unwrap().generation;
+
+    for step in 1..=8 {
+        for index in (1..=4).rev().filter(|index| gz(&path, *index).exists()) {
+            std::fs::rename(gz(&path, index), gz(&path, index + 1)).unwrap();
+        }
+        let file = std::fs::File::create(gz(&path, 1)).unwrap();
+        let mut encoder = flate2::write::GzEncoder::new(file, flate2::Compression::none());
+        encoder.write_all(&std::fs::read(&path).unwrap()).unwrap();
+        encoder.finish().unwrap().set_modified(same_time).unwrap();
+        std::fs::write(&path, chunk(step)).unwrap();
+
+        let status = log_view_status(&path, &f).unwrap();
+        assert_eq!(status.generation, generation);
+        assert_eq!(status.line_end, (step as u64 + 1) * 10);
+        let last = log_view_rows(&path, &f, status.total - 1, 1).unwrap().rows;
+        assert_eq!(last[0].text, info(step * 10 + 9).trim_end());
+    }
+}
