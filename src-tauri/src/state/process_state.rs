@@ -972,7 +972,8 @@ impl ProcessManager {
     }
 
     pub async fn is_game_active(&self) -> bool {
-        !self.launching_processes.is_empty() || !self.processes.read().await.is_empty()
+        let is_launching = self.launching_processes.iter().any(|launch| !launch.is_finished());
+        is_launching || !self.processes.read().await.is_empty()
     }
 
     async fn periodic_process_check(
