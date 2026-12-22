@@ -14,6 +14,20 @@ export interface VersionFilters {
   loaders?: string[] | null;
 }
 
+const DATAPACK_LOADER = 'datapack';
+
+export const versionLoadersForProject = (projectType?: string | null): string[] | undefined =>
+  projectType === 'datapack' ? [DATAPACK_LOADER] : undefined;
+
+export const versionLoadersForContent = (
+  contentType: string,
+  profileLoader?: string | null,
+): string[] | undefined => {
+  if (contentType === 'DataPack') return [DATAPACK_LOADER];
+  const isMod = contentType === 'Mod' || contentType === 'NoRiskMod';
+  return isMod && profileLoader ? [profileLoader] : undefined;
+};
+
 export const hasFiles = (version?: UnifiedVersion | null): boolean =>
   !!version && Array.isArray(version.files) && version.files.length > 0;
 
@@ -56,6 +70,7 @@ export const fetchVersions = async (
   const response = await UnifiedService.getModVersions({
     source: project.source,
     project_id: project.project_id,
+    loaders: versionLoadersForProject(project.project_type),
   });
   if (!response.versions?.length) {
     throw new Error(i18n.t("mod_install.no_versions_found", { title: project.title }));
@@ -101,7 +116,7 @@ export const profileTargetFor = (version: UnifiedVersion): ProfileTarget => {
     gameVersion,
     loader: supportsFabric(version)
       ? 'fabric'
-      : (version.loaders || [])[0]?.toLowerCase() || 'vanilla',
+      : (version.loaders || []).map((l) => l.toLowerCase()).find((l) => l !== DATAPACK_LOADER) || 'vanilla',
   };
 };
 
@@ -115,6 +130,7 @@ export async function resolveVersionFiles(
   const response = await UnifiedService.getModVersions({
     source: project.source,
     project_id: project.project_id,
+    loaders: versionLoadersForProject(project.project_type),
   });
   const versions = response.versions || [];
   const resolved =

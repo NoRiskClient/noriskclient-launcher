@@ -8,6 +8,7 @@ import {
   profileTargetFor,
   resolveVersionFiles,
   selectVersion,
+  versionLoadersForProject,
 } from '../../../utils/mod-install';
 import UnifiedService from '../../../services/unified-service';
 import { ModrinthService } from '../../../services/modrinth-service';
@@ -702,7 +703,8 @@ export function ModrinthSearchV2({
       console.log(`Fetching versions for project: ${projectId}`);
       const response = await UnifiedService.getModVersions({
         source: modSource,
-        project_id: projectId
+        project_id: projectId,
+        loaders: versionLoadersForProject(projectType),
       });
       
       // Add NoRisk status to each version
@@ -1470,7 +1472,8 @@ export function ModrinthSearchV2({
       // Fetch versions for this project
       const response = await UnifiedService.getModVersions({
         source: project.source,
-        project_id: project.project_id
+        project_id: project.project_id,
+        loaders: versionLoadersForProject(project.project_type),
       });
       if (!response.versions || response.versions.length === 0) {
         toast.error(t('content.install.no_versions', { title: project.title }));
@@ -1614,7 +1617,8 @@ export function ModrinthSearchV2({
       // Fetch versions for this project
       const response = await UnifiedService.getModVersions({
         source: project.source,
-        project_id: project.project_id
+        project_id: project.project_id,
+        loaders: versionLoadersForProject(project.project_type),
       });
       if (!response.versions || response.versions.length === 0) {
         toast.error(t('content.install.no_versions', { title: project.title }));

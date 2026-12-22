@@ -13,6 +13,7 @@ import { type BatchToggleResult, toggleContentFromProfile, toggleContentsFromPro
 import { openPath } from '@tauri-apps/plugin-opener';
 import { revealItemInDir } from '../utils/opener-utils';
 import { getUpdateIdentifier, getContentPlatform } from '../utils/update-identifier-utils';
+import { versionLoadersForContent } from '../utils/mod-install';
 import { parseErrorMessage } from "../utils/error-utils";
 import { logWarn } from '../utils/logging-utils';
 import { contentCacheKey, useContentCacheStore } from '../store/content-cache-store';
@@ -963,7 +964,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
       const request: UnifiedUpdateCheckRequest = {
         hashes,
         algorithm: "sha1",
-        loaders: (contentType === 'Mod' || contentType === 'NoRiskMod') && currentProfile.loader ? [currentProfile.loader] : [],
+        loaders: versionLoadersForContent(contentType, currentProfile.loader) ?? [],
         game_versions: [currentProfile.game_version],
         hash_platforms: hashPlatforms, // Neue Plattform-Mapping
         hash_fingerprints: Object.keys(hashFingerprints).length > 0 ? hashFingerprints : undefined,

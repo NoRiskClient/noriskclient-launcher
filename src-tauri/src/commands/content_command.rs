@@ -33,6 +33,22 @@ pub struct InstallContentPayload {
     pub source: ModPlatform,                      // Added source to distinguish Modrinth/CurseForge
 }
 
+impl InstallContentPayload {
+    fn target_content_type(&self) -> profile_utils::ContentType {
+        let is_datapack_zip = self.file_name.to_lowercase().ends_with(".zip")
+            && self
+                .loaders
+                .iter()
+                .flatten()
+                .any(|loader| loader.eq_ignore_ascii_case("datapack"));
+        if self.content_type == profile_utils::ContentType::Mod && is_datapack_zip {
+            profile_utils::ContentType::DataPack
+        } else {
+            self.content_type.clone()
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct UninstallContentPayload {
     profile_id: Uuid,
@@ -1078,14 +1094,15 @@ pub async fn copy_contents_to_profile(
 pub async fn install_content_to_profile(
     payload: InstallContentPayload,
 ) -> Result<(), CommandError> {
+    let content_type = payload.target_content_type();
     log::info!(
         "Executing install_content_to_profile for profile {} with content type {:?} from source {:?}",
         payload.profile_id,
-        payload.content_type,
+        content_type,
         payload.source
     );
 
-    match payload.content_type {
+    match content_type {
         profile_utils::ContentType::Mod => {
             match payload.source {
                 ModPlatform::Modrinth | ModPlatform::CurseForge => {
@@ -1822,3 +1839,36 @@ pub async fn bulk_toggle_mod_updates(
     Ok(())
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::profile_utils::ContentType;
+
+    fn target_for(content_type: ContentType, file_name: &str, loaders: &[&str]) -> ContentType {
+        InstallContentPayload {
+            profile_id: Uuid::nil(),
+            project_id: "8oi3bsk5".into(),
+            version_id: "urbokcOc".into(),
+            file_name: file_name.into(),
+            download_url: String::new(),
+            file_hash_sha1: None,
+            file_fingerprint: None,
+            content_name: None,
+            version_number: None,
+            content_type,
+            loaders: Some(loaders.iter().map(|loader| loader.to_string()).collect()),
+            game_versions: None,
+            source: ModPlatform::Modrinth,
+        }
+        .target_content_type()
+    }
+
+    #[test]
+    fn only_datapack_zips_leave_the_mods_folder() {
+        assert_eq!(target_for(ContentType::Mod, "Terralith.zip", &["datapack"]), ContentType::DataPack);
+        assert_eq!(target_for(ContentType::Mod, "Terralith.jar", &["fabric", "datapack"]), ContentType::Mod);
+        assert_eq!(target_for(ContentType::Mod, "Terralith.jar", &["fabric"]), ContentType::Mod);
+        assert_eq!(target_for(ContentType::ResourcePack, "Pack.zip", &["minecraft"]), ContentType::ResourcePack);
+    }
+}

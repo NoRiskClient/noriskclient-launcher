@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { ModrinthService } from "../../services/modrinth-service";
 import { setDiscordState } from "../../utils/discordRpc";
@@ -179,6 +179,7 @@ interface ModDetailPageProps {
   sourceOverride?: string;
   /** Same idea for projectId. */
   projectIdOverride?: string;
+  projectTypeOverride?: string;
   /**
    * Override the default back behavior (`navigate(-1)`). Hosts that render
    * this inside a stacked layer can pass their own handler to pop just
@@ -200,6 +201,7 @@ interface ModDetailPageProps {
 export function ModDetailPage({
   sourceOverride,
   projectIdOverride,
+  projectTypeOverride,
   onBack,
   hideBackButton,
   targetProfile,
@@ -209,6 +211,8 @@ export function ModDetailPage({
   const params = useParams<{ source: string; projectId: string }>();
   const source = sourceOverride ?? params.source;
   const projectId = projectIdOverride ?? params.projectId;
+  const [searchParams] = useSearchParams();
+  const projectType = projectTypeOverride ?? searchParams.get("type");
   const navigate = useNavigate();
   const { accentColor } = useThemeStore();
 
@@ -234,7 +238,9 @@ export function ModDetailPage({
         if (source.toLowerCase() === "modrinth") {
           const projects = await ModrinthService.getProjectDetails([projectId]);
           if (projects.length > 0) {
-            const modrinthProject = projects[0];
+            const modrinthProject = projectType === "datapack"
+              ? { ...projects[0], project_type: "datapack" as const }
+              : projects[0];
 
             let authorName: string | undefined;
             let authorAvatarUrl: string | null = null;
@@ -379,7 +385,7 @@ export function ModDetailPage({
     }
 
     loadProject();
-  }, [source, projectId]);
+  }, [source, projectId, projectType]);
 
   const handleBack = () => {
     if (onBack) {

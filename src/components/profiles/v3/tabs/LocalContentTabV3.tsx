@@ -12,6 +12,7 @@ import {
   useLocalContentManager,
 } from "../../../../hooks/useLocalContentManager";
 import { useVersionOptions } from "../../../../hooks/useVersionOptions";
+import { versionLoadersForContent } from "../../../../utils/mod-install";
 import { getUpdateIdentifier } from "../../../../utils/update-identifier-utils";
 import * as FeatureFlagsService from "../../../../services/feature-flags-service";
 import { useThemeStore } from "../../../../store/useThemeStore";
@@ -185,7 +186,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         ? {
             platform,
             projectId,
-            loaders: contentType === "Mod" && profile?.loader ? [profile.loader] : undefined,
+            loaders: versionLoadersForContent(contentType, profile?.loader),
             gameVersions: profile?.game_version ? [profile.game_version] : undefined,
           }
         : null,

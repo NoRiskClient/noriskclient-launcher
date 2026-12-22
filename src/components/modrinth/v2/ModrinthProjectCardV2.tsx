@@ -197,7 +197,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         onProjectClick(hit, source);
         return;
       }
-      navigate(`/mods/${source}/${hit.project_id}`);
+      navigate(`/mods/${source}/${hit.project_id}?type=${hit.project_type}`);
     };
 
     return (

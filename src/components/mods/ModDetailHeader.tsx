@@ -21,6 +21,7 @@ import { installContentToProfile, installContentToTarget } from "../../services/
 import { ContentType, type ContentInstallTarget, type InstallContentPayload } from "../../types/content";
 import { EventType, type EventPayload } from "../../types/events";
 import { useNavigate } from "react-router-dom";
+import { versionLoadersForProject } from "../../utils/mod-install";
 import { formatCompactNumber } from "../../utils/format-number";
 
 interface ModDetailHeaderProps {
@@ -296,6 +297,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
       const response = await UnifiedService.getModVersions({
         source: project.source,
         project_id: project.id,
+        loaders: versionLoadersForProject(project.project_type),
       });
 
       if (response.versions.length === 0) {

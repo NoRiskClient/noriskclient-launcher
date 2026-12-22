@@ -40,7 +40,7 @@ impl UnifiedProjectType {
             UnifiedProjectType::Modpack => Some(4471), // Minecraft Modpacks
             UnifiedProjectType::ResourcePack => Some(12), // Minecraft Resource Packs
             UnifiedProjectType::Shader => Some(6552), // Minecraft Shaders
-            UnifiedProjectType::Datapack => Some(119), // Minecraft Data Packs
+            UnifiedProjectType::Datapack => Some(6945), // Minecraft Data Packs
         }
     }
 
@@ -50,7 +50,7 @@ impl UnifiedProjectType {
             4471 => Some(UnifiedProjectType::Modpack), // Minecraft Modpacks
             12 => Some(UnifiedProjectType::ResourcePack), // Minecraft Resource Packs
             6552 => Some(UnifiedProjectType::Shader), // Minecraft Shaders
-            119 => Some(UnifiedProjectType::Datapack), // Minecraft Data Packs
+            6945 => Some(UnifiedProjectType::Datapack), // Minecraft Data Packs
             _ => None,
         }
     }
@@ -601,6 +601,7 @@ pub async fn search_mods_unified(
                 // Default fallback
                 Some(modrinth::ModrinthSortType::Relevance)
             };
+            let searched_type = params.project_type.to_string();
 
             match modrinth::search_projects(
                 params.query,
@@ -618,7 +619,10 @@ pub async fn search_mods_unified(
                     log::info!("Modrinth search successful: {} mods", response.hits.len());
                     let unified_results: Vec<UnifiedModSearchResult> = response.hits
                         .into_iter()
-                        .map(|hit| hit.into())
+                        .map(|hit| UnifiedModSearchResult {
+                            project_type: Some(searched_type.clone()),
+                            ..hit.into()
+                        })
                         .collect();
                     all_results.extend(unified_results);
                     total_count += response.total_hits as u64;
