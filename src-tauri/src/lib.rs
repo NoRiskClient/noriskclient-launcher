@@ -187,7 +187,7 @@ use commands::icon_command::{
 
 // Import vanilla cape commands
 use commands::vanilla_cape_command::{
-    get_owned_vanilla_capes, get_currently_equipped_vanilla_cape, equip_vanilla_cape,
+    get_owned_vanilla_capes, equip_vanilla_cape,
 };
 
 // Import Assets commands
@@ -969,7 +969,6 @@ pub fn run() {
             commands::nrc_commands::mark_notification_read,
             get_capes_by_hashes,
             get_owned_vanilla_capes,
-            get_currently_equipped_vanilla_cape,
             equip_vanilla_cape,
             track_analytics_event,
             commands::analytics_command::get_system_os_info,

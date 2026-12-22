@@ -148,21 +148,6 @@ impl VanillaCapeApi {
         Ok(capes)
     }
 
-    pub async fn get_currently_equipped_cape(&self, access_token: &str) -> Result<Option<VanillaCape>> {
-        debug!("Fetching currently equipped vanilla cape using bearer token");
-
-        let capes = self.get_owned_capes(access_token).await?;
-        let equipped_cape = capes.into_iter().find(|cape| cape.equipped);
-
-        if let Some(ref cape) = equipped_cape {
-            debug!("Found equipped cape: {} ({})", cape.name, cape.id);
-        } else {
-            debug!("No cape currently equipped");
-        }
-
-        Ok(equipped_cape)
-    }
-
     pub async fn equip_cape(&self, access_token: &str, cape_id: Option<&str>) -> Result<()> {
         match cape_id {
             Some(id) => {

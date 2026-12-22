@@ -312,7 +312,7 @@ export function CapeBrowser(): JSX.Element {
   // Load VANILLA capes when account becomes available and vanilla tab is active
   useEffect(() => {
     if (activeAccount && filters.showVanillaOnly && vanillaCapes.length === 0 && !isLoadingVanilla && !vanillaError) {
-      fetchOwnedCapes();
+      fetchOwnedCapes(activeAccount.id);
     }
   }, [activeAccount, filters.showVanillaOnly, vanillaCapes.length, isLoadingVanilla, vanillaError, fetchOwnedCapes]);
 
