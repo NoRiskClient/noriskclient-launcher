@@ -1,6 +1,7 @@
 use async_zip::tokio::read::seek::ZipFileReader;
 use async_zip::tokio::write::ZipFileWriter;
 use async_zip::{Compression, ZipEntryBuilder};
+use noriskclient_launcher_v3_lib::integrations::mrpack::is_manifest_mod_path;
 use noriskclient_launcher_v3_lib::utils::export_utils::*;
 use std::path::Path;
 use tokio::fs;
@@ -394,4 +395,20 @@ fn an_exported_pack_leaves_out_backgrounds_older_launchers_cannot_read() {
     ] {
         assert_eq!(exported_background(background), serde_json::Value::Null);
     }
+}
+
+#[test]
+fn a_disabled_mod_is_exported_under_a_disabled_file_name() {
+    let mod_named = |enabled: bool| {
+        serde_json::from_value(serde_json::json!({
+            "source": { "type": "local", "file_name": "sodium.jar" },
+            "enabled": enabled
+        }))
+        .unwrap()
+    };
+
+    assert_eq!(mod_file_name(&mod_named(true)).as_deref(), Some("sodium.jar"));
+    let disabled = mod_file_name(&mod_named(false)).unwrap();
+    assert_eq!(disabled, "sodium.jar.disabled");
+    assert!(is_manifest_mod_path(&format!("mods/{disabled}")));
 }

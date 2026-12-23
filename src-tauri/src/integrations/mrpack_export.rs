@@ -112,7 +112,7 @@ async fn build_index_files(
     let mut candidates: Vec<(String, String)> = Vec::new();
     let mut bundled: Vec<String> = Vec::new();
 
-    for mod_info in profile.mods.iter().filter(|m| m.enabled) {
+    for mod_info in &profile.mods {
         let Some(filename) = mod_file_name(mod_info) else {
             continue;
         };
