@@ -343,8 +343,9 @@ export function ProfilesTabV2() {
       {/* Search & Filter Header */}
       <div className="mb-6 pb-4 border-b border-white/10">
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 flex-1">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
             <SearchWithFilters
+              className="min-w-0"
               placeholder={t('profiles.searchProfiles')}
               searchValue={searchQuery}
               onSearchChange={setSearchQuery}
