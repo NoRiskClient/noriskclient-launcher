@@ -688,6 +688,7 @@
   "profiles.deletingProfile": "Deleting profile...",
   "profiles.deleteSuccess": "Profile deleted successfully!",
   "profiles.deleteError": "Failed to delete profile: {{error}}",
+  "errors.file_in_use": "Another program is still using {{file}}. Close Minecraft and other programs that use this folder, then try again.",
   "profiles.deleteNoRiskProfileMessage": "\"{{name}}\" is a NoRisk profile. Once deleted it stays gone, even after a restart. You can bring it back under Settings, Debug.",
   "profiles.openFolderError": "Failed to open folder: {{error}}",
   "profiles.loadingProfiles": "Loading profiles...",

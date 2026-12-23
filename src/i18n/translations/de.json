@@ -688,6 +688,7 @@
   "profiles.deletingProfile": "Profil wird gelöscht...",
   "profiles.deleteSuccess": "Profil erfolgreich gelöscht!",
   "profiles.deleteError": "Profil konnte nicht gelöscht werden: {{error}}",
+  "errors.file_in_use": "Ein anderes Programm benutzt noch {{file}}. Schließe Minecraft und andere Programme, die diesen Ordner nutzen, und versuche es noch einmal.",
   "profiles.deleteNoRiskProfileMessage": "\"{{name}}\" ist ein NoRisk Profil. Gelöscht bleibt es weg, auch nach einem Neustart. Du kannst es unter Einstellungen, Debug wiederherstellen.",
   "profiles.openFolderError": "Ordner konnte nicht geöffnet werden: {{error}}",
   "profiles.loadingProfiles": "Profile werden geladen...",

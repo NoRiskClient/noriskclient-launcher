@@ -718,6 +718,7 @@
   "profiles.deletingProfile": "Profil siliniyor...",
   "profiles.deleteSuccess": "Profil başarıyla silindi!",
   "profiles.deleteError": "Profil silinemedi: {{error}}",
+  "errors.file_in_use": "Başka bir program hâlâ {{file}} dosyasını kullanıyor. Minecraft'ı ve bu klasörü kullanan diğer programları kapatıp tekrar dene.",
   "profiles.deleteNoRiskProfileMessage": "\"{{name}}\" bir NoRisk profili. Silindikten sonra yeniden başlatsan bile geri gelmez. Ayarlar, Debug altından geri getirebilirsin.",
   "profiles.openFolderError": "Klasör açılamadı: {{error}}",
   "profiles.loadingProfiles": "Profiller yükleniyor...",

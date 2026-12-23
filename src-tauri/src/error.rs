@@ -58,6 +58,9 @@ pub enum AppError {
     #[error("Mod with ID '{mod_id}' not found in profile '{profile_id}'")]
     ModNotFoundInProfile { profile_id: Uuid, mod_id: Uuid },
 
+    #[error("File is in use by another program: {}", .0.display())]
+    FileInUse(std::path::PathBuf),
+
     #[error("Other error: {0}")]
     Other(String),
 
@@ -195,6 +198,13 @@ impl From<AppError> for CommandError {
                 translatable_key: Some(translatable_key.clone()),
                 args: Some(args.clone()),
                 status: Some(*status),
+            },
+            AppError::FileInUse(path) => CommandError {
+                message: error.to_string(),
+                kind: "FileInUse".to_string(),
+                translatable_key: Some("errors.file_in_use".to_string()),
+                args: Some(vec![path.display().to_string()]),
+                status: None,
             },
             _ => CommandError {
                 message: error.to_string(),

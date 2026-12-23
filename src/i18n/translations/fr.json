@@ -718,6 +718,7 @@
   "profiles.deletingProfile": "Suppression du profil...",
   "profiles.deleteSuccess": "Profil supprimé avec succès !",
   "profiles.deleteError": "Échec de la suppression du profil: {{error}}",
+  "errors.file_in_use": "Un autre programme utilise encore {{file}}. Ferme Minecraft et les autres programmes qui utilisent ce dossier, puis réessaie.",
   "profiles.deleteNoRiskProfileMessage": "« {{name}} » est un profil NoRisk. Une fois supprimé, il ne revient pas, même après un redémarrage. Tu peux le récupérer dans Paramètres, Debug.",
   "profiles.openFolderError": "Échec de l'ouverture du dossier: {{error}}",
   "profiles.loadingProfiles": "Chargement des profils...",
