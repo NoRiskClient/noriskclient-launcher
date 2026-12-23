@@ -1,4 +1,4 @@
-use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+use crate::config::LAUNCHER_DIRECTORY;
 use crate::error::AppError;
 use crate::error::Result;
 use crate::integrations::fabric_manifest::{is_newer_version, FabricManifest};
@@ -912,7 +912,7 @@ impl ProfileManager {
     async fn prune_database_snapshots(&self) {
         const KEEP: usize = 10;
 
-        let dir = LAUNCHER_DIRECTORY.meta_dir().join("backups").join("db");
+        let dir = backup_utils::database_backup_dir();
         let Ok(mut entries) = std::fs::read_dir(&dir) else {
             return;
         };
@@ -960,10 +960,7 @@ impl ProfileManager {
     }
 
     async fn snapshot_database(&self, label: &str) {
-        let destination = LAUNCHER_DIRECTORY
-            .meta_dir()
-            .join("backups")
-            .join("db")
+        let destination = backup_utils::database_backup_dir()
             .join(format!("app.db.{}.{}", Utc::now().timestamp(), label));
         if let Err(e) = crate::state::db::vacuum_into(&self.db, &destination).await {
             warn!("Could not snapshot the database before {}: {}", label, e);
