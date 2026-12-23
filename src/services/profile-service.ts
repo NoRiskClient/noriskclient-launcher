@@ -115,6 +115,23 @@ export async function getProfileDirectoryLevel(
   return invoke<FileNode>("get_profile_directory_level", { profileId, subPath });
 }
 
+export async function listModConfigFiles(profileId: string, modPath: string): Promise<string[]> {
+  return invoke<string[]>("list_mod_config_files", { profileId, modPath });
+}
+
+export async function readModConfigFile(profileId: string, file: string): Promise<string> {
+  return invoke<string>("read_mod_config_file", { profileId, file });
+}
+
+export async function writeModConfigFile(
+  profileId: string,
+  file: string,
+  previous: string,
+  content: string,
+): Promise<void> {
+  return invoke<void>("write_mod_config_file", { profileId, file, previous, content });
+}
+
 export async function isContentInstalled(
   params: CheckContentParams,
 ): Promise<ContentInstallStatus> {

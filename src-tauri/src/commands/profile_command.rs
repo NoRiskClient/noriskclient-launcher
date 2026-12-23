@@ -937,7 +937,7 @@ pub async fn import_profile(
     Ok(new_profile_id)
 }
 
-async fn profile_directory(profile_id: Uuid) -> Result<PathBuf, CommandError> {
+pub(crate) async fn profile_directory(profile_id: Uuid) -> Result<PathBuf, CommandError> {
     let state = State::get().await?;
 
     // Profil abrufen - versuche reguläres Profil oder Standard-Version

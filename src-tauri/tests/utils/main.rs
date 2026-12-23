@@ -7,6 +7,7 @@ mod background_updater;
 mod capture_runtime;
 mod clip_library;
 mod content_copy;
+mod mod_config;
 mod mod_icon;
 mod norisk_dependencies;
 #[cfg(target_os = "linux")]
