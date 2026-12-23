@@ -1,5 +1,7 @@
 use crate::commands::file_command; // Added import for file_command
 use crate::error::{AppError, CommandError};
+use crate::integrations::fabric_manifest::ModConflict;
+use crate::minecraft::downloads::mod_conflicts;
 use crate::integrations::unified_mod::UnifiedVersion; // Added for unified version support
 use crate::state::profile_state::{ModLoader, ModSource, Profile};
 use crate::integrations::unified_mod::ModPlatform; // Import unified ModPlatform
@@ -1575,6 +1577,13 @@ pub async fn update_contents_from_profile(
         result.failed.len()
     );
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn find_mod_conflicts(profile_id: Uuid) -> Result<Vec<ModConflict>, CommandError> {
+    let state = AppStateManager::get().await?;
+    let profile = state.profile_manager.get_profile(profile_id).await?;
+    Ok(mod_conflicts::find_in_profile(&state, &profile).await?)
 }
 
 #[tauri::command]

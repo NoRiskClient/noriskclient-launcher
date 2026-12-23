@@ -1,10 +1,13 @@
 use crate::utils::file_utils::read_zip_entry_bytes;
 use async_zip::tokio::read::seek::ZipFileReader;
 use semver::{Prerelease, Version};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::path::Path;
+use tokio::fs::File;
+use tokio::io::{AsyncBufRead, AsyncSeek, BufReader};
 
 const MANIFEST_FILE: &str = "fabric.mod.json";
 
@@ -13,9 +16,28 @@ pub struct FabricManifest {
     id: String,
     version: String,
     #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
     provides: Vec<String>,
     #[serde(default)]
     depends: HashMap<String, VersionPredicate>,
+    #[serde(default)]
+    breaks: HashMap<String, VersionPredicate>,
+    #[serde(default)]
+    jars: Vec<NestedJar>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+struct NestedJar {
+    file: String,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct ModConflict {
+    pub name: String,
+    pub version: String,
+    pub other_name: String,
+    pub other_version: String,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -26,12 +48,12 @@ enum VersionPredicate {
 }
 
 impl VersionPredicate {
-    fn accepts(&self, version: &Version) -> bool {
+    fn accepts(&self, version: &Version, if_unreadable: bool) -> bool {
         match self {
-            Self::Single(terms) => all_terms_accept(terms, version),
+            Self::Single(terms) => all_terms_accept(terms, version, if_unreadable),
             Self::AnyOf(alternatives) => alternatives
                 .iter()
-                .any(|terms| all_terms_accept(terms, version)),
+                .any(|terms| all_terms_accept(terms, version, if_unreadable)),
         }
     }
 }
@@ -42,30 +64,76 @@ impl FabricManifest {
     }
 
     pub async fn read(jar: &Path) -> Option<Self> {
-        let file = tokio::fs::File::open(jar).await.ok()?;
-        let mut zip = ZipFileReader::with_tokio(tokio::io::BufReader::new(file))
-            .await
-            .ok()?;
-        let index = zip.file().entries().iter().position(|entry| {
-            entry
-                .filename()
-                .as_str()
-                .is_ok_and(|name| name == MANIFEST_FILE)
-        })?;
-        let bytes = read_zip_entry_bytes(&mut zip, index, MANIFEST_FILE)
-            .await
-            .ok()?;
+        Self::read_from(&mut open_zip(jar).await?).await
+    }
+
+    pub async fn read_nested(&self, jar: &Path) -> Vec<Self> {
+        let Some(mut zip) = open_zip(jar).await else {
+            return Vec::new();
+        };
+        let mut manifests = Vec::new();
+        for nested in &self.jars {
+            let Some(bytes) = read_entry(&mut zip, &nested.file).await else {
+                continue;
+            };
+            if let Ok(mut inner) = ZipFileReader::with_tokio(Cursor::new(bytes)).await {
+                manifests.extend(Self::read_from(&mut inner).await);
+            }
+        }
+        manifests
+    }
+
+    async fn read_from<R: AsyncBufRead + AsyncSeek + Unpin>(
+        zip: &mut ZipFileReader<R>,
+    ) -> Option<Self> {
+        let bytes = read_entry(zip, MANIFEST_FILE).await?;
         Self::parse(&String::from_utf8_lossy(&bytes))
     }
 
+    pub fn fabric_loader(version: String) -> Self {
+        Self {
+            id: "fabricloader".to_string(),
+            version,
+            name: Some("Fabric Loader".to_string()),
+            provides: Vec::new(),
+            depends: HashMap::new(),
+            breaks: HashMap::new(),
+            jars: Vec::new(),
+        }
+    }
+
     pub fn rejects(&self, dependency: &FabricManifest) -> bool {
-        let Some(version) = parse_version(&dependency.version) else {
+        dependency.is_matched_by(&self.depends, |predicate, version| {
+            !predicate.accepts(version, true)
+        })
+    }
+
+    fn breaks_with(&self, other: &FabricManifest) -> bool {
+        other.is_matched_by(&self.breaks, |predicate, version| {
+            predicate.accepts(version, false)
+        })
+    }
+
+    fn fits(&self, other: &FabricManifest) -> bool {
+        !self.rejects(other) && !self.breaks_with(other)
+    }
+
+    fn is_matched_by(
+        &self,
+        predicates: &HashMap<String, VersionPredicate>,
+        matches: impl Fn(&VersionPredicate, &Version) -> bool,
+    ) -> bool {
+        let Some(version) = parse_version(&self.version) else {
             return false;
         };
-        std::iter::once(&dependency.id)
-            .chain(&dependency.provides)
-            .filter_map(|id| self.depends.get(id))
-            .any(|predicate| !predicate.accepts(&version))
+        std::iter::once(&self.id)
+            .chain(&self.provides)
+            .filter_map(|id| predicates.get(id))
+            .any(|predicate| matches(predicate, &version))
+    }
+
+    fn display_name(&self) -> String {
+        self.name.clone().unwrap_or_else(|| self.id.clone())
     }
 
     pub fn is_newer_than(&self, other: &FabricManifest) -> bool {
@@ -73,15 +141,58 @@ impl FabricManifest {
     }
 }
 
+pub fn find_conflicts(mods: &[FabricManifest], nested: &[FabricManifest]) -> Vec<ModConflict> {
+    let copies_of = |id: &str| {
+        let id = id.to_string();
+        mods.iter().chain(nested).filter(move |entry| entry.id == id)
+    };
+    let mut conflicts = Vec::new();
+    for entry in mods {
+        for other in mods.iter().filter(|other| other.id != entry.id) {
+            if entry.fits(other) {
+                continue;
+            }
+            let another_copy_fits = copies_of(&entry.id)
+                .any(|entry| copies_of(&other.id).any(|other| entry.fits(other)));
+            if !another_copy_fits {
+                conflicts.push(ModConflict {
+                    name: entry.display_name(),
+                    version: entry.version.clone(),
+                    other_name: other.display_name(),
+                    other_version: other.version.clone(),
+                });
+            }
+        }
+    }
+    conflicts
+}
+
+async fn open_zip(jar: &Path) -> Option<ZipFileReader<BufReader<File>>> {
+    let file = File::open(jar).await.ok()?;
+    ZipFileReader::with_tokio(BufReader::new(file)).await.ok()
+}
+
+async fn read_entry<R: AsyncBufRead + AsyncSeek + Unpin>(
+    zip: &mut ZipFileReader<R>,
+    name: &str,
+) -> Option<Vec<u8>> {
+    let index = zip
+        .file()
+        .entries()
+        .iter()
+        .position(|entry| entry.filename().as_str().is_ok_and(|entry| entry == name))?;
+    read_zip_entry_bytes(zip, index, name).await.ok()
+}
+
 pub fn is_newer_version(version: &str, other: &str) -> Option<bool> {
     let order = parse_version(version)?.cmp_precedence(&parse_version(other)?);
     Some(order == Ordering::Greater)
 }
 
-fn all_terms_accept(terms: &str, version: &Version) -> bool {
+fn all_terms_accept(terms: &str, version: &Version, if_unreadable: bool) -> bool {
     terms
         .split_whitespace()
-        .all(|term| term_accepts(term, version).unwrap_or(true))
+        .all(|term| term_accepts(term, version).unwrap_or(if_unreadable))
 }
 
 fn term_accepts(term: &str, version: &Version) -> Option<bool> {

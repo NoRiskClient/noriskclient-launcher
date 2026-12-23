@@ -8,6 +8,7 @@ import { disableMods, loadVersionChangePlan, updateMods } from "../../services/v
 import { useProfileStore } from "../../store/profile-store";
 import type { LocalContentItem, Profile } from "../../types/profile";
 import { parseErrorMessage } from "../../utils/error-utils";
+import { warnAboutModConflicts } from "../../utils/mod-conflict-warning";
 import { CheckboxV2 } from "../ui/CheckboxV2";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/buttons/Button";
@@ -86,6 +87,7 @@ export function VersionChangeModal({ profile, gameVersion, saveGameVersion, onMo
           (shouldUpdate ? await updateMods(profile.id, plan.updates) : 0) +
           (shouldDisable ? await disableMods(profile.id, plan.unsupported) : 0);
         if (failed > 0) toast.error(t("profiles.versionChange.partial", { count: failed }));
+        if (shouldUpdate && plan.updates.length > 0) void warnAboutModConflicts(profile.id);
       }
     } catch (err) {
       toast.error(t("profiles.versionChange.failed", { error: parseErrorMessage(err) }));

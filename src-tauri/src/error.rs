@@ -61,6 +61,9 @@ pub enum AppError {
     #[error("File is in use by another program: {}", .0.display())]
     FileInUse(std::path::PathBuf),
 
+    #[error("{0} only offers its source code in this version. Minecraft cannot start with it, choose another version.")]
+    SourcesJar(String),
+
     #[error("Other error: {0}")]
     Other(String),
 
@@ -210,6 +213,13 @@ impl From<AppError> for CommandError {
                 kind: "FileInUse".to_string(),
                 translatable_key: Some("errors.file_in_use".to_string()),
                 args: Some(vec![path.display().to_string()]),
+                status: None,
+            },
+            AppError::SourcesJar(mod_name) => CommandError {
+                message: error.to_string(),
+                kind: "SourcesJar".to_string(),
+                translatable_key: Some("errors.sources_jar".to_string()),
+                args: Some(vec![mod_name.clone()]),
                 status: None,
             },
             AppError::InvalidSkinImage => CommandError {

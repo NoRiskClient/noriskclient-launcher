@@ -112,6 +112,9 @@ export async function installContentToProfile(
       error
     );
     // Consider toast: toast.error(`Failed to install content: ${error}`);
+    if ((error as { kind?: string })?.kind === 'SourcesJar') {
+      throw new Error(i18n.t('errors.sources_jar', { mod: payload.content_name || payload.file_name }));
+    }
     throw error;
   }
 }

@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 
 pub const MAX_NAME: usize = 80;
 
+pub fn is_sources_jar(file_name: &str) -> bool {
+    file_name.to_ascii_lowercase().ends_with("-sources.jar")
+}
+
 pub fn sanitise_name(name: &str) -> Result<String> {
     let name = name.trim().trim_end_matches('.').trim();
 
