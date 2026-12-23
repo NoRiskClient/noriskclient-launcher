@@ -203,6 +203,11 @@ pub async fn delete_file(file_path: String) -> Result<(), CommandError> {
     Ok(())
 }
 
+#[tauri::command]
+pub async fn reveal_file(path: PathBuf) -> Result<(), CommandError> {
+    Ok(file_utils::reveal_in_file_manager(path).await?)
+}
+
 /// Opens the directory containing a file
 #[tauri::command]
 pub async fn open_file_directory(

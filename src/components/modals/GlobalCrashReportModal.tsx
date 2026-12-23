@@ -11,7 +11,7 @@ import { Icon } from '@iconify/react';
 import { toast } from 'react-hot-toast';
 import { getProfile } from '../../services/profile-service';
 import { uploadLog } from '../../services/log-service';
-import { checkCrashLog, fetchCrashReport, getProcessLogCursor } from '../../services/process-service';
+import { LOG_VIEW_LEVELS, checkCrashLog, fetchCrashReport, getLogViewText } from '../../services/process-service';
 import type { CrashlogDto, ProcessMetadata } from '../../types/processState';
 import type { CrashCheckResult } from '../../types/crash-analysis';
 import { openExternalUrl } from '../../services/tauri-service';
@@ -24,6 +24,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { EventPayload, CrashReportContentAvailablePayload } from '../../types/events';
 import { EventType } from '../../types/events';
 import { BetaBadge } from '../ui/BetaBadge';
+
+const MAX_GAME_LOG_BYTES = 10 * 1024 * 1024;
 
 export function GlobalCrashReportModal() {
   const { t } = useTranslation();
@@ -201,7 +203,13 @@ export function GlobalCrashReportModal() {
 
     setStatusText(t('crash_modal.toast.fetching_log'));
     const gameLog = metadata.log_session_id
-      ? (await getProcessLogCursor(metadata.log_session_id, 0)).output
+      ? await getLogViewText(
+          metadata.log_session_id,
+          { levels: LOG_VIEW_LEVELS, search: "", fromLine: 0 },
+          0,
+          Number.MAX_SAFE_INTEGER,
+          MAX_GAME_LOG_BYTES,
+        )
       : "";
 
     const content = crashReport?.trim()

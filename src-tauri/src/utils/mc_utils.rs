@@ -1878,6 +1878,34 @@ pub fn extract_skin_info_from_profile(
 /// # Returns
 /// Returns a Result containing the base64 encoded image data or an AppError
 pub async fn get_base64_from_skin_source(source: &SkinSource) -> Result<String> {
+    let base64_data = read_skin_source(source).await?;
+    ensure_minecraft_skin(&base64_data)?;
+    Ok(base64_data)
+}
+
+pub fn ensure_minecraft_skin(base64_data: &str) -> Result<()> {
+    let bytes = BASE64
+        .decode(base64_data)
+        .map_err(|_| AppError::InvalidSkinImage)?;
+    let png = || image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png);
+
+    let has_skin_size = matches!(png().into_dimensions(), Ok((64, 32 | 64)));
+    if !has_skin_size || png().decode().is_err() {
+        return Err(AppError::InvalidSkinImage);
+    }
+    Ok(())
+}
+
+pub fn skin_pixels(base64_data: &str) -> Option<image::RgbaImage> {
+    let bytes = BASE64.decode(base64_data).ok()?;
+    let mut pixels = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).ok()?.to_rgba8();
+    for pixel in pixels.pixels_mut().filter(|pixel| pixel[3] == 0) {
+        *pixel = image::Rgba([0; 4]);
+    }
+    Some(pixels)
+}
+
+async fn read_skin_source(source: &SkinSource) -> Result<String> {
     match source {
         SkinSource::Profile(profile_data) => {
             debug!(

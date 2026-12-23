@@ -28,6 +28,7 @@ use tokio::time::{interval, Duration};
 use uuid::Uuid;
 
 const PROCESSES_FILENAME: &str = "processes.json";
+const START_SLACK_SECS: i64 = 60;
 
 pub struct ProcessManager {
     app_handle: Arc<tauri::AppHandle>,
@@ -275,6 +276,20 @@ struct Process {
     metadata: ProcessMetadata,
 }
 
+pub fn started_with_game(launched_at: DateTime<Utc>, process_started_secs: u64) -> bool {
+    process_started_secs != 0
+        && process_started_secs as i64 <= launched_at.timestamp() + START_SLACK_SECS
+}
+
+fn find_game(sys: &System, pid: u32, launched_at: DateTime<Utc>) -> Option<&sysinfo::Process> {
+    let process = sys.process(Pid::from_u32(pid))?;
+    if started_with_game(launched_at, process.start_time()) {
+        return Some(process);
+    }
+    log::warn!("PID {} now belongs to another program, the game from {} is gone.", pid, launched_at);
+    None
+}
+
 impl ProcessManager {
     pub async fn new(
         processes_file_path: PathBuf,
@@ -336,8 +351,7 @@ impl ProcessManager {
                                                                              // Stattdessen app_handle verwenden oder für ProfileManager den State übergeben.
 
                 for mut metadata in loaded_metadata {
-                    let process_pid = Pid::from(metadata.pid as usize);
-                    if sys.process(process_pid).is_some() {
+                    if find_game(&sys, metadata.pid, metadata.start_time).is_some() {
                         if metadata.state == ProcessState::Starting
                             || metadata.state == ProcessState::Stopping
                         {
@@ -926,7 +940,7 @@ impl ProcessManager {
             let pid_to_refresh = Pid::from(pid_to_kill as usize);
             sys.refresh_processes(ProcessesToUpdate::Some(&[pid_to_refresh]), false);
 
-            if let Some(sys_process) = sys.process(pid_to_refresh) {
+            if let Some(sys_process) = find_game(&sys, pid_to_kill, process.metadata.start_time) {
                 if sys_process.kill() {
                     log::info!("Kill signal sent successfully to PID {}.", pid_to_kill);
                     kill_successful = true;
@@ -1006,7 +1020,7 @@ impl ProcessManager {
             interval.tick().await;
             log::trace!("Running periodic process check...");
 
-            let mut pids_to_check_in_map: Vec<(Uuid, u32)> = Vec::new();
+            let mut pids_to_check_in_map: Vec<(Uuid, u32, DateTime<Utc>)> = Vec::new();
             {
                 let processes_map_reader = processes_arc.read().await;
                 if processes_map_reader.is_empty() {
@@ -1014,7 +1028,7 @@ impl ProcessManager {
                 } else {
                     pids_to_check_in_map = processes_map_reader
                         .iter()
-                        .map(|(id, process)| (*id, process.metadata.pid))
+                        .map(|(id, process)| (*id, process.metadata.pid, process.metadata.start_time))
                         .collect();
                 }
             }
@@ -1031,13 +1045,12 @@ impl ProcessManager {
                 let mut sys = System::new();
                 let pids_to_refresh: Vec<Pid> = pids_to_check_in_map
                     .iter()
-                    .map(|(_, pid_u32)| Pid::from(*pid_u32 as usize)) // Dereferenzieren von pid_u32
+                    .map(|(_, pid, _)| Pid::from_u32(*pid))
                     .collect();
                 sys.refresh_processes(ProcessesToUpdate::Some(&pids_to_refresh), false);
 
-                for (id, pid) in pids_to_check_in_map {
-                    // Hier pids_to_check_in_map verwenden, nicht pids_to_refresh
-                    if sys.process(Pid::from(pid as usize)).is_none() {
+                for (id, pid, launched_at) in pids_to_check_in_map {
+                    if find_game(&sys, pid, launched_at).is_none() {
                         log::warn!("Periodic check found managed process {} (PID: {}) no longer running. Marking for removal.", id, pid);
                         dead_process_ids_from_map.push(id);
                     }

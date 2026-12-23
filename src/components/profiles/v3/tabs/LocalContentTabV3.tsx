@@ -121,7 +121,8 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   emptyStateIconOverride,
   onRefreshRequired,
 }: LocalContentTabV3Props<T>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const typeInSentence = i18n.language.startsWith("de") ? itemTypeNamePlural : itemTypeNamePlural.toLowerCase();
 
   const manager = useLocalContentManager<T>({
     profile,
@@ -512,6 +513,18 @@ export function LocalContentTabV3<T extends LocalContentItem>({
       tooltip: t("profiles.v3.toolbar.updateAllTitle", { count: manager.updatableContentCount }),
       onClick: manager.handleUpdateAllAvailableContent,
     }] : []),
+    ...(manager.undoableUpdateCount > 0 ? [{
+      id: "undo-update",
+      label: manager.updatableContentCount > 0
+        ? undefined
+        : `${t("profiles.v3.toolbar.undoUpdate")} (${manager.undoableUpdateCount})`,
+      icon: "solar:undo-left-bold",
+      variant: "text" as const,
+      disabled: manager.isUndoingUpdate || manager.isUpdatingAll || manager.itemsBeingUpdated.size > 0,
+      loading: manager.isUndoingUpdate,
+      tooltip: t("profiles.v3.toolbar.undoUpdateTitle"),
+      onClick: manager.handleUndoLastUpdate,
+    }] : []),
     {
       id: "refresh",
       icon: "solar:refresh-bold",
@@ -672,7 +685,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         <SearchWithFilters
           searchValue={manager.searchQuery}
           onSearchChange={manager.setSearchQuery}
-          placeholder={t("profiles.v3.toolbar.searchPlaceholder", { type: itemTypeNamePlural.toLowerCase() })}
+          placeholder={t("profiles.v3.toolbar.searchPlaceholder", { type: typeInSentence })}
           sortOptions={sortDropdownOptions}
           sortValue={sortBy}
           onSortChange={(v) => setSortBy(v as SortKey)}
@@ -734,10 +747,10 @@ export function LocalContentTabV3<T extends LocalContentItem>({
           <EmptyStateV3
             icon={emptyStateIconOverride ?? "solar:widget-bold-duotone"}
             title={manager.searchQuery
-              ? t("profiles.v3.content.noMatch", { type: itemTypeNamePlural.toLowerCase(), query: manager.searchQuery })
-              : t("profiles.v3.content.noItems", { type: itemTypeNamePlural.toLowerCase() })}
+              ? t("profiles.v3.content.noMatch", { type: typeInSentence, query: manager.searchQuery })
+              : t("profiles.v3.content.noItems", { type: typeInSentence })}
             hint={canBrowse
-              ? t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: itemTypeNamePlural.toLowerCase() })
+              ? t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: typeInSentence })
               : undefined}
           />
         ) : (
@@ -782,7 +795,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/10 py-4 font-minecraft text-xs text-white/40 transition-colors hover:border-white/25 hover:text-white/70"
                   >
                     <Icon icon="solar:add-circle-bold" className="h-4 w-4" />
-                    {t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: itemTypeNamePlural.toLowerCase() })}
+                    {t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: typeInSentence })}
                   </button>
                 </div>
               )}

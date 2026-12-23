@@ -8,6 +8,7 @@ pub mod launcher;
 pub mod neo_forge_arguments;
 pub mod neo_forge_patcher;
 pub mod pack_jvm;
+pub mod pre_launch_hook;
 pub mod rules;
 pub mod sandbox;
 #[cfg(desktop)]
@@ -20,3 +21,4 @@ pub use jvm_arguments::*;
 pub use launcher::*;
 pub use neo_forge_patcher::*;
 pub use pack_jvm::*;
+pub use pre_launch_hook::run_pre_launch_hook;

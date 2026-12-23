@@ -250,10 +250,13 @@ fn async_pipe(mut reader: std::io::PipeReader) -> GameOutput {
 impl GameCommand {
     pub async fn spawn(self) -> Result<GameChild> {
         match self {
-            GameCommand::Native(command) => tokio::process::Command::from(command)
-                .spawn()
-                .map(GameChild::Native)
-                .map_err(|e| AppError::ProcessSpawnFailed(e.to_string())),
+            GameCommand::Native(command) => {
+                let program = command.get_program().to_string_lossy().into_owned();
+                tokio::process::Command::from(command)
+                    .spawn()
+                    .map(GameChild::Native)
+                    .map_err(|e| AppError::ProcessSpawnFailed(format!("{program}: {e}")))
+            }
             GameCommand::Sandboxed(launch) => launch
                 .env
                 .spawn(launch.command)

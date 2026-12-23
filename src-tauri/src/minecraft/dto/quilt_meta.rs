@@ -82,7 +82,8 @@ pub struct QuiltLauncherMeta {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct QuiltVersionInfo {
     pub loader: QuiltLoaderVersion,
-    pub intermediary: QuiltIntermediary,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intermediary: Option<QuiltIntermediary>,
     #[serde(rename = "launcherMeta")]
     pub launcher_meta: QuiltLauncherMeta,
 }

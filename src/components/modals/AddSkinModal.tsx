@@ -15,6 +15,7 @@ import { useIdleEmote } from "../../hooks/useIdleEmote";
 import { SearchStyleInput } from "../ui/Input";
 import { FieldLabel, SegmentedControl } from "../ui/SegmentedControl";
 import { parseErrorMessage } from "../../utils/error-utils";
+import { translateApiError } from "../../utils/nrc-error-translations";
 
 interface AddSkinModalProps {
   skin?: MinecraftSkin;
@@ -185,7 +186,7 @@ export const AddSkinModal = memo(
           stack: error instanceof Error ? error.stack : undefined,
           input: trimmedInput
         });
-        toast.error(t('skins.failedToLoadPreview', { error: parseErrorMessage(error) }));
+        toast.error(t('skins.failedToLoadPreview', { error: translateApiError(error) }));
       } finally {
         setIsPreviewLoading(false);
       }

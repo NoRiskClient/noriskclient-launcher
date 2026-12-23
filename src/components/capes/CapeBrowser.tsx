@@ -58,6 +58,7 @@ export function CapeBrowser(): JSX.Element {
   // Separate state for ALL capes and MY CAPES
   const [allCapes, setAllCapes] = useState<CosmeticCape[]>([]);
   const [myCapes, setMyCapes] = useState<CosmeticCape[]>([]);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [allPagination, setAllPagination] = useState<PaginationInfo | null>(null);
   const [myPagination, setMyPagination] = useState<PaginationInfo | null>(null);
   // Separate loading states for ALL and MY CAPES
@@ -339,6 +340,7 @@ export function CapeBrowser(): JSX.Element {
       }
 
       isLoadingRef.current = true;
+      setLoadMoreFailed(false);
 
       if (append) {
         if (currentFilters.showOwnedOnly) {
@@ -432,12 +434,12 @@ export function CapeBrowser(): JSX.Element {
           });
           setPagination(pageOf(pageToFetch, response));
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error("Error fetching capes:", err);
-        const errorMessage =
-          err?.message || t('capes.failedToLoadCapes');
-        toast.error(errorMessage);
-        if (!append) {
+        toast.error(translateApiError(err, t('capes.failedToLoadCapes')));
+        if (append) {
+          setLoadMoreFailed(true);
+        } else {
           const setCapes = getCapesSetter(currentFilters.showOwnedOnly);
           const setPagination = getPaginationSetter(currentFilters.showOwnedOnly);
           setCapes([]);
@@ -948,7 +950,7 @@ export function CapeBrowser(): JSX.Element {
             {/* Search & Filters */}
             <div className="mb-6 pb-4 border-b border-white/10">
               <div className="flex items-center gap-4">
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   {!filters.showVanillaOnly ? (
                     <SearchWithFilters
                       compact
@@ -1048,6 +1050,7 @@ export function CapeBrowser(): JSX.Element {
               loadMoreItems={loadMoreCapes}
               hasMoreItems={hasMoreItems}
               isFetchingMore={isFetchingMore}
+              loadMoreFailed={loadMoreFailed}
               onTriggerUpload={activeAccount ? handleUploadClick : undefined}
               onDownloadTemplate={activeAccount ? () => setShowTemplateMenu(true) : undefined}
               groupFavoritesInHeader={filters.showFavoritesOnly}

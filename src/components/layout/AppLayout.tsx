@@ -309,7 +309,7 @@ function HeaderBar() {
       }}
       data-tauri-drag-region
     >
-      <div className="flex items-center gap-4" data-tauri-drag-region>
+      <div className="flex shrink-0 items-center gap-4" data-tauri-drag-region>
         <NavigationHistory />
 
         <div className="flex flex-col items-start">
@@ -341,10 +341,10 @@ function HeaderBar() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        <UserProfileBar />
+      <div className="flex min-w-0 items-center gap-4">
+        <UserProfileBar className="min-w-0" />
 
-        <WindowControls className="ml-4" />
+        <WindowControls className="ml-4 shrink-0" />
       </div>
     </div>
   );
