@@ -4,6 +4,7 @@ use crate::minecraft::downloads::norisk_asset_bucket::NoriskAssetBucket;
 use crate::minecraft::downloads::norisk_natives_download::NoriskNativesDownloadService as Natives;
 use crate::minecraft::downloads::mod_resolver::ModResolutionReport;
 use crate::minecraft::dto::piston_meta::PistonMeta;
+use crate::minecraft::launch::quick_play::quick_play_arguments;
 use crate::minecraft::launch::sandbox::{is_known_source, should_sandbox, SandboxMode};
 use crate::minecraft::launch::sandbox_runtime::{self, GameCommand, SandboxInput};
 use crate::minecraft::minecraft_auth::Credentials;
@@ -539,22 +540,15 @@ impl MinecraftLauncher {
             command.arg(res.height.to_string());
         }
 
-        // Add Quick Play arguments if specified
-        if let Some(world_name) = &params.quick_play_singleplayer {
-            info!(
-                "Adding quickPlaySingleplayer argument for world: {}",
-                world_name
-            );
-            command.arg("--quickPlaySingleplayer");
-            command.arg(world_name);
-        } else if let Some(server_address) = &params.quick_play_multiplayer {
-            info!(
-                "Adding quickPlayMultiplayer argument for server: {}",
-                server_address
-            );
-            command.arg("--quickPlayMultiplayer");
-            command.arg(server_address);
-        }
+        command.args(
+            quick_play_arguments(
+                piston_meta,
+                params.quick_play_singleplayer.as_deref(),
+                params.quick_play_multiplayer.as_deref(),
+                &params.additional_game_args,
+            )
+            .await,
+        );
 
         // Add additional game arguments (from profile's extra_game_args)
         for arg in params.additional_game_args {

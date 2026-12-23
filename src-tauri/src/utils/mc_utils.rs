@@ -19,10 +19,11 @@ use serde::Serialize; // Added Serialize directly
 use futures::future::try_join_all;
 use std::env;
 use std::io::Cursor;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::fs;
 use tokio::io::{AsyncReadExt as _, BufReader};
 use trust_dns_resolver::config::{ResolverConfig, ResolverOpts};
@@ -44,6 +45,9 @@ use crate::utils::path_utils;
 // --- End New Helper Imports ---
 
 // Referenziere unsere server_ping-Modul, das sich im gleichen Verzeichnis befindet
+
+const DEFAULT_SERVER_PORT: u16 = 25565;
+const JOIN_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 // --- Struct for World Info ---
 #[derive(Debug, Clone, Serialize)]
@@ -1256,7 +1260,6 @@ pub struct ServerInfo {
 /// into host and port, handling default port and IPv6 bracket notation.
 /// Inspired by Modrinth Launcher's implementation.
 fn parse_minecraft_address(address: &str) -> std::result::Result<(String, u16), String> {
-    let default_port = 25565;
     let (host_part, port_str) = if address.starts_with('[') {
         // IPv6 Address like [::1] or [::1]:25566
         let close_bracket_index = match address.rfind(']') {
@@ -1315,7 +1318,7 @@ fn parse_minecraft_address(address: &str) -> std::result::Result<(String, u16), 
             Ok(p) => p,
             Err(_) => return Err(format!("Unparseable port number: {}", p_str)),
         },
-        None => default_port,
+        None => DEFAULT_SERVER_PORT,
     };
 
     // Basic validation: host part should not be empty
@@ -1598,6 +1601,34 @@ fn extract_text_from_json(value: &serde_json::Value) -> Option<String> {
     }
 }
 
+pub async fn resolve_join_address(address: &str) -> std::result::Result<(String, u16), String> {
+    let (host, port) = parse_minecraft_address(address)?;
+    if port != DEFAULT_SERVER_PORT || host.parse::<IpAddr>().is_ok() {
+        return Ok((host, port));
+    }
+    let resolver = TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default());
+    match tokio::time::timeout(JOIN_LOOKUP_TIMEOUT, lookup_server_record(&resolver, &host)).await {
+        Ok(Some((target, port))) => Ok((target.trim_end_matches('.').to_string(), port)),
+        _ => Ok((host, port)),
+    }
+}
+
+async fn lookup_server_record(resolver: &TokioAsyncResolver, host: &str) -> Option<(String, u16)> {
+    let query = format!("_minecraft._tcp.{}", host);
+    info!("[Server Address] Attempting SRV lookup for: {}", query);
+    let records = match resolver.srv_lookup(query.as_str()).await {
+        Ok(records) => records,
+        Err(e) => {
+            warn!("[Server Address] SRV lookup for '{}' failed: {}. Using the address as it is.", query, e);
+            return None;
+        }
+    };
+    let record = records.iter().min_by_key(|r| (r.priority(), std::cmp::Reverse(r.weight())))?;
+    let target = (record.target().to_utf8(), record.port());
+    info!("[Server Address] SRV lookup successful: Target = {}:{}", target.0, target.1);
+    Some(target)
+}
+
 // Function to perform the server ping
 pub async fn ping_server_status(address: &str) -> ServerPingInfo {
     info!("[Server Ping] Pinging server address: {}", address);
@@ -1613,36 +1644,9 @@ pub async fn ping_server_status(address: &str) -> ServerPingInfo {
     // Resolve the server (including SRV records)
     let resolver = TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default());
 
-    // SRV Lookup
-    let srv_query = format!("_minecraft._tcp.{}", host);
-    info!("[Server Ping] Attempting SRV lookup for: {}", srv_query);
-
-    let (target_host, target_port) = match resolver.srv_lookup(srv_query.as_str()).await {
-        Ok(srv) => {
-            if let Some(record) = srv
-                .iter()
-                .min_by_key(|r| (r.priority(), std::cmp::Reverse(r.weight())))
-            {
-                let srv_host = record.target().to_utf8();
-                let srv_port = record.port();
-                info!(
-                    "[Server Ping] SRV lookup successful: Target = {}:{}",
-                    srv_host, srv_port
-                );
-                (srv_host, srv_port)
-            } else {
-                info!("[Server Ping] SRV lookup for '{}' returned no records. Using parsed host/port.", srv_query);
-                (host.to_string(), port)
-            }
-        }
-        Err(e) => {
-            warn!(
-                "[Server Ping] SRV lookup for '{}' failed: {}. Falling back to parsed host/port.",
-                srv_query, e
-            );
-            (host.to_string(), port)
-        }
-    };
+    let (target_host, target_port) = lookup_server_record(&resolver, &host)
+        .await
+        .unwrap_or((host, port));
 
     // Resolve IP address
     let ip_lookup = resolver.lookup_ip(target_host.as_str()).await;
