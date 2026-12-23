@@ -1272,7 +1272,7 @@
   "content.filters.server": "Servidor",
   "content.search_modrinth": "Buscar no Modrinth",
   "content.search_curseforge": "Buscar no CurseForge",
-  "content.search.error": "Erro: {{error}}",
+  "content.search.error": "Não foi possível carregar {{source}}",
   "content.search.no_results": "Nenhum resultado encontrado. Tente ajustar filtros ou termo de busca.",
   "content.search.load_more": "Carregar Mais ({{remaining}} restantes)",
   "content.search.loading_more": "Carregando mais itens...",

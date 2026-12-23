@@ -1091,7 +1091,7 @@
   "content.filters.server": "Server",
   "content.search_modrinth": "Modrinth खोजें",
   "content.search_curseforge": "CurseForge खोजें",
-  "content.search.error": "त्रुटि: {{error}}",
+  "content.search.error": "{{source}} लोड नहीं हो सका",
   "content.search.no_results": "कोई परिणाम नहीं मिला। फ़िल्टर या खोज शब्द समायोजित करके देखें।",
   "content.search.load_more": "और लोड करें ({{remaining}} शेष)",
   "content.search.loading_more": "और आइटम लोड हो रहे हैं...",
