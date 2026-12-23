@@ -208,20 +208,10 @@ impl MinecraftLauncher {
         game_args: &GameArguments,
     ) -> Option<Vec<String>> {
         minecraft_arguments.map(|args_string| {
-            info!("Processing old format arguments (with advanced splitting):");
-
-            // 1. Split the *original* string by whitespace
-            let tokens = args_string.split_whitespace();
-
-            // 2. Iterate and replace variables in each token
-            let mut processed_args: Vec<String> = Vec::new();
-            for token in tokens {
-                // Use the resolver's method for each token
-                processed_args.push(game_args.replace_variables(token));
-            }
-
-            info!("Processed old arguments: {:?}", processed_args);
-            processed_args
+            args_string
+                .split_whitespace()
+                .map(|argument| game_args.replace_variables(argument))
+                .collect()
         })
     }
 
