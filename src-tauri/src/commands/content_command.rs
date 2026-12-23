@@ -5,6 +5,7 @@ use crate::state::profile_state::{ModLoader, ModSource};
 use crate::integrations::unified_mod::ModPlatform; // Import unified ModPlatform
 use crate::state::state_manager::State as AppStateManager;
 use crate::utils::datapack_utils::DataPackInfo;
+use crate::utils::dropped_content::{self, DroppedKind};
 use crate::utils::profile_utils::ContentType;
 use crate::utils::hash_utils; // For calculate_sha1
 use crate::utils::resourcepack_utils::ResourcePackInfo;
@@ -1449,6 +1450,24 @@ pub async fn install_local_content_to_profile(
         payload.profile_id
     );
     Ok(())
+}
+
+#[tauri::command]
+pub async fn detect_dropped_content(file_paths: Vec<PathBuf>) -> Vec<DroppedKind> {
+    futures::future::join_all(file_paths.iter().map(|path| dropped_content::detect(path))).await
+}
+
+#[tauri::command]
+pub async fn import_schematics_to_profile(
+    profile_id: Uuid,
+    file_paths: Vec<PathBuf>,
+) -> Result<(), CommandError> {
+    let instance = AppStateManager::get()
+        .await?
+        .profile_manager
+        .get_profile_instance_path(profile_id)
+        .await?;
+    Ok(dropped_content::copy_schematics(&instance, &file_paths).await?)
 }
 
 // --- New Struct and Command for Switching Content Version ---

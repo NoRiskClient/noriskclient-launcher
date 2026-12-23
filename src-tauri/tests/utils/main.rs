@@ -14,6 +14,7 @@ mod deep_link_entry_linux;
 mod deep_link_utils;
 mod disk_space_utils;
 mod download_utils;
+mod dropped_content;
 mod export_utils;
 mod file_names;
 mod file_utils;

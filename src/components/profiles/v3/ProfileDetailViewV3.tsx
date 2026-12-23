@@ -74,9 +74,6 @@ import { LogsTabV3 } from "./tabs/LogsTabV3";
 import type { LocalContentItem } from "../../../hooks/useLocalContentManager";
 import { useContentCacheStore } from "../../../store/content-cache-store";
 
-const mainTabFor = (k: NavKey): string =>
-  contentTabOf(k) ? "content" : k;
-
 interface ProfileDetailViewV3Props {
   profile: Profile;
   onClose: () => void;
@@ -130,7 +127,7 @@ export function ProfileDetailViewV3({
   const { showModal, hideModal } = useGlobalModal();
   const { openContextMenuId, setOpenContextMenuId } = useThemeStore();
   const { fetchProfiles } = useProfileStore();
-  const { setActiveMainTab: setDragDropMainTab } = useAppDragDropStore();
+  const setOpenProfileId = useAppDragDropStore((state) => state.setOpenProfileId);
   const { openModal: openDuplicateModal } = useProfileDuplicateStore();
 
   const accounts = useMinecraftAuthStore((state) => state.accounts);
@@ -259,9 +256,9 @@ export function ProfileDetailViewV3({
   }, [profile]);
 
   useEffect(() => {
-    setDragDropMainTab(mainTabFor(activeNavItem));
-    return () => { setDragDropMainTab(null); };
-  }, [activeNavItem, setDragDropMainTab]);
+    setOpenProfileId(profile.id);
+    return () => setOpenProfileId(null);
+  }, [profile.id, setOpenProfileId]);
 
   // Modpack-Versions beim Mount laden bzw. wenn sich die Modpack-Quelle aendert.
   // Deps sind serialisiert statt Objekt-Identitaet, damit der Effect nicht bei
