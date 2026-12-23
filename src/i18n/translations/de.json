@@ -724,6 +724,8 @@
   "profiles.filter.allVersions": "Alle Versionen",
   "profiles.filter.versions": "Versionen",
   "profiles.filter.clear": "Zurücksetzen",
+  "profiles.filter.shown": "Filter aktiv: {{shown}} von {{total}} Profilen sichtbar",
+  "profiles.filter.showAll": "Alle anzeigen",
   "profiles.filter.noVersions": "Keine Versionen",
   "profiles.filter.title": "Versionen filtern",
   "profiles.layout.switchToGrid": "Zur Gitteransicht wechseln",

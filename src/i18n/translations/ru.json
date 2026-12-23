@@ -756,6 +756,8 @@
   "profiles.filter.allVersions": "Все версии",
   "profiles.filter.versions": "Версии",
   "profiles.filter.clear": "Очистить",
+  "profiles.filter.shown": "Фильтр включён: показано профилей: {{shown}} из {{total}}",
+  "profiles.filter.showAll": "Показать все",
   "profiles.filter.noVersions": "Нет версий",
   "profiles.filter.title": "Фильтр версий",
   "profiles.layout.switchToGrid": "Переключить на сетку",

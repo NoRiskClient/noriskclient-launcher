@@ -754,6 +754,8 @@
   "profiles.filter.allVersions": "Todas las Versiones",
   "profiles.filter.versions": "Versiones",
   "profiles.filter.clear": "Limpiar",
+  "profiles.filter.shown": "Filtro activo: se muestran {{shown}} de {{total}} perfiles",
+  "profiles.filter.showAll": "Mostrar todos",
   "profiles.filter.noVersions": "Sin versiones",
   "profiles.filter.title": "Filtrar versiones",
   "profiles.layout.switchToGrid": "Cambiar a vista de cuadrícula",
