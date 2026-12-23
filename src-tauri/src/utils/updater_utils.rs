@@ -88,10 +88,9 @@ pub fn build_updater(
     app_handle: &AppHandle,
     is_beta_channel: bool,
 ) -> AppResult<tauri_plugin_updater::Updater> {
-    // Beta updates come from staging, never from a dev server.
     let base_repo_url = format!(
         "https://api.{}/api/v1/launcher/releases-v2",
-        if is_beta_channel { crate::utils::api_base::STAGING_DOMAIN } else { crate::utils::api_base::PROD_DOMAIN }
+        crate::utils::api_base::hosted_domain(is_beta_channel, None)
     );
 
     let platform_specific_target = update_target().ok_or_else(|| {

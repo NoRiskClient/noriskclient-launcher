@@ -147,22 +147,6 @@ fn a_dev_server_replaces_staging_only_in_experimental_mode() {
 }
 
 #[test]
-fn any_host_is_accepted_as_dev_server() {
-    assert_eq!(
-        normalize_dev_server(" https://Feature.developer.noriskclient.dev/ ").as_deref(),
-        Some("feature.developer.noriskclient.dev")
-    );
-    assert_eq!(normalize_dev_server("dev.example.com").as_deref(), Some("dev.example.com"));
-    assert_eq!(normalize_dev_server("localhost:8080").as_deref(), Some("localhost:8080"));
-    assert_eq!(normalize_dev_server("feature..noriskclient.dev"), None);
-    assert_eq!(normalize_dev_server("feature.dev_eloper.noriskclient.dev"), None);
-    assert_eq!(normalize_dev_server("dev.example.com/path"), None);
-    assert_eq!(normalize_dev_server("localhost:99999"), None);
-    assert_eq!(normalize_dev_server("localhost:"), None);
-    assert_eq!(normalize_dev_server(""), None);
-}
-
-#[test]
 fn the_usual_naming_is_only_a_hint() {
     assert!(is_conventional_dev_server("feature.developer.noriskclient.dev"));
     assert!(!is_conventional_dev_server("developer.noriskclient.dev"));

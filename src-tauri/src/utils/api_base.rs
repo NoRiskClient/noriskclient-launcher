@@ -6,7 +6,6 @@ pub const STAGING_DOMAIN: &str = "noriskclient.dev";
 const BASE_VAR: &str = "NRC_API_BASE";
 const WS_VAR: &str = "NRC_WS_BASE";
 
-// Set from the launcher config; replaces staging while experimental mode is on.
 static DEV_SERVER: RwLock<Option<String>> = RwLock::new(None);
 
 pub fn set_dev_server(dev_server: Option<&str>) {
@@ -22,8 +21,6 @@ pub fn set_dev_server(dev_server: Option<&str>) {
     }
 }
 
-/// Any host name (optionally with a port) is accepted; scheme and trailing slash are dropped.
-/// Dev servers usually live under `noriskclient.dev`, but that is only a hint in the UI.
 pub fn normalize_dev_server(raw: &str) -> Option<String> {
     let host = raw.trim().to_ascii_lowercase();
     let host = host.strip_prefix("https://").or_else(|| host.strip_prefix("http://")).unwrap_or(&host).trim_end_matches('/');
@@ -42,7 +39,6 @@ pub fn normalize_dev_server(raw: &str) -> Option<String> {
     (valid_name && valid_port && !is_ip).then(|| host.to_string())
 }
 
-/// True for the usual `<what>.<developer>.noriskclient.dev` naming.
 pub fn is_conventional_dev_server(host: &str) -> bool {
     host.strip_suffix(STAGING_DOMAIN)
         .and_then(|name| name.strip_suffix('.'))
@@ -57,13 +53,11 @@ pub fn hosted_domain(is_experimental: bool, dev_server: Option<&str>) -> String 
     }
 }
 
-/// `norisk.gg`, `noriskclient.dev` or the dev server's domain.
 pub fn domain(is_experimental: bool) -> String {
     let dev_server = DEV_SERVER.read().ok().and_then(|current| current.clone());
     hosted_domain(is_experimental, dev_server.as_deref())
 }
 
-/// e.g. `https://ugc.noriskclient.dev/api/v1` for `service_base(true, "ugc")`.
 pub fn service_base(is_experimental: bool, service: &str) -> String {
     format!("https://{service}.{}/api/v1", domain(is_experimental))
 }
