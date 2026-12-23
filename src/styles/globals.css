@@ -237,6 +237,14 @@
         @apply bg-dark;
     }
 
+    select:enabled,
+    summary,
+    label:has(input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"]):enabled),
+    input:is([type="checkbox"], [type="radio"], [type="color"], [type="range"]):enabled,
+    [role="button"]:not([aria-disabled="true"]) {
+        cursor: pointer;
+    }
+
     body {
         @apply bg-dark text-white;
         background-size: cover;
