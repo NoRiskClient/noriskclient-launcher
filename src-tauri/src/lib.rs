@@ -785,6 +785,7 @@ pub fn run() {
             #[cfg(desktop)]
             delete_file,
             open_file_directory,
+            commands::file_command::reveal_file,
             #[cfg(desktop)]
             download_and_install_modrinth_modpack,
             #[cfg(desktop)]
