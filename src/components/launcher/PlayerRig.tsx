@@ -8,13 +8,11 @@ import { SkinViewer } from './SkinViewer';
 import { WebGLBoundary } from '../WebGLBoundary';
 import { isWebGLAvailable } from '@noriskclient/nrc-skin-renderer';
 import { useActiveSkinTexture, usePlayerSkinTexture } from '../../hooks/useActiveSkinTexture';
-import { useActiveVanillaCape } from '../../hooks/useActiveVanillaCape';
-import { useEquippedCosmetics } from '../../hooks/useEquippedCosmetics';
 import { useIdleEmote } from '../../hooks/useIdleEmote';
 import { useSelectedIcon } from '../../hooks/useSelectedIcon';
 import { useSkinPreview } from '../../hooks/useSkinPreview';
 import { useWindowFocus } from '../../hooks/useWindowFocus';
-import { capeCosmetic } from '../../services/cosmetic-equip-service';
+import { useWornCosmetics } from '../../hooks/useWornCosmetics';
 import { useMinecraftAuthStore } from '../../store/minecraft-auth-store';
 import { useQualitySettingsStore } from '../../store/quality-settings-store';
 import { useThemeStore } from '../../store/useThemeStore';
@@ -85,9 +83,7 @@ export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRi
   const ownSkin = useActiveSkinTexture();
   const otherSkin = usePlayerSkinTexture(playerId);
   const { textureUrl, variant, loading: skinLoading } = playerId ? otherSkin : ownSkin;
-  const { cosmetics: equippedCosmetics, loading: cosmeticsLoading } =
-    useEquippedCosmetics(shownId);
-  const vanillaCape = useActiveVanillaCape(!playerId);
+  const { cosmetics: wornCosmetics, loading: cosmeticsLoading } = useWornCosmetics(playerId);
   const selectedIcon = useSelectedIcon(shownId);
   const idleEmote = useIdleEmote();
   const wants3d = useQualitySettingsStore((s) => s.cosmeticRenderer3d);
@@ -100,14 +96,6 @@ export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRi
     450,
   );
 
-  const equipped = useMemo(() => {
-    const wearsNoriskCape = equippedCosmetics.some((c) => c.type.toUpperCase() === "CAPE");
-    const worn =
-      vanillaCape && !wearsNoriskCape
-        ? [...equippedCosmetics, capeCosmetic(vanillaCape.id, vanillaCape.url)]
-        : equippedCosmetics;
-    return worn.map((c) => ({ id: c.cosmeticId, type: c.type, urls: c.urls }));
-  }, [equippedCosmetics, vanillaCape]);
   const ownNametag = useMemo(
     () =>
       playerName
@@ -122,7 +110,7 @@ export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRi
 
   const rigTextureUrl = hasAccount ? textureUrl : NO_ACCOUNT_SKIN_URL;
   const rigVariant = hasAccount ? variant : "slim";
-  const rigCosmetics = hasAccount ? equipped : NO_COSMETICS;
+  const rigCosmetics = hasAccount ? wornCosmetics : NO_COSMETICS;
   const rigNametag = hasAccount
     ? ownNametag
     : { text: t('auth.noAccountNametag') };
