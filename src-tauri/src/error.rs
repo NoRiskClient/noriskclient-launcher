@@ -161,6 +161,9 @@ pub enum AppError {
     #[error("Invalid operation: {0}")]
     InvalidOperation(String),
 
+    #[error("A skin must be a PNG image with 64x64 or 64x32 pixels")]
+    InvalidSkinImage,
+
     #[error("Image processing error: {0}")]
     ImageProcessingError(String),
 
@@ -204,6 +207,13 @@ impl From<AppError> for CommandError {
                 kind: "FileInUse".to_string(),
                 translatable_key: Some("errors.file_in_use".to_string()),
                 args: Some(vec![path.display().to_string()]),
+                status: None,
+            },
+            AppError::InvalidSkinImage => CommandError {
+                message: error.to_string(),
+                kind: "InvalidSkinImage".to_string(),
+                translatable_key: Some("skins.invalidImage".to_string()),
+                args: None,
                 status: None,
             },
             _ => CommandError {

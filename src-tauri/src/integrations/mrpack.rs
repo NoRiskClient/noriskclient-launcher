@@ -1098,7 +1098,7 @@ pub async fn download_and_process_mrpack(
         temp_file_path
     );
 
-    let client = &*crate::config::HTTP_CLIENT;
+    let client = &*crate::config::DOWNLOAD_CLIENT;
 
     // Download the file
     let response = client
