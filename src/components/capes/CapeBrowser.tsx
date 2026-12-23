@@ -432,11 +432,9 @@ export function CapeBrowser(): JSX.Element {
           });
           setPagination(pageOf(pageToFetch, response));
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error("Error fetching capes:", err);
-        const errorMessage =
-          err?.message || t('capes.failedToLoadCapes');
-        toast.error(errorMessage);
+        toast.error(translateApiError(err, t('capes.failedToLoadCapes')));
         if (!append) {
           const setCapes = getCapesSetter(currentFilters.showOwnedOnly);
           const setPagination = getPaginationSetter(currentFilters.showOwnedOnly);
