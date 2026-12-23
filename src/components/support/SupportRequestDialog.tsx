@@ -17,9 +17,15 @@ import { useSupportRequest } from "./useSupportRequest";
 
 const SUPPORT_REQUEST_MODAL_ID = "support-request";
 
+const shownRequest = { code: "", failed: false };
+
 export function openSupportRequestDialog(code: string | undefined) {
   if (typeof code !== "string" || code.trim() === "") return;
-  const { openModal, closeModal } = useGlobalModalStore.getState();
+  const { modals, openModal, closeModal } = useGlobalModalStore.getState();
+  const alreadyOpen = modals.some((modal) => modal.id === SUPPORT_REQUEST_MODAL_ID) && shownRequest.code === code;
+  if (alreadyOpen && !shownRequest.failed) return;
+  shownRequest.code = code;
+  shownRequest.failed = false;
   openModal(
     SUPPORT_REQUEST_MODAL_ID,
     <SupportRequestDialog
@@ -72,6 +78,10 @@ function SupportRequestDialog({ code, onClose }: { code: string; onClose: () => 
     ...(lastStep === "done" ? [] : [lastStep]),
   ];
   const lastAction = Math.max(0, items.runnableActions.length - 1);
+
+  useEffect(() => {
+    shownRequest.failed = !!request.error;
+  }, [request.error]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), LOADING_DELAY_MS);

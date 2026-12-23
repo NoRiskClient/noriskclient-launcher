@@ -2,6 +2,8 @@ use crate::error::CommandError;
 use crate::support::handler::ActionOutcome;
 use crate::support::{require_main_window, service};
 use crate::support::types::{PrepareResult, SubmitResponse, SupportRequestInfo};
+use crate::utils::security_utils::mask_sensitive_data;
+use log::warn;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 use uuid::Uuid;
 
@@ -12,7 +14,14 @@ pub async fn support_request_fetch(
     try_other_accounts: Option<bool>,
 ) -> Result<SupportRequestInfo, CommandError> {
     require_main_window(window.label())?;
-    Ok(service::fetch(&code, try_other_accounts.unwrap_or(false)).await?)
+    let loaded = service::fetch(&code, try_other_accounts.unwrap_or(false)).await;
+    if let Err(e) = &loaded {
+        warn!(
+            "[Support] Request could not be loaded: {}",
+            mask_sensitive_data(&e.to_string())
+        );
+    }
+    Ok(loaded?)
 }
 
 #[tauri::command]
