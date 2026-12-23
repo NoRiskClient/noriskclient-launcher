@@ -1,5 +1,8 @@
 use crate::config::HTTP_CLIENT;
 use crate::error::{AppError, Result};
+use crate::minecraft::downloads::java_runtime_files::{
+    check_runtime_files, record_runtime_files, RuntimeFiles,
+};
 use crate::minecraft::dto::{JavaDistribution, ZuluApiResponse};
 use crate::state::State;
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
@@ -7,15 +10,18 @@ use crate::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE, OS}
 use async_zip::tokio::read::seek::ZipFileReader;
 use flate2::read::GzDecoder;
 use futures::future::try_join_all;
-use log::{debug, error, info};
+use log::{debug, error, info, warn};
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tar::Archive;
 use tokio::fs;
 use tokio::io::BufReader;
+use tokio::sync::Mutex;
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 
 const JAVA_DIR: &str = "java";
+
+static INSTALL_LOCK: Mutex<()> = Mutex::const_new(());
 
 // Legacy Java component that requires x86_64 Java on ARM64 Macs
 const LEGACY_JAVA_COMPONENT: &str = "jre-legacy";
@@ -26,10 +32,25 @@ pub struct JavaDownloadService {
 
 impl JavaDownloadService {
     pub fn new() -> Self {
-        let base_path = crate::config::standard_meta_dir().join(JAVA_DIR);
-        Self {
-            base_path,
-        }
+        Self::with_path(crate::config::standard_meta_dir().join(JAVA_DIR))
+    }
+
+    pub fn with_path(base_path: PathBuf) -> Self {
+        Self { base_path }
+    }
+
+    fn runtime_dir(
+        &self,
+        distribution: &JavaDistribution,
+        version: u32,
+        force_x86_64: bool,
+    ) -> PathBuf {
+        self.base_path.join(format!(
+            "{}_{}{}",
+            distribution.get_name(),
+            version,
+            if force_x86_64 { "_x86_64" } else { "" }
+        ))
     }
 
     // Check if we need to use x86_64 Java based on the Java component
@@ -60,23 +81,60 @@ impl JavaDownloadService {
         // Handle architecture override for legacy Java component on ARM64 Mac
         let force_x86_64 = self.needs_x86_64_java(java_component);
 
-        // Check if Java is already downloaded
-        if let Ok(java_binary) = self
-            .find_java_binary(distribution, &version, force_x86_64)
+        if let Some(java_binary) = self
+            .find_java_in_state(RuntimeFiles::Intact, distribution, version, force_x86_64)
             .await
         {
-            info!("Found existing Java installation at: {:?}", java_binary);
+            return Ok(java_binary);
+        }
+
+        let _guard = INSTALL_LOCK.lock().await;
+        if let Some(java_binary) = self
+            .find_java_in_state(RuntimeFiles::Intact, distribution, version, force_x86_64)
+            .await
+        {
             return Ok(java_binary);
         }
 
         // Download and setup Java
         info!("Downloading Java {}...", version);
-        self.download_java(version, distribution, force_x86_64)
-            .await?;
+        if let Err(e) = self
+            .download_java(version, distribution, force_x86_64)
+            .await
+        {
+            warn!("Java {} could not be installed: {}", version, e);
+            return self
+                .find_java_in_state(RuntimeFiles::Unknown, distribution, version, force_x86_64)
+                .await
+                .ok_or(e);
+        }
 
         // Find and return Java binary
         self.find_java_binary(distribution, &version, force_x86_64)
             .await
+    }
+
+    async fn find_java_in_state(
+        &self,
+        state: RuntimeFiles,
+        distribution: &JavaDistribution,
+        version: u32,
+        force_x86_64: bool,
+    ) -> Option<PathBuf> {
+        let runtime_dir = self.runtime_dir(distribution, version, force_x86_64);
+        if !runtime_dir.exists() || check_runtime_files(&runtime_dir).await != state {
+            return None;
+        }
+
+        let java_binary = self
+            .find_java_binary(distribution, &version, force_x86_64)
+            .await
+            .ok()?;
+        info!(
+            "Found existing Java installation at: {:?} (files: {:?})",
+            java_binary, state
+        );
+        Some(java_binary)
     }
 
     pub async fn download_java(
@@ -125,18 +183,8 @@ impl JavaDownloadService {
             initial_url
         };
 
-        // Create version-specific directory with architecture suffix for legacy support
-        let dir_name = format!(
-            "{}_{}{}",
-            distribution.get_name(),
-            version,
-            if force_x86_64 { "_x86_64" } else { "" }
-        );
-        let version_dir = self.base_path.join(dir_name);
-        fs::create_dir_all(&version_dir).await?;
-
-        // Save the downloaded file
-        let archive_path = version_dir.join(format!("java.{}", OS.get_archive_type()?));
+        let version_dir = self.runtime_dir(distribution, version, force_x86_64);
+        let archive_path = with_suffix(&version_dir, OS.get_archive_type()?);
 
         // Download Java archive using the centralized utility (fixes issue #1203)
         let config = DownloadConfig::new()
@@ -148,14 +196,51 @@ impl JavaDownloadService {
             .await
             .map_err(|e| AppError::JavaDownload(format!("Failed to download Java archive: {}", e)))?;
 
-        // Extract the archive
-        self.extract_java_archive(&archive_path, &version_dir)
-            .await?;
+        self.install_archive(&archive_path, &version_dir).await?;
 
         // Clean up the archive
-        fs::remove_file(&archive_path).await?;
+        if let Err(e) = fs::remove_file(&archive_path).await {
+            warn!("Could not remove Java archive {:?}: {}", archive_path, e);
+        }
 
         Ok(version_dir)
+    }
+
+    pub async fn install_archive(
+        &self,
+        archive_path: &PathBuf,
+        runtime_dir: &PathBuf,
+    ) -> Result<()> {
+        let previous_dir = with_suffix(runtime_dir, "old");
+        remove_dir_if_exists(&previous_dir).await?;
+        let has_previous = runtime_dir.exists();
+        if has_previous {
+            fs::rename(runtime_dir, &previous_dir).await?;
+        }
+
+        if let Err(e) = self.extract_and_record(archive_path, runtime_dir).await {
+            if let Err(restore_error) =
+                restore_runtime(runtime_dir, &previous_dir, has_previous).await
+            {
+                warn!("Could not restore Java {:?}: {}", runtime_dir, restore_error);
+            }
+            return Err(e);
+        }
+
+        if let Err(e) = remove_dir_if_exists(&previous_dir).await {
+            warn!("Could not remove old Java {:?}: {}", previous_dir, e);
+        }
+        Ok(())
+    }
+
+    async fn extract_and_record(
+        &self,
+        archive_path: &PathBuf,
+        runtime_dir: &PathBuf,
+    ) -> Result<()> {
+        fs::create_dir_all(runtime_dir).await?;
+        self.extract_java_archive(archive_path, runtime_dir).await?;
+        record_runtime_files(runtime_dir).await
     }
 
     async fn extract_java_archive(
@@ -488,13 +573,7 @@ impl JavaDownloadService {
             version,
             force_x86_64
         );
-        let arch_suffix = if force_x86_64 { "_x86_64" } else { "" };
-        let runtime_path = self.base_path.join(format!(
-            "{}_{}{}",
-            distribution.get_name(),
-            version,
-            arch_suffix
-        ));
+        let runtime_path = self.runtime_dir(distribution, *version, force_x86_64);
 
         // Now that we extract directly to the target directory without the root folder,
         // we should look for the Java binary directly in standard locations
@@ -599,4 +678,30 @@ impl JavaDownloadService {
             "Failed to find Java binary".to_string(),
         ))
     }
+}
+
+fn with_suffix(dir: &Path, suffix: &str) -> PathBuf {
+    let mut path = dir.as_os_str().to_owned();
+    path.push(".");
+    path.push(suffix);
+    PathBuf::from(path)
+}
+
+async fn remove_dir_if_exists(dir: &Path) -> Result<()> {
+    match fs::remove_dir_all(dir).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+async fn restore_runtime(
+    runtime_dir: &Path,
+    previous_dir: &Path,
+    has_previous: bool,
+) -> Result<()> {
+    remove_dir_if_exists(runtime_dir).await?;
+    if has_previous {
+        fs::rename(previous_dir, runtime_dir).await?;
+    }
+    Ok(())
 }

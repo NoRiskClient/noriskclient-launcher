@@ -1,6 +1,7 @@
 pub mod fabric_libraries_download;
 pub mod forge_libraries_download;
 pub mod java_download;
+pub mod java_runtime_files;
 pub mod loader_installer_download;
 pub mod logging_config_download;
 pub mod mc_assets_download;
