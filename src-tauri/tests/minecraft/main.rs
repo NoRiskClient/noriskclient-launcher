@@ -13,6 +13,7 @@ mod mod_resolver;
 mod norisk_asset_bucket;
 mod norisk_natives_download;
 mod pack_jvm_rules;
+mod piston_meta;
 mod review_account;
 mod sandbox_launch;
 mod player_skin;
