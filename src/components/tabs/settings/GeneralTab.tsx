@@ -274,6 +274,7 @@ export function GeneralTab() {
             description={t("settings.dev_server.tooltip")}
             searchKeywords={kw("settings.dev_server", "dev", "server", "backend", "staging")}
             disabled={saving}
+            vertical={isMobile}
           >
             <DevServerInput
               value={tempConfig.dev_server}
