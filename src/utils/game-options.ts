@@ -62,3 +62,8 @@ export function createOptionsSaver(
 
   return { queue, flush, pending };
 }
+
+export function shortenNames(names: string[], limit = 3): { names: string; more: number } {
+  const shown = names.length <= limit + 1 ? names : names.slice(0, limit);
+  return { names: shown.join(", "), more: names.length - shown.length };
+}

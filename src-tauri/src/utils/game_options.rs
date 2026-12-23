@@ -18,6 +18,13 @@ pub struct GameOption {
     pub value: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameOptionsUsage {
+    pub in_use: bool,
+    pub shared_with: Vec<String>,
+}
+
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GameOptionsError {
     #[error("The option '{0}' cannot be edited")]
@@ -87,6 +94,17 @@ pub async fn is_in_use(path: &Path, active_instances: &[PathBuf]) -> bool {
         }
     }
     false
+}
+
+pub async fn profiles_sharing(path: &Path, others: Vec<(String, PathBuf)>) -> Vec<String> {
+    let mut names = Vec::new();
+    for (name, instance) in others {
+        if is_in_use(path, &[instance]).await {
+            names.push(name);
+        }
+    }
+    names.sort_by_key(|name| name.to_lowercase());
+    names
 }
 
 pub async fn edit_options(

@@ -3,12 +3,13 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
 import type { GameOptionsEditor } from "../../../hooks/useGameOptions";
+import { useGameOptionsUsage } from "../../../hooks/useGameOptionsUsage";
 import { useLatest } from "../../../hooks/useLatest";
 import { cn } from "../../../lib/utils";
 import { useThemeStore } from "../../../store/useThemeStore";
 import type { GameOption } from "../../../types/gameOptions";
 import { OPTION_GROUPS, optionGroup, readableOptionName, type OptionGroup } from "../../../utils/game-option-catalog";
-import { filterOptions, isReadOnlyOption } from "../../../utils/game-options";
+import { filterOptions, isReadOnlyOption, shortenNames } from "../../../utils/game-options";
 import { clashingKeybinds } from "../../../utils/keybinds";
 import { SearchStyleInput } from "../../ui/Input";
 import { useSettingsSearch } from "../../ui/settings/SettingsSearchContext";
@@ -165,22 +166,51 @@ function OptionsList({ options, onEdit }: { options: GameOption[]; onEdit: Optio
   );
 }
 
-export function GameOptionsTab({ state, reload, edit }: GameOptionsEditor) {
+function SharedNote({ profiles }: { profiles: string[] }) {
   const { t } = useTranslation();
+  const { names, more } = shortenNames(profiles);
+  return (
+    <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-300/30 bg-amber-300/10 p-3">
+      <Icon icon="solar:info-circle-bold" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+      <p title={profiles.join(", ")} className="min-w-0 break-words font-minecraft text-xs text-white/80">
+        {more > 0
+          ? t("profiles.settings.gameOptions.sharedWithMore", { names, more })
+          : t("profiles.settings.gameOptions.sharedWith", { names })}
+      </p>
+    </div>
+  );
+}
+
+export function GameOptionsTab({ profileId, state, reload, edit }: GameOptionsEditor & { profileId: string }) {
+  const { t } = useTranslation();
+  const usage = useGameOptionsUsage(profileId, reload);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
+  if (usage?.inUse) {
+    return (
+      <Section
+        title={t("profiles.settings.gameOptions.inUse")}
+        description={t("profiles.settings.gameOptions.inUseHint")}
+      >
+        <Icon icon="solar:lock-bold" className="mx-auto h-10 w-10 text-white/30" />
+      </Section>
+    );
+  }
+
+  const loading = state.status === "loading" || !usage;
+
   return (
     <Section title={t("profiles.settings.gameOptions")} description={t("profiles.settings.gameOptions.description")}>
-      {state.status === "loading" && (
+      {loading && (
         <div className="flex items-center justify-center gap-2 py-8 font-minecraft text-sm text-white/50">
           <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" />
           {t("common.loading")}
         </div>
       )}
-      {state.status === "missing" && (
+      {!loading && state.status === "missing" && (
         <OptionsMessage
           icon="solar:info-circle-bold"
           title={t("profiles.settings.gameOptions.missing")}
@@ -188,7 +218,7 @@ export function GameOptionsTab({ state, reload, edit }: GameOptionsEditor) {
           onReload={reload}
         />
       )}
-      {state.status === "error" && (
+      {!loading && state.status === "error" && (
         <OptionsMessage
           icon="solar:danger-triangle-bold"
           title={t("profiles.settings.gameOptions.loadError")}
@@ -196,7 +226,12 @@ export function GameOptionsTab({ state, reload, edit }: GameOptionsEditor) {
           onReload={reload}
         />
       )}
-      {state.status === "ready" && <OptionsList options={state.options} onEdit={edit} />}
+      {!loading && state.status === "ready" && (
+        <>
+          {usage.sharedWith.length > 0 && <SharedNote profiles={usage.sharedWith} />}
+          <OptionsList options={state.options} onEdit={edit} />
+        </>
+      )}
     </Section>
   );
 }

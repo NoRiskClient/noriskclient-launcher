@@ -129,7 +129,7 @@ use commands::profile_command::{
     get_norisk_packs_resolved, get_profile, get_profile_directory_level,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
-    get_profile_options, edit_profile_options,
+    get_profile_options, edit_profile_options, get_profile_options_usage,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
     import_profile, import_world, is_content_installed, is_profile_launching,
     launch_profile, list_profile_backups, list_profile_screenshots, rename_profile_screenshot, open_profile_folder,
@@ -827,6 +827,8 @@ pub fn run() {
             get_profile_options,
             #[cfg(desktop)]
             edit_profile_options,
+            #[cfg(desktop)]
+            get_profile_options_usage,
             #[cfg(desktop)]
             copy_world,
             #[cfg(desktop)]

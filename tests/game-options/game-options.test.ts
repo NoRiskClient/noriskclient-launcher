@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyEdits, createOptionsSaver, filterOptions, isReadOnlyOption } from "../../src/utils/game-options.ts";
+import { applyEdits, createOptionsSaver, filterOptions, isReadOnlyOption, shortenNames } from "../../src/utils/game-options.ts";
 
 const DELAY = 500;
 const OPTIONS = [
@@ -177,4 +177,10 @@ test("pending edits are known until they are handed to a save", async () => {
   assert.deepEqual(saver.pending(), [option("fov", "0.1")]);
   await saver.flush();
   assert.deepEqual(saver.pending(), []);
+});
+
+test("a long list of profile names is shortened", () => {
+  assert.deepEqual(shortenNames(["A"]), { names: "A", more: 0 });
+  assert.deepEqual(shortenNames(["A", "B", "C", "D"]), { names: "A, B, C, D", more: 0 });
+  assert.deepEqual(shortenNames(["A", "B", "C", "D", "E"]), { names: "A, B, C", more: 2 });
 });

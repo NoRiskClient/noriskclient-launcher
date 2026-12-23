@@ -1,5 +1,6 @@
 use noriskclient_launcher_v3_lib::utils::game_options::{
-    apply_option_edits, edit_options, is_in_use, parse_options, read_options, GameOption, GameOptionsError,
+    apply_option_edits, edit_options, is_in_use, parse_options, profiles_sharing, read_options,
+    GameOption, GameOptionsError, GameOptionsUsage,
 };
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -239,4 +240,48 @@ async fn an_edit_is_refused_while_the_options_are_in_use() {
 
     assert!(error.to_string().contains(&GameOptionsError::InUse.to_string()));
     assert_eq!(std::fs::read_to_string(&options).unwrap(), OPTIONS);
+}
+
+#[tokio::test]
+async fn only_profiles_with_the_same_folder_share_the_options() {
+    let own = instance_with_options();
+    let other = instance_with_options();
+    let others = vec![
+        ("zeta".to_string(), own.path().to_path_buf()),
+        ("Elsewhere".to_string(), other.path().to_path_buf()),
+        ("Alpha".to_string(), own.path().to_path_buf()),
+    ];
+    let names = profiles_sharing(&own.path().join("options.txt"), others).await;
+    assert_eq!(names, ["Alpha", "zeta"]);
+}
+
+#[tokio::test]
+async fn options_in_an_own_folder_are_not_shared() {
+    let own = instance_with_options();
+    let other = instance_with_options();
+    let others = vec![("Other".to_string(), other.path().to_path_buf())];
+    assert!(profiles_sharing(&own.path().join("options.txt"), others).await.is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn profiles_with_linked_options_share_them() {
+    let own = instance_with_options();
+    let other = tempfile::tempdir().unwrap();
+    let options = own.path().join("options.txt");
+    std::os::unix::fs::symlink(&options, other.path().join("options.txt")).unwrap();
+    let others = vec![("Linked".to_string(), other.path().to_path_buf())];
+    assert_eq!(profiles_sharing(&options, others).await, ["Linked"]);
+}
+
+#[test]
+fn the_usage_is_sent_with_the_names_the_launcher_expects() {
+    let usage = GameOptionsUsage {
+        in_use: true,
+        shared_with: vec!["Alpha".into()],
+    };
+    assert_eq!(
+        serde_json::to_value(usage).unwrap(),
+        serde_json::json!({ "inUse": true, "sharedWith": ["Alpha"] })
+    );
 }

@@ -218,7 +218,7 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
           />
         );
       case "gameOptions":
-        return <GameOptionsTab {...gameOptions} />;
+        return <GameOptionsTab profileId={profile.id} {...gameOptions} />;
       case "nrc":
         return (
           <NRCTab
