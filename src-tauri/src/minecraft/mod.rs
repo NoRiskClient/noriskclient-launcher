@@ -10,6 +10,7 @@ pub mod launch;
 #[cfg(not(desktop))]
 pub mod launch {
     pub mod sandbox;
+    pub mod version;
 }
 #[cfg(desktop)]
 pub mod modloader;
