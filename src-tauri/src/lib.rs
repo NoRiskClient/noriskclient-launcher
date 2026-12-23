@@ -797,6 +797,12 @@ pub fn run() {
             #[cfg(desktop)]
             get_profile_directory_level,
             #[cfg(desktop)]
+            commands::mod_config_command::list_mod_config_files,
+            #[cfg(desktop)]
+            commands::mod_config_command::read_mod_config_file,
+            #[cfg(desktop)]
+            commands::mod_config_command::write_mod_config_file,
+            #[cfg(desktop)]
             copy_profile,
             #[cfg(desktop)]
             export_profile,
