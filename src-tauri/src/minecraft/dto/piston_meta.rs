@@ -180,6 +180,10 @@ pub struct LoggingFile {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AssetIndexContent {
+    #[serde(rename = "virtual", default)]
+    pub is_virtual: bool,
+    #[serde(default)]
+    pub map_to_resources: bool,
     pub objects: HashMap<String, AssetObject>,
 }
 
