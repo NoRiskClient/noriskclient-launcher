@@ -242,7 +242,11 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
     #[cfg(target_os = "linux")]
-    let webkit_notes = [utils::webkit_gpu_linux::prepare(), utils::webkit_video_linux::prepare()];
+    let webkit_notes = [
+        utils::webkit_gpu_linux::prepare(),
+        utils::webkit_gpu_linux::keep_colors(),
+        utils::webkit_video_linux::prepare(),
+    ];
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
