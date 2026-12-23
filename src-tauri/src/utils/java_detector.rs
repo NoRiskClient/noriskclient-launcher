@@ -309,11 +309,38 @@ fn ensure_looks_like_java_binary(java_path: &Path) -> Result<()> {
 
 const JAVA_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
+#[cfg(windows)]
+fn spawn_without_error_dialog(
+    cmd: &mut tokio::process::Command,
+) -> std::io::Result<tokio::process::Child> {
+    use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
+
+    static ERROR_MODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ERROR_MODE.lock().unwrap_or_else(|e| e.into_inner());
+
+    unsafe {
+        let previous = SetErrorMode(SEM_FAILCRITICALERRORS);
+        SetErrorMode(previous | SEM_FAILCRITICALERRORS);
+        let child = cmd.spawn();
+        SetErrorMode(previous);
+        child
+    }
+}
+
+#[cfg(not(windows))]
+fn spawn_without_error_dialog(
+    cmd: &mut tokio::process::Command,
+) -> std::io::Result<tokio::process::Child> {
+    cmd.spawn()
+}
+
 async fn run_java_probe(cmd: Command, java_path: &Path) -> Option<std::process::Output> {
     let mut cmd = tokio::process::Command::from(cmd);
     cmd.kill_on_drop(true);
 
-    match tokio::time::timeout(JAVA_PROBE_TIMEOUT, cmd.output()).await {
+    let probe = async { spawn_without_error_dialog(&mut cmd)?.wait_with_output().await };
+
+    match tokio::time::timeout(JAVA_PROBE_TIMEOUT, probe).await {
         Ok(Ok(output)) => Some(output),
         Ok(Err(e)) => {
             warn!("Failed to run {}: {}", java_path.display(), e);
