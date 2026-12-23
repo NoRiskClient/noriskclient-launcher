@@ -12,6 +12,7 @@ fn arguments_of(credentials: Option<Credentials>) -> GameArguments {
         PathBuf::from("/game"),
         "release".to_string(),
         "pre-1.6".to_string(),
+        PathBuf::from("/assets"),
     )
 }
 
