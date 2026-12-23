@@ -5,6 +5,7 @@ import type {
   CopyProfileParams,
   CreateProfileParams,
   ExportProfileParams,
+  PackExportOutcome,
   Profile,
   ProfilePatch,
   AllProfilesAndLastPlayed,
@@ -74,8 +75,8 @@ export async function copyProfile(params: CopyProfileParams): Promise<string> {
 
 export async function exportProfile(
   params: ExportProfileParams,
-): Promise<string> {
-  return invoke<string>("export_profile", { params });
+): Promise<PackExportOutcome> {
+  return invoke<PackExportOutcome>("export_profile", { params });
 }
 
 export async function getSystemRamMb(): Promise<number> {

@@ -1,14 +1,15 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::minecraft::downloads::mod_downloader::ModDownloadService;
-use crate::state::profile_state::{self, Mod, Profile};
+use crate::state::profile_state::{self, Mod, ModSource, Profile};
 use crate::state::state_manager::State;
-use crate::utils::import_safety::safe_file_component;
+use crate::utils::import_safety::{mod_label, safe_file_component};
 use async_zip::tokio::write::ZipFileWriter;
 use async_zip::{Compression, ZipEntryBuilder};
 use futures::future::{join_all, BoxFuture};
 use log::{debug, info, warn};
 use std::collections::HashSet;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -75,6 +76,24 @@ impl ExportStep {
         (self.phase != ExportPhase::Checking && self.total > 0)
             .then(|| self.done.min(self.total) as f64 / self.total as f64)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct MissingMod {
+    pub name: String,
+    pub file_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum PackExportOutcome {
+    Exported {
+        path: PathBuf,
+        missing_mods: Vec<MissingMod>,
+    },
+    MissingMods {
+        missing_mods: Vec<MissingMod>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -571,7 +590,7 @@ pub(crate) async fn collect_export_entries(
     include_files: Option<&Vec<PathBuf>>,
     indexed_mod_filenames: &HashSet<String>,
     bundled_mod_filenames: &[String],
-) -> Result<Vec<ExportEntry>> {
+) -> Result<(Vec<ExportEntry>, Vec<MissingMod>)> {
     let mut claimed_zip_paths: HashSet<String> = HashSet::new();
     let mut entries: Vec<ExportEntry> = Vec::new();
     let disabled_mods: HashSet<String> = profile
@@ -606,7 +625,7 @@ pub(crate) async fn collect_export_entries(
     }
 
     download_missing_jars(state, profile, instance_path, bundled_mod_filenames).await;
-    let mut missing: Vec<&str> = Vec::new();
+    let mut unavailable: HashSet<String> = HashSet::new();
     for filename in bundled_mod_filenames {
         let zip_path = format!("{}{}", OVERRIDES_MODS_PREFIX, filename);
         if claimed_zip_paths.contains(&zip_path) {
@@ -620,17 +639,49 @@ pub(crate) async fn collect_export_entries(
                     zip_path,
                 });
             }
-            None => missing.push(filename),
+            None => {
+                unavailable.insert(filename.clone());
+            }
         }
     }
 
-    if !missing.is_empty() {
-        return Err(AppError::Other(format!(
-            "These mods could not be downloaded and would be missing from the pack. \
-             Try again or remove them from the profile: {}",
-            missing.join(", ")
-        )));
+    Ok((entries, missing_mods(&profile.mods, &unavailable)))
+}
+
+pub fn missing_mods(mods: &[Mod], unavailable: &HashSet<String>) -> Vec<MissingMod> {
+    mods.iter()
+        .filter(|m| !matches!(m.source, ModSource::Embedded { .. }))
+        .filter_map(|m| {
+            let file_name = mod_file_name(m);
+            let is_missing = file_name
+                .as_ref()
+                .is_none_or(|name| unavailable.contains(name));
+            is_missing.then(|| MissingMod {
+                name: mod_label(m),
+                file_name,
+            })
+        })
+        .collect()
+}
+
+pub async fn write_pack_unless_missing(
+    output_path: PathBuf,
+    missing_mods: Vec<MissingMod>,
+    allow_missing_mods: bool,
+    write_pack: impl Future<Output = Result<()>>,
+) -> Result<PackExportOutcome> {
+    if !missing_mods.is_empty() && !allow_missing_mods {
+        return Ok(PackExportOutcome::MissingMods { missing_mods });
     }
 
-    Ok(entries)
+    write_pack.await?;
+    info!(
+        "Exported profile to {} ({} mods missing)",
+        output_path.display(),
+        missing_mods.len()
+    );
+    Ok(PackExportOutcome::Exported {
+        path: output_path,
+        missing_mods,
+    })
 }

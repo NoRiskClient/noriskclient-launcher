@@ -14,6 +14,7 @@ use crate::state::state_manager::State;
 pub use crate::minecraft::temp_profile::TempLaunchArgs;
 use crate::minecraft::temp_profile::{build_temp_profile, prepare_temp_launch, run_temp_launch};
 use crate::commands::analytics_command::track_event as track_analytics;
+use crate::utils::export_utils::{ExportMode, PackExportOutcome};
 use crate::utils::mc_utils::{self, WorldInfo};
 use crate::utils::path_utils::find_unique_profile_segment;
 use crate::utils::profile_utils::{
@@ -85,6 +86,8 @@ pub struct ExportProfileParams {
     open_folder: bool, // Whether to open the exports folder after export
     #[serde(default)]
     format: ExportFormat,
+    #[serde(default)]
+    pub allow_missing_mods: bool,
 }
 
 // DTO for the new command
@@ -1197,7 +1200,7 @@ pub async fn copy_profile(params: CopyProfileParams) -> Result<Uuid, CommandErro
 pub async fn export_profile(
     app_handle: tauri::AppHandle,
     params: ExportProfileParams,
-) -> Result<String, CommandError> {
+) -> Result<PackExportOutcome, CommandError> {
     info!(
         "Executing export_profile command for profile {}",
         params.profile_id
@@ -1226,16 +1229,17 @@ pub async fn export_profile(
     info!("Exporting profile to {}", export_path.display());
 
     // Perform the export
-    let result_path = match params.format {
+    let outcome = match params.format {
         ExportFormat::Noriskpack => {
-            profile_utils::export_profile_to_noriskpack(
+            let path = profile_utils::export_profile_to_noriskpack(
                 params.profile_id,
                 Some(export_path.clone()),
                 params.include_files,
-                crate::utils::export_utils::ExportMode::Normal,
+                ExportMode::Normal,
                 None,
             )
-            .await?
+            .await?;
+            PackExportOutcome::Exported { path, missing_mods: Vec::new() }
         }
         ExportFormat::Mrpack => {
             crate::integrations::mrpack_export::export_profile_to_mrpack(
@@ -1243,6 +1247,7 @@ pub async fn export_profile(
                 export_path.clone(),
                 params.include_files,
                 None,
+                params.allow_missing_mods,
             )
             .await?
         }
@@ -1252,13 +1257,14 @@ pub async fn export_profile(
                 export_path.clone(),
                 params.include_files,
                 None,
+                params.allow_missing_mods,
             )
             .await?
         }
     };
 
     // Open the export directory if requested
-    if params.open_folder {
+    if params.open_folder && matches!(outcome, PackExportOutcome::Exported { .. }) {
         info!("Opening export directory: {}", exports_dir.display());
         if let Err(e) = app_handle
             .opener()
@@ -1269,7 +1275,7 @@ pub async fn export_profile(
         }
     }
 
-    Ok(result_path.to_string_lossy().to_string())
+    Ok(outcome)
 }
 
 /// Checks if a profile is currently being launched.

@@ -7,7 +7,8 @@ use crate::state::profile_state::{ModLoader, ModSource, Profile};
 use crate::state::state_manager::State;
 use crate::utils::export_utils::{
     collect_export_entries, download_missing_jars, locate_mod_jar, mod_file_name,
-    resolve_export_loader_version, write_export_archive, DISABLED_SUFFIX, OVERRIDES_DIR_NAME,
+    resolve_export_loader_version, write_export_archive, write_pack_unless_missing,
+    PackExportOutcome, DISABLED_SUFFIX, OVERRIDES_DIR_NAME,
 };
 use crate::utils::hash_utils;
 use futures::future::join_all;
@@ -35,7 +36,8 @@ pub async fn export_profile_to_curseforge(
     output_path: PathBuf,
     include_files: Option<Vec<PathBuf>>,
     version: Option<String>,
-) -> Result<PathBuf> {
+    allow_missing_mods: bool,
+) -> Result<PackExportOutcome> {
     info!("Exporting profile {} to CurseForge zip", profile_id);
 
     let state = State::get().await?;
@@ -49,7 +51,7 @@ pub async fn export_profile_to_curseforge(
     let (index_entries, bundled_mod_filenames, indexed_mod_filenames) =
         build_index_entries(&state, &profile, &instance_path).await?;
 
-    let entries = collect_export_entries(
+    let (entries, missing_mods) = collect_export_entries(
         &state,
         &profile,
         &instance_path,
@@ -85,23 +87,22 @@ pub async fn export_profile_to_curseforge(
     let manifest_json = serde_json::to_vec_pretty(&manifest)?;
     let modlist = render_modlist(&index_entries).into_bytes();
 
-    write_export_archive(
-        &state,
-        profile_id,
-        &output_path,
-        entries,
-        vec![
-            (MANIFEST_FILE_NAME.to_string(), manifest_json),
-            (MODLIST_FILE_NAME.to_string(), modlist),
-        ],
+    write_pack_unless_missing(
+        output_path.clone(),
+        missing_mods,
+        allow_missing_mods,
+        write_export_archive(
+            &state,
+            profile_id,
+            &output_path,
+            entries,
+            vec![
+                (MANIFEST_FILE_NAME.to_string(), manifest_json),
+                (MODLIST_FILE_NAME.to_string(), modlist),
+            ],
+        ),
     )
-    .await?;
-
-    info!(
-        "Successfully exported profile to: {}",
-        output_path.display()
-    );
-    Ok(output_path)
+    .await
 }
 
 async fn build_mod_loaders(
