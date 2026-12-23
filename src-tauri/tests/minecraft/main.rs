@@ -12,6 +12,7 @@ mod minecraft_auth;
 mod mod_resolver;
 mod norisk_asset_bucket;
 mod norisk_natives_download;
+mod old_forge;
 mod pack_jvm_rules;
 mod review_account;
 mod sandbox_launch;
