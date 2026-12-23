@@ -20,6 +20,7 @@ import { AddSkinModal } from "../modals/AddSkinModal";
 import { cn } from "../../lib/utils";
 import { useSkinPreview } from "../../hooks/useSkinPreview";
 import { parseErrorMessage } from "../../utils/error-utils";
+import { translateApiError } from "../../utils/nrc-error-translations";
 import { RailPanel } from "../ads/AdRail";
 import { PlayerPreview3D } from "../launcher/PlayerPreview3D";
 import { AccentButton } from "../ui/AccentButton";
@@ -588,7 +589,7 @@ export function SkinsTab() {
       await loadSkinData();
     } catch (err) {
       console.error("Error applying local skin:", err);
-      toast.error(parseErrorMessage(err));
+      toast.error(translateApiError(err));
     } finally {
       setLoading(false);
     }

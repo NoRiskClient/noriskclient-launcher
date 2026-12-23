@@ -73,3 +73,16 @@ fn token_refresh_started_before_a_rename_keeps_the_new_name() {
     assert_eq!(stored.username, "NewName");
     assert_eq!(stored.access_token, "new-token");
 }
+
+#[test]
+fn token_refresh_started_before_an_account_switch_keeps_the_chosen_account() {
+    for active in [false, true] {
+        let mut stored = account("Player", "old-token");
+        let mut refreshed = account("Player", "new-token");
+        stored.active = active;
+        refreshed.active = !active;
+        stored.apply_refresh(refreshed);
+        assert_eq!(stored.active, active);
+        assert_eq!(stored.access_token, "new-token");
+    }
+}

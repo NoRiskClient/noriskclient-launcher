@@ -1,4 +1,4 @@
-use crate::config::HTTP_CLIENT;
+use crate::config::{DOWNLOAD_CLIENT, HTTP_CLIENT};
 use crate::error::{AppError, Result};
 use crate::integrations::lenient;
 use crate::state::event_state::{EventPayload, EventType, ProgressThrottle};
@@ -2133,7 +2133,7 @@ pub async fn download_and_install_curseforge_modpack(
     info!("Downloading to temporary file: {:?}", temp_file_path);
 
     // Download the file
-    let client = HTTP_CLIENT.clone();
+    let client = DOWNLOAD_CLIENT.clone();
     let response = client
         .get(&download_url)
         .send()
