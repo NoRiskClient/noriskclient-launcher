@@ -331,6 +331,21 @@ pub async fn apply_skin_from_base64(
 
 /// Update skin properties (name and variant)
 #[tauri::command]
+pub async fn save_skin_image(id: String, path: PathBuf) -> Result<(), CommandError> {
+    let state = State::get().await?;
+    let skin = state
+        .skin_manager
+        .get_skin_by_id(&id)
+        .await
+        .ok_or_else(|| AppError::Other(format!("Skin with ID {} not found", id)))?;
+    let image = BASE64
+        .decode(&skin.base64_data)
+        .map_err(|e| AppError::Other(format!("Skin image is damaged: {}", e)))?;
+    tokio::fs::write(&path, image).await.map_err(AppError::Io)?;
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn update_skin_properties(
     id: String,
     name: String,

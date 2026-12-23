@@ -135,6 +135,10 @@ export class MinecraftSkinService {
         return await invoke<boolean>("remove_skin", { id: skinId });
     }
 
+    static async saveSkinImage(skinId: string, path: string): Promise<void> {
+        await invoke("save_skin_image", { id: skinId, path });
+    }
+
     /**
      * Extracts base64 encoded image data from various skin sources.
      * This method processes different source types (Profile, URL, FilePath, Base64) and returns the base64 encoded image data.

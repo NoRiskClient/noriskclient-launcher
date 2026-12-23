@@ -118,6 +118,7 @@ use commands::minecraft_command::{
     get_user_skin_data,
     ping_minecraft_server,
     remove_skin,
+    save_skin_image,
     update_skin_properties,
 };
 #[cfg(desktop)]
@@ -824,6 +825,7 @@ pub fn run() {
             get_active_skin,
             get_all_skins,
             remove_skin,
+            save_skin_image,
             update_skin_properties,
             #[cfg(desktop)]
             set_discord_state,
