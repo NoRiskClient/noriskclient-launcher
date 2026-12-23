@@ -722,16 +722,18 @@ pub async fn get_default_jvm_args(profile: Profile, heap_mb: u32) -> Result<Stri
 pub async fn open_profile_folder(
     app_handle: tauri::AppHandle,
     profile_id: Uuid,
+    sub_path: Option<String>,
 ) -> Result<(), CommandError> {
     log::info!(
         "Received command open_profile_folder for profile {}",
         profile_id
     );
     let state = State::get().await?;
-    let profile_full_path = state
+    let instance_path = state
         .profile_manager
         .get_profile_instance_path(profile_id)
         .await?;
+    let profile_full_path = join_sub_path(instance_path, sub_path)?;
 
     // Check if the directory exists (optional but good practice)
     if !profile_full_path.is_dir() {
@@ -988,11 +990,25 @@ pub async fn get_profile_directory_level(
     profile_id: Uuid,
     sub_path: Option<String>,
 ) -> Result<path_utils::FileNode, CommandError> {
-    let mut path = profile_directory(profile_id).await?;
-    if let Some(sub_path) = sub_path.filter(|p| !p.is_empty()) {
-        path.push(crate::utils::import_safety::safe_relative_path(&sub_path)?);
-    }
+    let path = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
     Ok(path_utils::get_directory_level(&path, false).await?)
+}
+
+fn join_sub_path(root: PathBuf, sub_path: Option<String>) -> Result<PathBuf, CommandError> {
+    match sub_path.filter(|p| !p.is_empty()) {
+        Some(sub_path) => Ok(root.join(crate::utils::import_safety::safe_relative_path(&sub_path)?)),
+        None => Ok(root),
+    }
+}
+
+#[tauri::command]
+pub async fn add_profile_files(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    sources: Vec<PathBuf>,
+) -> Result<Vec<String>, CommandError> {
+    let target = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
+    Ok(path_utils::copy_new_files(&sources, &target).await?)
 }
 
 /// Kopiert ein bestehendes Profil und erstellt ein neues mit den gleichen Eigenschaften,

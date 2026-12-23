@@ -90,8 +90,16 @@ export async function getDefaultJvmArgs(profile: Profile, heapMb: number): Promi
   return invoke<string>("get_default_jvm_args", { profile, heapMb });
 }
 
-export async function openProfileFolder(profileId: string): Promise<void> {
-  return invoke<void>("open_profile_folder", { profileId });
+export async function openProfileFolder(profileId: string, subPath?: string): Promise<void> {
+  return invoke<void>("open_profile_folder", { profileId, subPath });
+}
+
+export async function addProfileFiles(
+  profileId: string,
+  subPath: string,
+  sources: string[],
+): Promise<string[]> {
+  return invoke<string[]>("add_profile_files", { profileId, subPath, sources });
 }
 
 export async function getProfileDirectoryStructure(

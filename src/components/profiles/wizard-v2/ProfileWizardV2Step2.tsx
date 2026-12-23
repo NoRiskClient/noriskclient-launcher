@@ -11,6 +11,7 @@ import type { NrcCompatibilityData } from "../../../utils/nrc-compatibility";
 import { useTranslation } from "react-i18next";
 import { WizardChoiceCard } from "./WizardChoiceCard";
 import { parseErrorMessage } from "../../../utils/error-utils";
+import { preferredLoaderVersion } from "../../../utils/loader-version";
 
 function NrcLoaderCompatibleTooltipContent() {
   const { t } = useTranslation();
@@ -226,9 +227,8 @@ export function ProfileWizardV2Step2({
         }
 
         setLoaderVersions(versions);
-        // Auto-select latest (first) version
         if (versions.length > 0) {
-          setSelectedLoaderVersion(versions[0]);
+          setSelectedLoaderVersion(preferredLoaderVersion(versions));
           setShowNoVersionsFound(false);
         } else {
           // No versions available - mark loader as unavailable

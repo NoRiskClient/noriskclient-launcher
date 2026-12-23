@@ -57,10 +57,12 @@ impl QuiltLibrariesDownloadService {
         all_libraries.push(self.create_library_from_maven(&version.loader.maven));
         
         // Use Fabric Maven for net.fabricmc:intermediary, otherwise use Quilt Maven
-        if version.intermediary.maven.starts_with("net.fabricmc:") {
-            all_libraries.push(self.create_library_from_fabric_maven(&version.intermediary.maven));
-        } else {
-            all_libraries.push(self.create_library_from_maven(&version.intermediary.maven));
+        if let Some(intermediary) = &version.intermediary {
+            if intermediary.maven.starts_with("net.fabricmc:") {
+                all_libraries.push(self.create_library_from_fabric_maven(&intermediary.maven));
+            } else {
+                all_libraries.push(self.create_library_from_maven(&intermediary.maven));
+            }
         }
         all_libraries.extend_from_slice(&version.launcher_meta.libraries.common);
         all_libraries.extend_from_slice(&version.launcher_meta.libraries.client);
@@ -148,7 +150,9 @@ impl QuiltLibrariesDownloadService {
         let mut paths = Vec::new();
 
         self.add_maven_library_path(&version.loader.maven, &mut paths)?;
-        self.add_maven_library_path(&version.intermediary.maven, &mut paths)?;
+        if let Some(intermediary) = &version.intermediary {
+            self.add_maven_library_path(&intermediary.maven, &mut paths)?;
+        }
 
         for lib in &version.launcher_meta.libraries.common {
             self.add_library_path(lib, &mut paths)?;

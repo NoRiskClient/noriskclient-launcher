@@ -157,6 +157,10 @@ export class MinecraftSkinService {
         return await invoke<ActiveSkin | null>("get_active_skin");
     }
 
+    static async getAppliedSkinIds(): Promise<string[]> {
+        return await invoke<string[]>("get_applied_skin_ids");
+    }
+
     static async getFaceAvatar(uuid: string, size?: number, overlay: boolean = true): Promise<string> {
         return await invoke<string>("get_face_avatar", { uuid, size, overlay });
     }

@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::minecraft::dto::skin_payloads::{
     AddLocalSkinCommandPayload, SkinModelVariant, SkinSource,
 };
-use crate::utils::mc_utils::{atomic_write, ensure_minecraft_skin, extract_skin_info_from_profile, fetch_skin_base64_for_uuid, get_base64_from_skin_source, normalize_uuid};
+use crate::utils::mc_utils::{atomic_write, ensure_minecraft_skin, extract_skin_info_from_profile, fetch_skin_base64, fetch_skin_base64_for_uuid, get_base64_from_skin_source, normalize_uuid, skin_pixels};
 use chrono::Utc;
 // --- End New Imports ---
 
@@ -153,6 +153,33 @@ pub async fn get_active_skin(
     Ok(state.active_skin_manager.get(&uuid).await)
 }
 
+#[tauri::command]
+pub async fn get_applied_skin_ids() -> Result<Vec<String>, CommandError> {
+    let Some(active) = get_active_skin().await? else {
+        return Ok(Vec::new());
+    };
+    let skins = State::get().await?.skin_manager.get_all_skins().await;
+    Ok(active.matching_ids(&skins))
+}
+
+const MOJANG_PROFILE_DELAY: chrono::Duration = chrono::Duration::minutes(2);
+
+async fn adopt_skin_changed_elsewhere(uuid: String, profile: MinecraftProfile) -> Result<(), AppError> {
+    let (skin_url, variant, _) = extract_skin_info_from_profile(&profile)?;
+    let base64_data = fetch_skin_base64(&skin_url).await?;
+
+    if let Some(stored) = State::get().await?.active_skin_manager.get(&uuid).await {
+        let just_applied = Utc::now() - stored.updated_at < MOJANG_PROFILE_DELAY;
+        let unchanged = stored.variant == variant.to_string()
+            && skin_pixels(&stored.base64_data) == skin_pixels(&base64_data);
+        if just_applied || unchanged {
+            return Ok(());
+        }
+    }
+    update_active_skin(&uuid, base64_data, variant.to_string(), "reconciled").await;
+    Ok(())
+}
+
 /// Get the current user skin data
 #[tauri::command]
 pub async fn get_user_skin_data() -> Result<MinecraftProfile, CommandError> {
@@ -170,6 +197,13 @@ pub async fn get_user_skin_data() -> Result<MinecraftProfile, CommandError> {
             return Err(CommandError::from(e));
         }
     };
+
+    let profile = skin_data.clone();
+    tokio::spawn(async move {
+        if let Err(e) = adopt_skin_changed_elsewhere(uuid, profile).await {
+            debug!("Could not check for a skin changed elsewhere: {}", e);
+        }
+    });
 
     debug!("Command completed: get_user_skin_data");
     Ok(skin_data)

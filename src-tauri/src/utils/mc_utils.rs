@@ -1896,6 +1896,15 @@ pub fn ensure_minecraft_skin(base64_data: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn skin_pixels(base64_data: &str) -> Option<image::RgbaImage> {
+    let bytes = BASE64.decode(base64_data).ok()?;
+    let mut pixels = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).ok()?.to_rgba8();
+    for pixel in pixels.pixels_mut().filter(|pixel| pixel[3] == 0) {
+        *pixel = image::Rgba([0; 4]);
+    }
+    Some(pixels)
+}
+
 async fn read_skin_source(source: &SkinSource) -> Result<String> {
     match source {
         SkinSource::Profile(profile_data) => {

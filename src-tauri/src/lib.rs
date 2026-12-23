@@ -127,7 +127,7 @@ use commands::profile_command::{
     create_profile, delete_profile, delete_world,
     export_profile, get_all_profiles_and_last_played, get_local_content,
     get_log_file_content,
-    get_norisk_packs_resolved, get_profile, get_profile_directory_level,
+    get_norisk_packs_resolved, get_profile, get_profile_directory_level, add_profile_files,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
@@ -803,6 +803,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::mod_config_command::write_mod_config_file,
             #[cfg(desktop)]
+            add_profile_files,
+            #[cfg(desktop)]
             copy_profile,
             #[cfg(desktop)]
             export_profile,
@@ -920,6 +922,7 @@ pub fn run() {
             bulk_toggle_mod_updates,
             #[cfg(desktop)]
             install_content_to_profile,
+            commands::minecraft_command::get_applied_skin_ids,
             commands::minecraft_command::add_skin_locally,
             commands::minecraft_command::get_base64_from_skin_source_command,
             #[cfg(desktop)]

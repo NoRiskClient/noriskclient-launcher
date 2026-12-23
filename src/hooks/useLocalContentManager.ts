@@ -97,11 +97,36 @@ interface UseLocalContentManagerReturn<T extends LocalContentItem> {
   checkForContentUpdates: (currentProfile?: Profile, currentItems?: T[]) => Promise<void>;
   handleUpdateContentItem: (item: T, updateVersion: UnifiedVersion, suppressOwnToast?: boolean) => Promise<void>;
   handleUpdateAllAvailableContent: () => Promise<void>;
+  undoableUpdateCount: number;
+  isUndoingUpdate: boolean;
+  handleUndoLastUpdate: () => Promise<void>;
   handleSwitchContentVersion: (item: T, newVersion: UnifiedVersion) => Promise<void>;
 
   // Mod update toggle methods
   handleToggleItemUpdatesEnabled: (item: T) => Promise<void>;
   handleBatchToggleSelectedUpdatesEnabled: (updatesEnabled: boolean) => Promise<void>;
+}
+
+interface AppliedUpdate<T extends LocalContentItem> {
+  previousItem: T;
+  updatedFilename: string;
+  updateVersion: UnifiedVersion;
+}
+
+async function fetchInstalledVersion(item: LocalContentItem): Promise<UnifiedVersion> {
+  const platform = getContentPlatform(item);
+  const isCurseForge = platform === 'CurseForge';
+  const projectId = isCurseForge ? item.curseforge_info?.project_id : item.modrinth_info?.project_id;
+  const versionId = isCurseForge ? item.curseforge_info?.file_id : item.modrinth_info?.version_id;
+  if (!projectId || !versionId) throw new Error(`No version known for ${item.filename}`);
+
+  const { versions } = await UnifiedService.getModVersions({
+    source: isCurseForge ? ModPlatform.CurseForge : ModPlatform.Modrinth,
+    project_id: projectId,
+  });
+  const version = versions.find(({ id }) => id === String(versionId));
+  if (!version) throw new Error(`Version ${versionId} of ${item.filename} is gone`);
+  return version;
 }
 
 // Helper to map LocalContentType (UI string) to NrContentType (backend enum string)
@@ -391,6 +416,10 @@ export function useLocalContentManager<T extends LocalContentItem>({
   const [itemsBeingUpdated, setItemsBeingUpdated] = useState<Set<string>>(new Set());
   const [contentUpdateError, setContentUpdateError] = useState<string | null>(null);
   const [isUpdatingAll, setIsUpdatingAll] = useState(false);
+  const [updateHistory, setUpdateHistory] = useState<AppliedUpdate<T>[][]>([]);
+  const [isUndoingUpdate, setIsUndoingUpdate] = useState(false);
+
+  useEffect(() => setUpdateHistory([]), [profile?.id, contentType]);
 
   const [isInitialLoadProcessComplete, setIsInitialLoadProcessComplete] = useState(false);
 
@@ -1174,10 +1203,11 @@ export function useLocalContentManager<T extends LocalContentItem>({
     setContentUpdateError(null);
 
     const promiseAction = async () => {
-      await performContentVersionSwitch(item, updateVersion, {
+      const updatedItem = await performContentVersionSwitch(item, updateVersion, {
         removeUpdateNotification: true,
         isUpdateOperation: true
       });
+      setUpdateHistory(prev => [...prev, [{ previousItem: item, updatedFilename: updatedItem.filename, updateVersion }]]);
     };
 
     // 4. Execute with toast.promise and cleanup
@@ -1261,13 +1291,18 @@ export function useLocalContentManager<T extends LocalContentItem>({
       const result = await UnifiedService.switchContentVersions(payloads);
       succeededCount = result.applied.length;
 
-      applySwitchedItems(
-        result.applied.map(slot => {
-          const { item, version } = itemsToUpdateWithDetails[slot];
-          return { item, updatedItem: buildSwitchedItem(item, version) };
-        }),
-        true
-      );
+      const switched = result.applied.map(slot => {
+        const { item, version } = itemsToUpdateWithDetails[slot];
+        return { item, updatedItem: buildSwitchedItem(item, version), version };
+      });
+      applySwitchedItems(switched, true);
+      if (switched.length > 0) {
+        setUpdateHistory(prev => [...prev, switched.map(({ item, updatedItem, version }) => ({
+          previousItem: item,
+          updatedFilename: updatedItem.filename,
+          updateVersion: version,
+        }))]);
+      }
 
       for (const slot of result.failed) {
         const { item } = itemsToUpdateWithDetails[slot];
@@ -1462,6 +1497,66 @@ export function useLocalContentManager<T extends LocalContentItem>({
 
   }, [profile, selectedItemIds, items]);
 
+  const handleUndoLastUpdate = useCallback(async () => {
+    const lastUpdate = updateHistory[updateHistory.length - 1];
+    if (!lastUpdate || !profile) return;
+
+    setIsUndoingUpdate(true);
+    const toastId = toast.loading(i18n.t('content_manager.loading.undoing_update'));
+    try {
+      const itemsByFilename = new Map(items.map(item => [item.filename, item]));
+      const candidates = lastUpdate.flatMap((update) => {
+        const item = itemsByFilename.get(update.updatedFilename);
+        return item ? [{ update, item }] : [];
+      });
+      const lookups = await Promise.allSettled(candidates.map(async ({ update, item }) => (
+        { update, item, version: await fetchInstalledVersion(update.previousItem) }
+      )));
+      const targets = lookups.flatMap((lookup) => {
+        if (lookup.status === 'fulfilled') return [lookup.value];
+        console.error('Cannot undo update:', lookup.reason);
+        return [];
+      });
+
+      const backendContentType = mapUiContentTypeToBackend(contentType);
+      const { applied } = await UnifiedService.switchContentVersions(targets.map(({ item, version }) =>
+        UnifiedService.buildSwitchContentVersionPayload(profile.id, backendContentType, item, version)
+      ));
+      const undone = applied.map(slot => targets[slot]);
+
+      applySwitchedItems(
+        undone.map(({ item, version }) => ({ item, updatedItem: buildSwitchedItem(item, version) })),
+        false
+      );
+      setContentUpdates(prev => {
+        const restored = { ...prev };
+        for (const { update } of undone) {
+          const identifier = getUpdateIdentifier(update.previousItem);
+          if (identifier) restored[identifier] = update.updateVersion;
+        }
+        return restored;
+      });
+      const undoneUpdates = new Set(undone.map(({ update }) => update));
+      const failed = candidates.map(({ update }) => update).filter(update => !undoneUpdates.has(update));
+      setUpdateHistory(prev => prev
+        .map(entry => entry === lastUpdate ? failed : entry)
+        .filter(entry => entry.length > 0));
+
+      if (failed.length === 0) {
+        toast.success(i18n.t('content_manager.success.update_undone'), { id: toastId, duration: 2000 });
+      } else {
+        toast.error(
+          i18n.t('content_manager.update_result.finished_partial', { succeeded: undone.length, failed: failed.length }),
+          { id: toastId, duration: 4000 }
+        );
+      }
+    } catch (err) {
+      toast.error(i18n.t('content_manager.errors.undo_update_failed', { error: parseErrorMessage(err) }), { id: toastId, duration: 4000 });
+    } finally {
+      setIsUndoingUpdate(false);
+    }
+  }, [updateHistory, profile, items, contentType, applySwitchedItems, buildSwitchedItem]);
+
   return {
     items,
     isLoading: isInitialLoadingState,
@@ -1507,6 +1602,9 @@ export function useLocalContentManager<T extends LocalContentItem>({
     checkForContentUpdates,
     handleUpdateContentItem,
     handleUpdateAllAvailableContent,
+    undoableUpdateCount: updateHistory[updateHistory.length - 1]?.length ?? 0,
+    isUndoingUpdate,
+    handleUndoLastUpdate,
     handleSwitchContentVersion,
 
     // Mod update toggle methods
