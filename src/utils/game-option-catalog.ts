@@ -105,6 +105,8 @@ const CHOICES = new Map<string, OptionChoice[]>([
   ["renderClouds", choices(["false", "off"], ["fast", "fast"], ["true", "fancy"])],
 ]);
 
+export const OPTION_CHOICE_LABELS = [...CHOICES.values()].flat().map((choice) => choice.label);
+
 const TEXT: OptionControl = { type: "text" };
 
 const isQuoted = (value: string): boolean => value.length >= 2 && value.startsWith('"') && value.endsWith('"');
