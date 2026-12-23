@@ -2124,6 +2124,7 @@
   "nrc.cosmetics.custom_cape.error.no_copy_allowed": "Questo Cape non può essere copiato.",
   "nrc.cosmetics.custom_cape.error.no_hash_provided": "Nessun Cape fornito.",
   "nrc.cosmetics.custom_cape.error.not_a_favorite": "Questo Cape non è tra i tuoi preferiti.",
+  "nrc.cosmetics.custom_cape.error.template_mismatch": "Questa immagine non corrisponde al template dei Cape. Scarica il template e inserisci lì la tua immagine.",
   "nrc.cosmetics.custom_cape.error.too_many_in_review": "Hai troppi Cape in fase di revisione.",
   "nrc.friends.errors.already_friends_with": "Sei già amico di {{0}}",
   "nrc.friends.errors.cant_be_friends_with_yourself": "Non puoi essere amico di te stesso.",

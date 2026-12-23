@@ -2129,6 +2129,7 @@
   "nrc.cosmetics.custom_cape.error.no_copy_allowed": "यह Cape कॉपी नहीं किया जा सकता।",
   "nrc.cosmetics.custom_cape.error.no_hash_provided": "कोई Cape प्रदान नहीं किया गया।",
   "nrc.cosmetics.custom_cape.error.not_a_favorite": "यह Cape आपके पसंदीदा में नहीं है।",
+  "nrc.cosmetics.custom_cape.error.template_mismatch": "यह छवि Cape टेम्पलेट से मेल नहीं खाती। टेम्पलेट डाउनलोड करें और अपनी छवि उसमें रखें।",
   "nrc.cosmetics.custom_cape.error.too_many_in_review": "आपके बहुत सारे Cape समीक्षाधीन हैं।",
   "nrc.friends.errors.already_friends_with": "आप पहले से ही {{0}} के दोस्त हैं",
   "nrc.friends.errors.cant_be_friends_with_yourself": "आप खुद से दोस्ती नहीं कर सकते।",

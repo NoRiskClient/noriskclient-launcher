@@ -2131,6 +2131,7 @@
   "nrc.cosmetics.custom_cape.error.no_copy_allowed": "Tego Cape nie można skopiować.",
   "nrc.cosmetics.custom_cape.error.no_hash_provided": "Nie podano Cape.",
   "nrc.cosmetics.custom_cape.error.not_a_favorite": "Ten Cape nie jest w twoich ulubionych.",
+  "nrc.cosmetics.custom_cape.error.template_mismatch": "Ten obraz nie pasuje do szablonu Cape. Pobierz szablon i wstaw do niego swój obraz.",
   "nrc.cosmetics.custom_cape.error.too_many_in_review": "Masz zbyt wiele Cape'ów w trakcie weryfikacji.",
   "nrc.friends.errors.already_friends_with": "Jesteś już znajomym {{0}}",
   "nrc.friends.errors.cant_be_friends_with_yourself": "Nie możesz być znajomym samego siebie.",

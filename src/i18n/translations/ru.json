@@ -2131,6 +2131,7 @@
   "nrc.cosmetics.custom_cape.error.no_copy_allowed": "Этот Cape нельзя скопировать.",
   "nrc.cosmetics.custom_cape.error.no_hash_provided": "Cape не указан.",
   "nrc.cosmetics.custom_cape.error.not_a_favorite": "Этот Cape не добавлен в избранное.",
+  "nrc.cosmetics.custom_cape.error.template_mismatch": "Это изображение не соответствует шаблону Cape. Скачайте шаблон и вставьте в него своё изображение.",
   "nrc.cosmetics.custom_cape.error.too_many_in_review": "У вас слишком много Cape на проверке.",
   "nrc.friends.errors.already_friends_with": "Ты уже друг {{0}}",
   "nrc.friends.errors.cant_be_friends_with_yourself": "Нельзя дружить с самим собой.",
