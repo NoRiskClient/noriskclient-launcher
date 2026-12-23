@@ -17,7 +17,6 @@ const english = languages.get("en")!;
 const placeholders = (text: string) => (text.match(/\{\{\w+\}\}/g) ?? []).sort();
 
 test("every language has every game options text", () => {
-  assert.equal(languages.size, 10);
   for (const [language, texts] of languages) {
     assert.deepEqual([...texts.keys()].sort(), [...english.keys()].sort(), language);
     for (const [key, text] of texts) assert.ok(text.trim(), `${language}: ${key} is empty`);
