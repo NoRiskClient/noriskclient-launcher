@@ -361,7 +361,7 @@ jobs:
           args: --verbose ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }} # Füge --target hinzu, wenn es gesetzt ist
           packageManager: yarn # Set packageManager to yarn
       
-      - name: Fix AppImage (Remove Wayland libs & Resign)
+      - name: Fix AppImage (Remove Wayland libs, prefer system WebKit & Resign)
         if: matrix.platform == 'ubuntu-22.04'
         env:
           # Pass the secrets directly to the environment
@@ -380,6 +380,10 @@ jobs:
           
           echo "Removing conflicting libraries..."
           find squashfs-root -name "*wayland*" -prune -exec rm -rf {} +
+
+          echo "Installing AppRun that prefers the system WebKitGTK 4.1 when available..."
+          cp "$GITHUB_WORKSPACE/packaging/appimage/AppRun" squashfs-root/AppRun
+          chmod 755 squashfs-root/AppRun
           bash "$GITHUB_WORKSPACE/packaging/appimage/install-system-trust.sh" squashfs-root
           chmod -R a+rX squashfs-root
 
