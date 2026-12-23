@@ -63,7 +63,7 @@ export function ClipGallery({
 }: ClipGalleryProps) {
   const { t } = useTranslation();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const { openShare, shareDialog, isSharing } = useShareDialog();
+  const { openShare, isSharing } = useShareDialog();
 
   const shareClip = useCallback(
     (clip: ClipEntry) =>
@@ -391,8 +391,6 @@ export function ClipGallery({
           t={t}
         />
       )}
-
-      {shareDialog}
 
       {renaming && (
         <RenameClipModal

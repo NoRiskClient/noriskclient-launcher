@@ -1,40 +1,39 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 
 import { ShareModal, type ShareSubject } from "../components/share/ShareModal";
-import { getShareChoices, type ShareChoices, type ShareTarget } from "../services/share-service";
+import { getShareChoices, type ShareTarget } from "../services/share-service";
+import { ABOVE_IMAGE_VIEWER, useGlobalModalStore } from "./useGlobalModal";
 import { useShareUpload } from "./useShareUpload";
 
-interface Request {
-  target: ShareTarget;
-  subject: ShareSubject;
-  choices: ShareChoices | null;
-}
+const SHARE_MODAL_ID = "share-media";
 
 export function useShareDialog() {
   const { share, isSharing } = useShareUpload();
-  const [request, setRequest] = useState<Request | null>(null);
+  const openModal = useGlobalModalStore((state) => state.openModal);
+  const closeModal = useGlobalModalStore((state) => state.closeModal);
 
   const openShare = useCallback(
     async (target: ShareTarget, subject: ShareSubject) => {
       if (isSharing(target.path)) return;
       const choices = await getShareChoices().catch(() => null);
-      setRequest({ target, subject, choices });
+      const close = () => closeModal(SHARE_MODAL_ID);
+      openModal(
+        SHARE_MODAL_ID,
+        <ShareModal
+          key={target.path}
+          subject={subject}
+          choices={choices}
+          onClose={close}
+          onShare={(options) => {
+            close();
+            void share(target, options);
+          }}
+        />,
+        ABOVE_IMAGE_VIEWER,
+      );
     },
-    [isSharing],
+    [isSharing, share, openModal, closeModal],
   );
 
-  const shareDialog = request && (
-    <ShareModal
-      key={`share:${request.target.path}`}
-      subject={request.subject}
-      choices={request.choices}
-      onClose={() => setRequest(null)}
-      onShare={(options) => {
-        setRequest(null);
-        void share(request.target, options);
-      }}
-    />
-  );
-
-  return { openShare, shareDialog, isSharing };
+  return { openShare, isSharing };
 }
