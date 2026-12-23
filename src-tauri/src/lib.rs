@@ -922,7 +922,9 @@ pub fn run() {
             get_local_content,
             #[cfg(desktop)]
             install_local_content_to_profile,
+            #[cfg(desktop)]
             detect_dropped_content,
+            #[cfg(desktop)]
             import_schematics_to_profile,
             #[cfg(desktop)]
             copy_contents_to_profile,
