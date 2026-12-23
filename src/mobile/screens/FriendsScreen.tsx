@@ -1,8 +1,5 @@
-import {
-  FriendsUnavailable,
-  useFriendRequests,
-  useFriendsUnavailableReason,
-} from "../../components/friends/window/FriendsPanel";
+import { useFriendRequests, useFriendsUnavailableReason } from "../../components/friends/window/FriendsPanel";
+import { FriendsUnavailable } from "../../components/friends/window/FriendsUnavailable";
 import { MessengerHome } from "./friends/MessengerHome";
 import { FriendsStack } from "./friends/FriendsStack";
 
