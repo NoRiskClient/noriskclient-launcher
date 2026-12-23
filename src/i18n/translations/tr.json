@@ -2092,6 +2092,7 @@
   "nrc.friends.errors.request_pending": "{{0}} için istek bekliyor",
   "nrc.friends.errors.user_not_found": "Kullanıcı bulunamadı.",
   "nrc.generic.error.cooldown": "Sakin ol... {{0}} saniye",
+  "nrc.generic.error.invalid_or_expired_token": "Oturumun süresi doldu. Lütfen tekrar giriş yapın.",
   "nrc.generic.error.no_valid_uuid": "Geçersiz UUID.",
   "nrc.generic.error.user_not_found": "Kullanıcı bulunamadı.",
   "nrc.generic.errors.cooldown": "Sakin ol... {{0}} saniye",

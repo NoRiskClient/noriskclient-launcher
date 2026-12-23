@@ -2158,6 +2158,7 @@
   "nrc.friends.errors.request_pending": "Anfrage an {{0}} ist ausstehend",
   "nrc.friends.errors.user_not_found": "Benutzer nicht gefunden.",
   "nrc.generic.error.cooldown": "Chill Bruder... für {{0}} Sekunden",
+  "nrc.generic.error.invalid_or_expired_token": "Sitzung abgelaufen. Bitte melde dich erneut an.",
   "nrc.generic.error.no_valid_uuid": "Keine gültige UUID.",
   "nrc.generic.error.user_not_found": "Benutzer wurde nicht gefunden.",
   "nrc.generic.errors.cooldown": "Chill Bruder... für {{0}} Sekunden",

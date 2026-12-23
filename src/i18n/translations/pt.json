@@ -2092,6 +2092,7 @@
   "nrc.friends.errors.request_pending": "Solicitação para {{0}} está pendente",
   "nrc.friends.errors.user_not_found": "Usuário não encontrado.",
   "nrc.generic.error.cooldown": "Calma aí... por {{0}} segundos",
+  "nrc.generic.error.invalid_or_expired_token": "A sessão expirou. Faça login novamente.",
   "nrc.generic.error.no_valid_uuid": "UUID inválido.",
   "nrc.generic.error.user_not_found": "Usuário não foi encontrado.",
   "nrc.generic.errors.cooldown": "Calma aí... por {{0}} segundos",

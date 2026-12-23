@@ -2092,6 +2092,7 @@
   "nrc.friends.errors.request_pending": "Richiesta a {{0}} in attesa",
   "nrc.friends.errors.user_not_found": "Utente non trovato.",
   "nrc.generic.error.cooldown": "Calmati... per {{0}} secondi",
+  "nrc.generic.error.invalid_or_expired_token": "Sessione scaduta. Accedi di nuovo.",
   "nrc.generic.error.no_valid_uuid": "UUID non valido.",
   "nrc.generic.error.user_not_found": "Utente non trovato.",
   "nrc.generic.errors.cooldown": "Calmati... per {{0}} secondi",
