@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type {
   CreateProfileParams,
+  PackExportOutcome,
   Profile,
   ProfilePatch,
 } from "../types/profile";
@@ -33,7 +34,7 @@ interface ProfileState {
     fileName: string,
     includeFiles?: string[],
     openFolder?: boolean,
-  ) => Promise<string>;
+  ) => Promise<PackExportOutcome>;
   setSelectedProfile: (profile: Profile | null) => void;
   refreshSingleProfileInStore: (profileData: Profile) => void;
   addImportingPath: (path: string) => void;

@@ -77,3 +77,20 @@ fn modlist_falls_back_to_the_file_name() {
     let html = render_modlist(&[entry(1, "sodium-0.6.jar", None)]);
     assert!(html.contains("sodium-0.6.jar"));
 }
+
+#[test]
+fn second_file_of_a_project_is_kept_and_the_active_one_stays_in_the_manifest() {
+    let file = |file_id: u32, file_name: &str| IndexEntry {
+        file_id,
+        ..entry(7, file_name, None)
+    };
+    let (entries, repeated) = split_repeated_projects(vec![
+        file(1, "old.jar.disabled"),
+        file(2, "new.jar"),
+        file(2, "new-copy.jar"),
+    ]);
+
+    let kept: Vec<&str> = entries.iter().map(|entry| entry.file_name.as_str()).collect();
+    assert_eq!(kept, ["new.jar"]);
+    assert_eq!(repeated, ["old.jar.disabled"]);
+}

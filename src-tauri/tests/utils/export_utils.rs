@@ -1,7 +1,11 @@
 use async_zip::tokio::read::seek::ZipFileReader;
 use async_zip::tokio::write::ZipFileWriter;
 use async_zip::{Compression, ZipEntryBuilder};
+use noriskclient_launcher_v3_lib::commands::profile_command::ExportProfileParams;
+use noriskclient_launcher_v3_lib::integrations::mrpack::is_manifest_mod_path;
+use noriskclient_launcher_v3_lib::state::profile_state::Mod;
 use noriskclient_launcher_v3_lib::utils::export_utils::*;
+use std::collections::HashSet;
 use std::path::Path;
 use tokio::fs;
 use tokio::io::BufReader;
@@ -394,4 +398,111 @@ fn an_exported_pack_leaves_out_backgrounds_older_launchers_cannot_read() {
     ] {
         assert_eq!(exported_background(background), serde_json::Value::Null);
     }
+}
+
+#[test]
+fn a_disabled_mod_is_exported_under_a_disabled_file_name() {
+    let mod_named = |enabled: bool| {
+        serde_json::from_value(serde_json::json!({
+            "source": { "type": "local", "file_name": "sodium.jar" },
+            "enabled": enabled
+        }))
+        .unwrap()
+    };
+
+    assert_eq!(mod_file_name(&mod_named(true)).as_deref(), Some("sodium.jar"));
+    let disabled = mod_file_name(&mod_named(false)).unwrap();
+    assert_eq!(disabled, "sodium.jar.disabled");
+    assert!(is_manifest_mod_path(&format!("mods/{disabled}")));
+}
+
+fn profile_mod(display_name: Option<&str>, source: serde_json::Value) -> Mod {
+    serde_json::from_value(serde_json::json!({
+        "source": source,
+        "enabled": true,
+        "display_name": display_name,
+    }))
+    .unwrap()
+}
+
+fn gone_mod() -> MissingMod {
+    MissingMod {
+        name: "Gone Mod".to_string(),
+        file_name: Some("gone.jar".to_string()),
+    }
+}
+
+#[test]
+fn every_mod_that_cannot_be_packed_is_named() {
+    let mods = [
+        profile_mod(Some("Sodium"), serde_json::json!({ "type": "local", "file_name": "sodium.jar" })),
+        profile_mod(Some("Gone Mod"), serde_json::json!({ "type": "local", "file_name": "gone.jar" })),
+        profile_mod(None, serde_json::json!({ "type": "maven", "coordinates": "a:b:1" })),
+        profile_mod(None, serde_json::json!({ "type": "embedded", "name": "Loader API" })),
+    ];
+
+    let missing = missing_mods(&mods, &HashSet::from(["gone.jar".to_string()]));
+
+    let without_file = MissingMod { name: "a:b:1".to_string(), file_name: None };
+    assert_eq!(missing, [gone_mod(), without_file]);
+}
+
+async fn export_to(path: &Path, missing: Vec<MissingMod>, allow_missing: bool) -> PackExportOutcome {
+    write_pack_unless_missing(path.to_path_buf(), missing, allow_missing, async {
+        fs::write(path, "pack").await?;
+        Ok(())
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn no_pack_is_written_while_mods_are_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pack.mrpack");
+
+    let outcome = export_to(&path, vec![gone_mod()], false).await;
+
+    assert!(!path.exists());
+    assert_eq!(
+        serde_json::to_value(outcome).unwrap(),
+        serde_json::json!({
+            "status": "missing_mods",
+            "missing_mods": [{ "name": "Gone Mod", "file_name": "gone.jar" }]
+        })
+    );
+}
+
+#[tokio::test]
+async fn an_allowed_export_writes_the_pack_and_still_names_the_missing_mods() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pack.mrpack");
+
+    let outcome = export_to(&path, vec![gone_mod()], true).await;
+
+    assert!(path.exists());
+    assert_eq!(outcome, PackExportOutcome::Exported { path, missing_mods: vec![gone_mod()] });
+}
+
+#[tokio::test]
+async fn a_complete_pack_needs_no_permission() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pack.mrpack");
+
+    let outcome = export_to(&path, Vec::new(), false).await;
+
+    assert!(path.exists());
+    assert_eq!(outcome, PackExportOutcome::Exported { path, missing_mods: Vec::new() });
+}
+
+#[test]
+fn an_export_request_does_not_allow_missing_mods_by_default() {
+    let params: ExportProfileParams = serde_json::from_value(serde_json::json!({
+        "profile_id": "00000000-0000-0000-0000-000000000000",
+        "file_name": "pack",
+        "open_folder": false
+    }))
+    .unwrap();
+
+    assert!(!params.allow_missing_mods);
 }
