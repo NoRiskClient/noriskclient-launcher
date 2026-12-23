@@ -3,6 +3,7 @@ mod appimage_env;
 mod api_base;
 mod background_media;
 mod background_updater;
+mod backup_utils;
 #[cfg(target_os = "linux")]
 mod capture_runtime;
 mod clip_library;
@@ -41,6 +42,7 @@ mod migration_utils;
 mod minecraft_skin;
 mod mod_cache_cleanup;
 mod mp4_probe;
+mod orphaned_profiles;
 mod path_utils;
 mod preview_cache;
 mod screen_time;

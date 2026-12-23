@@ -100,6 +100,8 @@ pub mod migration_utils; // Migration utilities for profile and config updates
 pub mod perf_utils;
 pub mod preview_cache;
 #[cfg(desktop)]
+pub mod orphaned_profiles;
+#[cfg(desktop)]
 pub mod path_utils; // Deklariert das neue Modul und macht seinen Inhalt (wenn `pub`) nutzbar
 #[cfg(desktop)]
 pub mod profile_utils; // Utility-Funktionen für Profilinhalte wie das Installieren von Modrinth-Content

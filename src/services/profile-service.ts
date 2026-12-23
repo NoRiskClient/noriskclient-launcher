@@ -16,6 +16,7 @@ import type {
   ImageSource,
   UploadProfileIconPayload,
 } from "../types/profile";
+import type { OrphanedProfile, OrphanedProfileRestore } from "../lib/orphaned-profiles";
 import type { ImportPackPreview } from "../types/importPreview";
 import { FileNode } from "../types/fileSystem";
 
@@ -36,6 +37,14 @@ export async function listProfileBackups(): Promise<ProfileBackupInfo[]> {
 
 export async function restoreProfileBackup(backupPath: string): Promise<void> {
   return invoke<void>("restore_profile_backup", { backupPath });
+}
+
+export async function listOrphanedProfiles(): Promise<OrphanedProfile[]> {
+  return invoke<OrphanedProfile[]>("list_orphaned_profiles");
+}
+
+export async function restoreOrphanedProfile(restore: OrphanedProfileRestore): Promise<string> {
+  return invoke<string>("restore_orphaned_profile", { ...restore });
 }
 
 export async function listRemovedStandardProfiles(): Promise<Profile[]> {

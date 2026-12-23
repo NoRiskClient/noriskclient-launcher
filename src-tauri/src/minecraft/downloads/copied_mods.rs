@@ -1,6 +1,7 @@
 use super::mod_resolver::TargetMod;
 use crate::error::Result;
 use log::{info, warn};
+use std::io::ErrorKind;
 use std::path::Path;
 use tokio::fs;
 
@@ -51,6 +52,13 @@ pub async fn remove(mods_dir: &Path) {
     };
     if let Err(e) = updated {
         warn!("Could not update {}: {}", list_file.display(), e);
+    }
+}
+
+pub async fn forget(mods_dir: &Path) -> Result<()> {
+    match fs::remove_file(mods_dir.join(LIST_FILE)).await {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
     }
 }
 

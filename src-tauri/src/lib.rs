@@ -687,6 +687,10 @@ pub fn run() {
             #[cfg(desktop)]
             restore_profile_backup,
             #[cfg(desktop)]
+            commands::profile_command::list_orphaned_profiles,
+            #[cfg(desktop)]
+            commands::profile_command::restore_orphaned_profile,
+            #[cfg(desktop)]
             commands::profile_command::list_removed_standard_profiles,
             #[cfg(desktop)]
             commands::profile_command::restore_standard_profile,

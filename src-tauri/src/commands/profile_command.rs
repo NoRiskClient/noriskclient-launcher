@@ -8,13 +8,14 @@ use crate::minecraft::installer;
 use crate::minecraft::modloader::{ModloaderFactory, ResolvedLoaderVersion};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::profile_state::{
-    default_profile_path, ModLoader, Profile, ProfileBackupInfo, ProfileSettings, ProfileState,
+    default_profile_path, ModLoader, Profile, ProfileBackupInfo, ProfileState,
 };
 use crate::state::state_manager::State;
 pub use crate::minecraft::temp_profile::TempLaunchArgs;
 use crate::minecraft::temp_profile::{build_temp_profile, prepare_temp_launch, run_temp_launch};
 use crate::commands::analytics_command::track_event as track_analytics;
 use crate::utils::mc_utils::{self, WorldInfo};
+use crate::utils::orphaned_profiles::OrphanedProfile;
 use crate::utils::path_utils::{find_unique_profile_segment, copy_dir_recursively, count_files_recursively};
 use crate::utils::profile_utils::{
     CheckContentParams, ContentInstallStatus, LoadItemsParams as ProfileUtilLoadItemsParams, LocalContentItem,
@@ -28,7 +29,7 @@ use chrono::Utc;
 use log::{error, info, warn};
 use sanitize_filename::sanitize;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use tauri_plugin_opener::OpenerExt;
 use tokio::fs as TokioFs;
@@ -140,32 +141,15 @@ pub async fn create_profile(params: CreateProfileParams) -> Result<Uuid, Command
         .map_err(|e| CommandError::from(AppError::Io(e)))?;
 
     let profile = Profile {
-        id: Uuid::new_v4(),
-        name: params.name.clone(), // Der Anzeigename bleibt original
-        path: profile_path,        // Verwende den eindeutigen Pfad/Segment
-        game_version: params.game_version.clone(),
-        loader: ModLoader::from_str(&params.loader)?,
         loader_version: params.loader_version.clone(),
-        created: Utc::now(),
-        last_played: None,
-        settings: ProfileSettings::default(),
-        state: ProfileState::NotInstalled,
-        mods: Vec::new(),
         selected_norisk_pack_id: params.selected_norisk_pack_id.clone(),
-        disabled_norisk_mods_detailed: HashSet::new(),
-        source_standard_profile_id: None,
         use_shared_minecraft_folder: params.use_shared_minecraft_folder.unwrap_or(false),
-        group: None,
-        description: None,
-        banner: None,
-        background: None,
-        is_standard_version: false,
-        norisk_information: None,
-        modpack_info: None,
-        preferred_account_id: None,
-        playtime_seconds: 0,
-        sync_pack_ids: Vec::new(),
-        extra: Default::default(),
+        ..Profile::new(
+            params.name.clone(),
+            profile_path,
+            params.game_version.clone(),
+            ModLoader::from_str(&params.loader)?,
+        )
     };
 
     let id = state.profile_manager.create_profile(profile.clone()).await?;
@@ -602,6 +586,18 @@ pub async fn search_profiles(query: String) -> Result<Vec<Profile>, CommandError
     let state = State::get().await?;
     let profiles = state.profile_manager.search_profiles(&query).await?;
     Ok(profiles)
+}
+
+#[tauri::command]
+pub async fn list_orphaned_profiles() -> Result<Vec<OrphanedProfile>, CommandError> {
+    let state = State::get().await?;
+    Ok(state.profile_manager.list_orphaned_profiles().await?)
+}
+
+#[tauri::command]
+pub async fn restore_orphaned_profile(folder: String, game_version: String, loader: ModLoader) -> Result<Uuid, CommandError> {
+    let state = State::get().await?;
+    Ok(state.profile_manager.restore_orphaned_profile(&folder, game_version, loader).await?)
 }
 
 #[tauri::command]

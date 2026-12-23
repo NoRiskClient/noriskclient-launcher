@@ -1,4 +1,4 @@
-use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+use crate::config::LAUNCHER_DIRECTORY;
 use crate::error::AppError;
 use crate::error::Result;
 use crate::integrations::fabric_manifest::{is_newer_version, FabricManifest};
@@ -9,6 +9,7 @@ use crate::integrations::unified_mod::UnifiedVersion;
 use crate::minecraft::downloads::mod_downloader::ModDownloadService;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::backup_utils::{self, BackupConfig};
+use crate::utils::orphaned_profiles::{self, OrphanedProfile};
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::hash_utils;
 use crate::utils::mc_utils;
@@ -290,6 +291,37 @@ pub struct Profile {
 }
 
 impl Profile {
+    pub fn new(name: String, path: String, game_version: String, loader: ModLoader) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name,
+            path,
+            game_version,
+            loader,
+            loader_version: None,
+            created: Utc::now(),
+            last_played: None,
+            settings: ProfileSettings::default(),
+            state: ProfileState::NotInstalled,
+            mods: Vec::new(),
+            selected_norisk_pack_id: None,
+            disabled_norisk_mods_detailed: HashSet::new(),
+            source_standard_profile_id: None,
+            group: None,
+            use_shared_minecraft_folder: false,
+            is_standard_version: false,
+            description: None,
+            banner: None,
+            background: None,
+            norisk_information: None,
+            modpack_info: None,
+            preferred_account_id: None,
+            playtime_seconds: 0,
+            sync_pack_ids: Vec::new(),
+            extra: Default::default(),
+        }
+    }
+
     pub fn matching_mod_ids(&self, mod_id: Option<Uuid>, sha1: Option<&str>) -> Vec<Uuid> {
         self.mods
             .iter()
@@ -900,7 +932,7 @@ impl ProfileManager {
     async fn prune_database_snapshots(&self) {
         const KEEP: usize = 10;
 
-        let dir = LAUNCHER_DIRECTORY.meta_dir().join("backups").join("db");
+        let dir = backup_utils::database_backup_dir();
         let Ok(mut entries) = std::fs::read_dir(&dir) else {
             return;
         };
@@ -948,14 +980,48 @@ impl ProfileManager {
     }
 
     async fn snapshot_database(&self, label: &str) {
-        let destination = LAUNCHER_DIRECTORY
-            .meta_dir()
-            .join("backups")
-            .join("db")
+        let destination = backup_utils::database_backup_dir()
             .join(format!("app.db.{}.{}", Utc::now().timestamp(), label));
         if let Err(e) = crate::state::db::vacuum_into(&self.db, &destination).await {
             warn!("Could not snapshot the database before {}: {}", label, e);
         }
+    }
+
+    pub async fn list_orphaned_profiles(&self) -> Result<Vec<OrphanedProfile>> {
+        if !self.store.is_migrated().await? {
+            return Err(AppError::Other("The profiles are still being loaded".to_string()));
+        }
+        self.ensure_profiles_loaded().await?;
+        let stored = self.store.counts().await?.0 as usize;
+        let known: Vec<PathBuf> = {
+            let profiles = self.profiles.read().await;
+            if stored > profiles.len() {
+                warn!("Not looking for unknown profile folders, only {} of {} profiles are loaded", profiles.len(), stored);
+                return Ok(Vec::new());
+            }
+            profiles
+                .values()
+                .flat_map(|profile| {
+                    [Some(Self::build_path_from_profile_path(profile)), self.calculate_instance_path_for_profile(profile).ok()]
+                })
+                .flatten()
+                .collect()
+        };
+        orphaned_profiles::find(default_profile_path(), known).await
+    }
+
+    pub async fn restore_orphaned_profile(&self, folder: &str, game_version: String, loader: ModLoader) -> Result<Uuid> {
+        let orphan = self
+            .list_orphaned_profiles()
+            .await?
+            .into_iter()
+            .find(|orphan| orphan.folder == folder)
+            .ok_or_else(|| AppError::Other(format!("The folder {} is not an unknown profile", folder)))?;
+
+        let mut profile = Profile::new(orphan.name, orphan.folder, game_version, loader);
+        profile.last_played = orphan.last_played;
+        orphaned_profiles::keep_installed_mods(&Self::build_path_from_profile_path(&profile), loader).await?;
+        self.create_profile(profile).await
     }
 
     /// Inserts a profile into the in-memory map WITHOUT persisting to
