@@ -2123,6 +2123,7 @@
   "nrc.cosmetics.custom_cape.error.no_copy_allowed": "Bu Cape kopyalanamaz.",
   "nrc.cosmetics.custom_cape.error.no_hash_provided": "Cape belirtilmedi.",
   "nrc.cosmetics.custom_cape.error.not_a_favorite": "Bu Cape favorilerinde değil.",
+  "nrc.cosmetics.custom_cape.error.template_mismatch": "Bu görüntü Cape şablonuyla eşleşmiyor. Şablonu indirip resmini içine yerleştir.",
   "nrc.cosmetics.custom_cape.error.too_many_in_review": "İncelemede çok fazla Cape'in var.",
   "nrc.friends.errors.already_friends_with": "Zaten {{0}} ile arkadaşsın",
   "nrc.friends.errors.cant_be_friends_with_yourself": "Kendinle arkadaş olamazsın.",

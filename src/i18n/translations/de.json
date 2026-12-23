@@ -2192,6 +2192,7 @@
   "nrc.cosmetics.custom_cape.error.no_copy_allowed": "Dieser Cape kann nicht kopiert werden.",
   "nrc.cosmetics.custom_cape.error.no_hash_provided": "Kein Cape angegeben.",
   "nrc.cosmetics.custom_cape.error.not_a_favorite": "Dieser Cape ist nicht in deinen Favoriten.",
+  "nrc.cosmetics.custom_cape.error.template_mismatch": "Dieses Bild passt nicht zur Cape-Vorlage. Lade dir die Vorlage herunter und setze dein Bild dort ein.",
   "nrc.cosmetics.custom_cape.error.too_many_in_review": "Du hast zu viele Capes in der Überprüfung.",
   "nrc.friends.errors.already_friends_with": "Bereits befreundet mit {{0}}",
   "nrc.friends.errors.cant_be_friends_with_yourself": "Du kannst nicht mit dir selbst befreundet sein",
