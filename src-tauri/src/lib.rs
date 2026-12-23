@@ -914,6 +914,7 @@ pub fn run() {
             bulk_toggle_mod_updates,
             #[cfg(desktop)]
             install_content_to_profile,
+            commands::minecraft_command::get_account_skins,
             commands::minecraft_command::add_skin_locally,
             commands::minecraft_command::get_base64_from_skin_source_command,
             #[cfg(desktop)]

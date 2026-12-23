@@ -1783,6 +1783,19 @@ pub async fn fetch_skin_base64(skin_url: &str) -> Result<String> {
     Ok(BASE64.encode(&bytes))
 }
 
+pub async fn fetch_account_skin_base64(skin_url: &str) -> Result<String> {
+    let is_mojang_texture = skin_url
+        .split_once("://")
+        .is_some_and(|(_, address)| address.starts_with("textures.minecraft.net/texture/"));
+    let base64_data = if is_mojang_texture {
+        fetch_skin_base64(skin_url).await?
+    } else {
+        fetch_image_as_base64(skin_url).await?
+    };
+    ensure_minecraft_skin(&base64_data)?;
+    Ok(base64_data)
+}
+
 pub async fn fetch_skin_base64_for_uuid(uuid: &str) -> Result<(String, SkinModelVariant)> {
     use crate::minecraft::api::mc_api::MinecraftApiService;
     let lookup = normalize_uuid(uuid);

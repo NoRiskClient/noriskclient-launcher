@@ -32,6 +32,10 @@ export class MinecraftSkinService {
         return await invoke<MinecraftSkin[]>("get_all_skins");
     }
 
+    static async getAccountSkins(): Promise<MinecraftSkin[]> {
+        return await invoke<MinecraftSkin[]>("get_account_skins");
+    }
+
     /**
      * Applies a locally stored skin (using its base64 data) to the user's profile.     * @param base64Data - The base64 encoded PNG data of the skin.
      * @param skinVariant - The model variant ('classic' or 'slim').

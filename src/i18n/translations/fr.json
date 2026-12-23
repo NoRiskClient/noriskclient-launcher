@@ -558,6 +558,8 @@
   "skins.slim": "Fin",
   "skins.classic": "Classique",
   "skins.applied": "Appliqué",
+  "skins.savedInGame": "En jeu",
+  "skins.savedInGameHint": "Enregistré dans le jeu sous Cosmetics. Tu peux l'y modifier et l'y supprimer.",
   "skins.saveAndApply": "Enregistrer et appliquer",
   "skins.addNewSkin": "Ajouter un Nouveau Skin",
   "skins.uploadOrImport": "Téléverser ou importer un skin",
