@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::minecraft::api::quilt_api::parse_versions_newest_first;
+use noriskclient_launcher_v3_lib::minecraft::api::quilt_api::{latest_stable, parse_versions_newest_first};
 use noriskclient_launcher_v3_lib::minecraft::dto::quilt_meta::QuiltVersionInfo;
 use serde_json::{json, Value};
 
@@ -67,4 +67,34 @@ fn versions_survive_the_cache() {
     let restored = parse_versions_newest_first(&cached).unwrap();
     assert!(restored[0].intermediary.is_none());
     assert!(restored[1].intermediary.is_some());
+}
+
+#[test]
+fn releases_are_stable_and_previews_are_not() {
+    let versions = parse(vec![
+        entry("0.31.0-beta.9", None),
+        entry("0.30.2", None),
+        entry("0.18.4-pre.3", None),
+    ]);
+    let stable: Vec<_> = versions.iter().map(|v| v.loader.stable).collect();
+    assert_eq!(stable, [false, true, false]);
+}
+
+#[test]
+fn latest_stable_is_the_newest_release() {
+    let mut old_release_with_high_build = entry("0.17.11", None);
+    old_release_with_high_build["loader"]["build"] = json!(11);
+    let mut newest_release = entry("0.30.2", None);
+    newest_release["loader"]["build"] = json!(2);
+    let versions = parse(vec![
+        old_release_with_high_build,
+        entry("0.31.0-beta.9", None),
+        newest_release,
+    ]);
+    assert_eq!(latest_stable(versions).unwrap().loader.version, "0.30.2");
+}
+
+#[test]
+fn previews_alone_have_no_latest_stable() {
+    assert!(latest_stable(parse(vec![entry("0.31.0-beta.9", None)])).is_none());
 }
