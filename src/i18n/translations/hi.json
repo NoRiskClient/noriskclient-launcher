@@ -558,6 +558,8 @@
   "skins.slim": "स्लिम",
   "skins.classic": "क्लासिक",
   "skins.applied": "लागू हुआ",
+  "skins.savedInGame": "गेम में",
+  "skins.savedInGameHint": "गेम में Cosmetics के अंतर्गत सहेजा गया। इसे वहीं संपादित और हटाया जा सकता है।",
   "skins.saveAndApply": "सहेजें और लागू करें",
   "skins.download": "स्किन डाउनलोड करें",
   "skins.downloaded": "स्किन \"{{name}}\" सेव हो गई",

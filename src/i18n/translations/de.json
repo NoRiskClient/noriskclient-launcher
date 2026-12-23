@@ -524,6 +524,8 @@
   "skins.slim": "Schlank",
   "skins.classic": "Klassisch",
   "skins.applied": "Angewendet",
+  "skins.savedInGame": "Im Spiel",
+  "skins.savedInGameHint": "Im Spiel unter Cosmetics gespeichert. Bearbeiten und löschen kannst du ihn dort.",
   "skins.saveAndApply": "Speichern & anwenden",
   "skins.download": "Skin herunterladen",
   "skins.downloaded": "Skin \"{{name}}\" gespeichert",

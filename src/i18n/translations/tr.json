@@ -558,6 +558,8 @@
   "skins.slim": "İnce",
   "skins.classic": "Klasik",
   "skins.applied": "Uygulandı",
+  "skins.savedInGame": "Oyunda",
+  "skins.savedInGameHint": "Oyunda Cosmetics altında kayıtlı. Orada düzenleyip silebilirsin.",
   "skins.saveAndApply": "Kaydet ve uygula",
   "skins.download": "Skini indir",
   "skins.downloaded": "\"{{name}}\" skini kaydedildi",

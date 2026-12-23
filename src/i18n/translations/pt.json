@@ -558,6 +558,8 @@
   "skins.slim": "Slim",
   "skins.classic": "Clássico",
   "skins.applied": "Aplicada",
+  "skins.savedInGame": "No jogo",
+  "skins.savedInGameHint": "Salva no jogo em Cosmetics. Você pode editá-la e excluí-la lá.",
   "skins.saveAndApply": "Salvar e aplicar",
   "skins.download": "Baixar skin",
   "skins.downloaded": "Skin \"{{name}}\" salva",

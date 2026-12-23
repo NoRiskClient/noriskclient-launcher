@@ -560,6 +560,8 @@
   "skins.slim": "Тонкий",
   "skins.classic": "Классический",
   "skins.applied": "Применён",
+  "skins.savedInGame": "В игре",
+  "skins.savedInGameHint": "Сохранён в игре в разделе Cosmetics. Изменить и удалить его можно там.",
   "skins.saveAndApply": "Сохранить и применить",
   "skins.download": "Скачать скин",
   "skins.downloaded": "Скин «{{name}}» сохранён",
