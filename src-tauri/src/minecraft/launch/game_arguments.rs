@@ -9,6 +9,7 @@ pub struct GameArguments {
     game_directory: PathBuf,
     version_type: String,
     asset_index_id: String,
+    game_assets: PathBuf,
 }
 
 impl GameArguments {
@@ -18,6 +19,7 @@ impl GameArguments {
         game_directory: PathBuf,
         version_type: String,
         asset_index_id: String,
+        game_assets: PathBuf,
     ) -> Self {
         Self {
             credentials,
@@ -25,6 +27,7 @@ impl GameArguments {
             game_directory,
             version_type,
             asset_index_id,
+            game_assets,
         }
     }
 
@@ -85,13 +88,7 @@ impl GameArguments {
                 .join("assets")
                 .to_string_lossy(),
         )
-        .replace(
-            "${game_assets}",
-            &LAUNCHER_DIRECTORY
-                .meta_dir()
-                .join("assets")
-                .to_string_lossy(),
-        )
+        .replace("${game_assets}", &self.game_assets.to_string_lossy())
         .replace("${assets_index_name}", &self.asset_index_id)
         .replace(
             "${auth_uuid}",
