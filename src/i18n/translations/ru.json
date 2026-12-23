@@ -722,6 +722,7 @@
   "profiles.deletingProfile": "Удаление профиля...",
   "profiles.deleteSuccess": "Профиль успешно удалён!",
   "profiles.deleteError": "Не удалось удалить профиль: {{error}}",
+  "errors.file_in_use": "Другая программа ещё использует {{file}}. Закройте Minecraft и другие программы, использующие эту папку, и попробуйте снова.",
   "profiles.deleteNoRiskProfileMessage": "«{{name}}» это профиль NoRisk. После удаления он не вернётся, даже после перезапуска. Вернуть его можно в Настройки, Debug.",
   "profiles.openFolderError": "Не удалось открыть папку: {{error}}",
   "profiles.loadingProfiles": "Загрузка профилей...",

@@ -720,6 +720,7 @@
   "profiles.deletingProfile": "Eliminazione profilo...",
   "profiles.deleteSuccess": "Profilo eliminato con successo!",
   "profiles.deleteError": "Impossibile eliminare profilo: {{error}}",
+  "errors.file_in_use": "Un altro programma sta ancora usando {{file}}. Chiudi Minecraft e gli altri programmi che usano questa cartella, poi riprova.",
   "profiles.deleteNoRiskProfileMessage": "\"{{name}}\" è un profilo NoRisk. Una volta eliminato non torna, nemmeno dopo un riavvio. Puoi recuperarlo in Impostazioni, Debug.",
   "profiles.openFolderError": "Impossibile aprire cartella: {{error}}",
   "profiles.loadingProfiles": "Caricamento profili...",

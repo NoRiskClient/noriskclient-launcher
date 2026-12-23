@@ -720,6 +720,7 @@
   "profiles.deletingProfile": "Excluindo perfil...",
   "profiles.deleteSuccess": "Perfil excluído com sucesso!",
   "profiles.deleteError": "Falha ao excluir perfil: {{error}}",
+  "errors.file_in_use": "Outro programa ainda está usando {{file}}. Feche o Minecraft e outros programas que usam esta pasta e tente novamente.",
   "profiles.deleteNoRiskProfileMessage": "\"{{name}}\" é um perfil NoRisk. Depois de excluído, ele não volta, nem depois de reiniciar. Você pode recuperá-lo em Configurações, Debug.",
   "profiles.openFolderError": "Falha ao abrir pasta: {{error}}",
   "profiles.loadingProfiles": "Carregando perfis...",

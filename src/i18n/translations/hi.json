@@ -724,6 +724,7 @@
   "profiles.deletingProfile": "प्रोफ़ाइल हटाई जा रही है...",
   "profiles.deleteSuccess": "प्रोफ़ाइल सफलतापूर्वक हटाई गई!",
   "profiles.deleteError": "प्रोफ़ाइल हटाने में विफल: {{error}}",
+  "errors.file_in_use": "कोई दूसरा प्रोग्राम अभी भी {{file}} का उपयोग कर रहा है। Minecraft और इस फ़ोल्डर का उपयोग करने वाले दूसरे प्रोग्राम बंद करें, फिर दोबारा कोशिश करें।",
   "profiles.deleteNoRiskProfileMessage": "\"{{name}}\" एक NoRisk प्रोफ़ाइल है। हटाने के बाद यह रीस्टार्ट के बाद भी वापस नहीं आएगी। आप इसे Settings, Debug में वापस ला सकते हैं।",
   "profiles.openFolderError": "फ़ोल्डर खोलने में विफल: {{error}}",
   "profiles.loadingProfiles": "प्रोफ़ाइल लोड हो रही हैं...",
