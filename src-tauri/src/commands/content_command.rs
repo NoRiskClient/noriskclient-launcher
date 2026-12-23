@@ -1,7 +1,7 @@
 use crate::commands::file_command; // Added import for file_command
 use crate::error::{AppError, CommandError};
 use crate::integrations::unified_mod::UnifiedVersion; // Added for unified version support
-use crate::state::profile_state::{ModLoader, ModSource};
+use crate::state::profile_state::{ModLoader, ModSource, Profile};
 use crate::integrations::unified_mod::ModPlatform; // Import unified ModPlatform
 use crate::state::state_manager::State as AppStateManager;
 use crate::utils::datapack_utils::DataPackInfo;
@@ -70,15 +70,73 @@ fn is_mod_loader(loader: &str) -> bool {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct UninstallContentPayload {
     profile_id: Uuid,
+    mod_id: Option<Uuid>,
     sha1_hash: Option<String>,
     file_path: Option<String>,
     content_type: Option<profile_utils::ContentType>, // Added content_type
                                                       // Add other parameters here later if needed, e.g., content_type (mod, resourcepack, etc.)
 }
 
-async fn uninstall_content_by_sha1_internal(
+struct UninstallTarget {
+    mod_id: Option<Uuid>,
+    sha1_hash: Option<String>,
+}
+
+async fn find_mods_to_uninstall(
+    profile: &Profile,
+    targets: &[UninstallTarget],
+) -> crate::error::Result<Vec<Vec<Uuid>>> {
+    let mut matches: Vec<Vec<Uuid>> = targets
+        .iter()
+        .map(|target| profile.matching_mod_ids(target.mod_id, target.sha1_hash.as_deref()))
+        .collect();
+
+    let needs_computed_hashes = targets
+        .iter()
+        .zip(&matches)
+        .any(|(target, ids)| ids.is_empty() && target.sha1_hash.is_some())
+        && profile.mods.iter().any(|entry| entry.source.sha1().is_none());
+    if !needs_computed_hashes {
+        return Ok(matches);
+    }
+
+    let mut ids_by_hash: HashMap<String, Vec<Uuid>> = HashMap::new();
+    for item in load_hashed_mods(profile.id).await? {
+        if let (Some(id), Some(hash)) = (managed_mod_id(&item), item.sha1_hash) {
+            ids_by_hash.entry(hash).or_default().push(id);
+        }
+    }
+    for (target, ids) in targets.iter().zip(&mut matches) {
+        if !ids.is_empty() {
+            continue;
+        }
+        if let Some(found) = target.sha1_hash.as_ref().and_then(|hash| ids_by_hash.get(hash)) {
+            ids.clone_from(found);
+        }
+    }
+    Ok(matches)
+}
+
+async fn load_hashed_mods(
     profile_id: Uuid,
-    sha1_to_delete: &str,
+) -> crate::error::Result<Vec<profile_utils::LocalContentItem>> {
+    profile_utils::LocalContentLoader::load_items(profile_utils::LoadItemsParams {
+        profile_id,
+        content_type: ContentType::Mod,
+        calculate_hashes: true,
+        fetch_modrinth_data: false,
+        cache_behaviour: Default::default(),
+    })
+    .await
+}
+
+fn managed_mod_id(item: &profile_utils::LocalContentItem) -> Option<Uuid> {
+    item.id.as_deref().and_then(|id| Uuid::parse_str(id).ok())
+}
+
+async fn uninstall_content_internal(
+    profile_id: Uuid,
+    target: UninstallTarget,
     state_manager: &Arc<AppStateManager>,
     content_type: Option<profile_utils::ContentType>, // Added content_type parameter
 ) -> crate::error::Result<(usize, usize, bool, bool)> {
@@ -87,39 +145,9 @@ async fn uninstall_content_by_sha1_internal(
         .get_profile(profile_id)
         .await?;
 
-    // Part 1: Remove Modrinth and CurseForge mod entries
-    let mut mod_ids_to_remove: Vec<Uuid> = Vec::new();
-    for mod_entry in &profile.mods {
-        match &mod_entry.source {
-            ModSource::Modrinth {
-                file_hash_sha1: Some(mod_hash),
-                ..
-            } => {
-                if mod_hash == sha1_to_delete {
-                    mod_ids_to_remove.push(mod_entry.id);
-                    log::debug!(
-                        "Internal: Found Modrinth entry for deletion by SHA1: ID={}, ProfileID={}, SHA1={}",
-                        mod_entry.id, profile_id, sha1_to_delete
-                    );
-                }
-            }
-            ModSource::CurseForge {
-                file_hash_sha1: Some(mod_hash),
-                ..
-            } => {
-                if mod_hash == sha1_to_delete {
-                    mod_ids_to_remove.push(mod_entry.id);
-                    log::debug!(
-                        "Internal: Found CurseForge entry for deletion by SHA1: ID={}, ProfileID={}, SHA1={}",
-                        mod_entry.id, profile_id, sha1_to_delete
-                    );
-                }
-            }
-            _ => {
-                // Skip other mod sources
-            }
-        }
-    }
+    let targets = [target];
+    let mod_ids_to_remove = find_mods_to_uninstall(&profile, &targets).await?.concat();
+    let sha1_to_delete = targets[0].sha1_hash.as_deref();
 
     let mut mod_entries_deleted_count = 0;
     let mut mod_entry_deletion_errors_occurred = false;
@@ -131,7 +159,7 @@ async fn uninstall_content_by_sha1_internal(
                 .await
             {
                 log::error!(
-                    "Internal: Failed to remove mod entry {} (SHA1: {}) from profile {}: {}",
+                    "Internal: Failed to remove mod entry {} (SHA1: {:?}) from profile {}: {}",
                     mod_id,
                     sha1_to_delete,
                     profile_id,
@@ -149,7 +177,7 @@ async fn uninstall_content_by_sha1_internal(
     let mut asset_file_deletion_errors_occurred = false;
 
     // Scan directories based on content type
-    let should_scan_assets = true; // Always scan directories now
+    let should_scan_assets = sha1_to_delete.is_some();
 
     if should_scan_assets {
         match state_manager
@@ -189,7 +217,7 @@ async fn uninstall_content_by_sha1_internal(
                                     if file_path.is_file() {
                                         match hash_utils::calculate_sha1(&file_path).await {
                                             Ok(file_sha1) => {
-                                                if file_sha1 == sha1_to_delete {
+                                                if Some(file_sha1.as_str()) == sha1_to_delete {
                                                     if let Err(e) = fs::remove_file(&file_path).await {
                                                         log::error!("Internal: Failed to delete asset file {:?}: {}", file_path, e);
                                                         asset_file_deletion_errors_occurred = true;
@@ -229,6 +257,7 @@ async fn uninstall_content_by_sha1_internal(
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ToggleContentPayload {
     profile_id: Uuid,
+    mod_id: Option<Uuid>,
     sha1_hash: Option<String>,
     file_path: Option<String>,
     enabled: bool,
@@ -331,7 +360,7 @@ pub async fn toggle_contents_from_profile(
     let mut by_profile: HashMap<Uuid, (Vec<(Uuid, bool)>, Vec<(NoriskModIdentifier, bool)>)> =
         HashMap::new();
     let mut leftovers: Vec<ToggleContentPayload> = Vec::new();
-    let mut mod_index: HashMap<Uuid, HashMap<String, Uuid>> = HashMap::new();
+    let mut profiles: HashMap<Uuid, Profile> = HashMap::new();
 
     for payload in payloads {
         if payload.file_path.is_some() {
@@ -348,37 +377,26 @@ pub async fn toggle_contents_from_profile(
             continue;
         }
 
-        let Some(hash) = payload.sha1_hash.clone() else {
-            leftovers.push(payload);
-            continue;
-        };
-
-        if !mod_index.contains_key(&payload.profile_id) {
+        if !profiles.contains_key(&payload.profile_id) {
             let profile = state
                 .profile_manager
                 .get_profile(payload.profile_id)
                 .await
                 .map_err(CommandError::from)?;
-            let mut lookup = HashMap::new();
-            for entry in &profile.mods {
-                if let Some(sha1) = mod_sha1(&entry.source) {
-                    lookup.insert(sha1.to_string(), entry.id);
-                }
-            }
-            mod_index.insert(payload.profile_id, lookup);
+            profiles.insert(payload.profile_id, profile);
         }
 
-        match mod_index
-            .get(&payload.profile_id)
-            .and_then(|lookup| lookup.get(&hash))
-        {
-            Some(mod_id) => by_profile
-                .entry(payload.profile_id)
-                .or_default()
-                .0
-                .push((*mod_id, payload.enabled)),
-            None => leftovers.push(payload),
+        let mod_ids = profiles[&payload.profile_id]
+            .matching_mod_ids(payload.mod_id, payload.sha1_hash.as_deref());
+        if mod_ids.is_empty() {
+            leftovers.push(payload);
+            continue;
         }
+        by_profile
+            .entry(payload.profile_id)
+            .or_default()
+            .0
+            .extend(mod_ids.into_iter().map(|id| (id, payload.enabled)));
     }
 
     perf.mark(&format!(
@@ -445,23 +463,15 @@ pub async fn toggle_contents_from_profile(
     Ok(result)
 }
 
-fn mod_sha1(source: &crate::state::profile_state::ModSource) -> Option<&str> {
-    use crate::state::profile_state::ModSource;
-    match source {
-        ModSource::Modrinth { file_hash_sha1, .. }
-        | ModSource::CurseForge { file_hash_sha1, .. } => file_hash_sha1.as_deref(),
-        _ => None,
-    }
-}
-
 #[tauri::command]
 pub async fn toggle_content_from_profile(
     payload: ToggleContentPayload,
 ) -> Result<(), CommandError> {
     let mut perf = crate::utils::perf_utils::Phase::start("toggle_content");
     log::info!(
-        "Attempting to toggle content state: profile_id={}, sha1_hash={:?}, file_path={:?}, enabled={}, norisk_mod_identifier={:?}, content_type={:?}",
+        "Attempting to toggle content state: profile_id={}, mod_id={:?}, sha1_hash={:?}, file_path={:?}, enabled={}, norisk_mod_identifier={:?}, content_type={:?}",
         payload.profile_id,
+        payload.mod_id,
         payload.sha1_hash,
         payload.file_path,
         payload.enabled,
@@ -531,75 +541,35 @@ pub async fn toggle_content_from_profile(
         }
     }
 
-    // Continue with SHA1-based content toggling if not a NoRisk Pack item
-    let current_sha1_hash = match payload.sha1_hash {
-        Some(ref hash) => hash.clone(),
-        None => {
-            log::warn!("SHA1 hash is required for the current toggle implementation when not toggling a NoRisk Pack item.");
-            return Err(CommandError::from(AppError::Other(
-                "SHA1 hash is required for this toggle operation when not toggling a NoRisk Pack item.".to_string(),
-            )));
-        }
-    };
-
     let profile = state_manager
         .profile_manager
         .get_profile(payload.profile_id)
         .await
         .map_err(CommandError::from)?;
 
-    let mut mod_entries_toggled_count = 0;
-    let mut mod_entry_toggle_errors = false;
+    let mod_ids = profile.matching_mod_ids(payload.mod_id, payload.sha1_hash.as_deref());
+    state_manager
+        .profile_manager
+        .set_mods_enabled(payload.profile_id, &mod_ids, payload.enabled)
+        .await
+        .map_err(CommandError::from)?;
+    perf.mark("set_mods_enabled");
+    let mod_entries_toggled_count = mod_ids.len();
+
+    let current_sha1_hash = match payload.sha1_hash {
+        Some(ref hash) => hash.clone(),
+        None if mod_entries_toggled_count > 0 => return Ok(()),
+        None => {
+            log::warn!("No mod entry and no SHA1 hash to toggle in profile {}.", payload.profile_id);
+            return Err(CommandError::from(AppError::Other(format!(
+                "No content found in profile {} to toggle.",
+                payload.profile_id
+            ))));
+        }
+    };
+
     let mut asset_files_toggled_count = 0;
     let mut asset_file_toggle_errors = false;
-
-    // --- Phase 1: Toggle Modrinth and CurseForge Mod Entries (in profile.mods list) ---
-    // Always check mods if SHA1 is provided, as it's a primary place for managed content.
-    // If content_type is explicitly Mod, we'd primarily expect a hit here.
-    // If content_type is an asset, a mod might still share a SHA1 if manually placed or due to other reasons.
-    for mod_entry in profile.mods.iter() {
-        let mod_hash = match &mod_entry.source {
-            ModSource::Modrinth { file_hash_sha1: Some(hash), .. } => Some(hash),
-            ModSource::CurseForge { file_hash_sha1: Some(hash), .. } => Some(hash),
-            _ => None,
-        };
-
-        if let Some(mod_hash) = mod_hash {
-            if mod_hash == &current_sha1_hash {
-                if mod_entry.enabled == payload.enabled {
-                    log::info!("Mod entry {} in profile {} is already state enabled={}. Skipping DB update.", mod_entry.id, payload.profile_id, payload.enabled);
-                    mod_entries_toggled_count += 1; // Count as processed even if no change needed
-                    continue;
-                }
-                match state_manager
-                    .profile_manager
-                    .set_mod_enabled(payload.profile_id, mod_entry.id, payload.enabled)
-                    .await
-                {
-                    Ok(_) => {
-                        perf.mark("set_mod_enabled");
-                        log::info!(
-                            "Successfully toggled Modrinth entry {} in profile {} to enabled={}.",
-                            mod_entry.id,
-                            payload.profile_id,
-                            payload.enabled
-                        );
-                        mod_entries_toggled_count += 1;
-                    }
-                    Err(e) => {
-                        log::error!(
-                            "Failed to toggle Modrinth entry {} (SHA1: {}) in profile {}: {}",
-                            mod_entry.id,
-                            current_sha1_hash,
-                            payload.profile_id,
-                            e
-                        );
-                        mod_entry_toggle_errors = true;
-                    }
-                }
-            }
-        }
-    }
 
     // --- Phase 2: Toggle Asset Files (ShaderPacks, ResourcePacks, DataPacks) ---
     // Only proceed with asset file toggling if a specific asset content_type is given,
@@ -713,25 +683,35 @@ pub async fn toggle_content_from_profile(
             log::debug!("Targeted toggle for Mods with SHA1: {}", current_sha1_hash);
             // Check local mod files if no profile mod was toggled
             if mod_entries_toggled_count == 0 {
-                match profile_utils::LocalContentLoader::load_items(profile_utils::LoadItemsParams {
-                    profile_id: profile.id,
-                    content_type: profile_utils::ContentType::Mod,
-                    calculate_hashes: true,
-                    fetch_modrinth_data: false, // Don't need Modrinth data for toggling
-                    cache_behaviour: Default::default(),
-                }).await {
+                match load_hashed_mods(profile.id).await {
                     Ok(local_mods) => {
                         for mod_item in local_mods {
-                            if mod_item.sha1_hash.as_deref() == Some(&current_sha1_hash) {
-                                match toggle_single_asset_file(
-                                    &mod_item.path_str,
-                                    &mod_item.filename,
-                                    mod_item.is_disabled,
-                                    payload.enabled,
-                                    "mod",
-                                ).await {
-                                    Ok(_) => asset_files_toggled_count += 1,
-                                    Err(_) => asset_file_toggle_errors = true,
+                            if mod_item.sha1_hash.as_deref() != Some(&current_sha1_hash) {
+                                continue;
+                            }
+                            let toggled = match managed_mod_id(&mod_item) {
+                                Some(mod_id) => {
+                                    state_manager
+                                        .profile_manager
+                                        .set_mod_enabled(profile.id, mod_id, payload.enabled)
+                                        .await
+                                }
+                                None => {
+                                    toggle_single_asset_file(
+                                        &mod_item.path_str,
+                                        &mod_item.filename,
+                                        mod_item.is_disabled,
+                                        payload.enabled,
+                                        "mod",
+                                    )
+                                    .await
+                                }
+                            };
+                            match toggled {
+                                Ok(_) => asset_files_toggled_count += 1,
+                                Err(e) => {
+                                    log::error!("Failed to toggle mod {}: {}", mod_item.filename, e);
+                                    asset_file_toggle_errors = true;
                                 }
                             }
                         }
@@ -796,13 +776,10 @@ pub async fn toggle_content_from_profile(
         ))));
     }
 
-    if mod_entry_toggle_errors || asset_file_toggle_errors {
+    if asset_file_toggle_errors {
         log::error!(
-            "One or more errors occurred while toggling content for SHA1 '{}' in profile {}. ModToggleOK: {}, AssetToggleOK: {}. ModToggleErr: {}, AssetToggleErr: {}", 
-            current_sha1_hash, payload.profile_id, 
-            mod_entries_toggled_count > 0 && !mod_entry_toggle_errors, 
-            asset_files_toggled_count > 0 && !asset_file_toggle_errors, 
-            mod_entry_toggle_errors, asset_file_toggle_errors
+            "One or more errors occurred while toggling content for SHA1 '{}' in profile {}. Toggled files: {}",
+            current_sha1_hash, payload.profile_id, asset_files_toggled_count
         );
         return Err(CommandError::from(AppError::Other(format!(
             "Errors occurred while toggling content for profile {}. Check logs.",
@@ -839,7 +816,7 @@ pub async fn uninstall_contents_from_profile(
     })?;
 
     let mut direct_paths: Vec<String> = Vec::new();
-    let mut by_profile: HashMap<Uuid, (HashSet<String>, Option<profile_utils::ContentType>)> =
+    let mut by_profile: HashMap<Uuid, (Vec<UninstallTarget>, Option<profile_utils::ContentType>)> =
         HashMap::new();
 
     for payload in payloads {
@@ -847,14 +824,13 @@ pub async fn uninstall_contents_from_profile(
             direct_paths.push(path);
             continue;
         }
-        let Some(hash) = payload.sha1_hash else {
-            result.failed += 1;
-            continue;
-        };
         let entry = by_profile
             .entry(payload.profile_id)
-            .or_insert_with(|| (HashSet::new(), payload.content_type.clone()));
-        entry.0.insert(hash);
+            .or_insert_with(|| (Vec::new(), payload.content_type.clone()));
+        entry.0.push(UninstallTarget {
+            mod_id: payload.mod_id,
+            sha1_hash: payload.sha1_hash,
+        });
         if entry.1 != payload.content_type {
             entry.1 = None;
         }
@@ -876,32 +852,27 @@ pub async fn uninstall_contents_from_profile(
         }
     }
 
-    for (profile_id, (hashes, content_type)) in by_profile {
+    for (profile_id, (targets, content_type)) in by_profile {
         let profile = match state_manager.profile_manager.get_profile(profile_id).await {
             Ok(profile) => profile,
             Err(e) => {
                 log::error!("Batch uninstall could not read profile {}: {}", profile_id, e);
-                result.failed += hashes.len();
+                result.failed += targets.len();
                 continue;
             }
         };
 
-        let mod_ids: Vec<Uuid> = profile
-            .mods
-            .iter()
-            .filter(|entry| match &entry.source {
-                ModSource::Modrinth {
-                    file_hash_sha1: Some(hash),
-                    ..
-                }
-                | ModSource::CurseForge {
-                    file_hash_sha1: Some(hash),
-                    ..
-                } => hashes.contains(hash),
-                _ => false,
-            })
-            .map(|entry| entry.id)
-            .collect();
+        let matches = match find_mods_to_uninstall(&profile, &targets).await {
+            Ok(matches) => matches,
+            Err(e) => {
+                log::error!("Batch uninstall could not match mods of {}: {}", profile_id, e);
+                result.failed += targets.len();
+                continue;
+            }
+        };
+        let mod_ids = matches.concat();
+        let hashes: HashSet<String> =
+            targets.iter().filter_map(|target| target.sha1_hash.clone()).collect();
 
         match state_manager
             .profile_manager
@@ -915,12 +886,22 @@ pub async fn uninstall_contents_from_profile(
             }
         }
 
-        result.files_deleted += delete_files_by_hash(&state_manager, &profile, &hashes, &content_type)
+        let deleted_files = delete_files_by_hash(&state_manager, &profile, &hashes, &content_type)
             .await
             .unwrap_or_else(|e| {
                 log::error!("Batch uninstall could not sweep files for {}: {}", profile_id, e);
-                0
+                Vec::new()
             });
+        result.files_deleted += deleted_files.len();
+        result.failed += targets
+            .iter()
+            .zip(&matches)
+            .filter(|(target, ids)| {
+                let file_deleted =
+                    target.sha1_hash.as_ref().is_some_and(|hash| deleted_files.contains(hash));
+                ids.is_empty() && !file_deleted
+            })
+            .count();
     }
 
     perf.mark("sweep");
@@ -938,7 +919,11 @@ async fn delete_files_by_hash(
     profile: &crate::state::profile_state::Profile,
     hashes: &HashSet<String>,
     content_type: &Option<profile_utils::ContentType>,
-) -> crate::error::Result<usize> {
+) -> crate::error::Result<Vec<String>> {
+    if hashes.is_empty() {
+        return Ok(Vec::new());
+    }
+
     let instance_path = state_manager
         .profile_manager
         .get_profile_instance_path(profile.id)
@@ -966,7 +951,7 @@ async fn delete_files_by_hash(
         }
     }
 
-    let mut deleted = 0;
+    let mut deleted = Vec::new();
     for (_, dir) in dirs_to_scan {
         let Ok(mut entries) = fs::read_dir(&dir).await else {
             continue;
@@ -983,7 +968,7 @@ async fn delete_files_by_hash(
                 continue;
             }
             match fs::remove_file(&path).await {
-                Ok(()) => deleted += 1,
+                Ok(()) => deleted.push(hash),
                 Err(e) => log::error!("Could not delete {:?}: {}", path, e),
             }
         }
@@ -997,8 +982,9 @@ pub async fn uninstall_content_from_profile(
     payload: UninstallContentPayload,
 ) -> Result<(), CommandError> {
     log::info!(
-        "Uninstall command received: profile_id={}, sha1_hash={:?}, file_path={:?}",
+        "Uninstall command received: profile_id={}, mod_id={:?}, sha1_hash={:?}, file_path={:?}",
         payload.profile_id,
+        payload.mod_id,
         payload.sha1_hash,
         payload.file_path
     );
@@ -1042,15 +1028,17 @@ pub async fn uninstall_content_from_profile(
                 return Err(CommandError::from(e));
             }
         }
-    } else if let Some(sha1_hash_to_delete) = payload.sha1_hash {
-        log::info!(
-            "Proceeding with uninstallation by SHA1: {}",
-            sha1_hash_to_delete
-        );
+    } else if payload.mod_id.is_some() || payload.sha1_hash.is_some() {
+        let target = UninstallTarget {
+            mod_id: payload.mod_id,
+            sha1_hash: payload.sha1_hash,
+        };
+        let description = format!("mod_id={:?}, sha1_hash={:?}", target.mod_id, target.sha1_hash);
+        log::info!("Proceeding with uninstallation by {}", description);
 
-        match uninstall_content_by_sha1_internal(
+        match uninstall_content_internal(
             payload.profile_id,
-            &sha1_hash_to_delete,
+            target,
             &state_manager,
             payload.content_type,
         )
@@ -1059,12 +1047,12 @@ pub async fn uninstall_content_from_profile(
             Ok((mod_count, asset_count, mod_errors, asset_errors)) => {
                 if mod_count == 0 && asset_count == 0 {
                     log::warn!(
-                        "No Modrinth entries or asset files found with SHA1 hash '{}' in profile {}.",
-                        sha1_hash_to_delete, payload.profile_id
+                        "No mod entries or asset files found with {} in profile {}.",
+                        description, payload.profile_id
                     );
                     return Err(CommandError::from(AppError::Other(format!(
-                        "No content found with SHA1 hash '{}' for profile {}.",
-                        sha1_hash_to_delete, payload.profile_id
+                        "No content found with {} for profile {}.",
+                        description, payload.profile_id
                     ))));
                 }
                 if mod_errors || asset_errors {
@@ -1094,7 +1082,7 @@ pub async fn uninstall_content_from_profile(
         }
     } else {
         // Handle other uninstall criteria in the future or return error
-        log::warn!("No SHA1 hash or file_path provided and no other uninstall criteria met for profile {}.", payload.profile_id);
+        log::warn!("No mod_id, SHA1 hash or file_path provided and no other uninstall criteria met for profile {}.", payload.profile_id);
         Err(CommandError::from(AppError::Other(
             "No valid uninstallation criteria provided.".to_string(),
         )))

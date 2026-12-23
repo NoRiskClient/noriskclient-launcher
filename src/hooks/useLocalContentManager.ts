@@ -214,6 +214,10 @@ export async function prefetchLocalContent(profileId: string, contentType: Local
   }
 }
 
+function modIdentifiers(item: LocalContentItem): Pick<UninstallContentPayload, 'mod_id' | 'sha1_hash'> {
+  return { mod_id: item.id ?? undefined, sha1_hash: item.sha1_hash ?? undefined };
+}
+
 // Helper function to create UninstallContentPayload
 function createUninstallPayload<T extends LocalContentItem>(
   item: T,
@@ -228,13 +232,11 @@ function createUninstallPayload<T extends LocalContentItem>(
       }
       return { profile_id: profileId, file_path: item.path };
     } else {
-      // For Modrinth or other non-custom mods, require SHA1 for uninstallation
-      // as this is likely used to remove it from the profile's mod list as well.
-      if (!item.sha1_hash) {
+      if (!item.id && !item.sha1_hash) {
         toast.error(i18n.t('content_manager.errors.mod_missing_sha1_uninstall', { filename: item.filename }));
         return null;
       }
-      return { profile_id: profileId, sha1_hash: item.sha1_hash, content_type: NrContentType.Mod };
+      return { profile_id: profileId, ...modIdentifiers(item), content_type: NrContentType.Mod };
     }
   } else if (uiContentType === 'ResourcePack' || uiContentType === 'ShaderPack' || uiContentType === 'DataPack') {
     if (!item.path) {
@@ -289,19 +291,11 @@ function createTogglePayload<T extends LocalContentItem>(
         }
         return payload;
     } else {
-        // Original logic for non-custom (e.g., Modrinth) mods
-        if (item.sha1_hash) {
-            const modPayload: ToggleContentPayload = {...payloadBase, sha1_hash: item.sha1_hash};
-            if (item.path) {
-                //modPayload.file_path = item.path;
-            }
-            return modPayload;
-        } else if (item.path) {
-            return { ...payloadBase, /*file_path: item.path*/ };
-        } else {
+        if (!item.id && !item.sha1_hash) {
             toast.error(i18n.t('content_manager.errors.mod_missing_identifiers_toggle', { filename: item.filename }));
             return null;
         }
+        return { ...payloadBase, ...modIdentifiers(item) };
     }
   } else {
     // For ResourcePacks, ShaderPacks, DataPacks, use file_path
