@@ -11,7 +11,14 @@ use tokio::fs as tokio_fs;
 pub fn parse_versions_newest_first(json: &str) -> serde_json::Result<Vec<QuiltVersionInfo>> {
     let mut versions: Vec<QuiltVersionInfo> = serde_json::from_str(json)?;
     versions.sort_by(|a, b| compare_versions(&b.loader.version, &a.loader.version));
+    for version in &mut versions {
+        version.loader.stable = !version.loader.version.contains('-');
+    }
     Ok(versions)
+}
+
+pub fn latest_stable(versions: Vec<QuiltVersionInfo>) -> Option<QuiltVersionInfo> {
+    versions.into_iter().find(|v| v.loader.stable)
 }
 
 pub struct QuiltApi {
@@ -128,12 +135,8 @@ impl QuiltApi {
     ) -> Result<QuiltVersionInfo> {
         let versions = self.get_loader_versions(minecraft_version).await?;
 
-        versions
-            .into_iter()
-            .filter(|v| v.loader.stable)
-            .max_by_key(|v| v.loader.build)
-            .ok_or_else(|| {
-                crate::error::AppError::QuiltError("No stable Quilt version found".to_string())
-            })
+        latest_stable(versions).ok_or_else(|| {
+            crate::error::AppError::QuiltError("No stable Quilt version found".to_string())
+        })
     }
 }
