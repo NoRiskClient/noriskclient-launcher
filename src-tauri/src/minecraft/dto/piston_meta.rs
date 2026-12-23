@@ -14,10 +14,10 @@ pub struct PistonMeta {
     pub version_type: String,
     pub arguments: Option<Arguments>,
     pub assets: String,
-    #[serde(rename = "complianceLevel")]
+    #[serde(rename = "complianceLevel", default)]
     pub compliance_level: i32,
     pub downloads: Downloads,
-    #[serde(rename = "javaVersion")]
+    #[serde(rename = "javaVersion", default = "JavaVersion::legacy")]
     pub java_version: JavaVersion,
     #[serde(rename = "minimumLauncherVersion")]
     pub minimum_launcher_version: i32,
@@ -135,6 +135,15 @@ pub struct JavaVersion {
     pub component: String,
     #[serde(rename = "majorVersion")]
     pub major_version: i32,
+}
+
+impl JavaVersion {
+    fn legacy() -> Self {
+        Self {
+            component: "jre-legacy".to_string(),
+            major_version: 8,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
