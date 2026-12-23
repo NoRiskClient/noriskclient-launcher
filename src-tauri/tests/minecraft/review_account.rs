@@ -116,11 +116,17 @@ fn a_token_is_only_handed_out_for_the_backend_that_issued_it() {
     assert!(staging.norisk_credentials.get_token_for_mode(true).is_ok());
     assert!(!MinecraftAuthStore::norisk_token_needs_refresh(&staging, true));
 
-    for other in [Some("feature.developer.noriskclient.dev"), None] {
-        let account = experimental_account(other);
-        assert!(account.norisk_credentials.get_token_for_mode(true).is_err(), "{other:?}");
-        assert!(MinecraftAuthStore::norisk_token_needs_refresh(&account, true), "{other:?}");
-    }
+    let dev = experimental_account(Some("feature.developer.noriskclient.dev"));
+    assert!(dev.norisk_credentials.get_token_for_mode(true).is_err());
+    assert!(MinecraftAuthStore::norisk_token_needs_refresh(&dev, true));
+}
+
+#[test]
+fn a_staging_token_saved_before_domains_existed_is_renewed_but_not_lost() {
+    let account = experimental_account(None);
+    assert!(MinecraftAuthStore::norisk_token_needs_refresh(&account, true));
+    assert!(account.norisk_credentials.get_token_for_mode(true).is_ok());
+    assert!(!account.norisk_credentials.experimental.unwrap().issued_by("feature.developer.noriskclient.dev"));
 }
 
 #[test]

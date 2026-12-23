@@ -1,4 +1,5 @@
 use crate::error::{AppError, Result};
+use crate::utils::api_base;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
@@ -137,10 +138,15 @@ pub struct NoRiskCredentials {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct NoRiskToken {
     pub value: String,
-    /// Domain of the backend that issued it; staging and every dev server sign their own tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<String>,
     //TODO habs nichts hinbekommen jetzt erstmal bei jedem restart, pub expires: DateTime<Utc>,
+}
+
+impl NoRiskToken {
+    pub fn issued_by(&self, backend: &str) -> bool {
+        self.domain.as_deref().unwrap_or(api_base::STAGING_DOMAIN) == backend
+    }
 }
 
 impl NoRiskCredentials {
@@ -173,8 +179,8 @@ impl NoRiskCredentials {
         if !is_experimental {
             return self.production.as_ref();
         }
-        let backend = crate::utils::api_base::domain(true);
-        self.experimental.as_ref().filter(|token| token.domain.as_ref() == Some(&backend))
+        let backend = api_base::domain(true);
+        self.experimental.as_ref().filter(|token| token.issued_by(&backend))
     }
 }
 
@@ -811,6 +817,10 @@ impl MinecraftAuthStore {
             debug!("[Token Refresh] No token found for the selected backend");
             return true;
         };
+        if experimental_mode && token.domain.is_none() {
+            info!("[Token Refresh] Token was saved before staging moved");
+            return true;
+        }
 
         let key = DecodingKey::from_secret(&[]);
         let mut validation = Validation::new(Algorithm::HS256);
@@ -888,7 +898,7 @@ impl MinecraftAuthStore {
 
             info!("[NoRisk Token] Account is known to have child protection enabled: {}", creds.ignore_child_protection_warning);
 
-            let backend = crate::utils::api_base::domain(experimental_mode);
+            let backend = api_base::domain(experimental_mode);
             let refreshed = match (creds.is_review(), creds.review_code.as_deref()) {
                 (true, Some(code)) => NoRiskApi::review_login(code, &system_id, experimental_mode)
                     .await
@@ -1530,7 +1540,7 @@ pub fn review_credentials(
 ) -> Credentials {
     let token = Some(NoRiskToken {
         value: login.value,
-        domain: Some(crate::utils::api_base::domain(experimental_mode)),
+        domain: Some(api_base::domain(experimental_mode)),
     });
     let (production, experimental) = if experimental_mode { (None, token) } else { (token, None) };
     Credentials {
