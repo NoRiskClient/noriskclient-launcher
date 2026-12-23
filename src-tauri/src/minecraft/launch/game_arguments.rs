@@ -67,6 +67,13 @@ impl GameArguments {
         }
     }
 
+    fn legacy_session(&self) -> String {
+        self.credentials
+            .as_ref()
+            .map(|c| format!("token:{}:{}", c.access_token, c.id.simple()))
+            .unwrap_or_else(|| "-".to_string())
+    }
+
     pub fn replace_variables(&self, arg: &str) -> String {
         arg.replace(
             "${auth_player_name}",
@@ -109,6 +116,7 @@ impl GameArguments {
                 .map(|c| c.access_token.clone())
                 .unwrap_or_else(|| "0".to_string()),
         )
+        .replace("${auth_session}", &self.legacy_session())
         .replace("${clientid}", "c4502edb-87c6-40cb-b595-64a280cf8906")
         .replace("${auth_xuid}", "0")
         .replace("${user_type}", "msa")

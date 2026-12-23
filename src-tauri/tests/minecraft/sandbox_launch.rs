@@ -168,6 +168,16 @@ fn the_real_access_token_never_reaches_the_game() {
 }
 
 #[test]
+fn the_real_access_token_never_reaches_old_versions_either() {
+    let mut game = args(&["Steve", "token:real-secret:0123abcd", "--gameDir", "/game"]);
+    swap_access_token(&mut game, "SandboxAccessToken_x");
+    assert_eq!(
+        game,
+        args(&["Steve", "token:SandboxAccessToken_x:0123abcd", "--gameDir", "/game"])
+    );
+}
+
+#[test]
 fn mod_lists_passed_by_file_are_found() {
     let jvm = args(&[
         "-Dfabric.addMods=@/meta/runtime/fabric-mods.txt",

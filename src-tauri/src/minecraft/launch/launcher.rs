@@ -247,6 +247,8 @@ impl MinecraftLauncher {
 
             if arg_str.starts_with("-Dnorisk.token=") {
                 parts.push("-Dnorisk.token=*****".to_string());
+            } else if arg_str.starts_with("token:") {
+                parts.push("token:*****".to_string());
             } else if arg_str == "--accessToken" {
                 parts.push(arg_str); // Push "--accessToken"
                 if args_iter.peek().is_some() {

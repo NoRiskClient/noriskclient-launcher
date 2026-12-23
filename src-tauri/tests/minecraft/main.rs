@@ -2,6 +2,7 @@ mod account_skins;
 mod cape_browse;
 mod cosmetic_pack_api;
 mod forge_patched_jar;
+mod game_arguments;
 mod jvm_security;
 mod launcher_news;
 mod legacy_nrc_assets;
