@@ -16,6 +16,8 @@ pub struct MediaLimits {
     pub max_video_bytes: u64,
     #[serde(default)]
     pub max_text_bytes: Option<u64>,
+    #[serde(default)]
+    pub max_image_bytes: Option<u64>,
 }
 
 #[derive(Serialize)]

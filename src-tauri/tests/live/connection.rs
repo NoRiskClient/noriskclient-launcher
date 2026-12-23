@@ -126,7 +126,7 @@ fn access(address: Option<String>) -> Arc<Access> {
 #[tokio::test]
 async fn the_token_travels_as_a_bearer_header_and_events_reach_the_app() {
     let (address, mut gateway) =
-        fake_gateway(|_| vec![Message::Text(r#"nrc_chat:message 15 {"chatId":"c1"}"#.into())]).await;
+        fake_gateway(|_| vec![Message::Text(r#"nrc_chat:message 15 {"id":"m1","chatId":"c1","senderId":"26a4fcde-de39-4ff0-8ea1-786582b7d8ee","createdAt":1}"#.into())]).await;
     let recorded = Recorded::default();
     let live = LiveConnection::default();
 

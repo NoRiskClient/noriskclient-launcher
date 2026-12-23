@@ -1,10 +1,7 @@
 use crate::error::{AppError, CommandError};
 use crate::friends::api::FriendsApi;
-use crate::friends::chat_api::ChatApi;
-use crate::friends::models::{
-    Chat, ChatMessage, ComputedChat, FriendRequestWithUsers, FriendsFriendUser, FriendsUser,
-    OnlineState,
-};
+use crate::friends::chat::{ChatAuth, ChatBackend, ChatCapabilities, ChatMessage, ChatSummary, ImageUpload, MessagePage};
+use crate::friends::models::{FriendRequestWithUsers, FriendsFriendUser, FriendsUser, OnlineState};
 use crate::state::State;
 use uuid::Uuid;
 
@@ -148,109 +145,74 @@ pub async fn update_privacy_setting(
     Ok(())
 }
 
-#[tauri::command(rename_all = "camelCase")]
-pub async fn get_or_create_chat(friend_uuid: String) -> Result<Chat, CommandError> {
+async fn chat_auth() -> Result<ChatAuth, CommandError> {
     let (token, _, _, is_experimental) = get_auth_info().await?;
-
-    let uuid = Uuid::parse_str(&friend_uuid).map_err(|e| CommandError::from(AppError::ParseError(format!("Invalid UUID: {}", e))))?;
-
-    let chat = ChatApi::get_or_create_private_chat(&token, &uuid, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(chat)
+    Ok(ChatAuth { token, is_experimental })
 }
 
 #[tauri::command]
-pub async fn get_private_chats() -> Result<Vec<ComputedChat>, CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
-
-    let chats = ChatApi::get_private_chats(&token, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(chats)
+pub fn chat_capabilities() -> ChatCapabilities {
+    ChatBackend::current().capabilities()
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn get_chat_messages(chat_id: String, page: u32, limit: Option<u32>) -> Result<Vec<ChatMessage>, CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
+pub async fn get_or_create_chat(friend_uuid: Uuid) -> Result<ChatSummary, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().private_chat(&auth, &friend_uuid).await?)
+}
 
-    let limit = limit.unwrap_or(25);
-
-    let messages = ChatApi::get_messages(&token, &chat_id, page, limit, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(messages)
+#[tauri::command]
+pub async fn get_private_chats() -> Result<Vec<ChatSummary>, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().chats(&auth).await?)
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn send_chat_message(
-    chat_id: String,
-    content: String,
-    relates_to: Option<String>,
-) -> Result<ChatMessage, CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
-
-    let message = ChatApi::send_message(&token, &chat_id, &content, relates_to, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(message)
+pub async fn get_chat_messages(chat_id: String, cursor: Option<String>, limit: Option<u32>) -> Result<MessagePage, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().messages(&auth, &chat_id, cursor.as_deref(), limit.unwrap_or(25)).await?)
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn edit_chat_message(
-    message_id: String,
-    content: String,
-) -> Result<ChatMessage, CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
+pub async fn send_chat_message(chat_id: String, content: String, reply_to: Option<String>) -> Result<ChatMessage, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().send(&auth, &chat_id, &content, reply_to).await?)
+}
 
-    let message = ChatApi::edit_message(&token, &message_id, &content, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
+#[tauri::command(rename_all = "camelCase")]
+pub async fn send_chat_images(chat_id: String, content: String, reply_to: Option<String>, images: Vec<ImageUpload>) -> Result<ChatMessage, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().send_images(&auth, &chat_id, &content, reply_to, &images).await?)
+}
 
-    Ok(message)
+#[tauri::command(rename_all = "camelCase")]
+pub async fn mark_chat_read(chat_id: String, message_id: Option<String>) -> Result<(), CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().mark_read(&auth, &chat_id, message_id.as_deref()).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn edit_chat_message(message_id: String, content: String) -> Result<ChatMessage, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().edit(&auth, &message_id, &content).await?)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn delete_chat_message(message_id: String) -> Result<(), CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
-
-    ChatApi::delete_message(&token, &message_id, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(())
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().delete(&auth, &message_id).await?)
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn add_message_reaction(
-    message_id: String,
-    emoji: String,
-) -> Result<(), CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
-
-    ChatApi::add_reaction(&token, &message_id, &emoji, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(())
+pub async fn add_message_reaction(message_id: String, emoji: String) -> Result<(), CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().react(&auth, &message_id, &emoji, true).await?)
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn remove_message_reaction(
-    message_id: String,
-    emoji: String,
-) -> Result<(), CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
-
-    ChatApi::remove_reaction(&token, &message_id, &emoji, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
-
-    Ok(())
+pub async fn remove_message_reaction(message_id: String, emoji: String) -> Result<(), CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().react(&auth, &message_id, &emoji, false).await?)
 }
 
 #[cfg(desktop)]
