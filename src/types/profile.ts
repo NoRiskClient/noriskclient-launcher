@@ -488,6 +488,7 @@ export interface LocalContentItem {
   // Neue Felder für ModPack-Integration
   modpack_origin?: string | null; // "modrinth:project_id" oder "curseforge:project_id:file_id"
   updates_enabled?: boolean | null; // null = Standard (true), true/false = explizit gesetzt
+  added_at_ms?: number | null;
   // Frontend specific fields can be added here if needed, e.g., for UI state
   // local_icon_data_url?: string; // Example if we were to add this later
 }

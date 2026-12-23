@@ -1,5 +1,7 @@
 use crate::error::{AppError, Result};
 use crate::state::State;
+use crate::utils::import_safety::safe_file_component;
+use crate::utils::world_archive::{pack_world, unpack_world};
 use fastnbt::{from_bytes, to_bytes, Value};
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -350,6 +352,26 @@ pub async fn import_world_from_external_path(
         return Err(AppError::InvalidInput(
             "Target world name cannot be empty.".to_string(),
         ));
+    }
+
+    if source_world_path.is_file() {
+        let instance_path = State::get()
+            .await?
+            .profile_manager
+            .get_profile_instance_path(profile_id)
+            .await?;
+        fs::create_dir_all(&instance_path).await?;
+        let unpacked = tempfile::Builder::new()
+            .prefix(".world-import-")
+            .tempdir_in(&instance_path)?;
+        let target = unpacked.path().to_path_buf();
+        tokio::task::spawn_blocking(move || unpack_world(&source_world_path, &target)).await??;
+        return Box::pin(import_world_from_external_path(
+            profile_id,
+            unpacked.path().to_path_buf(),
+            target_world_name,
+        ))
+        .await;
     }
 
     // Validate source path
@@ -751,3 +773,30 @@ pub async fn delete_world_directory(profile_id: Uuid, world_folder: &str) -> Res
 // --- Error Enum Extension (add FsExtra and WorldLocked variants in error.rs) ---
 // Need to add these to the main AppError enum in src-tauri/src/error.rs
 // #[error("World '{world_folder}' in profile {profile_id} is currently locked (in use).")]
+
+pub async fn export_world_archive(
+    profile_id: Uuid,
+    world_folder: &str,
+    exports_dir: &Path,
+) -> Result<PathBuf> {
+    let world_folder = safe_file_component(world_folder)?;
+    let world_path = State::get()
+        .await?
+        .profile_manager
+        .get_profile_instance_path(profile_id)
+        .await?
+        .join("saves")
+        .join(&world_folder);
+    if !world_path.join("level.dat").is_file() {
+        return Err(AppError::WorldNotFound { profile_id, world_folder });
+    }
+    if session_lock_is_held(&world_path).await? {
+        return Err(AppError::WorldLocked { profile_id, world_folder });
+    }
+
+    fs::create_dir_all(exports_dir).await?;
+    let archive = exports_dir.join(format!("{world_folder}.zip"));
+    let target = archive.clone();
+    tokio::task::spawn_blocking(move || pack_world(&world_path, &target)).await??;
+    Ok(archive)
+}
