@@ -123,7 +123,7 @@ fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     files
 }
 
-async fn read_zip_entry_bytes(
+pub(crate) async fn read_zip_entry_bytes(
     zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
     entry_index: usize,
     entry_filename_for_error: &str,

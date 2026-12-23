@@ -2,6 +2,8 @@
 pub mod curseforge;
 #[cfg(desktop)]
 pub mod curseforge_export;
+#[cfg(desktop)]
+pub mod fabric_manifest;
 pub mod lenient;
 #[cfg(desktop)]
 pub mod mod_dependencies;
