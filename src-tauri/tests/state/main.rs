@@ -6,6 +6,7 @@ mod db;
 mod event_state;
 mod launcher_news_cache;
 mod player_names;
+mod process_state;
 mod profile_patch;
 mod profile_state;
 mod profile_store;

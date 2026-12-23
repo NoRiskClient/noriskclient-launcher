@@ -4,9 +4,10 @@ use crate::sync::options_format::{separator_for, OptionsDocument};
 use crate::utils::file_utils::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tokio::fs;
 
+pub const OPTIONS_FILE: &str = "options.txt";
 const VERSION_KEY: &str = "version";
 
 static OPTIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -25,6 +26,8 @@ pub enum GameOptionsError {
     UnknownKey(String),
     #[error("The value of '{0}' contains a line break")]
     LineBreak(String),
+    #[error("options.txt cannot be edited while Minecraft is using it")]
+    InUse,
 }
 
 fn parse(text: &str) -> OptionsDocument {
@@ -72,7 +75,28 @@ pub async fn read_options(path: &Path) -> Result<Option<Vec<GameOption>>> {
     }
 }
 
-pub async fn edit_options(path: &Path, edits: &[GameOption]) -> Result<()> {
+async fn resolve(path: PathBuf) -> PathBuf {
+    fs::canonicalize(&path).await.unwrap_or(path)
+}
+
+pub async fn is_in_use(path: &Path, active_instances: &[PathBuf]) -> bool {
+    let target = resolve(path.to_path_buf()).await;
+    for instance in active_instances {
+        if resolve(instance.join(OPTIONS_FILE)).await == target {
+            return true;
+        }
+    }
+    false
+}
+
+pub async fn edit_options(
+    path: &Path,
+    edits: &[GameOption],
+    active_instances: &[PathBuf],
+) -> Result<()> {
+    if is_in_use(path, active_instances).await {
+        return Err(AppError::Other(GameOptionsError::InUse.to_string()));
+    }
     let _guard = OPTIONS_LOCK.lock().await;
     let target = fs::canonicalize(path).await?;
     let text = fs::read_to_string(&target).await?;

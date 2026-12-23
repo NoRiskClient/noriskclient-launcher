@@ -1,5 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::game_options::{
-    apply_option_edits, edit_options, parse_options, read_options, GameOption, GameOptionsError,
+    apply_option_edits, edit_options, is_in_use, parse_options, read_options, GameOption, GameOptionsError,
 };
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -115,14 +115,14 @@ async fn a_missing_file_is_not_an_error_when_reading() {
 async fn editing_a_missing_file_fails_and_does_not_create_it() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("options.txt");
-    assert!(edit_options(&path, &[option("fov", "1.0")]).await.is_err());
+    assert!(edit_options(&path, &[option("fov", "1.0")], &[]).await.is_err());
     assert!(!path.exists());
 }
 
 #[tokio::test]
 async fn an_edit_is_saved_to_disk() {
     let (_dir, path) = options_file(OPTIONS);
-    edit_options(&path, &[option("fov", "1.0")]).await.unwrap();
+    edit_options(&path, &[option("fov", "1.0")], &[]).await.unwrap();
     assert!(read_options(&path).await.unwrap().unwrap().contains(&option("fov", "1.0")));
 }
 
@@ -130,7 +130,7 @@ async fn an_edit_is_saved_to_disk() {
 async fn a_rejected_edit_leaves_the_file_alone() {
     let (_dir, path) = options_file(OPTIONS);
     let edits = [option("fov", "1.0"), option("version", "1")];
-    assert!(edit_options(&path, &edits).await.is_err());
+    assert!(edit_options(&path, &edits, &[]).await.is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), OPTIONS);
 }
 
@@ -143,7 +143,7 @@ async fn an_edit_without_a_change_keeps_the_modified_time() {
     drop(file);
     let before = std::fs::metadata(&path).unwrap().modified().unwrap();
 
-    edit_options(&path, &[option("fov", "0.5")]).await.unwrap();
+    edit_options(&path, &[option("fov", "0.5")], &[]).await.unwrap();
 
     assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
 }
@@ -153,7 +153,7 @@ async fn simultaneous_edits_do_not_lose_each_other() {
     let (_dir, path) = options_file(OPTIONS);
     let fov = [option("fov", "1.0")];
     let setting = [option("someMod.setting", "2")];
-    let (a, b) = tokio::join!(edit_options(&path, &fov), edit_options(&path, &setting));
+    let (a, b) = tokio::join!(edit_options(&path, &fov, &[]), edit_options(&path, &setting, &[]));
     a.unwrap();
     b.unwrap();
     let saved = read_options(&path).await.unwrap().unwrap();
@@ -165,7 +165,7 @@ async fn a_file_that_is_not_utf8_is_never_rewritten() {
     let content = b"fov:0.5\nresourcePacks:[\"f\xfcr\"]\n";
     let (_dir, path) = options_file(content);
     assert!(read_options(&path).await.is_err());
-    assert!(edit_options(&path, &[option("fov", "1.0")]).await.is_err());
+    assert!(edit_options(&path, &[option("fov", "1.0")], &[]).await.is_err());
     assert_eq!(std::fs::read(&path).unwrap(), content);
 }
 
@@ -176,8 +176,67 @@ async fn a_linked_file_stays_a_link_and_its_target_is_updated() {
     let link = dir.path().join("linked.txt");
     std::os::unix::fs::symlink(&target, &link).unwrap();
 
-    edit_options(&link, &[option("fov", "1.0")]).await.unwrap();
+    edit_options(&link, &[option("fov", "1.0")], &[]).await.unwrap();
 
     assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
     assert!(std::fs::read_to_string(&target).unwrap().contains("fov:1.0\n"));
+}
+
+fn instance_with_options() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("options.txt"), OPTIONS).unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn options_are_free_when_nothing_runs() {
+    let own = instance_with_options();
+    assert!(!is_in_use(&own.path().join("options.txt"), &[]).await);
+}
+
+#[tokio::test]
+async fn options_are_in_use_while_a_profile_in_the_same_folder_runs() {
+    let own = instance_with_options();
+    let other = instance_with_options();
+    let active = [other.path().to_path_buf(), own.path().to_path_buf()];
+    assert!(is_in_use(&own.path().join("options.txt"), &active).await);
+}
+
+#[tokio::test]
+async fn options_are_free_while_a_profile_in_another_folder_runs() {
+    let own = instance_with_options();
+    let other = instance_with_options();
+    let active = [other.path().to_path_buf()];
+    assert!(!is_in_use(&own.path().join("options.txt"), &active).await);
+}
+
+#[tokio::test]
+async fn options_are_in_use_before_the_first_launch_has_written_them() {
+    let own = tempfile::tempdir().unwrap();
+    let active = [own.path().to_path_buf()];
+    assert!(is_in_use(&own.path().join("options.txt"), &active).await);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn options_linked_from_a_running_profile_are_in_use() {
+    let own = instance_with_options();
+    let other = tempfile::tempdir().unwrap();
+    let options = own.path().join("options.txt");
+    std::os::unix::fs::symlink(&options, other.path().join("options.txt")).unwrap();
+    assert!(is_in_use(&options, &[other.path().to_path_buf()]).await);
+}
+
+#[tokio::test]
+async fn an_edit_is_refused_while_the_options_are_in_use() {
+    let own = instance_with_options();
+    let options = own.path().join("options.txt");
+    let active = [own.path().to_path_buf()];
+
+    let error = edit_options(&options, &[option("fov", "1.0")], &active)
+        .await
+        .unwrap_err();
+
+    assert!(error.to_string().contains(&GameOptionsError::InUse.to_string()));
+    assert_eq!(std::fs::read_to_string(&options).unwrap(), OPTIONS);
 }
