@@ -950,7 +950,7 @@ export function CapeBrowser(): JSX.Element {
             {/* Search & Filters */}
             <div className="mb-6 pb-4 border-b border-white/10">
               <div className="flex items-center gap-4">
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   {!filters.showVanillaOnly ? (
                     <SearchWithFilters
                       compact

@@ -19,6 +19,7 @@ import { useGlobalModal } from "../../hooks/useGlobalModal";
 import { AddSkinModal } from "../modals/AddSkinModal";
 import { cn } from "../../lib/utils";
 import { useSkinPreview } from "../../hooks/useSkinPreview";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { translateApiError } from "../../utils/nrc-error-translations";
 import { RailPanel } from "../ads/AdRail";
@@ -43,6 +44,7 @@ function useDelayedFlag(active: boolean, delayMs: number): boolean {
   return shown;
 }
 
+const NO_SKINS: string[] = [];
 const PREVIEW_WIDTH = 120;
 const PREVIEW_HEIGHT = 190;
 
@@ -247,7 +249,7 @@ const SkinPreview = memo(
             </h3>
 
             {/* Skin Variant & Applied Status */}
-            <div className="flex items-center justify-center gap-2 text-xs font-minecraft">
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-minecraft">
               <div className="text-white/60 flex items-center gap-1">
                 <Icon
                   icon="solar:palette-bold"
@@ -257,16 +259,10 @@ const SkinPreview = memo(
               </div>
 
               {isApplied && (
-                <>
-                  <div className="w-px h-3 bg-white/30"></div>
-                  <div className="text-green-400 flex items-center gap-1">
-                    <Icon
-                      icon="solar:check-circle-bold"
-                      className="w-3 h-3"
-                    />
-                    <span>{t('skins.applied')}</span>
-                  </div>
-                </>
+                <div className="text-green-400 flex items-center gap-1">
+                  <Icon icon="solar:check-circle-bold" className="w-3 h-3" />
+                  <span>{t('skins.applied')}</span>
+                </div>
               )}
             </div>
           </div>
@@ -358,7 +354,7 @@ export function SkinsTab() {
   } = useMinecraftAuthStore();
   const { showModal, hideModal } = useGlobalModal();
   const { t } = useTranslation();
-  const { selectedSkinId, setSelectedSkinId } = useSkinStore();
+  const { selectedSkinId, setSelectedSkinId, skinRevision } = useSkinStore();
 
   useEffect(() => { setDiscordState("Browsing Skins"); }, []);
   const [loading, setLoading] = useState<boolean>(false);
@@ -369,8 +365,13 @@ export function SkinsTab() {
   const [selectedLocalSkin, setSelectedLocalSkin] =
     useState<MinecraftSkin | null>(null);
   const [search, setSearch] = useState<string>("");
-  const [currentSkinId, setCurrentSkinId] = useState<string | null>(null);
   const [currentTexture, setCurrentTexture] = useState<{ url: string; variant: SkinVariant } | null>(null);
+
+  const { data: appliedSkinIds } = useAsyncResource(
+    activeAccount ? () => MinecraftSkinService.getAppliedSkinIds() : null,
+    [activeAccount?.id, skinRevision, localSkins],
+    NO_SKINS,
+  );
 
   const debouncedSearch = useDebounce(search, 250);
 
@@ -407,9 +408,6 @@ export function SkinsTab() {
             const skinInfo = texturesJson.textures?.SKIN;
 
             if (skinInfo?.url) {
-              const urlParts = skinInfo.url.split("/");
-              const skinIdFromUrl = urlParts[urlParts.length - 1].split(".")[0];
-              setCurrentSkinId(skinIdFromUrl);
               setCurrentTexture({
                 url: skinInfo.url,
                 variant: skinInfo.metadata?.model === "slim" ? "slim" : "classic",
@@ -604,11 +602,6 @@ export function SkinsTab() {
       return;
     }
 
-    if (isSkinApplied(skin)) {
-      toast.error(t('skins.skinAlreadyApplied', { name: skin.name }));
-      return;
-    }
-
     setLoading(true);
     setSelectedLocalSkin(skin);
 
@@ -631,9 +624,14 @@ export function SkinsTab() {
     }
   };
 
-  const isSkinApplied = (skin: MinecraftSkin): boolean => {
-    if (!currentSkinId) return false;
-    return skin.id === currentSkinId;
+  const isSkinApplied = (skin: MinecraftSkin): boolean => appliedSkinIds.includes(skin.id);
+
+  const applyFromMenu = (skin: MinecraftSkin) => {
+    if (isSkinApplied(skin)) {
+      toast.error(t('skins.skinAlreadyApplied', { name: skin.name }));
+      return;
+    }
+    void applyLocalSkin(skin);
   };
 
   const skinMenuItems: ContextMenuItem<MinecraftSkin>[] = [
@@ -642,7 +640,7 @@ export function SkinsTab() {
       label: t("skins.applySkin"),
       icon: "solar:check-circle-bold",
       disabled: loading,
-      onClick: (skin) => void applyLocalSkin(skin),
+      onClick: applyFromMenu,
     },
     {
       id: "edit",
@@ -702,10 +700,7 @@ export function SkinsTab() {
                     variant: currentTexture.variant,
                   }
             }
-            applied={
-              !selectedLocalSkin ||
-              (isSkinApplied(selectedLocalSkin) && currentTexture?.variant === selectedLocalSkin.variant)
-            }
+            applied={!selectedLocalSkin || isSkinApplied(selectedLocalSkin)}
             busy={loading && !!selectedLocalSkin}
             onApply={selectedLocalSkin ? () => void applyLocalSkin(selectedLocalSkin) : undefined}
           />

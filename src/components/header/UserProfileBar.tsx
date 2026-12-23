@@ -73,19 +73,19 @@ export function UserProfileBar({ className }: UserProfileBarProps) {
 
   return (
     <div className={cn("relative flex items-center gap-3", className)}>
-      <div className="profile-bar-container flex items-center gap-2">
+      <div className="profile-bar-container flex min-w-0 items-center gap-2">
         <McRealButton />
         <NotificationBell />
-        <RunningInstancesIndicator />
+        <RunningInstancesIndicator className="min-w-28 shrink-[9999]" />
 
-        <div ref={profileButtonRef}>
+        <div ref={profileButtonRef} className="min-w-0">
           <CurrentAccountDisplay
             onClick={toggleAccountDropdown}
             className="h-10"
           />
         </div>
 
-        <span className="relative">
+        <span className="relative shrink-0">
           <IconButton
             icon={<Icon icon="solar:users-group-rounded-linear" className="w-5 h-5" />}
             onClick={onOpenFriends}
@@ -103,7 +103,7 @@ export function UserProfileBar({ className }: UserProfileBarProps) {
           variant="flat"
           size="sm"
           aria-label={t('header.open_socials')}
-          className="text-white/70 hover:text-white h-10 w-10"
+          className="shrink-0 text-white/70 hover:text-white h-10 w-10"
         />
       </div>
 
