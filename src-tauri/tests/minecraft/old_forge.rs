@@ -1,0 +1,82 @@
+use noriskclient_launcher_v3_lib::minecraft::downloads::copied_mods;
+use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download::{has_forgeloader, legacy_library_path};
+use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
+use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
+use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::predates_java_8;
+use std::path::Path;
+
+fn forge_with(launchwrapper: &str) -> ForgeVersion {
+    serde_json::from_value(serde_json::json!({
+        "id": "Forge", "time": "", "releaseTime": "", "type": "release",
+        "mainClass": "net.minecraft.launchwrapper.Launch",
+        "libraries": [{"name": "lzma:lzma:0.0.1"}, {"name": format!("net.minecraft:launchwrapper:{launchwrapper}")}],
+    }))
+    .unwrap()
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort();
+    names
+}
+
+fn cached_mod(cache: &Path, name: &str) -> TargetMod {
+    let cache_path = cache.join(name);
+    std::fs::write(&cache_path, "managed").unwrap();
+    TargetMod { filename: name.to_string(), cache_path, sha1: None }
+}
+
+#[test]
+fn a_version_file_without_a_parent_version_is_read() {
+    assert_eq!(forge_with("1.8").libraries.len(), 2);
+}
+
+#[test]
+fn only_forge_builds_with_an_old_launchwrapper_need_help_on_java_8() {
+    assert!(predates_java_8(&forge_with("1.3")) && predates_java_8(&forge_with("1.9")));
+    assert!(!predates_java_8(&forge_with("1.11")) && !predates_java_8(&forge_with("1.12")));
+}
+
+#[test]
+fn the_forge_jar_is_found_where_the_installer_is_unpacked() {
+    assert_eq!(
+        legacy_library_path("net.minecraftforge:minecraftforge:9.11.1.1345", "1.6.4-9.11.1.1345").as_deref(),
+        Some("net/minecraftforge/forge/1.6.4-9.11.1.1345/minecraftforge-universal-1.6.4-9.11.1.1345.jar"),
+    );
+    assert_eq!(
+        legacy_library_path("net.minecraftforge:forge:1.7.2-10.12.2.1161-mc172", "1.7.2-10.12.2.1161-mc172").as_deref(),
+        Some("net/minecraftforge/forge/1.7.2-10.12.2.1161-mc172/forge-1.7.2-10.12.2.1161-mc172-universal.jar"),
+    );
+    assert_eq!(
+        legacy_library_path("lzma:lzma:0.0.1", "1.6.4-9.11.1.1345").as_deref(),
+        Some("lzma/lzma/0.0.1/lzma-0.0.1.jar"),
+    );
+}
+
+#[test]
+fn only_versions_before_1_7_10_run_without_the_forgeloader() {
+    assert!(!has_forgeloader("1.5.2") && !has_forgeloader("1.6.4") && !has_forgeloader("1.7.2"));
+    assert!(has_forgeloader("1.7.10") && has_forgeloader("1.8.9") && has_forgeloader("26.4.1"));
+}
+
+#[tokio::test]
+async fn copied_mods_disappear_again_and_own_mods_stay() {
+    let root = tempfile::tempdir().unwrap();
+    let (cache, mods) = (root.path().join("cache"), root.path().join("mods"));
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::create_dir_all(&mods).unwrap();
+    std::fs::write(mods.join("own.jar"), "own").unwrap();
+    std::fs::write(mods.join("both.jar"), "own").unwrap();
+
+    let managed = [cached_mod(&cache, "managed.jar"), cached_mod(&cache, "both.jar")];
+    copied_mods::copy(&managed, &mods).await.unwrap();
+    assert_eq!(names(&mods), ["both.jar", "managed.jar", "own.jar"]);
+    assert_eq!(std::fs::read_to_string(mods.join("both.jar")).unwrap(), "own");
+
+    copied_mods::remove(&mods).await;
+    assert_eq!(names(&mods), ["both.jar", "own.jar"]);
+}

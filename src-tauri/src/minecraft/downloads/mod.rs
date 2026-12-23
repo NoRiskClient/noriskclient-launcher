@@ -1,3 +1,4 @@
+pub mod copied_mods;
 pub mod fabric_libraries_download;
 pub mod forge_libraries_download;
 pub mod java_download;
