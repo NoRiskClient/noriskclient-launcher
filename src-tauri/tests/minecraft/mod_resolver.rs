@@ -46,10 +46,14 @@ fn dh_mod(associated_loader: Option<ModLoader>, mod_loaders: Vec<ModLoader>) -> 
 }
 
 async fn resolve_on_neoforge(entry: &Mod, cache: &Path) -> (ModOutcome, usize) {
+    resolve_for(entry, &[ModLoader::NeoForge], cache).await
+}
+
+async fn resolve_for(entry: &Mod, loaders: &[ModLoader], cache: &Path) -> (ModOutcome, usize) {
     let mut final_mods = HashMap::new();
     let outcome = resolve_profile_mod(
         entry,
-        ModLoader::NeoForge,
+        loaders,
         "1.21.1",
         &cache.to_path_buf(),
         &mut final_mods,
@@ -181,4 +185,78 @@ async fn legacy_fabric_only_jar_is_skipped_and_remembered() {
     assert_eq!(outcome.status, ModResolutionStatus::LoaderMismatch);
     assert_eq!(outcome.jar_loaders, vec![ModLoader::Fabric]);
     assert_eq!(delivered, 0);
+}
+
+fn target(path: PathBuf) -> TargetMod {
+    TargetMod {
+        filename: path.file_name().unwrap().to_string_lossy().into_owned(),
+        cache_path: path,
+        sha1: None,
+    }
+}
+
+#[tokio::test]
+async fn fabric_mod_is_kept_when_connector_accepts_fabric() {
+    let cache = tempfile::tempdir().unwrap();
+    jar_with(cache.path(), DH, &["fabric.mod.json"]);
+    let with_connector = [ModLoader::NeoForge, ModLoader::Fabric];
+
+    for entry in [dh_mod(Some(ModLoader::Fabric), vec![ModLoader::Fabric]), dh_mod(None, Vec::new())] {
+        let (outcome, kept) = resolve_for(&entry, &with_connector, cache.path()).await;
+        assert_eq!((outcome.status, kept), (ModResolutionStatus::Included, 1));
+        let (_, kept) = resolve_on_neoforge(&entry, cache.path()).await;
+        assert_eq!(kept, 0);
+    }
+}
+
+#[tokio::test]
+async fn connector_is_recognised_by_its_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = &["org/sinytra/connector/locator/ConnectorLocator.class"];
+    assert!(is_sinytra_connector(&jar_with(dir.path(), "Connector-1.0.0.jar", service)).await);
+    assert!(!is_sinytra_connector(&jar_with(dir.path(), "connectors.jar", BOTH)).await);
+    assert!(!is_sinytra_connector(&dir.path().join("connector-missing.jar")).await);
+}
+
+#[tokio::test]
+async fn connector_gets_the_jars_the_native_loader_cannot_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mods = || {
+        vec![
+            target(jar_with(dir.path(), "fabric.jar", &["fabric.mod.json"])),
+            target(jar_with(dir.path(), "quilt.jar", &["fabric.mod.json", "quilt.mod.json"])),
+            target(jar_with(dir.path(), "with-forge.jar", &["fabric.mod.json", "META-INF/mods.toml"])),
+            target(jar_with(dir.path(), "with-neoforge.jar", BOTH)),
+            target(jar_with(dir.path(), "forge.jar", &["META-INF/mods.toml"])),
+        ]
+    };
+    let through_connector = |resolved: ResolvedMods| {
+        assert_eq!(resolved.native.len() + resolved.through_connector.len(), 5);
+        let mut names: Vec<_> = resolved.through_connector.into_iter().map(|m| m.filename).collect();
+        names.sort();
+        names
+    };
+
+    let old = ResolvedMods::split_for_connector(mods(), "1.20.1").await;
+    assert_eq!(through_connector(old), ["fabric.jar", "quilt.jar", "with-neoforge.jar"]);
+    let new = ResolvedMods::split_for_connector(mods(), "1.21.1").await;
+    assert_eq!(through_connector(new), ["fabric.jar", "quilt.jar", "with-forge.jar"]);
+}
+
+#[tokio::test]
+async fn connector_folder_holds_exactly_the_current_mods() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("connector");
+    let first = target(jar_with(dir.path(), "first.jar", &["fabric.mod.json"]));
+    let second = target(jar_with(dir.path(), "second.jar", &["fabric.mod.json"]));
+
+    prepare_connector_mods_dir(&out, &[first]).await.unwrap();
+    prepare_connector_mods_dir(&out, &[second]).await.unwrap();
+
+    let names: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["second.jar"]);
+    assert!(dir.path().join("first.jar").exists());
 }
