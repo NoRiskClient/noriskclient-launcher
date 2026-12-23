@@ -1742,6 +1742,7 @@
   "profiles.v3.sort.updatesFirst": "Mises à jour d'abord",
   "profiles.v3.sort.size": "Taille",
   "profiles.v3.sort.source": "Source",
+  "profiles.v3.sort.recentlyAdded": "Ajoutés récemment",
   "profiles.v3.filter.all": "Tous",
   "profiles.v3.filter.enabled": "Activés",
   "profiles.v3.filter.disabled": "Désactivés",

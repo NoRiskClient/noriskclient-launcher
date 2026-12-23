@@ -1860,6 +1860,7 @@
   "profiles.v3.sort.updatesFirst": "Updates first",
   "profiles.v3.sort.size": "Size",
   "profiles.v3.sort.source": "Source",
+  "profiles.v3.sort.recentlyAdded": "Recently added",
   "profiles.v3.filter.all": "All",
   "profiles.v3.filter.enabled": "Enabled",
   "profiles.v3.filter.disabled": "Disabled",

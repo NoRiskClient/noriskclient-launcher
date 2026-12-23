@@ -1002,6 +1002,7 @@
   "profiles.v3.sort.updatesFirst": "Сначала обновления",
   "profiles.v3.sort.size": "Размер",
   "profiles.v3.sort.source": "Источник",
+  "profiles.v3.sort.recentlyAdded": "Недавно добавленные",
   "profiles.v3.filter.all": "Все",
   "profiles.v3.filter.enabled": "Включенные",
   "profiles.v3.filter.disabled": "Отключенные",

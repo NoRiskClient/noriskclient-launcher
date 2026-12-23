@@ -1739,6 +1739,7 @@
   "profiles.v3.sort.updatesFirst": "Önce güncellemeler",
   "profiles.v3.sort.size": "Boyut",
   "profiles.v3.sort.source": "Kaynak",
+  "profiles.v3.sort.recentlyAdded": "Son eklenenler",
   "profiles.v3.filter.all": "Tümü",
   "profiles.v3.filter.enabled": "Etkin",
   "profiles.v3.filter.disabled": "Devre dışı",

@@ -1745,6 +1745,7 @@
   "profiles.v3.sort.updatesFirst": "Najpierw aktualizacje",
   "profiles.v3.sort.size": "Rozmiar",
   "profiles.v3.sort.source": "Źródło",
+  "profiles.v3.sort.recentlyAdded": "Ostatnio dodane",
   "profiles.v3.filter.all": "Wszystkie",
   "profiles.v3.filter.enabled": "Włączone",
   "profiles.v3.filter.disabled": "Wyłączone",
