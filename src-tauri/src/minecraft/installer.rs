@@ -66,20 +66,21 @@ async fn timed_step<F, Fut, T>(
     event_type: EventType,
     profile_id: Uuid,
     label: &str,
+    status: &str,
     f: F,
 ) -> Result<T>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<T>>,
 {
-    emit_progress_event(state, event_type.clone(), profile_id, &format!("{}...", label), 0.0, None).await?;
+    emit_progress_event(state, event_type.clone(), profile_id, &format!("{}...", status), 0.0, None).await?;
     trace!("{}", label);
     let start = Instant::now();
     let result = f().await?;
     let elapsed_ms = start.elapsed().as_millis();
     trace!("[Timing] {} took {}ms", label, elapsed_ms);
     summary.record_phase(label, elapsed_ms);
-    emit_progress_event(state, event_type, profile_id, &format!("{} completed! ({}ms)", label, elapsed_ms), 1.0, None).await?;
+    emit_progress_event(state, event_type, profile_id, &format!("{} completed! ({}ms)", status, elapsed_ms), 1.0, None).await?;
     Ok(result)
 }
 
@@ -446,6 +447,7 @@ pub async fn install_minecraft_version(
         EventType::SyncingPacks,
         profile.id,
         "sync packs",
+        "Preparing sync packs",
         || async { crate::sync::engine::SyncEngine::prepare_for_launch(profile).await },
     )
     .await
@@ -481,11 +483,11 @@ pub async fn install_minecraft_version(
 
     // Libraries, natives and MC assets (the last handles progress events internally)
     let vanilla_steps = async {
-        timed_step(&state, &summary, EventType::DownloadingLibraries, profile.id, "libraries", || async {
+        timed_step(&state, &summary, EventType::DownloadingLibraries, profile.id, "libraries", "Downloading libraries", || async {
             libraries_service.download_libraries(&piston_meta.libraries).await
         }).await?;
 
-        timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", || async {
+        timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", "Extracting natives", || async {
             natives_service.extract_natives(&piston_meta.libraries, version_id, cache_natives).await
         }).await?;
 
@@ -517,7 +519,7 @@ pub async fn install_minecraft_version(
 
     // Download Minecraft client
     let client_service = MinecraftClientDownloadService::new().with_stats(summary.client.clone());
-    timed_step(&state, &summary, EventType::DownloadingClient, profile.id, "client", || async {
+    timed_step(&state, &summary, EventType::DownloadingClient, profile.id, "client", "Downloading client", || async {
         client_service.download_client(&piston_meta.downloads.client, &piston_meta.id).await
     }).await?;
 
@@ -690,13 +692,13 @@ pub async fn install_minecraft_version(
     let mod_downloader_service =
         ModDownloadService::with_concurrency(launcher_config.concurrent_downloads)
             .with_stats(summary.mods.clone());
-    timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "profile mods", || async {
+    timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "profile mods", "Downloading profile mods", || async {
         mod_downloader_service.download_mods_to_cache(&profile).await
     }).await?;
 
     if !sync_result.extra_mods.is_empty() {
         let sync_pack_mods = sync_result.extra_mods.clone();
-        timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "sync pack mods", || async {
+        timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "sync pack mods", "Downloading sync pack mods", || async {
             mod_downloader_service
                 .download_mod_list_to_cache(&sync_pack_mods)
                 .await
@@ -963,7 +965,7 @@ pub async fn install_minecraft_version(
     // --- Step: Sync mods from cache to profile directory ---
     let profile_mods_path = state.profile_manager.get_profile_mods_path(profile)?;
 
-    timed_step(&state, &summary, EventType::SyncingMods, profile.id, "sync mods", || async {
+    timed_step(&state, &summary, EventType::SyncingMods, profile.id, "sync mods", "Syncing mods", || async {
         if modloader_enum == ModLoader::Vanilla {
             info!("Vanilla loader: skipping mod sync — vanilla does not load mods from mods/.");
         } else {
@@ -1056,7 +1058,7 @@ pub async fn install_minecraft_version(
     }
 
     // --- Launch Minecraft ---
-    timed_step(&state, &summary, EventType::LaunchingMinecraft, profile.id, "launch", || async {
+    timed_step(&state, &summary, EventType::LaunchingMinecraft, profile.id, "launch", "Launching Minecraft", || async {
         launcher.launch(&piston_meta, launch_params, Some(profile.clone())).await
     }).await?;
 

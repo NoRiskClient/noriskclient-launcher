@@ -370,6 +370,7 @@
   "skins.chooseOther": "दूसरी स्किन चुनें",
   "skins.sourcePlaceholder": "नाम, UUID या URL",
   "skins.fileHint": "PNG, 64×64",
+  "skins.invalidImage": "यह मान्य स्किन नहीं है। यह 64×64 या 64×32 पिक्सेल की PNG छवि होनी चाहिए।",
   "skins.load": "लोड करें",
   "skins.or": "या",
   "skins.previewPlaceholder": "आपकी स्किन यहाँ दिखेगी",

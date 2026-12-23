@@ -372,6 +372,7 @@
   "skins.chooseOther": "Выбрать другой скин",
   "skins.sourcePlaceholder": "Ник, UUID или URL",
   "skins.fileHint": "PNG, 64×64",
+  "skins.invalidImage": "Это недопустимый скин. Нужно изображение PNG размером 64×64 или 64×32 пикселей.",
   "skins.load": "Загрузить",
   "skins.or": "или",
   "skins.previewPlaceholder": "Здесь появится твой скин",
