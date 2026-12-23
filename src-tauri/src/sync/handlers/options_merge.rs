@@ -37,39 +37,63 @@ async fn load(path: &Path, separator: char) -> Option<OptionsDocument> {
         .map(|text| OptionsDocument::parse(&text, separator))
 }
 
+pub struct SharedOptions {
+    copies: Vec<PathBuf>,
+    local_keys: Vec<String>,
+    separator: char,
+}
+
+impl SharedOptions {
+    pub fn of(ctx: &SyncContext<'_>) -> Result<Self> {
+        let (format, local_keys) = settings(&ctx.target.kind);
+        let instance = ctx.instance_path()?;
+
+        let mut copies = vec![ctx.master_path()?];
+        for (profile_id, path) in ctx.subscriber_target_paths() {
+            if profile_id != ctx.profile.id && path != instance {
+                copies.push(path);
+            }
+        }
+
+        Ok(Self {
+            copies,
+            local_keys: effective_local_keys(ctx, local_keys),
+            separator: separator_for(format),
+        })
+    }
+
+    pub async fn merge_newer(&self, document: &mut OptionsDocument, own_path: &Path) -> bool {
+        let own_mtime = modified_millis(own_path).await.unwrap_or(i64::MIN);
+        let mut newer = Vec::new();
+        for path in &self.copies {
+            if let Some(mtime) = modified_millis(path).await {
+                if mtime > own_mtime {
+                    newer.push((mtime, path));
+                }
+            }
+        }
+        newer.sort_by_key(|(mtime, _)| *mtime);
+
+        let mut changed = false;
+        for (_, path) in newer {
+            if let Some(copy) = load(path, self.separator).await {
+                changed |= document.apply(&copy, &self.local_keys);
+            }
+        }
+        changed
+    }
+}
+
 #[async_trait]
 impl SyncHandler for OptionsMergeHandler {
     async fn apply_pre_launch(&self, ctx: &SyncContext<'_>) -> Result<HandlerOutcome> {
-        let (format, local_keys) = settings(&ctx.target.kind);
-        let separator = separator_for(format);
-        let local_keys = effective_local_keys(ctx, local_keys);
+        let shared = SharedOptions::of(ctx)?;
+        let separator = shared.separator;
 
         let master = ctx.master_path()?;
         let instance = ctx.instance_path()?;
 
         let mut outcome = HandlerOutcome::unchanged();
-
-        let own_mtime = modified_millis(&instance).await.unwrap_or(i64::MIN);
-        let mut candidates: Vec<(i64, PathBuf)> = Vec::new();
-
-        if let Some(mtime) = modified_millis(&master).await {
-            if mtime > own_mtime {
-                candidates.push((mtime, master.clone()));
-            }
-        }
-
-        for (profile_id, path) in ctx.subscriber_target_paths() {
-            if profile_id == ctx.profile.id || path == instance {
-                continue;
-            }
-            if let Some(mtime) = modified_millis(&path).await {
-                if mtime > own_mtime {
-                    candidates.push((mtime, path));
-                }
-            }
-        }
-
-        candidates.sort_by_key(|(mtime, _)| *mtime);
 
         let instance_doc = load(&instance, separator).await;
         let had_instance_file = instance_doc.is_some();
@@ -81,13 +105,7 @@ impl SyncHandler for OptionsMergeHandler {
             },
         };
 
-        let mut changed = false;
-        for (_, path) in &candidates {
-            if let Some(doc) = load(path, separator).await {
-                changed |= target.apply(&doc, &local_keys);
-            }
-        }
-
+        let changed = shared.merge_newer(&mut target, &instance).await;
         let rendered = target.render();
 
         if changed || !had_instance_file {
@@ -118,7 +136,7 @@ impl SyncHandler for OptionsMergeHandler {
         let mut master_doc = load(&master, separator)
             .await
             .unwrap_or_else(|| OptionsDocument::empty(separator));
-        if master_doc.apply(&target, &local_keys) || !master.exists() {
+        if master_doc.apply(&target, &shared.local_keys) || !master.exists() {
             if let Some(parent) = master.parent() {
                 fs::create_dir_all(parent).await?;
             }

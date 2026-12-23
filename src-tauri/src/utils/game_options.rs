@@ -1,14 +1,16 @@
 use crate::error::{AppError, Result};
+use crate::sync::handlers::options_merge::SharedOptions;
 use crate::sync::model::MergeFormat;
 use crate::sync::options_format::{separator_for, OptionsDocument};
 use crate::sync::subscribers::canonical_of;
+use crate::utils::backup_utils::{safe_write_with_backup, BackupConfig};
 use crate::utils::file_utils::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 
-const OPTIONS_FILE: &str = "options.txt";
+pub const OPTIONS_FILE: &str = "options.txt";
 const VERSION_KEY: &str = "version";
 
 static OPTIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -78,12 +80,25 @@ async fn options_path(instance: &Path) -> PathBuf {
     canonical_of(&instance.join(OPTIONS_FILE)).await
 }
 
-pub async fn read_options(instance: &Path) -> Result<Option<Vec<GameOption>>> {
-    match fs::read_to_string(instance.join(OPTIONS_FILE)).await {
-        Ok(text) => Ok(Some(parse_options(&text))),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(AppError::Io(e)),
-    }
+async fn merge_shared(text: &str, path: &Path, shared: Option<&SharedOptions>) -> Option<String> {
+    let shared = shared?;
+    let mut document = parse(text);
+    let changed = shared.merge_newer(&mut document, path).await;
+    changed.then(|| document.render())
+}
+
+pub async fn read_options(
+    instance: &Path,
+    shared: Option<&SharedOptions>,
+) -> Result<Option<Vec<GameOption>>> {
+    let path = instance.join(OPTIONS_FILE);
+    let text = match fs::read_to_string(&path).await {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(AppError::Io(e)),
+    };
+    let merged = merge_shared(&text, &path, shared).await;
+    Ok(Some(parse_options(&merged.unwrap_or(text))))
 }
 
 pub async fn is_in_use(instance: &Path, active_instances: &[PathBuf]) -> bool {
@@ -112,17 +127,24 @@ pub async fn edit_options(
     instance: &Path,
     edits: &[GameOption],
     active_instances: &[PathBuf],
+    shared: Option<&SharedOptions>,
 ) -> Result<()> {
     if is_in_use(instance, active_instances).await {
         return Err(AppError::Other(GameOptionsError::InUse.to_string()));
     }
     let _guard = OPTIONS_LOCK.lock().await;
-    let path = fs::canonicalize(instance.join(OPTIONS_FILE)).await?;
-    let text = fs::read_to_string(&path).await?;
-    let updated =
-        apply_option_edits(&text, edits).map_err(|e| AppError::Other(e.to_string()))?;
-    if let Some(updated) = updated {
-        write_atomic(&path, updated).await?;
+    let path = instance.join(OPTIONS_FILE);
+    let target = fs::canonicalize(&path).await?;
+    let text = fs::read_to_string(&target).await?;
+    let merged = merge_shared(&text, &path, shared).await;
+    let updated = apply_option_edits(merged.as_deref().unwrap_or(&text), edits)
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    let Some(updated) = updated else {
+        return Ok(());
+    };
+    if merged.is_some() {
+        safe_write_with_backup(&target, updated, Some("sync"), &BackupConfig::default()).await
+    } else {
+        write_atomic(&target, updated).await
     }
-    Ok(())
 }

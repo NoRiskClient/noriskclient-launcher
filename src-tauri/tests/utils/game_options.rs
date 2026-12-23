@@ -119,21 +119,21 @@ fn an_option_the_file_does_not_have_is_rejected() {
 #[tokio::test]
 async fn a_missing_file_is_not_an_error_when_reading() {
     let instance = tempfile::tempdir().unwrap();
-    assert_eq!(read_options(instance.path()).await.unwrap(), None);
+    assert_eq!(read_options(instance.path(), None).await.unwrap(), None);
 }
 
 #[tokio::test]
 async fn editing_a_missing_file_fails_and_does_not_create_it() {
     let instance = tempfile::tempdir().unwrap();
-    assert!(edit_options(instance.path(), &[option("fov", "1.0")], &[]).await.is_err());
+    assert!(edit_options(instance.path(), &[option("fov", "1.0")], &[], None).await.is_err());
     assert!(!instance.path().join("options.txt").exists());
 }
 
 #[tokio::test]
 async fn an_edit_is_saved_to_disk() {
     let instance = instance_with(OPTIONS);
-    edit_options(instance.path(), &[option("fov", "1.0")], &[]).await.unwrap();
-    let saved = read_options(instance.path()).await.unwrap().unwrap();
+    edit_options(instance.path(), &[option("fov", "1.0")], &[], None).await.unwrap();
+    let saved = read_options(instance.path(), None).await.unwrap().unwrap();
     assert!(saved.contains(&option("fov", "1.0")));
 }
 
@@ -141,7 +141,7 @@ async fn an_edit_is_saved_to_disk() {
 async fn a_rejected_edit_leaves_the_file_alone() {
     let instance = instance_with(OPTIONS);
     let edits = [option("fov", "1.0"), option("version", "1")];
-    assert!(edit_options(instance.path(), &edits, &[]).await.is_err());
+    assert!(edit_options(instance.path(), &edits, &[], None).await.is_err());
     assert_eq!(options_in(&instance), OPTIONS);
 }
 
@@ -155,7 +155,7 @@ async fn an_edit_without_a_change_keeps_the_modified_time() {
     drop(file);
     let before = std::fs::metadata(&path).unwrap().modified().unwrap();
 
-    edit_options(instance.path(), &[option("fov", "0.5")], &[]).await.unwrap();
+    edit_options(instance.path(), &[option("fov", "0.5")], &[], None).await.unwrap();
 
     assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
 }
@@ -166,12 +166,12 @@ async fn simultaneous_edits_do_not_lose_each_other() {
     let fov = [option("fov", "1.0")];
     let setting = [option("someMod.setting", "2")];
     let (a, b) = tokio::join!(
-        edit_options(instance.path(), &fov, &[]),
-        edit_options(instance.path(), &setting, &[])
+        edit_options(instance.path(), &fov, &[], None),
+        edit_options(instance.path(), &setting, &[], None)
     );
     a.unwrap();
     b.unwrap();
-    let saved = read_options(instance.path()).await.unwrap().unwrap();
+    let saved = read_options(instance.path(), None).await.unwrap().unwrap();
     assert!(saved.contains(&fov[0]) && saved.contains(&setting[0]));
 }
 
@@ -179,8 +179,8 @@ async fn simultaneous_edits_do_not_lose_each_other() {
 async fn a_file_that_is_not_utf8_is_never_rewritten() {
     let content = b"fov:0.5\nresourcePacks:[\"f\xfcr\"]\n";
     let instance = instance_with(content);
-    assert!(read_options(instance.path()).await.is_err());
-    assert!(edit_options(instance.path(), &[option("fov", "1.0")], &[]).await.is_err());
+    assert!(read_options(instance.path(), None).await.is_err());
+    assert!(edit_options(instance.path(), &[option("fov", "1.0")], &[], None).await.is_err());
     assert_eq!(std::fs::read(instance.path().join("options.txt")).unwrap(), content);
 }
 
@@ -190,7 +190,7 @@ async fn a_linked_file_stays_a_link_and_its_target_is_updated() {
     let target = instance_with(OPTIONS);
     let linked = instance_linked_to(&target);
 
-    edit_options(linked.path(), &[option("fov", "1.0")], &[]).await.unwrap();
+    edit_options(linked.path(), &[option("fov", "1.0")], &[], None).await.unwrap();
 
     let link = std::fs::symlink_metadata(linked.path().join("options.txt")).unwrap();
     assert!(link.is_symlink());
@@ -239,7 +239,7 @@ async fn an_edit_is_refused_while_the_options_are_in_use() {
     let own = instance_with(OPTIONS);
     let active = [own.path().to_path_buf()];
 
-    let error = edit_options(own.path(), &[option("fov", "1.0")], &active)
+    let error = edit_options(own.path(), &[option("fov", "1.0")], &active, None)
         .await
         .unwrap_err();
 
