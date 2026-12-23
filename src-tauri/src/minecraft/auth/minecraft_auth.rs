@@ -154,13 +154,7 @@ impl NoRiskCredentials {
     /// A `Result` containing the token string if found, or an `AppError::NoCredentialsError`
     /// if the required token is not present.
     pub fn get_token_for_mode(&self, is_experimental: bool) -> Result<String> {
-        let token_option = if is_experimental {
-            self.experimental.as_ref()
-        } else {
-            self.production.as_ref()
-        };
-
-        token_option
+        self.current_token(is_experimental)
             .map(|token| token.value.clone())
             .ok_or_else(|| {
                 error!(
@@ -173,6 +167,14 @@ impl NoRiskCredentials {
                 );
                 AppError::NoCredentialsError
             })
+    }
+
+    pub fn current_token(&self, is_experimental: bool) -> Option<&NoRiskToken> {
+        if !is_experimental {
+            return self.production.as_ref();
+        }
+        let backend = crate::utils::api_base::domain(true);
+        self.experimental.as_ref().filter(|token| token.domain.as_ref() == Some(&backend))
     }
 }
 
@@ -805,22 +807,10 @@ impl MinecraftAuthStore {
     }
 
     pub fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
-        let token_ref = if experimental_mode {
-            &creds.norisk_credentials.experimental
-        } else {
-            &creds.norisk_credentials.production
-        };
-
-        let Some(token) = token_ref else {
-            debug!("[Token Refresh] No token found for the selected mode");
+        let Some(token) = creds.norisk_credentials.current_token(experimental_mode) else {
+            debug!("[Token Refresh] No token found for the selected backend");
             return true;
         };
-
-        let backend = crate::utils::api_base::domain(experimental_mode);
-        if experimental_mode && token.domain.as_deref() != Some(backend.as_str()) {
-            info!("[Token Refresh] Token was issued by another backend than {}", backend);
-            return true;
-        }
 
         let key = DecodingKey::from_secret(&[]);
         let mut validation = Validation::new(Algorithm::HS256);
@@ -898,6 +888,7 @@ impl MinecraftAuthStore {
 
             info!("[NoRisk Token] Account is known to have child protection enabled: {}", creds.ignore_child_protection_warning);
 
+            let backend = crate::utils::api_base::domain(experimental_mode);
             let refreshed = match (creds.is_review(), creds.review_code.as_deref()) {
                 (true, Some(code)) => NoRiskApi::review_login(code, &system_id, experimental_mode)
                     .await
@@ -919,7 +910,7 @@ impl MinecraftAuthStore {
                 Ok(norisk_token) => {
                     info!("[NoRisk Token] Successfully refreshed token");
                     let norisk_token = NoRiskToken {
-                        domain: Some(crate::utils::api_base::domain(experimental_mode)),
+                        domain: Some(backend),
                         ..norisk_token
                     };
                     let mut copied_credentials = creds.clone();

@@ -393,23 +393,9 @@ impl MinecraftLauncher {
         if let Some(creds) = &self.credentials {
             if has_norisk_pack {
                 // Get the appropriate NoRisk token based on experimental mode setting
-                if let Some(norisk_token) = if params.is_experimental_mode {
-                    info!("[NoRisk Launcher] Using experimental mode token");
-                    creds
-                        .norisk_credentials
-                        .experimental
-                        .as_ref()
-                        .map(|t| &t.value)
-                } else {
-                    info!("[NoRisk Launcher] Using production mode token");
-                    creds
-                        .norisk_credentials
-                        .production
-                        .as_ref()
-                        .map(|t| &t.value)
-                } {
+                if let Some(norisk_token) = creds.norisk_credentials.current_token(params.is_experimental_mode) {
                     info!("[NoRisk Launcher] Adding NoRisk token to launch parameters");
-                    command.arg(format!("-Dnorisk.token={}", norisk_token));
+                    command.arg(format!("-Dnorisk.token={}", norisk_token.value));
                 } else {
                     info!("[NoRisk Launcher] No NoRisk token available for the selected mode");
                 }
