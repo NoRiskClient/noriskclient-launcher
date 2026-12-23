@@ -18,7 +18,6 @@ import { usePermission } from "../../../hooks/usePermission";
 import { PERMISSION } from "../../../constants/permissions";
 import { invalidateAnalyticsCache } from "../../../services/analytics-service";
 import { LANGUAGE_OPTIONS, type SupportedLanguage } from "../../../i18n";
-import { DevServerInput } from "./DevServerInput";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { supportsClips } from "../../../utils/platform";
 import { useCapturePermissionsReady } from "../../../store/capture-permissions-store";
@@ -265,21 +264,6 @@ export function GeneralTab() {
               onChange={(checked) => tempConfig && setTempConfig({ ...tempConfig, is_experimental: checked })}
               disabled={saving}
               size="md"
-            />
-          </SettingRow>
-        )}
-        {canShowExperimental && tempConfig?.is_experimental && (
-          <SettingRow
-            label={t("settings.dev_server")}
-            description={t("settings.dev_server.tooltip")}
-            searchKeywords={kw("settings.dev_server", "dev", "server", "backend", "staging")}
-            disabled={saving}
-            vertical={isMobile}
-          >
-            <DevServerInput
-              value={tempConfig.dev_server}
-              onCommit={(dev_server) => setTempConfig({ ...tempConfig, dev_server })}
-              disabled={saving}
             />
           </SettingRow>
         )}

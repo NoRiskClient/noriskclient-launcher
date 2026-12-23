@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isUsualDevServer, normalizeDevServer } from "../../../lib/dev-server";
-import { Input } from "../../ui/Input";
+import { SearchStyleInput } from "../../ui/Input";
 
 interface DevServerInputProps {
   value: string | null;
@@ -26,8 +26,8 @@ export function DevServerInput({ value, onCommit, disabled }: DevServerInputProp
   };
 
   return (
-    <div className="w-full sm:w-72" onBlur={commit}>
-      <Input
+    <div className="py-3" onBlur={commit}>
+      <SearchStyleInput
         value={draft}
         placeholder="noriskclient.dev"
         aria-label={t("settings.dev_server")}
@@ -37,7 +37,7 @@ export function DevServerInput({ value, onCommit, disabled }: DevServerInputProp
         }}
         error={isInvalid ? t("settings.dev_server.invalid") : undefined}
         disabled={disabled}
-        size="sm"
+        className="text-sm"
       />
       {host && !isUsualDevServer(host) && (
         <p className="mt-1 text-sm text-yellow-400 font-smallcaps">{t("settings.dev_server.unusual")}</p>
