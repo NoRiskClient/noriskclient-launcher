@@ -34,6 +34,7 @@ mod log_view;
 #[cfg(target_os = "linux")]
 mod media_server;
 mod migration_utils;
+mod minecraft_skin;
 mod mod_cache_cleanup;
 mod mp4_probe;
 mod path_utils;
