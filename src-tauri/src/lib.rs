@@ -232,13 +232,42 @@ pub fn handle_sandbox_helper() -> bool {
     minecraft::launch::sandbox_runtime::handle_helper_invocation()
 }
 
+#[cfg(target_os = "linux")]
+fn should_disable_nvidia_explicit_sync(env_is_set: bool, nvidia_driver_active: bool) -> bool {
+    !env_is_set && nvidia_driver_active
+}
+
+#[cfg(target_os = "linux")]
+fn configure_linux_webview_env() {
+    let nvidia_driver_active = std::path::Path::new("/proc/driver/nvidia/version").exists()
+        || std::path::Path::new("/dev/nvidiactl").exists();
+    if should_disable_nvidia_explicit_sync(
+        std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_some(),
+        nvidia_driver_active,
+    ) {
+        std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_webview_env_tests {
+    use super::should_disable_nvidia_explicit_sync;
+
+    #[test]
+    fn only_sets_the_nvidia_workaround_when_needed_and_unset() {
+        assert!(should_disable_nvidia_explicit_sync(false, true));
+        assert!(!should_disable_nvidia_explicit_sync(true, true));
+        assert!(!should_disable_nvidia_explicit_sync(false, false));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
     android::ensure_home_dir();
 
     #[cfg(target_os = "linux")]
-    std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    configure_linux_webview_env();
     #[cfg(target_os = "linux")]
     let webkit_notes = [utils::webkit_gpu_linux::prepare(), utils::webkit_video_linux::prepare()];
 
