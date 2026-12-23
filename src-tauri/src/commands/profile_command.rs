@@ -1523,6 +1523,13 @@ pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandEr
     Ok(generated_folder_name) // Return the actual folder name created
 }
 
+#[tauri::command]
+pub async fn export_world(profile_id: Uuid, world_folder: String) -> Result<String, CommandError> {
+    let exports_dir = LAUNCHER_DIRECTORY.root_dir().join("exports");
+    let archive = world_utils::export_world_archive(profile_id, &world_folder, &exports_dir).await?;
+    Ok(archive.to_string_lossy().into_owned())
+}
+
 /// Deletes a specific world directory from a profile after checking the session lock.
 #[tauri::command]
 pub async fn delete_world(profile_id: Uuid, world_folder: String) -> Result<(), CommandError> {

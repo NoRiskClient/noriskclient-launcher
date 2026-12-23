@@ -131,7 +131,7 @@ use commands::profile_command::{
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
-    import_profile, import_world, is_content_installed, is_profile_launching,
+    export_world, import_profile, import_world, is_content_installed, is_profile_launching,
     launch_profile, list_profile_backups, list_profile_screenshots, rename_profile_screenshot, open_profile_folder,
     preview_import_pack, refresh_norisk_packs, refresh_standard_versions,
     repair_profile,
@@ -861,6 +861,7 @@ pub fn run() {
             copy_world,
             #[cfg(desktop)]
             import_world,
+            export_world,
             ping_minecraft_server,
             #[cfg(desktop)]
             delete_world,

@@ -47,4 +47,5 @@ mod updater_utils;
 mod webkit_gpu_linux;
 #[cfg(target_os = "linux")]
 mod webkit_video_linux;
+mod world_archive;
 mod world_utils;

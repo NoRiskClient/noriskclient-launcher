@@ -87,6 +87,7 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [hoverMenuId, setHoverMenuId] = useState<string | null>(null);
+  const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
 
   // `mounted` ref verhindert setState auf einem unmounted Component nachdem
@@ -350,18 +351,36 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
     ));
   }, [profile.id, showModal, hideModal, loadData, t]);
 
-  const handleImport = useCallback(async () => {
+  const handleExport = useCallback(async (world: WorldInfo) => {
+    const name = world.display_name ?? world.folder_name;
+    const exported = WorldService.exportWorld(profile.id, world.folder_name);
+    void toast.promise(exported, {
+      loading: t("worlds.exporting", { name }),
+      success: t("worlds.export_success", { name }),
+      error: (err) => t("worlds.export_failed", { error: parseErrorMessage(err) }),
+    });
+    try {
+      await revealItemInDir(await exported);
+    } catch (err) {
+      console.error("[V3 Worlds] Export failed:", err);
+    }
+  }, [profile.id, t]);
+
+  const handleImport = useCallback(async (source: "folder" | "zip") => {
+    setIsImportMenuOpen(false);
     try {
       const selectedPath = await openDialog({
-        directory: true,
+        directory: source === "folder",
         multiple: false,
-        title: t("worlds.import_title"),
+        title: t(source === "folder" ? "worlds.import_title" : "worlds.import_zip_title"),
+        filters: source === "zip" ? [{ name: "Zip", extensions: ["zip"] }] : undefined,
       });
       if (!selectedPath) return;
       const worldPath = typeof selectedPath === "string" ? selectedPath : selectedPath[0];
       if (!worldPath) return;
 
-      const folderName = worldPath.split(/[/\\]/).pop() || t("worlds.imported_world");
+      const fileName = worldPath.split(/[/\\]/).pop() ?? "";
+      const folderName = (source === "zip" ? fileName.replace(/\.zip$/i, "") : fileName) || t("worlds.imported_world");
       await toast.promise(
         WorldService.importWorld(profile.id, worldPath, folderName),
         {
@@ -489,33 +508,43 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
             compact
             className="flex-1 min-w-0"
           />
-          <ContentActionButtons
-            size="sm"
-            actions={[
-              {
-                id: "refresh",
-                icon: "solar:refresh-bold",
-                variant: "text",
-                tooltip: t("profiles.v3.toolbar.refresh"),
-                loading,
-                onClick: handleManualRefresh,
-              },
-              {
-                id: "add-server",
-                label: t("profiles.v3.servers.add"),
-                icon: "solar:add-circle-bold",
-                variant: "text",
-                onClick: () => openServerDialog(),
-              },
-              {
-                id: "import-world",
-                label: t("worlds.import_world"),
-                icon: "solar:import-bold",
-                variant: "text",
-                onClick: handleImport,
-              },
-            ]}
-          />
+          <div className="relative">
+            <ContentActionButtons
+              size="sm"
+              actions={[
+                {
+                  id: "refresh",
+                  icon: "solar:refresh-bold",
+                  variant: "text",
+                  tooltip: t("profiles.v3.toolbar.refresh"),
+                  loading,
+                  onClick: handleManualRefresh,
+                },
+                {
+                  id: "add-server",
+                  label: t("profiles.v3.servers.add"),
+                  icon: "solar:add-circle-bold",
+                  variant: "text",
+                  onClick: () => openServerDialog(),
+                },
+                {
+                  id: "import-world",
+                  label: t("worlds.import_world"),
+                  icon: "solar:import-bold",
+                  variant: "text",
+                  onClick: () => setIsImportMenuOpen((open) => !open),
+                },
+              ]}
+            />
+            <ThemedDropdown open={isImportMenuOpen} onClose={() => setIsImportMenuOpen(false)} width="w-40">
+              <ThemedDropdownItem icon="solar:folder-linear" onClick={() => handleImport("folder")}>
+                {t("worlds.import_from_folder")}
+              </ThemedDropdownItem>
+              <ThemedDropdownItem icon="solar:zip-file-bold" onClick={() => handleImport("zip")}>
+                {t("worlds.import_from_zip")}
+              </ThemedDropdownItem>
+            </ThemedDropdown>
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           <Chip active={kindFilter === "all"} accent={accentColor.value} className={FILTER_CHIP_CLASS} onClick={() => setKindFilter("all")}>
@@ -576,6 +605,7 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
                 onToggleSelection={() => toggleSelection(world.folder_name)}
                 onPlay={() => handlePlay(world)}
                 onCopy={() => handleCopy([world])}
+                onExport={() => handleExport(world)}
                 onOpenFolder={() => handleOpenFolder(world)}
                 onDelete={() => handleDelete(world)}
                 menuOpen={hoverMenuId === world.folder_name}
@@ -633,6 +663,7 @@ interface WorldTileProps {
   onToggleSelection: () => void;
   onPlay: () => void;
   onCopy: () => void;
+  onExport: () => void;
   onOpenFolder: () => void;
   onDelete: () => void;
   menuOpen: boolean;
@@ -641,7 +672,7 @@ interface WorldTileProps {
 
 const WorldTile: React.FC<WorldTileProps> = ({
   world, accentColor, isSelected, selectMode, isLaunching, onToggleSelection,
-  onPlay, onCopy, onOpenFolder, onDelete, menuOpen, onMenuToggle,
+  onPlay, onCopy, onExport, onOpenFolder, onDelete, menuOpen, onMenuToggle,
 }) => {
   const { t } = useTranslation();
   return (
@@ -652,6 +683,9 @@ const WorldTile: React.FC<WorldTileProps> = ({
         <RowMenu open={menuOpen} onToggle={onMenuToggle}>
           <ThemedDropdownItem icon="solar:copy-bold" onClick={() => { onCopy(); onMenuToggle(false); }}>
             {t("worlds.copy")}
+          </ThemedDropdownItem>
+          <ThemedDropdownItem icon="solar:export-bold" onClick={() => { onExport(); onMenuToggle(false); }}>
+            {t("worlds.export")}
           </ThemedDropdownItem>
           <ThemedDropdownItem icon="solar:folder-linear" onClick={() => { onOpenFolder(); onMenuToggle(false); }}>
             {t("profiles.v3.tile.openFolder")}
