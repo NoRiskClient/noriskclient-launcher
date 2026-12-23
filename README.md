@@ -55,5 +55,12 @@ Each environment signs device tokens with its own `DEVICE_JWT_SECRET`, so a serv
 
 `NRC_WS_BASE` sets the live websocket base (default: derived from the resolved HTTP base of the `launcher`/`mobile` service). Active overrides are logged at startup. Release builds ignore these variables.
 
+### Skipping the first-start questions
+Automated tests in a fresh installation can start without the terms, analytics, welcome and ads questions:
+```bash
+NRC_LAUNCHER_DIR=/tmp/nrc-launcher NRC_SKIP_FIRST_RUN=1 yarn tauri dev
+```
+Nothing is accepted or stored, so analytics and ads stay off. It only works together with an absolute `NRC_LAUNCHER_DIR`; release builds ignore both variables.
+
 ## Contributing
 We appreciate contributions. So if you want to support us, feel free to make changes to NoRisk source code and submit a pull request.

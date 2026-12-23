@@ -7,6 +7,8 @@ import { useFeatureFlagsStore } from "../../store/feature-flags-store";
 import { openExternalUrl } from "../../services/tauri-service";
 import { trackEvent } from "../../services/analytics-service";
 import { useThemeStore } from "../../store/useThemeStore";
+import { useWindowFocus } from "../../hooks/useWindowFocus";
+import { paintsOnCpu } from "../../utils/platform";
 import { logError } from "../../utils/logging-utils";
 
 function useAdventCalendarOpener(): (() => void) | null {
@@ -26,6 +28,7 @@ const FAIRY_LIGHTS = ["#e23b4e", "#ffd84d", "#4fd18b", "#6bb8ff", "#e23b4e", "#f
 export function AdventCalendarLink() {
   const { t } = useTranslation();
   const open = useAdventCalendarOpener();
+  const twinkling = useWindowFocus() && !paintsOnCpu();
   return (
     <div
       aria-hidden={!open}
@@ -58,7 +61,10 @@ export function AdventCalendarLink() {
             {FAIRY_LIGHTS.map((color, i) => (
               <span
                 key={i}
-                className="h-1 w-1 opacity-70 transition-opacity duration-300 group-hover:opacity-100 motion-safe:animate-pulse"
+                className={cn(
+                  "h-1 w-1 opacity-70 transition-opacity duration-300 group-hover:opacity-100",
+                  twinkling && "motion-safe:animate-pulse",
+                )}
                 style={{ backgroundColor: color, boxShadow: `0 0 4px ${color}`, animationDelay: `${(i % 3) * 400}ms` }}
               />
             ))}

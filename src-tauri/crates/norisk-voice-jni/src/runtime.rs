@@ -5,8 +5,9 @@ use std::time::Duration;
 use norisk_voice::audio::{AudioControls, AudioDevice, AudioStarted, CaptureSink, MicTest, PlaybackSource, TransmitMode, VoiceEngine};
 use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
-use norisk_voice::control::{CallEndReason, SecretInfo, ServerControl};
+use norisk_voice::control::{CallEndReason, ClientControl, SecretInfo, ServerControl, ShareToken};
 use norisk_voice::desktop::{input_devices, output_devices};
+use norisk_voice::game_control::{ControlInput, GameControl, GameControlEvent};
 use norisk_voice::session::{IncomingAudio, Session, SessionConfig, SessionEvent};
 use norisk_voice::view::VoiceView;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,16 @@ pub enum Command {
     Tuning(Tuning),
     ListDevices,
     MicTest { active: bool },
+    ShareStart { group: Uuid },
+    ShareStop { group: Uuid },
+    ShareWatch { group: Uuid, sharer: Uuid },
+    ControlAsk { group: Uuid, sharer: Uuid },
+    ControlGrant { group: Uuid, player: Uuid, perms: u16 },
+    ControlAccept { group: Uuid, sharer: Uuid },
+    ControlDeny { group: Uuid, player: Uuid },
+    ControlPerms { group: Uuid, perms: u16 },
+    ControlEnd { group: Uuid, sharer: Uuid },
+    ControlInput { group: Uuid, sharer: Uuid, input: ControlInput },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -75,11 +86,28 @@ pub enum Event {
     State { view: Box<VoiceView> },
     Speaking { players: Vec<Uuid> },
     Ended { reason: &'static str },
+    Missed { from: Uuid },
+    NoAnswer { players: Vec<Uuid> },
     AudioError,
     Devices { inputs: Vec<String>, outputs: Vec<String> },
     MicTest { active: bool },
     Level { db: f32 },
     Log { message: String },
+    ShareToken { group: Uuid, sharer: Uuid, role: String, token: String, url: String },
+    ShareError { reason: String },
+    ControlAsk { group: Uuid, from: Uuid },
+    ControlDenied { group: Uuid, sharer: Uuid },
+    ControlState { group: Uuid, sharer: Uuid, controller: Option<Uuid>, perms: u16, active: bool },
+    ControlInput { from: Uuid, input: ControlInput },
+}
+
+fn control_event(event: GameControlEvent) -> Event {
+    match event {
+        GameControlEvent::Ask { group, from } => Event::ControlAsk { group, from },
+        GameControlEvent::Denied { group, sharer } => Event::ControlDenied { group, sharer },
+        GameControlEvent::State { group, sharer, controller, perms, active } => Event::ControlState { group, sharer, controller, perms, active },
+        GameControlEvent::Input { from, input, .. } => Event::ControlInput { from, input },
+    }
 }
 
 pub enum Output {
@@ -175,6 +203,11 @@ impl<O: Fn(Output)> Runtime<O> {
         match input {
             Input::Command(command) => self.command(command),
             Input::Frame(body) => match ServerControl::decode(&body) {
+                Ok(Some(ServerControl::ShareToken(ShareToken { group, sharer, role, token, url }))) => {
+                    self.emit(Event::ShareToken { group, sharer, role, token, url })
+                }
+                Ok(Some(ServerControl::ShareError { reason, .. })) => self.emit(Event::ShareError { reason }),
+                Ok(Some(ServerControl::Game(event))) => self.emit(control_event(event)),
                 Ok(Some(message)) => self.step(|m| m.server(message)),
                 Ok(None) => {}
                 Err(e) => log::warn!("[Voice] Broken voice frame: {e}"),
@@ -224,6 +257,16 @@ impl<O: Fn(Output)> Runtime<O> {
             Command::Tuning(tuning) => self.tune(&tuning),
             Command::ListDevices => self.list_devices(),
             Command::MicTest { active } => self.set_mic_test(active),
+            Command::ShareStart { group } => self.send(&ClientControl::ShareStart(group)),
+            Command::ShareStop { group } => self.send(&ClientControl::ShareStop(group)),
+            Command::ShareWatch { group, sharer } => self.send(&ClientControl::ShareWatch { group, sharer }),
+            Command::ControlAsk { group, sharer } => self.send(&ClientControl::Game(GameControl::Ask { group, sharer })),
+            Command::ControlGrant { group, player, perms } => self.send(&ClientControl::Game(GameControl::Grant { group, player, perms })),
+            Command::ControlAccept { group, sharer } => self.send(&ClientControl::Game(GameControl::Accept { group, sharer })),
+            Command::ControlDeny { group, player } => self.send(&ClientControl::Game(GameControl::Deny { group, player })),
+            Command::ControlPerms { group, perms } => self.send(&ClientControl::Game(GameControl::Perms { group, perms })),
+            Command::ControlEnd { group, sharer } => self.send(&ClientControl::Game(GameControl::End { group, sharer })),
+            Command::ControlInput { group, sharer, input } => self.send(&ClientControl::Game(GameControl::Input { group, sharer, input })),
         }
     }
 
@@ -302,11 +345,19 @@ impl<O: Fn(Output)> Runtime<O> {
                 });
             }
             CallEffect::Ended(reason) => self.emit(Event::Ended { reason: reason.as_str() }),
+            CallEffect::Missed(ring) => self.emit(Event::Missed { from: ring.from }),
+            CallEffect::NoAnswer(players) => self.emit(Event::NoAnswer { players }),
             request => {
-                if let Some(body) = request.request(&self.name).and_then(|message| message.encode_valid()) {
-                    (self.output)(Output::Frame(body));
+                if let Some(message) = request.request(&self.name) {
+                    self.send(&message);
                 }
             }
+        }
+    }
+
+    fn send(&self, message: &ClientControl<'_>) {
+        if let Some(body) = message.encode_valid() {
+            (self.output)(Output::Frame(body));
         }
     }
 

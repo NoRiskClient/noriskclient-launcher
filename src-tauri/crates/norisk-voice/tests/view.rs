@@ -14,6 +14,7 @@ fn snapshot(members: &[Uuid], ringing: &[Uuid]) -> ServerControl {
         started_at: 1_000,
         members: members.iter().map(|p| CallMember { player: *p, muted: false, deafened: *p == FRIEND }).collect(),
         ringing: ringing.iter().map(|p| Ringing { player: *p, ms_left: 9_000 }).collect(),
+        sharers: vec![],
     })
 }
 

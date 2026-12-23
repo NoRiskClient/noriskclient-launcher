@@ -8,6 +8,7 @@ description = "Game capture, hardware encoding and replay buffer for the NoRisk 
 [dependencies]
 norisk-ipc = { path = "../norisk-ipc" }
 norisk-logging = { path = "../norisk-logging" }
+norisk-wgc = { path = "../norisk-wgc" }
 anyhow = "1.0"
 log = "0.4"
 

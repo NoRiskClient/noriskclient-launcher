@@ -420,87 +420,82 @@
   resolved "https://registry.npmjs.org/@sfirew/minecraft-motd-parser/-/minecraft-motd-parser-1.1.4.tgz"
   integrity sha512-Hm3Gr8LLrhxk0sSZEFmtwgfJaFFje/SXaZsELwS4mYYS2sJrvdPXnSFLy6/qk1RFrTJMFPCcwKNdOFHyMJameQ==
 
-"@tauri-apps/api@^2.12.0", "@tauri-apps/api@^2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/api/-/api-2.12.5.tgz#e7484e38aede505c74ec258b10b703262dcda787"
-  integrity sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==
+"@tauri-apps/api@^2.12.0", "@tauri-apps/api@^2.13.0", "@tauri-apps/api@^2.8.0":
+  version "2.13.0"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/api/-/api-2.13.0.tgz#cc6d3d266205af240ab9ff83d30dda7f3a67d26f"
+  integrity sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==
 
-"@tauri-apps/api@^2.8.0":
-  version "2.10.1"
-  resolved "https://registry.npmjs.org/@tauri-apps/api/-/api-2.10.1.tgz"
-  integrity sha512-hKL/jWf293UDSUN09rR69hrToyIXBb8CjGaWC7gfinvnQrBVvnLr08FeFi38gxtugAVyVcTa5/FD/Xnkb1siBw==
+"@tauri-apps/cli-darwin-arm64@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.13.1.tgz#1640edabf0a416b64a8a83311e0712003b8d7f51"
+  integrity sha512-tO1ccskWjKL93g2o4Qw6NxWQ8zV9EnVMzhjmGQ5neW/H7++sZxYIac3ZhHEVyMtxTrmWZVh+oH+m1xYFDrY7sg==
 
-"@tauri-apps/cli-darwin-arm64@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.12.5.tgz#51779c6e0d0176ed7154f2fc5633cbc1a2762d08"
-  integrity sha512-VVvBRBdTFF7BP7RqGeItp9yDiyXj0DI1laRCEN2q6GLrNkw4wrHeWAxHp23PwtQtn/XET+yTN1jOKrq+Yor5PQ==
+"@tauri-apps/cli-darwin-x64@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.13.1.tgz#837fc8afc7493822046d9a34e229ee82fe5bace0"
+  integrity sha512-h9c+VZtlbKSbROsfbfbx7KP8c9uygLz4F2XySO3Bk7h+W33G5LTMF5pMGvciVY3JlngQpIe3W4rydIDg7BPiuQ==
 
-"@tauri-apps/cli-darwin-x64@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.12.5.tgz#0d1ec70d607d1e9f85e1197e14c7b0db4d2c22d6"
-  integrity sha512-A84QYNj93kaG06N2mIFBRZM/X3lf9TyAVQeQwOmP2AJZ2wCt1WLDJgHRCvjeJmwJjJ5Ud0jUbIKbXg8NEGvsVQ==
+"@tauri-apps/cli-linux-arm-gnueabihf@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.13.1.tgz#d474c3acadccb7d3db1068ed7c9b55837a0e59d9"
+  integrity sha512-WosgxkgUFoMz0XjZSRzR1vZRaA0mpssVQzmf2VslYDnOB/XM7NfkFNR3dz35FhI5qFq2/zeRBrJosXMkK7gdRg==
 
-"@tauri-apps/cli-linux-arm-gnueabihf@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.12.5.tgz#c3650e101e5f41de38246664952ebac83e8a1b4e"
-  integrity sha512-tb/5xG5HV6CJR9AZBmTyI2GCi05vcH8XUjUIjBquAx7x+AE4f1vMWngvq7JW2AqYK8nNl79LJH1GR9Hf5QQc5g==
+"@tauri-apps/cli-linux-arm64-gnu@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.13.1.tgz#2c0055ca52b5a5c88fc116acdefee928fc13ac07"
+  integrity sha512-kR7W7lELOx6FEYd/cRZuIO1qK1awXoFn40r48koTfQLSb21vLu9PoZl/X+R5YADCB0AU+Eb1KDfApIB5+sCHbw==
 
-"@tauri-apps/cli-linux-arm64-gnu@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.12.5.tgz#fd3bfd0aa5b2a0165e15801f40da24983d5196e6"
-  integrity sha512-Vb7SlbIWlmIqekfsGYT64wH1cQNg5MET8XFyT6pUlVJ7Y/z6LsOIh4MUal0Z5FCPL83GMuEUNxpYUHpt36teHQ==
+"@tauri-apps/cli-linux-arm64-musl@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.13.1.tgz#08c4fa72cafd73e41840a7817cb3bfa1d3c86147"
+  integrity sha512-NzRx+LrGMY/u5hW+h/sAbBqe0r36sSGm4GjUaarT28Pnpstul7KTSdCMUiCJQToln6Nd462QpUg1I810ejbnzA==
 
-"@tauri-apps/cli-linux-arm64-musl@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.12.5.tgz#c25d4f2184697f35d8dd8933e261d3f4626a01ff"
-  integrity sha512-b/YfVGueoTOtENQHY1STBF9XlU4uZDtOiMUErp2Nao/YrDWCKggjxxBZU3ycbeDWUYxl8U8M9seE4HYag1xjiQ==
+"@tauri-apps/cli-linux-riscv64-gnu@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.13.1.tgz#99973220b5b58a7dff869f01a8fedf90af3b7876"
+  integrity sha512-a1v72wjti1IMfG7xpMsqPmMyZ+c2886ExQI291SBDfDZgTbWKYd6NdXrK0jrRGUk09guHJ+AdMPLdhtqhKmzMw==
 
-"@tauri-apps/cli-linux-riscv64-gnu@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.12.5.tgz#a8d9e355e33877a5fad85fc6adc67a2058e18ae9"
-  integrity sha512-/EXbTfE9FM9GKSSRL9YTRHcMglTVNzbcwegXM0MBR3ozVgoE+pFq46Ej/InJBs1l+sjSpu6jyi38MZ+xyU/3NQ==
+"@tauri-apps/cli-linux-x64-gnu@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.13.1.tgz#6b24abee357efbbc39e70f0d3ec2f3b721206a95"
+  integrity sha512-zwjFjOipdz2X6W9H77yCQGPVPrHy7qQheYKzVXXXoQR39IWsSqylgjgIZ+atq/HOoaEMyn5OxnhggHgjB7NgUg==
 
-"@tauri-apps/cli-linux-x64-gnu@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.12.5.tgz#25c013bf94f1ac8aea3772e28d7e4fcae596554a"
-  integrity sha512-OIun574QsULxaZ5SmPDX4D8bO95RBmYJshu8yGFy0RSyCMKEs/y+o3BThot4fbCv4ttC1Tq6Hzt0QRHXCIgp7w==
+"@tauri-apps/cli-linux-x64-musl@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.13.1.tgz#b692269d6a754f6839c160f8cd399ab233d0f83d"
+  integrity sha512-EWHL1zb0dzwohPR1mZb101qMzx+xW6aKHAwvGggnjTfMirksql9yj55+y7lCdDQ8gEC1SbhW6pgc7+2sHmQoiA==
 
-"@tauri-apps/cli-linux-x64-musl@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.12.5.tgz#c387878499dd6866052a06ad2d513233a95112af"
-  integrity sha512-GDzWcb/6OzJrHnVGQ/n3XndLan67bZ7cu4zJN9+zFmV10nBgKz5jDDm8sRQO4sGb7bu6Ztiy+Al2XY2ptRY0RQ==
+"@tauri-apps/cli-win32-arm64-msvc@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.13.1.tgz#ef607e9c7d3814b02e9d5dc00530a318a7d6d53f"
+  integrity sha512-NT8LAAH6WrSGfnLgF+LKCoNlXWzzsRw/dwO2zFt3c583JZhMKrHu+ClDwgkOe3L/erzlTTNSzsYIe3OnNROUXg==
 
-"@tauri-apps/cli-win32-arm64-msvc@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.12.5.tgz#535ff54a78f622c145ac5fe821fc857fc6018e5a"
-  integrity sha512-61KCX5vo0vex7P/P7sbXdfFhHqs+rFaG+UXK/UBwz/VlLveDx6vgpHkF+rfUIfCqj0VvLArpxR3+rQIzRwxKgw==
+"@tauri-apps/cli-win32-ia32-msvc@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.13.1.tgz#945a99dcefb5da90463dd97c404c6e2cafc6af40"
+  integrity sha512-a3AwEh4b4Xd5cnfltTZU+IBLYJBpixAmzadGlZNr2BzjJ2ZRETpehE587ab0NYCt4LSnCaHEHtFPuI5SlRnu7w==
 
-"@tauri-apps/cli-win32-ia32-msvc@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.12.5.tgz#3aff88290919cbc135ef77e8aeb19f6b9dba7b17"
-  integrity sha512-mGujjR/MlXwJiQcue4wlXrBYlIEdDCoap0g+GNPlLCb75ilSbWMC8qTsXVuGcLIMumIJvc2v+veDnCHnels/Zg==
+"@tauri-apps/cli-win32-x64-msvc@2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.1.tgz#ed1790a2b5e9a63587f33f6f45875745cdfc1fbc"
+  integrity sha512-FR5e6ti5NKQxoq8fZ3CIYHg+vXIToeLqoZrWmxFvL4RexfKSzdXvm/1ZBtjSYL6EEZoXqYGn/iLzxUT6CrHJFQ==
 
-"@tauri-apps/cli-win32-x64-msvc@2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.12.5.tgz#5b67daf070c8c957746af4b2958655c623c7ca18"
-  integrity sha512-o1+EOjvi/nFwKx5XamCXSr+GUr2ko8TH7+0wnWuZjE+lZwE+/VWCbE49HPHa3/V59M3bJ0dlK1yhogGQ15OVPg==
-
-"@tauri-apps/cli@^2.12.5":
-  version "2.12.5"
-  resolved "https://registry.yarnpkg.com/@tauri-apps/cli/-/cli-2.12.5.tgz#6f18e78a5ac54b4cb97f5703178e0955003e9a30"
-  integrity sha512-Dm8s/4aiE52HsBh+Gz3uSrh+fEykRICA1VoAnQA80IqHoTRncPg+q4rGvuhmyNsHUPg3QrPjUrTUSfWmXLVVEw==
+"@tauri-apps/cli@^2.13.1":
+  version "2.13.1"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/cli/-/cli-2.13.1.tgz#cbf884782c50cb44111648fbfdc690734aba84b6"
+  integrity sha512-vWZwWKQonYVj82KWxLXXfY4v6wao53t+yFaDvwe+widsox7UJ2yJlzM/RKPFRyjNABkg9RTG6m7QprmZuyHk7g==
   optionalDependencies:
-    "@tauri-apps/cli-darwin-arm64" "2.12.5"
-    "@tauri-apps/cli-darwin-x64" "2.12.5"
-    "@tauri-apps/cli-linux-arm-gnueabihf" "2.12.5"
-    "@tauri-apps/cli-linux-arm64-gnu" "2.12.5"
-    "@tauri-apps/cli-linux-arm64-musl" "2.12.5"
-    "@tauri-apps/cli-linux-riscv64-gnu" "2.12.5"
-    "@tauri-apps/cli-linux-x64-gnu" "2.12.5"
-    "@tauri-apps/cli-linux-x64-musl" "2.12.5"
-    "@tauri-apps/cli-win32-arm64-msvc" "2.12.5"
-    "@tauri-apps/cli-win32-ia32-msvc" "2.12.5"
-    "@tauri-apps/cli-win32-x64-msvc" "2.12.5"
+    "@tauri-apps/cli-darwin-arm64" "2.13.1"
+    "@tauri-apps/cli-darwin-x64" "2.13.1"
+    "@tauri-apps/cli-linux-arm-gnueabihf" "2.13.1"
+    "@tauri-apps/cli-linux-arm64-gnu" "2.13.1"
+    "@tauri-apps/cli-linux-arm64-musl" "2.13.1"
+    "@tauri-apps/cli-linux-riscv64-gnu" "2.13.1"
+    "@tauri-apps/cli-linux-x64-gnu" "2.13.1"
+    "@tauri-apps/cli-linux-x64-musl" "2.13.1"
+    "@tauri-apps/cli-win32-arm64-msvc" "2.13.1"
+    "@tauri-apps/cli-win32-ia32-msvc" "2.13.1"
+    "@tauri-apps/cli-win32-x64-msvc" "2.13.1"
 
 "@tauri-apps/plugin-clipboard-manager@^2.3.2":
   version "2.3.2"
@@ -509,12 +504,12 @@
   dependencies:
     "@tauri-apps/api" "^2.8.0"
 
-"@tauri-apps/plugin-dialog@2.6.0":
-  version "2.6.0"
-  resolved "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.6.0.tgz"
-  integrity sha512-q4Uq3eY87TdcYzXACiYSPhmpBA76shgmQswGkSVio4C82Sz2W4iehe9TnKYwbq7weHiL88Yw19XZm7v28+Micg==
+"@tauri-apps/plugin-dialog@2.9.0":
+  version "2.9.0"
+  resolved "https://registry.yarnpkg.com/@tauri-apps/plugin-dialog/-/plugin-dialog-2.9.0.tgz#455f77ec2dde74f02948635dae40b43105891b2d"
+  integrity sha512-2IMHbcnBGurmEEe88uPd3/okUZdL9RgAkQem7N1lNWDnegsnQufHyeu79sIm+A20GeN34jZlxj5KEckAQIWk6w==
   dependencies:
-    "@tauri-apps/api" "^2.8.0"
+    "@tauri-apps/api" "^2.13.0"
 
 "@tauri-apps/plugin-haptics@^2.3.3":
   version "2.4.2"
@@ -1626,10 +1621,10 @@ mdast-util-from-markdown@^2.0.0:
     micromark-util-types "^2.0.0"
     unist-util-stringify-position "^4.0.0"
 
-mdast-util-gfm-autolink-literal@^2.0.0:
-  version "2.0.1"
-  resolved "https://registry.npmjs.org/mdast-util-gfm-autolink-literal/-/mdast-util-gfm-autolink-literal-2.0.1.tgz"
-  integrity sha512-5HVP2MKaP6L+G6YaxPNjuL0BPrq9orG3TsrZ9YXbA3vDw/ACI4MEsnoDpn6ZNm7GnZgtAcONJyPhOP8tNJQavQ==
+mdast-util-gfm-autolink-literal@2.0.0, mdast-util-gfm-autolink-literal@^2.0.0:
+  version "2.0.0"
+  resolved "https://registry.npmjs.org/mdast-util-gfm-autolink-literal/-/mdast-util-gfm-autolink-literal-2.0.0.tgz"
+  integrity sha512-FyzMsduZZHSc3i0Px3PQcBT4WJY/X/RCtEJKuybiC6sjPqLv7h1yqAkmILZtuxMSsUyaLUWNp71+vQH2zqp5cg==
   dependencies:
     "@types/mdast" "^4.0.0"
     ccount "^2.0.0"

@@ -1,7 +1,7 @@
 use crate::commands::oauth_error_html::ERROR_HTML;
 use crate::commands::oauth_success_html::SUCCESS_HTML;
 use crate::error::{AppError, CommandError};
-use crate::minecraft::minecraft_auth::Credentials;
+use crate::minecraft::minecraft_auth::{Credentials, UsernameAvailability};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::state_manager::State;
 use crate::utils::referral_utils;
@@ -420,6 +420,41 @@ pub async fn get_accounts() -> Result<Vec<Credentials>, CommandError> {
         .get_all_accounts()
         .await?;
     Ok(accounts)
+}
+
+#[tauri::command]
+pub async fn is_awaiting_username() -> Result<bool, CommandError> {
+    let state = State::get().await?;
+    Ok(state.minecraft_account_manager_v2.is_awaiting_username().await)
+}
+
+#[tauri::command]
+pub async fn check_username(username: String) -> Result<UsernameAvailability, CommandError> {
+    let state = State::get().await?;
+    Ok(state
+        .minecraft_account_manager_v2
+        .check_username(&username)
+        .await?)
+}
+
+#[tauri::command]
+pub async fn choose_username(username: String) -> Result<Credentials, CommandError> {
+    let state = State::get().await?;
+    let account = state
+        .minecraft_account_manager_v2
+        .choose_username(&username)
+        .await?;
+    if let Err(e) = referral_utils::report_referral_after_login(account.id).await {
+        warn!("[Login] Failed to report referral: {}", e);
+    }
+    Ok(account)
+}
+
+#[tauri::command]
+pub async fn cancel_username_setup() -> Result<(), CommandError> {
+    let state = State::get().await?;
+    state.minecraft_account_manager_v2.cancel_username_setup().await;
+    Ok(())
 }
 
 #[tauri::command]

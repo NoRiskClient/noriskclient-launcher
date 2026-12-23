@@ -3,6 +3,8 @@ use std::fmt;
 use base64::Engine;
 use uuid::Uuid;
 
+#[cfg(feature = "game-control")]
+use crate::game_control::{GameControl, GameControlEvent};
 use crate::wire::buf::{Put, Reader, Result, WireError};
 use crate::wire::crypto::Secret;
 use crate::wire::COMPAT_VERSION;
@@ -36,6 +38,11 @@ pub mod ch {
     pub const CALL_STARTED: &str = "nrc:call_started";
     pub const CALL_RING: &str = "nrc:call_ring";
     pub const CALL_END: &str = "nrc:call_end";
+    pub const SHARE_START: &str = "nrc:share_start";
+    pub const SHARE_STOP: &str = "nrc:share_stop";
+    pub const SHARE_WATCH: &str = "nrc:share_watch";
+    pub const SHARE_TOKEN: &str = "nrc:share_token";
+    pub const SHARE_ERROR: &str = "nrc:share_error";
 }
 
 const MAX_CHANNEL: usize = 64;
@@ -46,6 +53,8 @@ const MAX_STATES: usize = 4096;
 pub const MAX_CALLEES: usize = 9;
 pub const MAX_CALL_MEMBERS: usize = 10;
 const CHAT_ID_LEN: usize = 24;
+const MAX_SHARE_ROLE: usize = 16;
+const MAX_SHARE_TEXT: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupKind {
@@ -87,6 +96,11 @@ pub enum ClientControl<'a> {
     CallDecline(Uuid),
     CallInvite { group: Uuid, players: &'a [Uuid] },
     VoiceStatus { muted: bool, deafened: bool },
+    ShareStart(Uuid),
+    ShareStop(Uuid),
+    ShareWatch { group: Uuid, sharer: Uuid },
+    #[cfg(feature = "game-control")]
+    Game(GameControl),
 }
 
 impl ClientControl<'_> {
@@ -144,6 +158,21 @@ impl ClientControl<'_> {
                 out.put_bool(*muted);
                 out.put_bool(*deafened);
             }
+            Self::ShareStart(group) => {
+                out.put_string(ch::SHARE_START);
+                out.put_uuid(*group);
+            }
+            Self::ShareStop(group) => {
+                out.put_string(ch::SHARE_STOP);
+                out.put_uuid(*group);
+            }
+            Self::ShareWatch { group, sharer } => {
+                out.put_string(ch::SHARE_WATCH);
+                out.put_uuid(*group);
+                out.put_uuid(*sharer);
+            }
+            #[cfg(feature = "game-control")]
+            Self::Game(control) => control.encode(&mut out),
         }
         out
     }
@@ -317,6 +346,22 @@ pub struct CallSnapshot {
     pub started_at: i64,
     pub members: Vec<CallMember>,
     pub ringing: Vec<Ringing>,
+    pub sharers: Vec<Sharer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sharer {
+    pub player: Uuid,
+    pub watchers: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareToken {
+    pub group: Uuid,
+    pub sharer: Uuid,
+    pub role: String,
+    pub token: String,
+    pub url: String,
 }
 
 impl CallSnapshot {
@@ -326,7 +371,17 @@ impl CallSnapshot {
         let members = read_list(count, MAX_CALL_MEMBERS, || Ok(CallMember { player: r.uuid()?, muted: r.bool()?, deafened: r.bool()? }))?;
         let count = r.varint()?;
         let ringing = read_list(count, MAX_CALL_MEMBERS, || Ok(Ringing { player: r.uuid()?, ms_left: r.i32()? }))?;
-        Ok(Self { group, caller, started_at, members, ringing })
+        let sharers = if r.remaining() == 0 { Vec::new() } else { Self::read_sharers(r)? };
+        Ok(Self { group, caller, started_at, members, ringing, sharers })
+    }
+
+    fn read_sharers(r: &mut Reader<'_>) -> Result<Vec<Sharer>> {
+        let count = r.varint()?;
+        read_list(count, MAX_CALL_MEMBERS, || {
+            let player = r.uuid()?;
+            let count = r.varint()?;
+            Ok(Sharer { player, watchers: read_list(count, MAX_CALL_MEMBERS, || r.uuid())? })
+        })
     }
 
     pub fn has_member(&self, player: Uuid) -> bool {
@@ -352,6 +407,10 @@ pub enum ServerControl {
     CallRing { group: Uuid, from: Uuid, from_name: String, ring_ms: i32 },
     CallState(CallSnapshot),
     CallEnd { group: Uuid, reason: CallEndReason },
+    ShareToken(ShareToken),
+    ShareError { group: Uuid, reason: String },
+    #[cfg(feature = "game-control")]
+    Game(GameControlEvent),
 }
 
 fn read_list<T>(count: i32, max: usize, mut item: impl FnMut() -> Result<T>) -> Result<Vec<T>> {
@@ -401,6 +460,17 @@ impl ServerControl {
             ch::CALL_RING => Self::CallRing { group: r.uuid()?, from: r.uuid()?, from_name: r.string(MAX_NAME)?.to_owned(), ring_ms: r.i32()? },
             ch::CALL_STATE => Self::CallState(CallSnapshot::read(&mut r)?),
             ch::CALL_END => Self::CallEnd { group: r.uuid()?, reason: CallEndReason::parse(r.string(MAX_CHANNEL)?) },
+            ch::SHARE_TOKEN => Self::ShareToken(ShareToken {
+                group: r.uuid()?,
+                sharer: r.uuid()?,
+                role: r.string(MAX_SHARE_ROLE)?.to_owned(),
+                token: r.string(MAX_SHARE_TEXT)?.to_owned(),
+                url: r.string(MAX_SHARE_TEXT)?.to_owned(),
+            }),
+            ch::SHARE_ERROR => Self::ShareError { group: r.uuid()?, reason: r.string(MAX_SHARE_ROLE)?.to_owned() },
+            #[cfg(feature = "game-control")]
+            channel => return Ok(GameControlEvent::decode(channel, &mut r)?.map(Self::Game)),
+            #[cfg(not(feature = "game-control"))]
             _ => return Ok(None),
         }))
     }

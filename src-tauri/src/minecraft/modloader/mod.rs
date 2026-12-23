@@ -9,6 +9,7 @@ use crate::minecraft::api::fabric_api::FabricApi;
 use crate::minecraft::api::forge_api::ForgeApi;
 use crate::minecraft::api::neo_forge_api::NeoForgeApi;
 use crate::minecraft::api::quilt_api::QuiltApi;
+use crate::minecraft::downloads::mod_resolver::TargetMod;
 use crate::state::profile_state::{ModLoader, Profile};
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use async_trait::async_trait;
@@ -300,6 +301,7 @@ impl ModloaderInstaller for FabricInstaller {
             game_args: None,
             minecraft_arguments: None,
             custom_client_path: None,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -332,6 +334,7 @@ impl ModloaderInstaller for QuiltInstaller {
             game_args: None,
             minecraft_arguments: None,
             custom_client_path: None,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -348,6 +351,7 @@ impl ModloaderInstaller for ForgeInstaller {
             game_args: Some(result.game_args),
             minecraft_arguments: result.minecraft_arguments,
             custom_client_path: result.custom_client_path,
+            copied_mods: result.copied_mods,
         })
     }
 }
@@ -364,6 +368,7 @@ impl ModloaderInstaller for NeoForgeInstaller {
             game_args: Some(result.game_args),
             minecraft_arguments: result.minecraft_arguments,
             custom_client_path: result.custom_client_path,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -385,6 +390,7 @@ impl ModloaderInstaller for VanillaInstaller {
             game_args: None,
             minecraft_arguments: None,
             custom_client_path: None,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -396,4 +402,5 @@ pub struct ModloaderInstallResult {
     pub game_args: Option<Vec<String>>,
     pub minecraft_arguments: Option<String>,
     pub custom_client_path: Option<PathBuf>,
+    pub copied_mods: Vec<TargetMod>,
 }

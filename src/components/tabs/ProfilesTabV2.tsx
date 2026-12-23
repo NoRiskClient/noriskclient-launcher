@@ -33,6 +33,8 @@ const LAYOUT_ICONS = {
   compact: "solar:widget-4-bold",
 } as const;
 
+const DEFAULT_GROUPS = ["all", "nrc", "server", "modpacks"];
+
 export function ProfilesTabV2() {
   const { t } = useTranslation();
   const {
@@ -65,7 +67,10 @@ export function ProfilesTabV2() {
   const [searchQuery, setSearchQuery] = useState("");
   
   // Use persistent values instead of local state
-  const activeGroup = profilesTabActiveGroup;
+  const isKnownGroup =
+    DEFAULT_GROUPS.includes(profilesTabActiveGroup) ||
+    profiles.some((profile) => profile.group?.toLowerCase() === profilesTabActiveGroup);
+  const activeGroup = isKnownGroup ? profilesTabActiveGroup : "all";
   const sortBy = profilesTabSortBy;
   const selectedVersions = profilesTabVersionFilters;
   const layoutMode = profilesTabLayoutMode;
@@ -279,6 +284,14 @@ export function ProfilesTabV2() {
     return out;
   }, [sortedProfiles, selectedVersions, columnCount]);
 
+  const hasFilter = activeGroup !== "all" || selectedVersions.length > 0;
+
+  const showAllProfiles = () => {
+    setProfilesTabActiveGroup("all");
+    setProfilesTabVersionFilters([]);
+    setSearchQuery("");
+  };
+
   const gridColsClass = columnCount === 5 ? "grid-cols-5" : columnCount === 2 ? "grid-cols-2" : "grid-cols-1";
 
   if (loading) {
@@ -330,8 +343,9 @@ export function ProfilesTabV2() {
       {/* Search & Filter Header */}
       <div className="mb-6 pb-4 border-b border-white/10">
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 flex-1">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
             <SearchWithFilters
+              className="min-w-0"
               placeholder={t('profiles.searchProfiles')}
               searchValue={searchQuery}
               onSearchChange={setSearchQuery}
@@ -383,6 +397,15 @@ export function ProfilesTabV2() {
           <ActionButtons actions={actionButtons} />
         </div>
       </div>
+
+      {hasFilter && filteredProfiles.length < profiles.length && (
+        <div className="-mt-2 mb-4 flex items-center gap-3 font-minecraft text-sm text-white/60">
+          <span>{t('profiles.filter.shown', { shown: filteredProfiles.length, total: profiles.length })}</span>
+          <button onClick={showAllProfiles} className="text-white underline underline-offset-4 hover:text-white/70">
+            {t('profiles.filter.showAll')}
+          </button>
+        </div>
+      )}
 
       {/* Virtualized profile list. Version-divider headers appear only while a version filter is active. */}
       <div className="flex-1 min-h-0 h-full">

@@ -278,7 +278,6 @@ export function InstanceSidebar({
   // Get launcher log functions
   const addLauncherLog = useProcessStore((state) => state.addLauncherLog);
   const clearLauncherLogs = useProcessStore((state) => state.clearLauncherLogs);
-  const clearLogs = useProcessStore((state) => state.clearLogs);
 
   // Fetch processes on mount
   useEffect(() => {
@@ -419,12 +418,6 @@ export function InstanceSidebar({
 
     // Clear old logs before starting new launch
     clearLauncherLogs(profileId);
-    // Also clear old MC logs from stopped processes with same profile
-    for (const [processId, stoppedProcess] of stoppedProcesses) {
-      if (stoppedProcess.profile_id === profileId) {
-        clearLogs(processId);
-      }
-    }
 
     // Start launch with visual feedback
     initiateButtonLaunch(profileId);

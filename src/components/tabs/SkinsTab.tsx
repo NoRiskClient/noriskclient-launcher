@@ -19,12 +19,15 @@ import { useGlobalModal } from "../../hooks/useGlobalModal";
 import { AddSkinModal } from "../modals/AddSkinModal";
 import { cn } from "../../lib/utils";
 import { useSkinPreview } from "../../hooks/useSkinPreview";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { parseErrorMessage } from "../../utils/error-utils";
+import { translateApiError } from "../../utils/nrc-error-translations";
 import { RailPanel } from "../ads/AdRail";
 import { PlayerPreview3D } from "../launcher/PlayerPreview3D";
 import { AccentButton } from "../ui/AccentButton";
 import { CardContextMenu, useCardContextMenu } from "../ui/CardContextMenu";
 import type { ContextMenuItem } from "../ui/SettingsContextMenu";
+import { skinsMissingFrom } from "../../utils/skin-list";
 
 function useDelayedFlag(active: boolean, delayMs: number): boolean {
   const [shown, setShown] = useState(false);
@@ -41,6 +44,7 @@ function useDelayedFlag(active: boolean, delayMs: number): boolean {
   return shown;
 }
 
+const NO_SKINS: string[] = [];
 const PREVIEW_WIDTH = 120;
 const PREVIEW_HEIGHT = 190;
 
@@ -77,6 +81,7 @@ const SkinPreview = memo(
     localSkinsLoading,
     selectedLocalSkin,
     isApplied,
+    savedInGame,
     onClick,
     onEditSkin,
     onDeleteSkin,
@@ -88,6 +93,7 @@ const SkinPreview = memo(
     localSkinsLoading: boolean;
     selectedLocalSkin: MinecraftSkin | null;
     isApplied?: boolean;
+    savedInGame?: boolean;
     onClick: (skin: MinecraftSkin) => void;
     onEditSkin?: (
       skin: MinecraftSkin,
@@ -148,6 +154,16 @@ const SkinPreview = memo(
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
+        {savedInGame && (
+          <div
+            className="absolute top-2 left-2 z-20 flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-white/70 text-xs font-minecraft"
+            title={t('skins.savedInGameHint')}
+          >
+            <Icon icon="solar:gamepad-bold" className="w-3 h-3" />
+            <span>{t('skins.savedInGame')}</span>
+          </div>
+        )}
+
         {/* Action buttons - top right */}
         <div className="absolute top-2 right-2 z-20 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           {onEditSkin && (
@@ -233,7 +249,7 @@ const SkinPreview = memo(
             </h3>
 
             {/* Skin Variant & Applied Status */}
-            <div className="flex items-center justify-center gap-2 text-xs font-minecraft">
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-minecraft">
               <div className="text-white/60 flex items-center gap-1">
                 <Icon
                   icon="solar:palette-bold"
@@ -243,16 +259,10 @@ const SkinPreview = memo(
               </div>
 
               {isApplied && (
-                <>
-                  <div className="w-px h-3 bg-white/30"></div>
-                  <div className="text-green-400 flex items-center gap-1">
-                    <Icon
-                      icon="solar:check-circle-bold"
-                      className="w-3 h-3"
-                    />
-                    <span>{t('skins.applied')}</span>
-                  </div>
-                </>
+                <div className="text-green-400 flex items-center gap-1">
+                  <Icon icon="solar:check-circle-bold" className="w-3 h-3" />
+                  <span>{t('skins.applied')}</span>
+                </div>
               )}
             </div>
           </div>
@@ -344,27 +354,39 @@ export function SkinsTab() {
   } = useMinecraftAuthStore();
   const { showModal, hideModal } = useGlobalModal();
   const { t } = useTranslation();
-  const { selectedSkinId, setSelectedSkinId } = useSkinStore();
+  const { selectedSkinId, setSelectedSkinId, skinRevision } = useSkinStore();
 
   useEffect(() => { setDiscordState("Browsing Skins"); }, []);
   const [loading, setLoading] = useState<boolean>(false);
   const [localSkins, setLocalSkins] = useState<MinecraftSkin[]>([]);
+  const [accountSkins, setAccountSkins] = useState<MinecraftSkin[]>([]);
   const [localSkinsLoading, setLocalSkinsLoading] = useState<boolean>(false);
   const [localSkinsError, setLocalSkinsError] = useState<string | null>(null);
   const [selectedLocalSkin, setSelectedLocalSkin] =
     useState<MinecraftSkin | null>(null);
   const [search, setSearch] = useState<string>("");
-  const [currentSkinId, setCurrentSkinId] = useState<string | null>(null);
   const [currentTexture, setCurrentTexture] = useState<{ url: string; variant: SkinVariant } | null>(null);
+
+  const { data: appliedSkinIds } = useAsyncResource(
+    activeAccount ? () => MinecraftSkinService.getAppliedSkinIds() : null,
+    [activeAccount?.id, skinRevision, localSkins],
+    NO_SKINS,
+  );
 
   const debouncedSearch = useDebounce(search, 250);
 
+  const inGameSkins = useMemo(
+    () => skinsMissingFrom(localSkins, accountSkins),
+    [localSkins, accountSkins],
+  );
+  const allSkins = useMemo(() => [...localSkins, ...inGameSkins], [localSkins, inGameSkins]);
+
   const filteredSkins = useMemo(() => {
-    if (!debouncedSearch.trim()) return localSkins;
-    return localSkins.filter((skin) =>
+    if (!debouncedSearch.trim()) return allSkins;
+    return allSkins.filter((skin) =>
       skin.name.toLowerCase().includes(debouncedSearch.toLowerCase()),
     );
-  }, [localSkins, debouncedSearch]);
+  }, [allSkins, debouncedSearch]);
 
   const loadSkinData = useCallback(async () => {
     if (!activeAccount) return;
@@ -386,9 +408,6 @@ export function SkinsTab() {
             const skinInfo = texturesJson.textures?.SKIN;
 
             if (skinInfo?.url) {
-              const urlParts = skinInfo.url.split("/");
-              const skinIdFromUrl = urlParts[urlParts.length - 1].split(".")[0];
-              setCurrentSkinId(skinIdFromUrl);
               setCurrentTexture({
                 url: skinInfo.url,
                 variant: skinInfo.metadata?.model === "slim" ? "slim" : "classic",
@@ -431,6 +450,22 @@ export function SkinsTab() {
       setLocalSkinsLoading(false);
     }
   }, [selectedSkinId]);
+
+  const activeAccountId = activeAccount?.id;
+  useEffect(() => {
+    setAccountSkins([]);
+    if (!activeAccountId) return;
+
+    let cancelled = false;
+    MinecraftSkinService.getAccountSkins()
+      .then((skins) => {
+        if (!cancelled) setAccountSkins(skins);
+      })
+      .catch((err) => console.warn("Could not load the skins saved in the game:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAccountId]);
 
   // No account bootstrap here on purpose. This used to call initializeAccounts()
   // whenever there was no active account, with accountLoading in the dependency
@@ -567,11 +602,6 @@ export function SkinsTab() {
       return;
     }
 
-    if (isSkinApplied(skin)) {
-      toast.error(t('skins.skinAlreadyApplied', { name: skin.name }));
-      return;
-    }
-
     setLoading(true);
     setSelectedLocalSkin(skin);
 
@@ -588,15 +618,20 @@ export function SkinsTab() {
       await loadSkinData();
     } catch (err) {
       console.error("Error applying local skin:", err);
-      toast.error(parseErrorMessage(err));
+      toast.error(translateApiError(err));
     } finally {
       setLoading(false);
     }
   };
 
-  const isSkinApplied = (skin: MinecraftSkin): boolean => {
-    if (!currentSkinId) return false;
-    return skin.id === currentSkinId;
+  const isSkinApplied = (skin: MinecraftSkin): boolean => appliedSkinIds.includes(skin.id);
+
+  const applyFromMenu = (skin: MinecraftSkin) => {
+    if (isSkinApplied(skin)) {
+      toast.error(t('skins.skinAlreadyApplied', { name: skin.name }));
+      return;
+    }
+    void applyLocalSkin(skin);
   };
 
   const skinMenuItems: ContextMenuItem<MinecraftSkin>[] = [
@@ -605,7 +640,7 @@ export function SkinsTab() {
       label: t("skins.applySkin"),
       icon: "solar:check-circle-bold",
       disabled: loading,
-      onClick: (skin) => void applyLocalSkin(skin),
+      onClick: applyFromMenu,
     },
     {
       id: "edit",
@@ -622,7 +657,12 @@ export function SkinsTab() {
       onClick: (skin) => void handleDeleteSkin(skin.id, skin.name),
     },
   ];
+  const isSavedInGame = (skin: MinecraftSkin) => inGameSkins.includes(skin);
   const { menu: skinMenu, open: openMenu, close: closeSkinMenu } = useCardContextMenu<MinecraftSkin>();
+  const openMenuItems =
+    skinMenu && isSavedInGame(skinMenu.target)
+      ? skinMenuItems.filter((item) => item.id === "apply")
+      : skinMenuItems;
   const openSkinMenu = useCallback(
     (skin: MinecraftSkin, event: React.MouseEvent) => openMenu(skin, event),
     [openMenu],
@@ -645,7 +685,7 @@ export function SkinsTab() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden p-4 relative">
-      <CardContextMenu menu={skinMenu} items={skinMenuItems} onClose={closeSkinMenu} />
+      <CardContextMenu menu={skinMenu} items={openMenuItems} onClose={closeSkinMenu} />
       {activeAccount && (
         <RailPanel>
           <SkinPanel
@@ -660,10 +700,7 @@ export function SkinsTab() {
                     variant: currentTexture.variant,
                   }
             }
-            applied={
-              !selectedLocalSkin ||
-              (isSkinApplied(selectedLocalSkin) && currentTexture?.variant === selectedLocalSkin.variant)
-            }
+            applied={!selectedLocalSkin || isSkinApplied(selectedLocalSkin)}
             busy={loading && !!selectedLocalSkin}
             onApply={selectedLocalSkin ? () => void applyLocalSkin(selectedLocalSkin) : undefined}
           />
@@ -734,7 +771,7 @@ export function SkinsTab() {
                   message={localSkinsError}
                 />
               ) : !localSkinsLoading &&
-                localSkins.length > 0 &&
+                allSkins.length > 0 &&
                 filteredSkins.length === 0 &&
                 !localSkinsError ? (
                 <p className="text-white/70 italic font-smallcaps text-xs">
@@ -757,8 +794,9 @@ export function SkinsTab() {
                       isApplied={isSkinApplied(skin)}
                       onClick={setSelectedLocalSkin}
                       onContextMenu={openSkinMenu}
-                      onEditSkin={startEditSkin}
-                      onDeleteSkin={handleDeleteSkin}
+                      savedInGame={isSavedInGame(skin)}
+                      onEditSkin={isSavedInGame(skin) ? undefined : startEditSkin}
+                      onDeleteSkin={isSavedInGame(skin) ? undefined : handleDeleteSkin}
                     />
                   ))}
                 </div>

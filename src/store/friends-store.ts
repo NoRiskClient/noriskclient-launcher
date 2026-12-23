@@ -59,6 +59,7 @@ interface FriendsState {
   friends: FriendsFriendUser[];
   pendingRequests: FriendRequestWithUsers[];
   currentUser: FriendsUser | null;
+  currentUserError: string | null;
   isLoading: boolean;
   hasLoadedFriends: boolean;
   activeView: FriendsView;
@@ -98,6 +99,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   friends: [],
   pendingRequests: [],
   currentUser: null,
+  currentUserError: null,
   isLoading: false,
   hasLoadedFriends: false,
   activeView: null,
@@ -145,9 +147,10 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   loadCurrentUser: async () => {
     try {
       const currentUser = await invoke<FriendsUser>('get_friends_user');
-      set({ currentUser });
+      set({ currentUser, currentUserError: null });
     } catch (e) {
-      set({ error: translateApiError(e) });
+      const message = translateApiError(e);
+      set({ error: message, currentUserError: message });
     }
   },
 

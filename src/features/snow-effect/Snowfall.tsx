@@ -1,7 +1,9 @@
 import { useMemo, type CSSProperties } from "react";
 import { isMobile } from "../../lib/platform";
+import { useWindowFocus } from "../../hooks/useWindowFocus";
 import { useQualitySettingsStore } from "../../store/quality-settings-store";
 import { useSnowEffectStore } from "../../store/snow-effect-store";
+import { paintsOnCpu } from "../../utils/platform";
 import { createSnowflakes, snowflakeCount } from "./snowflakes";
 import "./snowfall.css";
 
@@ -18,9 +20,11 @@ export function Snowfall({ className = "", alwaysOn = false }: SnowfallProps) {
   const isEnabled = useSnowEffectStore((s) => s.isEnabled);
   const qualityLevel = useQualitySettingsStore((s) => s.qualityLevel);
 
+  const animationPlayState = useWindowFocus() ? "running" : "paused";
+
   const flakes = useMemo(() => createSnowflakes(snowflakeCount(qualityLevel, isMobile), Math.random), [qualityLevel]);
 
-  if (!isEnabled && !alwaysOn) return null;
+  if ((!isEnabled && !alwaysOn) || paintsOnCpu()) return null;
 
   return (
     <div className={`snowfall pointer-events-none fixed inset-0 z-50 overflow-hidden ${className}`} aria-hidden>
@@ -28,7 +32,7 @@ export function Snowfall({ className = "", alwaysOn = false }: SnowfallProps) {
         <span
           key={index}
           className="snowfall-lane"
-          style={{ left: `${flake.x}%`, animationDuration: `${flake.swayDuration}s` } as CSSProperties}
+          style={{ left: `${flake.x}%`, animationDuration: `${flake.swayDuration}s`, animationPlayState } as CSSProperties}
         >
           <span
             className="snowfall-flake"
@@ -39,6 +43,7 @@ export function Snowfall({ className = "", alwaysOn = false }: SnowfallProps) {
               backgroundImage: FLAKE_IMAGE,
               animationDuration: `${flake.duration}s`,
               animationDelay: `${flake.delay}s`,
+              animationPlayState,
             }}
           />
         </span>

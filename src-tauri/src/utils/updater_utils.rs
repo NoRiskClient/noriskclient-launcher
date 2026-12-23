@@ -1,10 +1,12 @@
 use crate::config::HTTP_CONNECT_TIMEOUT;
 use crate::error::{AppError, Result as AppResult};
+use crate::utils::flathub;
 use log::{debug, error, info, trace};
 use serde::Serialize;
 use std::sync::Mutex;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::time::{sleep, Duration};
 
@@ -59,6 +61,29 @@ pub fn is_flatpak() -> bool {
     is_flatpak
 }
 
+const DEFAULT_TARGET: &str = "{{target}}";
+
+pub fn linux_update_target(is_appimage: bool, bundle: Option<BundleType>) -> Option<&'static str> {
+    match bundle {
+        _ if is_appimage => Some(DEFAULT_TARGET),
+        Some(BundleType::Deb) => Some("debian"),
+        Some(BundleType::Rpm) => Some("rpm"),
+        _ => None,
+    }
+}
+
+fn update_target() -> Option<&'static str> {
+    if cfg!(target_os = "linux") {
+        linux_update_target(std::env::var_os("APPIMAGE").is_some(), bundle_type())
+    } else {
+        Some(DEFAULT_TARGET)
+    }
+}
+
+pub fn can_self_update() -> bool {
+    update_target().is_some()
+}
+
 pub fn build_updater(
     app_handle: &AppHandle,
     is_beta_channel: bool,
@@ -69,26 +94,11 @@ pub fn build_updater(
         if is_beta_channel { crate::utils::api_base::STAGING_DOMAIN } else { crate::utils::api_base::PROD_DOMAIN }
     );
 
-    let mut platform_specific_target = "{{target}}".to_string(); // Default: Tauri replaces {{target}}
+    let platform_specific_target = update_target().ok_or_else(|| {
+        AppError::Other("This installation is updated by its package manager".to_string())
+    })?;
+    info!("Updater uses target {}", platform_specific_target);
 
-    if cfg!(target_os = "linux") {
-        if std::env::var("APPIMAGE").is_ok() {
-            info!("Linux AppImage detected. Updater will use default target for manifest URL.");
-            // platform_specific_target remains "{{target}}" for AppImage
-        } else {
-            let package_target = match tauri::utils::platform::bundle_type() {
-                Some(tauri::utils::config::BundleType::Rpm) => "rpm",
-                _ => "debian",
-            };
-            info!(
-                "Linux package install detected. Modifying manifest URL to use target: {}",
-                package_target
-            );
-            platform_specific_target = package_target.to_string();
-        }
-    }
-
-    // Construct the final update URL string
     let update_url_str = std::env::var("NRC_UPDATE_ENDPOINT").unwrap_or_else(|_| {
         format!(
             "{}/{}/{{{{arch}}}}/{{{{current_version}}}}",
@@ -133,6 +143,11 @@ pub async fn check_update_available_detailed(
         current_version, channel
     );
 
+    if !can_self_update() {
+        info!("Update check skipped: the package manager updates this installation");
+        return Ok(None);
+    }
+
     let updater = build_updater(app_handle, is_beta_channel)?;
 
     trace!("Updater built successfully. Checking for updates...");
@@ -152,7 +167,7 @@ pub async fn check_update_available_detailed(
                 version: update.version.clone(),
                 date: update.date.map(|d| format!("{}", d)),
                 body: update.body.clone(),
-                download_url: None, // TODO: Convert update.download_url to String
+                from_store: false,
             };
 
             info!(
@@ -208,6 +223,11 @@ pub async fn check_update_available(
         debug!("Update check: serving cached result");
         return Ok(cached);
     }
+    if is_flatpak() {
+        let found = flathub::find_update(&app_handle.package_info().version).await?;
+        remember_update_check(is_beta_channel, found.clone());
+        return Ok(found);
+    }
     // Use the detailed version but only return the UpdateInfo part
     match check_update_available_detailed(app_handle, is_beta_channel).await? {
         Some(result) => Ok(Some(result.update_info)),
@@ -231,7 +251,7 @@ pub struct UpdateInfo {
     pub version: String,
     pub date: Option<String>,
     pub body: Option<String>,
-    pub download_url: Option<String>,
+    pub from_store: bool,
 }
 
 // Structure to hold update information along with the pending update
@@ -304,6 +324,10 @@ pub async fn download_and_install_update(
     app_handle: &AppHandle,
     is_beta_channel: bool,
 ) -> AppResult<()> {
+    if is_flatpak() {
+        return flathub::open_store_page(app_handle).await;
+    }
+
     info!("Starting manual update download and installation process...");
 
     if let Some(pending) = crate::utils::background_updater::take_pending() {

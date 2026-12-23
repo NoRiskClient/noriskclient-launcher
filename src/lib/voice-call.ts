@@ -1,3 +1,4 @@
+import type { ShareView } from "./share.ts";
 import { sameUuid } from "./uuid.ts";
 
 export type VoicePhase = "idle" | "dialing" | "joining" | "inCall" | "moved";
@@ -15,6 +16,7 @@ export interface CallView {
   joined: boolean;
   members: CallMemberView[];
   ringing: { uuid: string; msLeft: number }[];
+  shares?: ShareView[];
 }
 
 export interface RingView {
@@ -106,6 +108,10 @@ export function currentCall(view: VoiceView): CallView | null {
   return view.calls.find((call) => call.joined) ?? null;
 }
 
+export function callOnThisDevice(view: VoiceView): CallView | null {
+  return view.phase === "moved" ? null : currentCall(view);
+}
+
 function people(call: CallView): string[] {
   return [call.caller, ...call.members.map((m) => m.uuid), ...call.ringing.map((r) => r.uuid)];
 }
@@ -115,7 +121,14 @@ export function callForChat(view: VoiceView, chatId: string, chatMembers: string
   const byId = known ? view.calls.find((call) => call.group === known) : undefined;
   if (byId) return byId;
   if (chatMembers.length !== 2) return null;
-  return view.calls.find((call) => people(call).every((uuid) => chatMembers.some((m) => sameUuid(m, uuid)))) ?? null;
+  const ours = view.calls.find((call) => people(call).every((uuid) => chatMembers.some((m) => sameUuid(m, uuid))));
+  return ours ?? callWithoutChat(view, chatMembers, chatCalls);
+}
+
+function callWithoutChat(view: VoiceView, chatMembers: string[], chatCalls: ChatCalls): CallView | null {
+  const call = currentCall(view);
+  if (!call || Object.values(chatCalls).includes(call.group)) return null;
+  return chatMembers.every((uuid) => call.members.some((m) => sameUuid(m.uuid, uuid))) ? call : null;
 }
 
 export function callTiles(call: CallView): CallTile[] {

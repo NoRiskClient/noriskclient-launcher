@@ -70,11 +70,11 @@ export function BrowseContentSideSheetV3({
   // and the user returns to the same search with one click. Reset whenever
   // the sheet re-opens so a fresh open never lands inside a detail view
   // from a prior session.
-  const [detail, setDetail] = useState<{ source: "modrinth" | "curseforge"; projectId: string } | null>(null);
+  const [detail, setDetail] = useState<{ source: "modrinth" | "curseforge"; projectId: string; projectType?: string } | null>(null);
   useEffect(() => { if (!open) setDetail(null); }, [open]);
   const handleProjectClick = useCallback(
     (project: any, source: "modrinth" | "curseforge") => {
-      setDetail({ source, projectId: project.project_id });
+      setDetail({ source, projectId: project.project_id, projectType: project.project_type });
     },
     [],
   );
@@ -265,6 +265,7 @@ export function BrowseContentSideSheetV3({
               <ModDetailPage
                 sourceOverride={detail.source}
                 projectIdOverride={detail.projectId}
+                projectTypeOverride={detail.projectType}
                 onBack={() => setDetail(null)}
                 hideBackButton
                 targetProfile={profile}

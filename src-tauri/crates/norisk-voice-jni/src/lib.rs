@@ -1,4 +1,9 @@
 pub mod runtime;
+mod sending;
+#[cfg(not(feature = "test-api"))]
+mod share;
+#[cfg(feature = "test-api")]
+pub mod share;
 
 use std::sync::{mpsc, Mutex, OnceLock};
 
@@ -21,7 +26,9 @@ struct GameLog(Mutex<mpsc::Sender<Output>>);
 
 impl log::Log for GameLog {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.target().starts_with("norisk_voice") || metadata.target().starts_with("nrc_voice")
+        let target = metadata.target();
+        let ours = ["norisk_voice", "nrc_voice", "norisk_share"].iter().any(|prefix| target.starts_with(prefix));
+        ours && (metadata.level() <= log::Level::Warn || target.starts_with("norisk_share"))
     }
 
     fn log(&self, record: &log::Record) {
@@ -33,13 +40,17 @@ impl log::Log for GameLog {
     fn flush(&self) {}
 }
 
+fn text(env: &mut JNIEnv, value: &JString) -> Option<String> {
+    env.get_string(value).map(String::from).ok()
+}
+
 static HOST: OnceLock<Option<Host>> = OnceLock::new();
 
 fn host() -> Option<&'static Host> {
     HOST.get_or_init(|| {
         let (sender, outputs) = mpsc::channel();
         if log::set_boxed_logger(Box::new(GameLog(Mutex::new(sender.clone())))).is_ok() {
-            log::set_max_level(log::LevelFilter::Warn);
+            log::set_max_level(log::LevelFilter::Info);
         }
         let inputs = runtime::start(move |output| {
             let _ = sender.send(output);
@@ -66,7 +77,7 @@ fn tagged(output: Output) -> Vec<u8> {
 
 #[no_mangle]
 pub extern "system" fn Java_gg_norisk_friends_calls_NativeCalls_command(mut env: JNIEnv, _: JClass, json: JString) -> jboolean {
-    let Ok(json) = env.get_string(&json).map(String::from) else { return 0 };
+    let Some(json) = text(&mut env, &json) else { return 0 };
     let Ok(command) = serde_json::from_str::<Command>(&json) else { return 0 };
     deliver(Input::Command(command)).into()
 }

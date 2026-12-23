@@ -62,6 +62,7 @@ impl BoundedLogWriter {
         if let Some(file) = self.file.as_mut() {
             file.write_all(buf).await?;
             self.bytes_written = self.bytes_written.saturating_add(buf.len() as u64);
+            file.flush().await?;
         }
         Ok(())
     }

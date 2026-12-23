@@ -5,6 +5,8 @@ import { callMode, chatCallTiles, type CallTile } from "../../lib/voice-call";
 import { sameUuid } from "../../lib/uuid";
 import { PlayerAvatar } from "../friends/window/PlayerAvatar";
 import { AnswerButtons, HangUpButton, InviteButton, MuteButtons, TakeOverButton } from "./CallControls";
+import { LiveBadge } from "./LiveBadge";
+import { ShareButton } from "./ShareButton";
 import { useCallTimer, useChatCallState, useIsSpeaking, usePlayerName } from "./hooks";
 import { usePeerMenu, usePeerVoice } from "./PeerMenu";
 import "./voice-call.css";
@@ -23,6 +25,7 @@ function CallRow({ tile, speaking, self }: { tile: CallTile; speaking: boolean; 
         <span className="fw-name fw-ink block truncate">{name}</span>
         {tile.ringing && <span className="fw-meta fw-faint block">{t("voice.calling")}</span>}
       </span>
+      <LiveBadge sharer={tile.uuid} />
       {tile.muted && !tile.deafened && <Icon icon="mdi:microphone-off" className="h-4 w-4 shrink-0 text-[var(--fw-danger)]" aria-label={t("voice.mute")} />}
       {tile.deafened && <Icon icon="mdi:headphones-off" className="h-4 w-4 shrink-0 text-[var(--fw-danger)]" aria-label={t("voice.deafen")} />}
       {!self && mutedForMe && <Icon icon="solar:volume-cross-bold" className="h-4 w-4 shrink-0 text-[var(--fw-danger)]" aria-label={t("voice.peer.muted_for_me")} />}
@@ -33,11 +36,11 @@ function CallRow({ tile, speaking, self }: { tile: CallTile; speaking: boolean; 
 
 export function CallSection({ peer }: { peer: string }) {
   const { t } = useTranslation();
-  const { call, shown, ringing } = useChatCallState(peer);
+  const { call, confirmed, ringing } = useChatCallState(peer);
   const view = useVoiceStore((s) => s.view);
   const isSpeaking = useIsSpeaking();
-  const timer = useCallTimer(shown && call && !ringing ? call.startedAt : null);
-  if (!shown || !view.me) return null;
+  const timer = useCallTimer(confirmed && call && !ringing ? call.startedAt : null);
+  if (!confirmed || !view.me) return null;
   const mode = callMode(call, view.rings);
   const tiles = chatCallTiles(call, view.me, peer);
 
@@ -58,6 +61,7 @@ export function CallSection({ peer }: { peer: string }) {
           <>
             <div className="vc-control-row">
               <MuteButtons withDevices />
+              {call && <ShareButton call={call} />}
               {call && <InviteButton call={call} />}
             </div>
             <TakeOverButton />

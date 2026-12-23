@@ -99,6 +99,15 @@ fn an_unknown_flag_is_off() {
 }
 
 #[test]
+fn a_default_only_counts_for_a_missing_flag() {
+    let flags = parsed(json!({"flags": {"calls.screen-share": {"enabled": false}}}));
+
+    assert!(flags.is_on_or("does.not-exist", true));
+    assert!(!flags.is_on_or("does.not-exist", false));
+    assert!(!flags.is_on_or("calls.screen-share", true));
+}
+
+#[test]
 fn a_value_of_the_wrong_shape_reads_as_missing() {
     let flags = parsed(json!({"flags": {
         "launcher.notice": {"enabled": true, "value": "not a list"}

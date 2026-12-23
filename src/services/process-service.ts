@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 // Import the actual type with corrected path
 import type { ProcessMetadata, CrashlogDto } from "../types/processState";
 import type { CrashCheckResult } from "../types/crash-analysis";
+import type { LogLevel } from "../store/useProcessStore";
 import { getLauncherConfig } from "./launcher-config-service";
 import { hasPermission } from "./permission-service";
 import { PERMISSION } from "../constants/permissions";
@@ -111,24 +112,6 @@ export async function getProcess(processId: string): Promise<ProcessMetadata | n
   }
 }
 
-export interface ProcessLogCursor {
-  cursor: number;
-  output: string;
-  new_file: boolean;
-}
-
-export async function getProcessLogCursor(
-  sessionId: string,
-  cursor: number,
-  follow = false,
-): Promise<ProcessLogCursor> {
-  return invoke<ProcessLogCursor>("get_process_log_cursor", {
-    sessionId,
-    cursor,
-    follow,
-  });
-}
-
 /**
  * Manually fetches the latest crash report for a specific profile and process.
  * @param profileId - The profile UUID (to locate crash-reports folder)
@@ -157,4 +140,49 @@ export async function fetchCrashReport(profileId: string, processId?: string, pr
 export async function checkCrashLog(payload: CrashlogDto): Promise<CrashCheckResult> {
   logInfo(`[ProcessService] Checking crash log: ${payload.mcLogsUrl}`);
   return invoke<CrashCheckResult>("check_crash_log_command", { payload });
+}
+
+export const LOG_VIEW_LEVELS: LogLevel[] = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE", "UNKNOWN"];
+
+export interface LogViewFilter {
+  levels: LogLevel[];
+  search: string;
+  fromLine: number;
+}
+
+export interface LogViewStatus {
+  generation: number;
+  first: number;
+  total: number;
+  lines: number;
+  lineEnd: number;
+}
+
+export interface LogViewRow {
+  row: number;
+  level: LogLevel;
+  text: string;
+}
+
+export function getLogViewStatus(sessionId: string, filter: LogViewFilter): Promise<LogViewStatus> {
+  return invoke<LogViewStatus>("get_log_view_status", { sessionId, filter });
+}
+
+export function getLogViewRows(
+  sessionId: string,
+  filter: LogViewFilter,
+  start: number,
+  count: number,
+): Promise<{ status: LogViewStatus; rows: LogViewRow[] }> {
+  return invoke("get_log_view_rows", { sessionId, filter, start, count });
+}
+
+export function getLogViewText(
+  sessionId: string,
+  filter: LogViewFilter,
+  start: number,
+  end: number,
+  maxBytes: number,
+): Promise<string> {
+  return invoke<string>("get_log_view_text", { sessionId, filter, start, end, maxBytes });
 }

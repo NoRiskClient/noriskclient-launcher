@@ -7,8 +7,16 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tokio::fs::File;
+use tokio::io::{AsyncBufRead, AsyncSeek};
 
 pub const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+pub async fn reveal_in_file_manager(path: PathBuf) -> Result<()> {
+    tokio::task::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(path))
+        .await
+        .map_err(|e| AppError::Other(format!("Could not show the file in its folder: {e}")))?
+        .map_err(|e| AppError::Other(format!("Could not show the file in its folder: {e}")))
+}
 
 pub async fn remove_older_than(dir: &Path, max_age: std::time::Duration) -> u32 {
     remove_matching_older_than(dir, max_age, |_| true).await
@@ -116,8 +124,8 @@ fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     files
 }
 
-async fn read_zip_entry_bytes(
-    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+pub(crate) async fn read_zip_entry_bytes<R: AsyncBufRead + AsyncSeek + Unpin>(
+    zip: &mut ZipFileReader<R>,
     entry_index: usize,
     entry_filename_for_error: &str,
 ) -> Result<Vec<u8>> {
@@ -325,7 +333,7 @@ pub async fn read_file_content_lossy(file_path: &Path) -> Result<String> {
         }
         Err(e) => {
             log::error!("Failed to read file content {}: {}", file_path.display(), e);
-            Err(AppError::Io(e))
+            Err(AppError::file_access(file_path)(e))
         }
     }
 }

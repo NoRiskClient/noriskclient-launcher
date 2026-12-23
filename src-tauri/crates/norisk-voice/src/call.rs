@@ -59,6 +59,8 @@ pub enum CallEffect {
     StartAudio(SecretInfo),
     StopAudio,
     Ended(CallEndReason),
+    Missed(Ring),
+    NoAnswer(Vec<Uuid>),
     Watch { id: u64, after: Duration },
 }
 
@@ -76,7 +78,7 @@ impl CallEffect {
             Self::Status { muted, deafened } => ClientControl::VoiceStatus { muted: *muted, deafened: *deafened },
             Self::LeaveGroup => ClientControl::LeaveGroup,
             Self::Leave => ClientControl::Leave,
-            Self::StartAudio(_) | Self::StopAudio | Self::Ended(_) | Self::Watch { .. } => return None,
+            Self::StartAudio(_) | Self::StopAudio | Self::Ended(_) | Self::Missed(_) | Self::NoAnswer(_) | Self::Watch { .. } => return None,
         })
     }
 }
@@ -299,8 +301,9 @@ impl CallMachine {
                 Vec::new()
             }
             ServerControl::CallState(snapshot) => {
+                let unanswered = self.gave_up_ringing(&snapshot);
                 self.on_snapshot(snapshot);
-                Vec::new()
+                if unanswered.is_empty() { Vec::new() } else { vec![CallEffect::NoAnswer(unanswered)] }
             }
             ServerControl::JoinedGroup { group: Some(group), .. } => {
                 if self.link == Link::Joining(group) {
@@ -322,6 +325,14 @@ impl CallMachine {
             ServerControl::Denied(_) if self.link.holds_voice() => self.end(CallEndReason::Unavailable),
             _ => Vec::new(),
         }
+    }
+
+    fn gave_up_ringing(&self, next: &CallSnapshot) -> Vec<Uuid> {
+        if !self.link.holds(next.group) {
+            return Vec::new();
+        }
+        let rang = self.calls.get(&next.group).into_iter().flat_map(|call| &call.ringing).map(|r| r.player);
+        rang.filter(|player| *player != self.me && !next.has_member(*player) && next.ringing.iter().all(|r| r.player != *player)).collect()
     }
 
     fn on_snapshot(&mut self, snapshot: CallSnapshot) {
@@ -347,7 +358,7 @@ impl CallMachine {
 
     fn on_end(&mut self, group: Uuid, reason: CallEndReason) -> Vec<CallEffect> {
         let ours = if group.is_nil() { self.link == Link::Dialing } else { self.link.holds(group) };
-        self.rings.remove(&group);
+        let missed = self.rings.remove(&group).filter(|_| matches!(reason, CallEndReason::Timeout | CallEndReason::Cancelled));
         let over = matches!(reason, CallEndReason::Ended | CallEndReason::Cancelled);
         if over {
             self.calls.remove(&group);
@@ -365,7 +376,7 @@ impl CallMachine {
         } else if group.is_nil() {
             vec![CallEffect::Ended(reason)]
         } else {
-            Vec::new()
+            missed.map(CallEffect::Missed).into_iter().collect()
         }
     }
 

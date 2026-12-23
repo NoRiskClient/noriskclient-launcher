@@ -27,14 +27,27 @@ fn review_account_never_needs_a_microsoft_refresh() {
     let account = review_account(jwt("Reviewer", (Utc::now() + Duration::hours(24)).timestamp()));
     assert!(account.is_review());
     assert!(account.mc_access_token_expires.is_none());
-    assert!(!mc_token_stale(&account));
+    assert!(!mc_token_stale(&account, false));
 }
 
 #[test]
 fn microsoft_account_without_mc_expiry_still_refreshes() {
     let mut account = review_account(jwt("Reviewer", 0));
     account.auth_flow = Some(AuthFlow::Sisu);
-    assert!(mc_token_stale(&account));
+    assert!(mc_token_stale(&account, false));
+}
+
+#[test]
+fn running_game_keeps_its_token_until_it_expires() {
+    let mut account = review_account(jwt("Player", 0));
+    account.auth_flow = Some(AuthFlow::Sisu);
+
+    account.mc_access_token_expires = Some(Utc::now() + Duration::hours(3));
+    assert!(mc_token_stale(&account, false));
+    assert!(!mc_token_stale(&account, true));
+
+    account.mc_access_token_expires = Some(Utc::now() - Duration::minutes(1));
+    assert!(mc_token_stale(&account, true));
 }
 
 #[test]

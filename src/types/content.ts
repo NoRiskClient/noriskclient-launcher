@@ -7,11 +7,11 @@ import { ModPlatform, type UnifiedVersion } from "./unified";
  */
 export interface UninstallContentPayload {
   profile_id: string; // UUID
+  mod_id?: string;
   sha1_hash?: string; // Optional SHA1 hash of the content to remove
   file_path?: string; // Optional: Direct path to the file to delete
   content_type?: ContentType; // Optional: Specify the type of content being uninstalled
   // Future potential fields:
-  // mod_id_to_remove?: string; // UUID of a specific mod entry
   // filename_to_remove?: string; // Specific filename for custom mods/assets
   // content_type_to_scan?: 'shader' | 'resourcepack' | 'datapack'; // To target specific asset types if filename is generic
 }
@@ -22,6 +22,7 @@ export interface UninstallContentPayload {
  */
 export interface ToggleContentPayload {
   profile_id: string; // UUID
+  mod_id?: string;
   sha1_hash?: string;  // Made optional - SHA1 hash of the content to toggle
   file_path?: string; // Optional: Direct path to the file to toggle
   enabled: boolean;   // The desired new enabled state

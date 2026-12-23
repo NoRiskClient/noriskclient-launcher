@@ -22,10 +22,14 @@ interface MinecraftAuthState {
   accountsLoaded: boolean;
   isLoading: boolean;
   error: string | null;
+  awaitingUsername: boolean;
 
   initializeAccounts: () => Promise<void>;
   addAccount: () => Promise<boolean>;
   reviewLogin: (code: string) => Promise<void>;
+  resumeUsernameSetup: () => Promise<void>;
+  chooseUsername: (username: string) => Promise<void>;
+  cancelUsernameSetup: () => Promise<void>;
   removeAccount: (accountId: string) => Promise<void>;
   setActiveAccount: (accountId: string) => Promise<void>;
   moveAccount: (accountId: string, toIndex: number) => Promise<void>;
@@ -37,6 +41,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
   accountsLoaded: false,
   isLoading: false,
   error: null,
+  awaitingUsername: false,
 
   initializeAccounts: async () => {
     try {
@@ -92,6 +97,22 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
     toast.success(i18n.t('auth.success.account_added', { username: account.username }));
   },
 
+  resumeUsernameSetup: async () => {
+    set({ awaitingUsername: await MinecraftAuthService.isAwaitingUsername().catch(() => false) });
+  },
+
+  chooseUsername: async (username: string) => {
+    const account = await MinecraftAuthService.chooseUsername(username);
+    await get().initializeAccounts();
+    set({ awaitingUsername: false });
+    toast.success(i18n.t('auth.success.account_added', { username: account.username }));
+  },
+
+  cancelUsernameSetup: async () => {
+    set({ awaitingUsername: false });
+    await MinecraftAuthService.cancelUsernameSetup();
+  },
+
   addAccount: async () => {
     set({ isLoading: true, error: null });
 
@@ -109,7 +130,10 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
 
     const fullProcessPromise = (async () => {
       // Step 1: Login
-      const newAccount = await MinecraftAuthService.beginLogin();
+      const newAccount = await MinecraftAuthService.beginLogin().catch(async (error) => {
+        await get().resumeUsernameSetup();
+        throw error;
+      });
       if (!newAccount) {
         // This will be caught by toast.promise and the try/catch block
         throw new Error(i18n.t('auth.errors.login_cancelled'));
@@ -133,7 +157,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
           loading: i18n.t('auth.loading.browser_sign_in'),
           success: ({ newAccount }) =>
             i18n.t('auth.success.account_added', { username: newAccount.username }),
-          error: (err) => err.message,
+          error: (err) => (get().awaitingUsername ? null : err.message),
         },
         {
           loading: {
@@ -174,6 +198,10 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       });
       return true;
     } catch (error) {
+      if (get().awaitingUsername) {
+        set({ isLoading: false, error: null });
+        return false;
+      }
       const errorMessage =
         parseErrorMessage(error);
       

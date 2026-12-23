@@ -6,6 +6,8 @@ import { callMode, chatCallTiles } from "../../lib/voice-call";
 import { sameUuid } from "../../lib/uuid";
 import { PlayerAvatar } from "../friends/window/PlayerAvatar";
 import { AnswerButtons, HangUpButton, MuteButtons } from "./CallControls";
+import { LiveBadge } from "./LiveBadge";
+import { ShareButton } from "./ShareButton";
 import { useCallTimer, useChatCallState, useIsSpeaking, usePlayerName } from "./hooks";
 import { usePeerMenu, usePeerVoice } from "./PeerMenu";
 import "./voice-call.css";
@@ -16,6 +18,7 @@ function StripTile({ uuid, ringing, speaking, self }: { uuid: string; ringing: b
   return (
     <span ref={ref} className="vc-tile" data-small data-speaking={speaking && !ringing} onContextMenu={onContextMenu}>
       <PlayerAvatar uuid={uuid} name={usePlayerName(uuid)} size={24} dim={ringing || (!self && muted)} />
+      <LiveBadge sharer={uuid} />
       {menu}
     </span>
   );
@@ -50,10 +53,13 @@ export function CallStrip({ peer }: { peer: string }) {
                 <StripTile key={tile.uuid} uuid={tile.uuid} ringing={tile.ringing} speaking={isSpeaking(tile.uuid)} self={sameUuid(tile.uuid, view.me)} />
               ))}
           </span>
-          <span className="fw-label fw-num min-w-0 flex-1 truncate">{ringing ? t("voice.calling") : timer}</span>
+          <span className="vc-strip-state fw-label fw-num">
+            <span>{ringing ? t("voice.calling") : timer}</span>
+          </span>
           {mode === "joined" ? (
             <>
               <MuteButtons withDevices={false} />
+              {call && <ShareButton call={call} />}
               <HangUpButton wide={false} />
             </>
           ) : (

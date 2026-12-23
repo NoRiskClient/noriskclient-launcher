@@ -40,8 +40,9 @@ export const toast = {
     return id;
   },
   error: (message: string) => {
-    const id = hotToast.error(message);
-    animateToast(id);
+    const isShown = !!document.getElementById(`toast-${message}`);
+    const id = hotToast.error(message, { id: message });
+    if (!isShown) animateToast(id);
     return id;
   },
   loading: (message: string) => {

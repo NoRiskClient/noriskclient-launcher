@@ -71,6 +71,13 @@ test("a chat finds its call by the remembered id first", () => {
   assert.equal(callForChat(view([group]), "chat", [ME, FRIEND], { chat: "g2" })?.group, "g2");
 });
 
+test("a joined group call without a chat of its own shows up with the people in it", () => {
+  const group = call({ group: "g2", joined: true, members: [member(ME), member(FRIEND)], ringing: [{ uuid: OTHER, msLeft: 3 }] });
+  assert.equal(callForChat(view([group]), "chat", [ME, FRIEND], {})?.group, "g2");
+  assert.equal(callForChat(view([group]), "chat", [ME, OTHER], {}), null);
+  assert.equal(callForChat(view([group]), "chat", [ME, FRIEND], { elsewhere: "g2" }), null);
+});
+
 test("stage tiles list members first, then who is still ringing, never twice", () => {
   const tiles = callTiles(call({ members: [member(ME), member(FRIEND, true)], ringing: [{ uuid: OTHER, msLeft: 3 }, { uuid: FRIEND, msLeft: 3 }] }));
   assert.deepEqual(

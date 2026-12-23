@@ -17,10 +17,12 @@ import { ModrinthQuickInstallProfilesModal } from "../modrinth/v2/ModrinthQuickI
 import UnifiedService from "../../services/unified-service";
 import { ModrinthService } from "../../services/modrinth-service";
 import { CurseForgeService } from "../../services/curseforge-service";
+import { parseErrorMessage } from "../../utils/error-utils";
 import { installContentToProfile, installContentToTarget } from "../../services/content-service";
 import { ContentType, type ContentInstallTarget, type InstallContentPayload } from "../../types/content";
 import { EventType, type EventPayload } from "../../types/events";
 import { useNavigate } from "react-router-dom";
+import { findBestVersionForProfile } from "../../utils/content-status";
 import { formatCompactNumber } from "../../utils/format-number";
 
 interface ModDetailHeaderProps {
@@ -59,31 +61,6 @@ function mapProjectTypeToContentType(projectType: string): ContentType | null {
     default:
       return null;
   }
-}
-
-// Helper to find best version for a profile
-function findBestVersionForProfile(profile: Profile, versions: UnifiedVersion[]): UnifiedVersion | null {
-  if (!profile || !versions || versions.length === 0) return null;
-
-  // First try: find a version matching both game version and loader
-  if (profile.game_version && profile.loader) {
-    const exactMatch = versions.find(v =>
-      v.game_versions.includes(profile.game_version!) &&
-      v.loaders.map(l => l.toLowerCase()).includes(profile.loader!.toLowerCase())
-    );
-    if (exactMatch) return exactMatch;
-  }
-
-  // Second try: match just game version
-  if (profile.game_version) {
-    const gameVersionMatch = versions.find(v =>
-      v.game_versions.includes(profile.game_version!)
-    );
-    if (gameVersionMatch) return gameVersionMatch;
-  }
-
-  // Last resort: just return the latest version
-  return versions[0];
 }
 
 export function ModDetailHeader({ project, accentColor, showVersions, onToggleVersions, targetProfile, installTarget }: ModDetailHeaderProps) {
@@ -278,7 +255,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
       await installContentToTarget(payload, installTarget);
     } catch (error) {
       console.error("Installation failed:", error);
-      toast.error(t('mod_detail.install_failed', { error }));
+      toast.error(t('mod_detail.install_failed', { error: parseErrorMessage(error) }));
     } finally {
       setInstallingProfiles(prev => ({ ...prev, [profile.id]: false }));
     }
@@ -369,7 +346,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
         await installContentToProfile(payload);
       } catch (error) {
         console.error("Installation failed:", error);
-        toast.error(t('mod_detail.install_failed', { error }));
+        toast.error(t('mod_detail.install_failed', { error: parseErrorMessage(error) }));
       } finally {
         setInstallingProfiles(prev => ({ ...prev, [profile.id]: false }));
       }

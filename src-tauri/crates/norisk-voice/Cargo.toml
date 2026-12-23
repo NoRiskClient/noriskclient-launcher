@@ -8,6 +8,7 @@ description = "Voice chat client core for the NoRisk voice server (Simple Voice 
 [features]
 default = ["desktop-audio"]
 desktop-audio = ["dep:cpal"]
+game-control = []
 
 [dependencies]
 aes-gcm = "0.10"
@@ -24,3 +25,7 @@ uuid = { version = "1.4", features = ["v4", "serde"] }
 [dev-dependencies]
 serde_json = "1.0"
 tokio = { version = "1", features = ["net", "time", "sync", "rt", "macros", "rt-multi-thread", "test-util"] }
+
+[[test]]
+name = "game_control"
+required-features = ["game-control"]

@@ -1,8 +1,9 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY, update_custom_game_dir};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::state::post_init::PostInitializationHandler;
 #[cfg(desktop)]
 use crate::state::profile_state::MemorySettings;
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
@@ -657,7 +658,7 @@ impl ConfigManager {
             "Loading launcher configuration from: {:?}",
             self.config_path
         );
-        let config_data = fs::read_to_string(&self.config_path).await?;
+        let config_data = read_file_content_lossy(&self.config_path).await?;
 
         match serde_json::from_str::<LauncherConfig>(&config_data) {
             Ok(mut loaded_config) => {
@@ -821,14 +822,14 @@ impl ConfigManager {
         // Ensure directory exists
         if let Some(parent_dir) = self.config_path.parent() {
             if !parent_dir.exists() {
-                fs::create_dir_all(parent_dir).await?;
+                fs::create_dir_all(parent_dir).await.map_err(AppError::file_access(parent_dir))?;
             }
         }
 
         let config = self.config.read().await;
         let config_data = serde_json::to_string_pretty(&*config)?;
 
-        fs::write(&self.config_path, config_data).await?;
+        fs::write(&self.config_path, config_data).await.map_err(AppError::file_access(&self.config_path))?;
         info!(
             "Successfully saved launcher configuration to: {:?}",
             self.config_path

@@ -68,3 +68,20 @@ pub async fn get_sandbox_unavailable_reason() -> Option<String> {
     #[cfg(not(desktop))]
     return Some("Sandboxing is only available on desktop".to_string());
 }
+
+#[tauri::command]
+pub async fn webview_paints_on_cpu(window: tauri::WebviewWindow) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let (answer, paints_on_cpu) = tokio::sync::oneshot::channel();
+        let asked = window.with_webview(move |webview| {
+            let _ = answer.send(crate::utils::webkit_gpu_linux::paints_on_cpu(&webview.inner()));
+        });
+        asked.is_ok() && paints_on_cpu.await.unwrap_or(false)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        false
+    }
+}

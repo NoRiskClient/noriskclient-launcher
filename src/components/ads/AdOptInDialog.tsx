@@ -7,6 +7,7 @@ import { Button } from "../ui/buttons/Button";
 import { PLAIN_TEXT } from "../ui/typography";
 import { WebGLBoundary } from "../WebGLBoundary";
 import { useLauncherAdsStore, type AdOptInStep } from "../../store/launcher-ads-store";
+import { useLegalStore } from "../../store/legal-store";
 import { useLauncherPrompt } from "../../store/launcher-prompts-store";
 import { useActiveSkinTexture } from "../../hooks/useActiveSkinTexture";
 import { trackEvent } from "../../services/analytics-service";
@@ -22,6 +23,7 @@ const POINTS = [
 ];
 
 export function AdOptInDialog() {
+  const firstRunSkipped = useLegalStore((state) => state.firstRunSkipped);
   const settled = useLauncherAdsStore((state) => state.synced && state.choiceLoaded && state.startsChecked);
   const due = useLauncherAdsStore(
     (state) =>
@@ -30,7 +32,7 @@ export function AdOptInDialog() {
   const step = useLauncherAdsStore((state) => state.optInStep);
   const setStep = useLauncherAdsStore((state) => state.setOptInStep);
   const skin = useActiveSkinTexture();
-  const visible = useLauncherPrompt("ads-optin", step !== null ? true : settled ? due : undefined);
+  const visible = useLauncherPrompt("ads-optin", step !== null ? true : settled ? due && !firstRunSkipped : undefined);
 
   if (!visible) return null;
   return <AdOptInModal step={step ?? "ask"} onStep={setStep} skin={skin} />;

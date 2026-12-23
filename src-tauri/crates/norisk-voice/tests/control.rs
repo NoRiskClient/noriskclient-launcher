@@ -1,6 +1,6 @@
 mod support;
 
-use norisk_voice::control::{self, CallEndReason, CallMember, CallSnapshot, Ringing, ClientControl, GatewayTransport, GroupKind, PlayerState, ServerControl, VoiceControl};
+use norisk_voice::control::{self, CallEndReason, CallMember, CallSnapshot, Ringing, Sharer, ShareToken, ClientControl, GatewayTransport, GroupKind, PlayerState, ServerControl, VoiceControl};
 use std::sync::Mutex;
 use support::*;
 use uuid::Uuid;
@@ -285,6 +285,7 @@ fn decodes_the_call_state_snapshot() {
             started_at: 1_700_000_000_000,
             members: vec![CallMember { player: caller, muted: true, deafened: false }],
             ringing: vec![Ringing { player: ringing, ms_left: 12_000 }],
+            sharers: vec![],
         }))
     );
 }
@@ -298,4 +299,52 @@ fn a_snapshot_with_too_many_members_is_rejected() {
         varint(o, 11);
     });
     assert!(ServerControl::decode(&body).is_err());
+}
+
+#[test]
+fn decodes_sharers_and_watchers_after_the_ringing_list() {
+    let (group, sharer, watcher) = (Uuid::from_u128(7), Uuid::from_u128(1), Uuid::from_u128(3));
+    let body = frame("nrc:call_state", |o| {
+        uuid_bytes(o, group);
+        uuid_bytes(o, sharer);
+        o.extend(0i64.to_be_bytes());
+        varint(o, 0);
+        varint(o, 0);
+        varint(o, 1);
+        uuid_bytes(o, sharer);
+        varint(o, 1);
+        uuid_bytes(o, watcher);
+    });
+    let Ok(Some(ServerControl::CallState(snapshot))) = ServerControl::decode(&body) else { panic!("no snapshot") };
+    assert_eq!(snapshot.sharers, vec![Sharer { player: sharer, watchers: vec![watcher] }]);
+}
+
+#[test]
+fn share_frames_match_the_server() {
+    let (group, sharer) = (Uuid::from_u128(7), Uuid::from_u128(2));
+    assert_eq!(ClientControl::ShareStart(group).encode(), frame("nrc:share_start", |o| uuid_bytes(o, group)));
+    assert_eq!(ClientControl::ShareStop(group).encode(), frame("nrc:share_stop", |o| uuid_bytes(o, group)));
+    assert_eq!(
+        ClientControl::ShareWatch { group, sharer }.encode(),
+        frame("nrc:share_watch", |o| {
+            uuid_bytes(o, group);
+            uuid_bytes(o, sharer);
+        })
+    );
+    let body = frame("nrc:share_token", |o| {
+        uuid_bytes(o, group);
+        uuid_bytes(o, sharer);
+        mc_string(o, "watch");
+        mc_string(o, "jwt");
+        mc_string(o, "https://share");
+    });
+    assert_eq!(
+        ServerControl::decode(&body).unwrap(),
+        Some(ServerControl::ShareToken(ShareToken { group, sharer, role: "watch".into(), token: "jwt".into(), url: "https://share".into() }))
+    );
+    let busy = frame("nrc:share_error", |o| {
+        uuid_bytes(o, group);
+        mc_string(o, "busy");
+    });
+    assert_eq!(ServerControl::decode(&busy).unwrap(), Some(ServerControl::ShareError { group, reason: "busy".into() }));
 }

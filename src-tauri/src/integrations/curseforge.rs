@@ -1,4 +1,4 @@
-use crate::config::HTTP_CLIENT;
+use crate::config::{DOWNLOAD_CLIENT, HTTP_CLIENT};
 use crate::error::{AppError, Result};
 use crate::integrations::lenient;
 use crate::state::event_state::{EventPayload, EventType, ProgressThrottle};
@@ -7,7 +7,7 @@ use log::{debug, error, info, trace, warn};
 use reqwest;
 use serde::{Deserialize, Serialize};
 use serde_json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use uuid::Uuid;
@@ -1456,16 +1456,18 @@ pub async fn resolve_curseforge_manifest_files(manifest: &CurseForgeManifest) ->
     // Collect all project IDs and file IDs
     let mut project_ids = Vec::new();
     let mut file_mapping: HashMap<u32, u32> = HashMap::new(); // project_id -> file_id
+    let mut optional_projects: HashSet<u32> = HashSet::new();
 
     for file_entry in &manifest.files {
-        if file_entry.required {
-            project_ids.push(file_entry.project_id);
-            file_mapping.insert(file_entry.project_id, file_entry.file_id);
+        project_ids.push(file_entry.project_id);
+        file_mapping.insert(file_entry.project_id, file_entry.file_id);
+        if !file_entry.required {
+            optional_projects.insert(file_entry.project_id);
         }
     }
 
     if project_ids.is_empty() {
-        info!("No required files found in CurseForge manifest.");
+        info!("No files found in CurseForge manifest.");
         return Ok(Vec::new());
     }
 
@@ -1551,7 +1553,7 @@ pub async fn resolve_curseforge_manifest_files(manifest: &CurseForgeManifest) ->
             let mut new_mod = Mod {
                 id: Uuid::new_v4(),
                 source: mod_source,
-                enabled: true,
+                enabled: !optional_projects.contains(&project_id),
                 display_name: Some(curseforge_mod.name.clone()),
                 version: Some(file_details.display_name.clone()),
                 game_versions: Some(vec![game_version.clone()]),
@@ -2133,7 +2135,7 @@ pub async fn download_and_install_curseforge_modpack(
     info!("Downloading to temporary file: {:?}", temp_file_path);
 
     // Download the file
-    let client = HTTP_CLIENT.clone();
+    let client = DOWNLOAD_CLIENT.clone();
     let response = client
         .get(&download_url)
         .send()
@@ -2372,15 +2374,15 @@ pub struct CurseForgeUpdateInfo {
 }
 
 /// Convert CurseForge mod loader ID to string name
-/// Maps CurseForge loader IDs (1=Forge, 2=Fabric, etc.) to string names
+/// Maps CurseForge loader IDs (1=Forge, 4=Fabric, etc.) to string names
 pub fn curseforge_loader_id_to_string(loader_id: u32) -> &'static str {
     match loader_id {
         1 => "forge",
-        2 => "fabric",
-        3 => "quilt",
-        4 => "neoforge",
-        5 => "liteloader",
-        6 => "cauldron",
+        2 => "cauldron",
+        3 => "liteloader",
+        4 => "fabric",
+        5 => "quilt",
+        6 => "neoforge",
         _ => "unknown"
     }
 }

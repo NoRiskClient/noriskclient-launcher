@@ -33,7 +33,6 @@ import { MobileApp } from "./mobile/MobileApp";
 import { isMobile } from "./lib/platform";
 import { useLaunchStateStore } from "./store/launch-state-store";
 import { useGlobalModal } from "./hooks/useGlobalModal";
-import { Modal } from "./components/ui/Modal";
 import { refreshNrcDataOnMount } from "./services/nrc-service";
 import * as ConfigService from "./services/launcher-config-service";
 import { getAdsChoice } from "./services/ads-service";
@@ -44,13 +43,17 @@ import { setScreenTimeTab, trackEvent } from "./services/analytics-service";
 
 let launcherStartTracked = false;
 
-import { Button } from "./components/ui/buttons/Button";
-import { GuardedButton } from "./components/ui/buttons/GuardedButton";
+const USERNAME_SETUP_MODAL_ID = "username-setup";
+const ABOVE_DROPDOWNS = 1002;
+const WEBSITE_LOGIN_MODAL_ID = "website-login";
+
 import { LauncherNoticeBanner } from "./components/ui/LauncherNoticeBanner";
 import ChildProtectionModal from "./components/modals/ChildProtectionModal";
 import { NotificationModal } from "./components/modals/NotificationModal";
 import { useNotificationStore } from "./store/notification-store";
 import { useMinecraftAuthStore } from "./store/minecraft-auth-store";
+import { UsernameSetupModal } from "./components/account/UsernameSetupModal";
+import { WebsiteLoginModal } from "./components/account/WebsiteLoginModal";
 import { useWelcomeStore } from "./store/welcome-store";
 import { useTwitchDeepLinkRequests } from "./components/account/TwitchLinkCard";
 import { useDeepLinkHandler } from "./hooks/useDeepLinkHandler";
@@ -64,6 +67,7 @@ import { useSkinStore } from "./store/useSkinStore";
 import { invalidatePlayerAppearance } from "./services/cosmetic-cache";
 import { useTranslation } from "react-i18next";
 import { IncomingCallPopup } from "./components/voice/IncomingCallPopup";
+import { useShareStore } from "./store/share-store";
 import { useVoiceStore } from "./store/voice-store";
 import { useAnnounceWhileFriendsHidden } from "./components/voice/hooks";
 
@@ -89,17 +93,30 @@ export function App() {
     initializeAccounts();
   }, [initializeAccounts]);
 
+  const awaitingUsername = useMinecraftAuthStore((s) => s.awaitingUsername);
+  const resumeUsernameSetup = useMinecraftAuthStore((s) => s.resumeUsernameSetup);
+  useEffect(() => {
+    resumeUsernameSetup();
+  }, [resumeUsernameSetup]);
+  useEffect(() => {
+    if (awaitingUsername) showModal(USERNAME_SETUP_MODAL_ID, <UsernameSetupModal />, ABOVE_DROPDOWNS);
+    else hideModal(USERNAME_SETUP_MODAL_ID);
+  }, [awaitingUsername]);
+
   const welcomeSkipped = useWelcomeStore((s) => s.skipped);
   const acceptedLegacyTerms = useThemeStore((s) => s.hasAcceptedTermsOfService);
   const loadLegalStatus = useLegalStore((s) => s.load);
   const legalChecked = useLegalStore((s) => s.checked);
+  const legalPrompt = useLegalStore((s) => s.prompt);
   const legalNotice = useLegalStore((s) => s.notice);
+  const firstRunSkipped = useLegalStore((s) => s.firstRunSkipped);
   useEffect(() => {
     loadLegalStatus(legalLocale(language), acceptedLegacyTerms);
   }, [loadLegalStatus, language, acceptedLegacyTerms]);
 
   const ready = accountsLoaded && legalChecked;
-  const showWelcome = ready && !activeAccount && !welcomeSkipped;
+  const showWelcome = ready && !activeAccount && !welcomeSkipped && !firstRunSkipped;
+  const showAnalyticsBanner = legalChecked && !legalNotice && !firstRunSkipped && shouldShowAnalyticsBanner();
 
   const activeTab = location.pathname.substring(1) || "play";
 
@@ -174,6 +191,10 @@ export function App() {
             useSkinStore.getState().bumpSkinRevision();
             return;
           }
+          if (event.payload.event_type === FrontendEventType.AccountRefresh) {
+            useMinecraftAuthStore.getState().initializeAccounts();
+            return;
+          }
           if (event.payload.event_type === FrontendEventType.OfflineMode) {
             console.log("[App.tsx] Global OfflineMode event");
             const anyLaunching = Object.values(
@@ -236,76 +257,16 @@ export function App() {
     };
   }, [navigate]);
 
-  // Listen for deep link auth bridge requests
-  useDeepLinkHandler<{ session_id: string; username: string }>(
-    "deep-link-auth-request",
-    ({ session_id, username }) => {
-      console.log("[App.tsx] Deep link auth request for:", username);
+  useDeepLinkHandler<{ session_id: string }>("deep-link-auth-request", ({ session_id }) => {
+    showModal(
+      WEBSITE_LOGIN_MODAL_ID,
+      <WebsiteLoginModal sessionId={session_id} onClose={() => hideModal(WEBSITE_LOGIN_MODAL_ID)} />,
+    );
+  });
 
-      showModal(
-        "deep-link-auth",
-        <Modal
-          title={t("deep_link.auth.title")}
-          onClose={() => hideModal("deep-link-auth")}
-          width="sm"
-          footer={
-            <div className="flex justify-end gap-3">
-              <Button
-                variant="ghost"
-                onClick={() => hideModal("deep-link-auth")}
-              >
-                {t("common.cancel")}
-              </Button>
-              <GuardedButton
-                variant="default"
-                onClick={async () => {
-                  hideModal("deep-link-auth");
-                  try {
-                    const result = await invoke<{
-                      success: boolean;
-                      message: string;
-                    }>("confirm_auth_bridge", {
-                      sessionId: session_id,
-                    });
-                    if (result.success) {
-                      toast.success(t("deep_link.auth.success"));
-                    } else {
-                      console.error("[App.tsx] Auth bridge confirm failed:", result.message);
-                      toast.error(t("deep_link.auth.error"));
-                    }
-                  } catch (e) {
-                    console.error("[App.tsx] Auth bridge confirm failed:", e);
-                    toast.error(t("deep_link.auth.error"));
-                  }
-                }}
-              >
-                {t("deep_link.auth.confirm")}
-              </GuardedButton>
-            </div>
-          }
-        >
-          <div className="p-6 text-white/80 font-minecraft">
-            <p>{t("deep_link.auth.description", { username })}</p>
-          </div>
-        </Modal>,
-      );
-    },
-  );
-
-  // Also listen for auth results when no confirmation is needed (e.g., errors)
-  useDeepLinkHandler<{ success: boolean; message: string }>(
-    "deep-link-auth-result",
-    ({ success, message }) => {
-      if (!success) {
-        if (message === "not_logged_in") {
-          toast.error(t("deep_link.auth.not_logged_in"));
-        } else {
-          console.error("[App.tsx] Auth bridge confirm failed:", message);
-          toast.error(t("deep_link.auth.error"));
-        }
-      }
-    },
-  );
+  useDeepLinkHandler("deep-link-auth-error", () => {
+    toast.error(t("deep_link.auth.error"));
+  });
 
   useDeepLinkHandler<{ code?: string } | null>(
     DEEP_LINK_SUPPORT_REQUEST_EVENT,
@@ -314,11 +275,13 @@ export function App() {
 
   useTwitchDeepLinkRequests();
 
+  const canShowDeepLinks = ready && !legalPrompt && !isMobile;
   useEffect(() => {
-    if (!isMobile) drainPendingDeepLinks();
-  }, []);
+    if (canShowDeepLinks) drainPendingDeepLinks();
+  }, [canShowDeepLinks]);
 
   useEffect(() => useVoiceStore.getState().init({ announcing: true }), []);
+  useEffect(() => useShareStore.getState().init(), []);
   useAnnounceWhileFriendsHidden();
 
   useEffect(() => {
@@ -560,7 +523,7 @@ export function App() {
         </AppLayout>
       )}
       <LegalUpdateBanner />
-      {!legalNotice && shouldShowAnalyticsBanner() && (
+      {showAnalyticsBanner && (
         <AnalyticsConsentBanner
           onAccept={handleAnalyticsAccept}
           onDecline={handleAnalyticsDecline}

@@ -3,6 +3,7 @@ use crate::error::{AppError, Result};
 use crate::state::profile_state::{
     CardBackground, ImageSource, Mod, ModSource, Profile, ProfileBanner, ProfileSettings,
 };
+use crate::utils::path_utils::to_forward_slashes;
 use log::warn;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
@@ -254,7 +255,16 @@ fn is_safe_image(source: &ImageSource) -> bool {
     }
 }
 
+fn normalize_image(source: &mut ImageSource) {
+    if let ImageSource::RelativeProfile { path } = source {
+        *path = to_forward_slashes(path);
+    }
+}
+
 fn strip_unsafe_banner(banner: &mut Option<ProfileBanner>) -> bool {
+    if let Some(b) = banner.as_mut() {
+        normalize_image(&mut b.source);
+    }
     let unsafe_banner = banner.as_ref().is_some_and(|b| !is_safe_image(&b.source));
     if unsafe_banner {
         *banner = None;
@@ -264,7 +274,10 @@ fn strip_unsafe_banner(banner: &mut Option<ProfileBanner>) -> bool {
 
 fn strip_unsafe_background(background: &mut Option<CardBackground>) -> bool {
     let unsafe_background = match background {
-        Some(CardBackground::Image { source }) => !is_safe_image(source),
+        Some(CardBackground::Image { source }) => {
+            normalize_image(source);
+            !is_safe_image(source)
+        }
         Some(CardBackground::Block { id }) => {
             id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         }

@@ -1,17 +1,29 @@
 use directories::ProjectDirs;
 use once_cell::sync::Lazy;
-use reqwest::Client;
-use std::path::PathBuf;
+use reqwest::{Client, ClientBuilder};
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::time::Duration;
 
 pub static LAUNCHER_DIRECTORY: Lazy<ProjectDirs> =
     Lazy::new(
-        || match ProjectDirs::from("gg", "norisk", "NoRiskClientV3") {
+        || match development_directory().and_then(ProjectDirs::from_path).or_else(|| ProjectDirs::from("gg", "norisk", "NoRiskClientV3")) {
             Some(proj_dirs) => proj_dirs,
             None => panic!("Failed to get application directory"),
         },
     );
+
+pub fn development_directory() -> Option<PathBuf> {
+    std::env::var_os("NRC_LAUNCHER_DIR").map(PathBuf::from).filter(|path| cfg!(debug_assertions) && path.is_absolute())
+}
+
+pub fn first_run_skipped() -> bool {
+    skips_first_run(development_directory().as_deref(), std::env::var("NRC_SKIP_FIRST_RUN").ok().as_deref())
+}
+
+pub fn skips_first_run(development_directory: Option<&Path>, switch: Option<&str>) -> bool {
+    development_directory.is_some() && switch == Some("1")
+}
 
 pub static CUSTOM_GAME_DIR_CACHE: Lazy<RwLock<Option<Option<PathBuf>>>> = 
     Lazy::new(|| RwLock::new(None));
@@ -20,15 +32,23 @@ static APP_USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_P
 
 pub const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// HTTP Client with launcher agent
-pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| {
-    let client = reqwest::ClientBuilder::new()
-        .user_agent(APP_USER_AGENT)
-        .connect_timeout(HTTP_CONNECT_TIMEOUT)
+pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| client_builder().build().unwrap_or_else(|_| Client::new()));
+
+pub static DOWNLOAD_CLIENT: Lazy<Client> = Lazy::new(|| download_client(DOWNLOAD_STALL_TIMEOUT));
+
+pub fn download_client(stall_timeout: Duration) -> Client {
+    client_builder()
+        .read_timeout(stall_timeout)
         .build()
-        .unwrap_or_else(|_| Client::new());
-    client
-});
+        .unwrap_or_else(|_| Client::new())
+}
+
+fn client_builder() -> ClientBuilder {
+    ClientBuilder::new().user_agent(APP_USER_AGENT).connect_timeout(HTTP_CONNECT_TIMEOUT)
+}
 
 // Extension trait for ProjectDirs to add meta_dir functionality
 pub trait ProjectDirsExt {

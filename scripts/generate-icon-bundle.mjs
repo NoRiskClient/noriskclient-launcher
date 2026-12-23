@@ -19,7 +19,8 @@ const COLLECTIONS = [
 
 /** `prefix:name` shaped string literals that are not icons (tailwind variants, CSS values). */
 const NOT_ICONS = new Set([
-  "hover", "group-hover", "focus", "active", "data", "0",
+  "hover", "group-hover", "focus", "focus-visible", "focus-within", "group-focus-visible", "active", "group-active",
+  "disabled", "motion-safe", "motion-reduce", "before", "after", "sm", "md", "lg", "xl", "data", "0",
   "visibility", "overflow", "permissions", "react-resizable-panels", "live", "voice", "friends-window",
 ]);
 

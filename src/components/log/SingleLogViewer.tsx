@@ -3,11 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useFontStore } from "../../store/font-store";
 import { useProcessStore, NO_LOGS } from "../../store/useProcessStore";
-import { useProcessLogs } from "../../hooks/useProcessEvents";
 import { LogViewerCore } from "./LogViewerCore";
 import { LogWindowTitlebar } from "./LogWindowTitlebar";
 import { getProcess } from "../../services/process-service";
-import { useProcessLogCursor } from "../../hooks/useProcessLogCursor";
 
 interface SingleLogViewerProps {
   instanceId?: string;
@@ -21,11 +19,9 @@ export function SingleLogViewer({ instanceId, instanceName, profileId, accountNa
   const { t } = useTranslation();
   const accentColor = useThemeStore((state) => state.accentColor);
 
-  const { logs: mcLogs } = useProcessLogs(instanceId ?? null);
   const launcherLogs = useProcessStore((state) =>
     profileId ? state.launcherLogs.get(profileId) ?? NO_LOGS : NO_LOGS,
   );
-  const clearLogs = useProcessStore((state) => state.clearLogs);
   const clearLauncherLogs = useProcessStore((state) => state.clearLauncherLogs);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -45,10 +41,6 @@ export function SingleLogViewer({ instanceId, instanceName, profileId, accountNa
     };
   }, [instanceId]);
 
-  useProcessLogCursor(sessionId, instanceId);
-
-  const logs = mcLogs.length > 0 ? mcLogs : launcherLogs;
-
   useEffect(() => {
     const themeStore = useThemeStore.getState();
     themeStore.applyAccentColorToDOM();
@@ -57,9 +49,6 @@ export function SingleLogViewer({ instanceId, instanceName, profileId, accountNa
   }, []);
 
   const handleClear = () => {
-    if (instanceId) {
-      clearLogs(instanceId);
-    }
     if (profileId) {
       clearLauncherLogs(profileId);
     }
@@ -76,7 +65,8 @@ export function SingleLogViewer({ instanceId, instanceName, profileId, accountNa
 
       <div className="flex-1 flex flex-col min-h-0 p-3">
         <LogViewerCore
-          logs={logs}
+          sessionId={sessionId}
+          launcherLogs={launcherLogs}
           onClear={handleClear}
           noLogsIcon="solar:document-text-bold"
           noLogsTitle={t('logs.no_logs_yet')}

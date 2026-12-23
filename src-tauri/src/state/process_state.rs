@@ -8,6 +8,7 @@ use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use dashmap::{DashMap, Entry};
@@ -20,18 +21,21 @@ use std::sync::Arc;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
 use tokio::fs::{self as async_fs};
 use tokio::sync::Mutex;
+use tokio::sync::OnceCell;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 use tokio::time::{interval, Duration};
 use uuid::Uuid;
 
 const PROCESSES_FILENAME: &str = "processes.json";
+const START_SLACK_SECS: i64 = 60;
 
 pub struct ProcessManager {
     app_handle: Arc<tauri::AppHandle>,
     processes: Arc<RwLock<HashMap<Uuid, Process>>>,
     processes_file_path: PathBuf,
     save_lock: Mutex<()>,
+    loaded: OnceCell<()>,
     launching_processes: Arc<DashMap<Uuid, JoinHandle<()>>>,
 
     crash_report_contents: Arc<DashMap<Uuid, String>>,
@@ -272,6 +276,20 @@ struct Process {
     metadata: ProcessMetadata,
 }
 
+pub fn started_with_game(launched_at: DateTime<Utc>, process_started_secs: u64) -> bool {
+    process_started_secs != 0
+        && process_started_secs as i64 <= launched_at.timestamp() + START_SLACK_SECS
+}
+
+fn find_game(sys: &System, pid: u32, launched_at: DateTime<Utc>) -> Option<&sysinfo::Process> {
+    let process = sys.process(Pid::from_u32(pid))?;
+    if started_with_game(launched_at, process.start_time()) {
+        return Some(process);
+    }
+    log::warn!("PID {} now belongs to another program, the game from {} is gone.", pid, launched_at);
+    None
+}
+
 impl ProcessManager {
     pub async fn new(
         processes_file_path: PathBuf,
@@ -291,9 +309,15 @@ impl ProcessManager {
             processes,
             processes_file_path,
             save_lock,
+            loaded: OnceCell::new(),
             launching_processes,
             crash_report_contents,
         })
+    }
+
+    async fn ensure_loaded(&self) -> Result<()> {
+        self.loaded.get_or_try_init(|| self.load_processes()).await?;
+        Ok(())
     }
 
     async fn load_processes(&self) -> Result<()> {
@@ -306,9 +330,7 @@ impl ProcessManager {
             return Ok(());
         }
         log::trace!("Loading processes metadata from '{:?}'...", file_path);
-        let json_content = async_fs::read_to_string(&file_path)
-            .await
-            .map_err(AppError::Io)?;
+        let json_content = read_file_content_lossy(file_path).await?;
 
         match serde_json::from_str::<Vec<ProcessMetadata>>(&json_content) {
             Ok(loaded_metadata) => {
@@ -329,8 +351,7 @@ impl ProcessManager {
                                                                              // Stattdessen app_handle verwenden oder für ProfileManager den State übergeben.
 
                 for mut metadata in loaded_metadata {
-                    let process_pid = Pid::from(metadata.pid as usize);
-                    if sys.process(process_pid).is_some() {
+                    if find_game(&sys, metadata.pid, metadata.start_time).is_some() {
                         if metadata.state == ProcessState::Starting
                             || metadata.state == ProcessState::Stopping
                         {
@@ -919,7 +940,7 @@ impl ProcessManager {
             let pid_to_refresh = Pid::from(pid_to_kill as usize);
             sys.refresh_processes(ProcessesToUpdate::Some(&[pid_to_refresh]), false);
 
-            if let Some(sys_process) = sys.process(pid_to_refresh) {
+            if let Some(sys_process) = find_game(&sys, pid_to_kill, process.metadata.start_time) {
                 if sys_process.kill() {
                     log::info!("Kill signal sent successfully to PID {}.", pid_to_kill);
                     kill_successful = true;
@@ -971,6 +992,23 @@ impl ProcessManager {
             .collect()
     }
 
+    pub async fn is_game_active(&self) -> bool {
+        let is_launching = self.launching_processes.iter().any(|launch| !launch.is_finished());
+        is_launching || !self.processes.read().await.is_empty()
+    }
+
+    pub async fn is_account_in_game(&self, account_id: Uuid) -> bool {
+        if let Err(e) = self.ensure_loaded().await {
+            log::warn!("Could not load the running games: {}", e);
+        }
+        let account_id = account_id.to_string();
+        self.processes
+            .read()
+            .await
+            .values()
+            .any(|process| process.metadata.account_uuid.as_ref() == Some(&account_id))
+    }
+
     async fn periodic_process_check(
         _app_handle: Arc<tauri::AppHandle>,
         processes_arc: Arc<RwLock<HashMap<Uuid, Process>>>,
@@ -982,7 +1020,7 @@ impl ProcessManager {
             interval.tick().await;
             log::trace!("Running periodic process check...");
 
-            let mut pids_to_check_in_map: Vec<(Uuid, u32)> = Vec::new();
+            let mut pids_to_check_in_map: Vec<(Uuid, u32, DateTime<Utc>)> = Vec::new();
             {
                 let processes_map_reader = processes_arc.read().await;
                 if processes_map_reader.is_empty() {
@@ -990,7 +1028,7 @@ impl ProcessManager {
                 } else {
                     pids_to_check_in_map = processes_map_reader
                         .iter()
-                        .map(|(id, process)| (*id, process.metadata.pid))
+                        .map(|(id, process)| (*id, process.metadata.pid, process.metadata.start_time))
                         .collect();
                 }
             }
@@ -1007,13 +1045,12 @@ impl ProcessManager {
                 let mut sys = System::new();
                 let pids_to_refresh: Vec<Pid> = pids_to_check_in_map
                     .iter()
-                    .map(|(_, pid_u32)| Pid::from(*pid_u32 as usize)) // Dereferenzieren von pid_u32
+                    .map(|(_, pid, _)| Pid::from_u32(*pid))
                     .collect();
                 sys.refresh_processes(ProcessesToUpdate::Some(&pids_to_refresh), false);
 
-                for (id, pid) in pids_to_check_in_map {
-                    // Hier pids_to_check_in_map verwenden, nicht pids_to_refresh
-                    if sys.process(Pid::from(pid as usize)).is_none() {
+                for (id, pid, launched_at) in pids_to_check_in_map {
+                    if find_game(&sys, pid, launched_at).is_none() {
                         log::warn!("Periodic check found managed process {} (PID: {}) no longer running. Marking for removal.", id, pid);
                         dead_process_ids_from_map.push(id);
                     }
@@ -1467,7 +1504,7 @@ impl PostInitializationHandler for ProcessManager {
     async fn on_state_ready(&self, app_handle: Arc<tauri::AppHandle>) -> Result<()> {
         log::trace!("ProcessManager: on_state_ready called. Performing post-initialization tasks.");
 
-        self.load_processes().await?;
+        self.ensure_loaded().await?;
         log::trace!("ProcessManager: Finished load_processes.");
 
         let manager_clone_periodic_check_processes = Arc::clone(&self.processes);

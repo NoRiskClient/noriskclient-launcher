@@ -6,7 +6,8 @@ import { useFontStore } from "../../../store/font-store";
 import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
 import { FriendsTitlebar } from "./FriendsTitlebar";
 import { ChatView } from "./chat/ChatView";
-import { FriendsPanel, FriendsUnavailable, useFriendsRefresh, useFriendsUnavailableReason } from "./FriendsPanel";
+import { FriendsUnavailable } from "./FriendsUnavailable";
+import { FriendsPanel, useFriendsRefresh, useFriendsUnavailableReason } from "./FriendsPanel";
 import { useRailFits } from "./rail/useRailFits";
 import { useLauncherAdsStore } from "../../../store/launcher-ads-store";
 import { BackgroundEffect } from "../../effects/BackgroundEffect";
@@ -15,6 +16,7 @@ import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
 import { IncomingCallPopup } from "../../voice/IncomingCallPopup";
 import { VoiceSounds } from "../../voice/VoiceSounds";
+import { useShareStore } from "../../../store/share-store";
 import { useVoiceStore } from "../../../store/voice-store";
 import "./friends-window.css";
 
@@ -47,6 +49,7 @@ export function FriendsWindow() {
   }, []);
 
   useEffect(() => useVoiceStore.getState().init({ announcing: !POPOUT_CHAT_UUID }), []);
+  useEffect(() => useShareStore.getState().init(), []);
 
   useEffect(() => {
     const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => {

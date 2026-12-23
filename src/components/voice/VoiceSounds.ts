@@ -43,16 +43,19 @@ export function VoiceSounds() {
       }
       if (loop && state.soundVolume !== prev.soundVolume) loop.volume = volume();
     });
-    const offEnded = listen<{ reason: string }>("voice:ended", ({ payload }) => {
-      const cue = endCue(payload.reason);
-      if (cue) playVoiceCue(cue);
-    });
+    const offEnds = [
+      listen<{ reason: string }>("voice:ended", ({ payload }) => {
+        const cue = endCue(payload.reason);
+        if (cue) playVoiceCue(cue);
+      }),
+      ...["voice:missed", "voice:no_answer"].map((event) => listen(event, () => playVoiceCue("call_declined"))),
+    ];
     syncLoop();
 
     return () => {
       offStore();
       loop?.pause();
-      void offEnded.then((off) => off());
+      offEnds.forEach((pending) => void pending.then((off) => off()));
     };
   }, []);
   return null;

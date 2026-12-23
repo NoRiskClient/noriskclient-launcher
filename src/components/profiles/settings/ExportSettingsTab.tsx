@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ExportPackFormat, Profile } from "../../../types/profile"; // Adjust path as needed
+import type { ExportPackFormat, ExportProfileParams, MissingMod, Profile } from "../../../types/profile";
 import { SearchStyleInput } from "../../ui/Input";
 import { Checkbox } from "../../ui/Checkbox";
 import { Tooltip } from "../../ui/Tooltip";
@@ -8,12 +8,14 @@ import { cn } from "../../../lib/utils";
 import { Button } from "../../ui/buttons/Button";
 import { ExportFileSelector } from "./ExportFileSelector";
 import { Icon } from "@iconify/react";
-import * as ProfileService from "../../../services/profile-service"; // Adjust path as needed
+import * as ProfileService from "../../../services/profile-service";
 import { toast } from "react-hot-toast";
 import { useThemeStore } from "../../../store/useThemeStore";
 import gsap from "gsap";
 import { exportStepText, useExportProgress } from "../../../hooks/useExportProgress";
 import { parseErrorMessage } from "../../../utils/error-utils";
+import { useGlobalModal } from "../../../hooks/useGlobalModal";
+import { ExportMissingModsModal } from "../../modals/ExportMissingModsModal";
 
 const EXPORT_FORMATS: {
   value: ExportPackFormat;
@@ -65,6 +67,7 @@ export function ExportSettingsTab({
   isInModalContext = false, // Default to false
 }: ExportSettingsTabProps) {
   const { t } = useTranslation();
+  const { showModal, hideModal } = useGlobalModal();
   const [exportFilename, setExportFilename] = useState(profile.name);
   const [exportFormat, setExportFormat] =
     useState<ExportPackFormat>("noriskpack");
@@ -116,44 +119,61 @@ export function ExportSettingsTab({
       return;
     }
 
-    const currentPathsForExport = selectedExportPathsRef.current;
-
-    // Set exporting state and reset progress
-    setIsExporting(true);
-    setExportProgress(0);
-    setExportMessage(t('export.starting'));
-
-    const exportPromise = ProfileService.exportProfile({
+    const selectedPaths = selectedExportPathsRef.current;
+    await runExport({
       profile_id: profile.id,
       file_name: exportFilename,
-      include_files:
-        currentPathsForExport.size > 0 // Use the value from the ref
-          ? Array.from(currentPathsForExport) // Use the value from the ref
-          : undefined,
+      include_files: selectedPaths.size > 0 ? Array.from(selectedPaths) : undefined,
       open_folder: exportOpenFolder,
       format: exportFormat,
     });
+  };
 
-    // Store the toast ID so we can update it with progress
-    const toastId = toast.loading(t('export.exporting_profile', { name: exportFilename }));
+  const runExport = async (params: ExportProfileParams) => {
+    setIsExporting(true);
+    setExportProgress(0);
+    setExportMessage(t('export.starting'));
+    const toastId = toast.loading(t('export.exporting_profile', { name: params.file_name }));
     exportToastIdRef.current = toastId;
 
     try {
-      const exportPath = await exportPromise;
-      toast.success(t('export.export_success', { path: exportPath }), { id: toastId });
-      setIsExporting(false);
-      setExportProgress(null);
-      setExportMessage("");
-      exportToastIdRef.current = null;
+      const outcome = await ProfileService.exportProfile(params);
+      if (outcome.status === "missing_mods") {
+        toast.dismiss(toastId);
+        askAboutMissingMods(params, outcome.missing_mods);
+      } else if (outcome.missing_mods.length > 0) {
+        toast.success(
+          t('export.export_success_missing', { path: outcome.path, count: outcome.missing_mods.length }),
+          { id: toastId, duration: 10000 },
+        );
+      } else {
+        toast.success(t('export.export_success', { path: outcome.path }), { id: toastId });
+      }
     } catch (err) {
-      const message = parseErrorMessage(err);
       console.error("Failed to export profile:", err);
-      toast.error(t('export.export_failed', { error: message }), { id: toastId });
+      toast.error(t('export.export_failed', { error: parseErrorMessage(err) }), { id: toastId, duration: 10000 });
+    } finally {
       setIsExporting(false);
       setExportProgress(null);
       setExportMessage("");
       exportToastIdRef.current = null;
     }
+  };
+
+  const askAboutMissingMods = (params: ExportProfileParams, missingMods: MissingMod[]) => {
+    const modalId = `export-missing-mods-${params.profile_id}`;
+    const exportAgain = (allowMissingMods: boolean) => {
+      hideModal(modalId);
+      void runExport({ ...params, allow_missing_mods: allowMissingMods });
+    };
+    showModal(modalId, (
+      <ExportMissingModsModal
+        missingMods={missingMods}
+        onExportAnyway={() => exportAgain(true)}
+        onRetry={() => exportAgain(false)}
+        onClose={() => hideModal(modalId)}
+      />
+    ));
   };
 
   // GSAP animation for the tab content, similar to other tabs
