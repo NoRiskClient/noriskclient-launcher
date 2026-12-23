@@ -861,6 +861,7 @@ pub fn run() {
             copy_world,
             #[cfg(desktop)]
             import_world,
+            #[cfg(desktop)]
             export_world,
             ping_minecraft_server,
             #[cfg(desktop)]
