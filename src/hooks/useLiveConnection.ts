@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
 import { useFriendsStore, type OnlineState } from "../store/friends-store";
+import { useChatStore } from "../store/chat-store";
 import { toast } from "../components/ui/GlobalToaster";
 import i18n from "../i18n/i18n";
 
@@ -135,7 +136,10 @@ export function useLiveConnection(accountId: string | null | undefined) {
 
     on<ChatMessagePayload>(
       "chat:message_received",
-      (event) => {
+      async (event) => {
+        await useChatStore.getState().loadChats();
+        if (!useChatStore.getState().chats.some((chat) => chat.id === event.payload.chatId)) return;
+
         const store = useFriendsStore.getState();
         const senderId = event.payload.senderId;
         const content = event.payload.content || "New message";

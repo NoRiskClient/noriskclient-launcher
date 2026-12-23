@@ -107,6 +107,15 @@ fn the_v2_chat_list_is_normalized() {
 }
 
 #[test]
+fn group_chats_stay_out_of_the_v2_direct_chats() {
+    let chats = ["GROUP", "DIRECT"].map(|kind| {
+        serde_json::from_value::<v2::ChatView>(json!({ "id": kind, "type": kind, "members": [me(), friend()] })).unwrap()
+    });
+    let direct = v2::direct_chats(chats.into());
+    assert_eq!(direct.iter().map(|chat| chat.id.as_str()).collect::<Vec<_>>(), ["DIRECT"]);
+}
+
+#[test]
 fn a_v1_message_is_normalized_with_grouped_reactions() {
     let message = from_v1(json!({
         "_id": "m1", "chatId": "c1", "senderId": friend(), "content": "yo", "sentAt": 77, "relatesTo": "m0",

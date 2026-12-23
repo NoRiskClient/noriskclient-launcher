@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useFriendsStore } from "../../../store/friends-store";
+import { useChatStore } from "../../../store/chat-store";
 import { useThemeStore } from "../../../store/useThemeStore";
 import { useFontStore } from "../../../store/font-store";
 import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
@@ -50,6 +52,14 @@ export function FriendsWindow() {
 
   useEffect(() => useVoiceStore.getState().init({ announcing: !POPOUT_CHAT_UUID }), []);
   useEffect(() => useShareStore.getState().init(), []);
+
+  useEffect(() => {
+    if (POPOUT_CHAT_UUID) return;
+    const unlisten = listen("chat:message_received", () => void useChatStore.getState().loadChats());
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
 
   useEffect(() => {
     const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => {

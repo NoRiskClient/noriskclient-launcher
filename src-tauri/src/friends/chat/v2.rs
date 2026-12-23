@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+const GROUP: &str = "GROUP";
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplyView {
@@ -75,6 +77,8 @@ pub struct LastMessageView {
 #[serde(rename_all = "camelCase")]
 pub struct ChatView {
     pub id: String,
+    #[serde(rename = "type", default)]
+    pub kind: String,
     #[serde(default)]
     pub members: Vec<Uuid>,
     #[serde(default)]
@@ -175,6 +179,10 @@ impl From<ChatView> for ChatSummary {
     }
 }
 
+pub fn direct_chats(chats: Vec<ChatView>) -> Vec<ChatSummary> {
+    chats.into_iter().filter(|chat| chat.kind != GROUP).map(Into::into).collect()
+}
+
 pub fn live_event(kind: &str, payload: Value) -> Option<Value> {
     match kind {
         "message" | "message_updated" => map(payload, |m: MessageView| ChatMessage::from(m)),
@@ -211,7 +219,7 @@ pub async fn chats(auth: &ChatAuth) -> Result<Vec<ChatSummary>> {
         .bearer(&auth.token)
         .json::<ChatList>("Chat v2 chats")
         .await?;
-    Ok(list.chats.into_iter().map(Into::into).collect())
+    Ok(direct_chats(list.chats))
 }
 
 pub async fn messages(auth: &ChatAuth, chat_id: &str, cursor: Option<&str>, limit: u32) -> Result<MessagePage> {
