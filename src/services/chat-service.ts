@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ChatMessage, ComputedChat, MessagePage } from "../store/chat-store";
+import type { ChatMessage, ComputedChat, MessagePage, SyncedMessages } from "../store/chat-store";
 import type { ImageUpload } from "../lib/chat-images";
 
 export interface ChatCapabilities {
@@ -16,6 +16,11 @@ export const getOrCreateChat = (friendUuid: string): Promise<ComputedChat> =>
 
 export const getChatMessages = (chatId: string, cursor: string | null = null): Promise<MessagePage> =>
   invoke("get_chat_messages", { chatId, cursor });
+
+export const getStoredMessages = (chatId: string): Promise<MessagePage | null> =>
+  invoke("get_stored_messages", { chatId });
+
+export const syncChatMessages = (chatId: string): Promise<SyncedMessages> => invoke("sync_chat_messages", { chatId });
 
 export const sendChatMessage = (chatId: string, content: string, replyTo: string | null): Promise<ChatMessage> =>
   invoke("send_chat_message", { chatId, content, replyTo });

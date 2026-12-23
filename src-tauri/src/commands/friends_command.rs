@@ -1,9 +1,11 @@
 use crate::error::{AppError, CommandError};
 use crate::friends::api::FriendsApi;
-use crate::friends::chat::{ChatAuth, ChatBackend, ChatCapabilities, ChatMessage, ChatSummary, ImageUpload, MessagePage};
+use crate::friends::chat::{ChatAuth, ChatBackend, ChatCapabilities, ChatMessage, ChatSummary, ImageUpload, MessagePage, SyncedMessages};
 use crate::friends::models::{FriendRequestWithUsers, FriendsFriendUser, FriendsUser, OnlineState};
 use crate::state::State;
 use uuid::Uuid;
+
+const PAGE: u32 = 25;
 
 async fn get_auth_info() -> Result<(String, Uuid, String, bool), CommandError> {
     let state = State::get().await.map_err(|e| CommandError::from(e))?;
@@ -146,8 +148,8 @@ pub async fn update_privacy_setting(
 }
 
 async fn chat_auth() -> Result<ChatAuth, CommandError> {
-    let (token, _, _, is_experimental) = get_auth_info().await?;
-    Ok(ChatAuth { token, is_experimental })
+    let (token, account, _, is_experimental) = get_auth_info().await?;
+    Ok(ChatAuth { token, account, is_experimental })
 }
 
 #[tauri::command]
@@ -170,7 +172,19 @@ pub async fn get_private_chats() -> Result<Vec<ChatSummary>, CommandError> {
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_chat_messages(chat_id: String, cursor: Option<String>, limit: Option<u32>) -> Result<MessagePage, CommandError> {
     let auth = chat_auth().await?;
-    Ok(ChatBackend::current().messages(&auth, &chat_id, cursor.as_deref(), limit.unwrap_or(25)).await?)
+    Ok(ChatBackend::current().messages(&auth, &chat_id, cursor.as_deref(), limit.unwrap_or(PAGE)).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_stored_messages(chat_id: String) -> Result<Option<MessagePage>, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().stored(&auth, &chat_id).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn sync_chat_messages(chat_id: String) -> Result<SyncedMessages, CommandError> {
+    let auth = chat_auth().await?;
+    Ok(ChatBackend::current().sync(&auth, &chat_id, PAGE).await?)
 }
 
 #[tauri::command(rename_all = "camelCase")]

@@ -19,7 +19,7 @@ pub enum ChatCard {
     Other,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMessage {
     pub id: String,
@@ -35,7 +35,7 @@ pub struct ChatMessage {
     pub card: Option<ChatCard>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplyPreview {
     pub id: String,
@@ -44,13 +44,13 @@ pub struct ReplyPreview {
     pub deleted: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reaction {
     pub emoji: String,
     pub users: Vec<Uuid>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatImage {
     pub url: String,
@@ -87,6 +87,14 @@ pub struct MessagePage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SyncedMessages {
+    #[serde(flatten)]
+    pub page: MessagePage,
+    pub older: Vec<ChatMessage>,
+    pub reset: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRemoved {
     pub chat_id: String,
@@ -115,6 +123,7 @@ pub struct ImageUpload {
 
 pub struct ChatAuth {
     pub token: String,
+    pub account: Uuid,
     pub is_experimental: bool,
 }
 

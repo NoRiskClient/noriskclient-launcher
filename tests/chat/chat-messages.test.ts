@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyDelete, applyUpdate, hasReacted, lastEditable, messageActions, withReaction } from "../../src/lib/chat-messages.ts";
+import { applyDelete, applySync, applyUpdate, hasReacted, lastEditable, messageActions, withReaction } from "../../src/lib/chat-messages.ts";
 import type { ChatMessage } from "../../src/store/chat-store";
 
 const ME = "00000000-0000-4000-8000-000000000001";
@@ -61,4 +61,24 @@ test("a failed reaction can be undone without losing one that arrived meanwhile"
   const both = withReaction(mine, "🔥", FRIEND, true);
   assert.deepEqual(withReaction(both, "🔥", ME, false).reactions, [{ emoji: "🔥", users: [FRIEND] }]);
   assert.deepEqual(withReaction(mine, "🔥", ME, false).reactions, []);
+});
+
+const synced = (messages: ChatMessage[], extra = {}) => ({ messages, next: null, older: [], reset: false, ...extra });
+const at = (id: string, createdAt: number, extra: Partial<ChatMessage> = {}) => message(id, { createdAt, ...extra });
+
+test("a sync adds and changes messages and keeps older loaded pages", () => {
+  const current = [at("a", 1), at("b", 2), at("c", 3)];
+  const result = applySync(current, synced([at("c", 3, { content: "edited" }), at("d", 4)], { older: [at("a", 1, { content: "old edit" })] }));
+  assert.deepEqual(result.map((m) => m.content), ["old edit", "b", "edited", "d"]);
+});
+
+test("a change of an older message that is not loaded leaves no gap in the list", () => {
+  const result = applySync([at("c", 3)], synced([at("c", 3)], { older: [at("a", 1)] }));
+  assert.deepEqual(result.map((m) => m.id), ["c"]);
+});
+
+test("a reset drops what the server no longer has but keeps messages that came in meanwhile", () => {
+  const current = [at("gone", 1), at("b", 2), at("live", 9)];
+  const result = applySync(current, synced([at("b", 2), at("c", 3)], { reset: true }));
+  assert.deepEqual(result.map((m) => m.id), ["b", "c", "live"]);
 });

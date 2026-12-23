@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useFriendsStore } from "../../../../store/friends-store";
-import { findPrivateChat, messageTime, useChatStore, type ChatMessage, type ComputedChat, type MessagePage } from "../../../../store/chat-store";
+import { findPrivateChat, messageTime, useChatStore, type ChatMessage, type ComputedChat, type SyncedMessages } from "../../../../store/chat-store";
 import { translateApiError } from "../../../../utils/nrc-error-translations";
 import {
   deleteChatMessage,
@@ -9,34 +9,34 @@ import {
   getChatCapabilities,
   getChatMessages,
   getOrCreateChat,
+  getStoredMessages,
   markChatRead as markReadOnServer,
   sendChatImages,
   sendChatMessage,
   setMessageReaction,
+  syncChatMessages,
   type ChatCapabilities,
 } from "../../../../services/chat-service";
-import { applyDelete, applyUpdate, hasReacted, withReaction } from "../../../../lib/chat-messages";
+import { applyDelete, applySync, applyUpdate, hasReacted, mergeMessages, sortByTime, withReaction } from "../../../../lib/chat-messages";
 import { toUpload } from "../../../../lib/chat-images";
-import { mergeMessages, sortByTime } from "./message-rows";
 
 const POLL_MS = 5000;
 const HOVER_INTENT_MS = 120;
 const NO_CAPABILITIES: ChatCapabilities = { images: false, actions: false };
 const loadedMessages = new Map<string, ChatMessage[]>();
-const firstPages = new Map<string, Promise<MessagePage>>();
+const syncs = new Map<string, Promise<SyncedMessages>>();
 let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
-function loadFirstPage(chatId: string): Promise<MessagePage> {
-  const pending = firstPages.get(chatId);
+function syncMessages(chatId: string): Promise<SyncedMessages> {
+  const pending = syncs.get(chatId);
   if (pending) return pending;
-  const request = getChatMessages(chatId)
-    .then((page) => {
-      const messages = sortByTime(page.messages);
-      loadedMessages.set(chatId, messages);
-      return { messages, next: page.next };
+  const request = syncChatMessages(chatId)
+    .then((synced) => {
+      loadedMessages.set(chatId, sortByTime(synced.messages));
+      return synced;
     })
-    .finally(() => firstPages.delete(chatId));
-  firstPages.set(chatId, request);
+    .finally(() => syncs.delete(chatId));
+  syncs.set(chatId, request);
   return request;
 }
 
@@ -46,7 +46,7 @@ export function prefetchOnHover(friendUuid: string) {
       clearTimeout(hoverTimer);
       hoverTimer = setTimeout(() => {
         const known = findPrivateChat(useChatStore.getState().chats, friendUuid);
-        if (known && !loadedMessages.has(known.id)) loadFirstPage(known.id).catch(() => {});
+        if (known && !loadedMessages.has(known.id)) syncMessages(known.id).catch(() => {});
       }, HOVER_INTENT_MS);
     },
     onPointerLeave: () => clearTimeout(hoverTimer),
@@ -76,6 +76,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const [loading, setLoading] = useState(!seed);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [isBehind, setIsBehind] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [olderFailed, setOlderFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -90,10 +91,28 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     setMessages(next);
   }, []);
 
+  const showOlderFrom = useCallback((next: string | null) => {
+    cursorRef.current = next;
+    setHasMore(next !== null);
+  }, []);
+
+  const catchUp = useCallback(
+    async (chatId: string, isCurrent: () => boolean) => {
+      const synced = await syncMessages(chatId);
+      if (!isCurrent()) return;
+      setIsBehind(false);
+      change((prev) => applySync(prev, synced));
+      if (synced.reset) showOlderFrom(synced.next);
+    },
+    [change, showOlderFrom],
+  );
+
   useEffect(() => {
     let cancelled = false;
     const known = findPrivateChat(useChatStore.getState().chats, friendUuid);
     const cached = known ? loadedMessages.get(known.id) : undefined;
+    let shown = cached !== undefined;
+    setIsBehind(false);
     setChat(cached && known ? known : null);
     setMessages(cached ?? []);
     setLoading(!cached);
@@ -106,14 +125,24 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
       try {
         const info = known ?? (await getOrCreateChat(friendUuid));
         if (cancelled) return;
-        const first = await loadFirstPage(info.id);
+        const stored = shown ? null : await getStoredMessages(info.id).catch(() => null);
+        if (cancelled) return;
+        if (stored) {
+          setChat(info);
+          setMessages(sortByTime(stored.messages));
+          showOlderFrom(stored.next);
+          setLoading(false);
+          shown = true;
+        }
+        const synced = await syncMessages(info.id);
         if (cancelled) return;
         setChat(info);
-        setMessages((prev) => mergeMessages(prev, first.messages));
-        cursorRef.current = first.next;
-        setHasMore(first.next !== null);
+        setMessages((prev) => applySync(prev, synced));
+        showOlderFrom(synced.next);
       } catch (e) {
-        if (!cancelled) setLoadError(translateApiError(e));
+        if (cancelled) return;
+        if (shown) setIsBehind(true);
+        else setLoadError(translateApiError(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -122,7 +151,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     return () => {
       cancelled = true;
     };
-  }, [friendUuid, reloadKey]);
+  }, [friendUuid, reloadKey, showOlderFrom]);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,21 +182,36 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   }, [chat, change]);
 
   useEffect(() => {
-    if (!chat || liveConnected) return;
+    if (!chat || (liveConnected && !isBehind)) return;
     let busy = false;
+    let stopped = false;
     const id = window.setInterval(async () => {
       if (busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
-        const latest = await getChatMessages(chat.id);
-        change((prev) => mergeMessages(prev, latest.messages));
+        await catchUp(chat.id, () => !stopped);
       } catch {
       } finally {
         busy = false;
       }
     }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [chat, liveConnected, change]);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [chat, liveConnected, isBehind, catchUp]);
+
+  const wasConnected = useRef(liveConnected);
+  useEffect(() => {
+    const isBack = liveConnected && !wasConnected.current;
+    wasConnected.current = liveConnected;
+    if (!chat || !isBack) return;
+    let stopped = false;
+    catchUp(chat.id, () => !stopped).catch(() => !stopped && setIsBehind(true));
+    return () => {
+      stopped = true;
+    };
+  }, [chat, liveConnected, catchUp]);
 
   const newest = messages[messages.length - 1];
   useEffect(() => {

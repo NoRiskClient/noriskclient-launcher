@@ -2,6 +2,7 @@ use super::live::map;
 use super::{ChatAuth, ChatCard, ChatImage, ChatMessage, ChatSummary, LastMessage, MessagePage, MessageRemoved, Reaction, ReplyPreview, TypingEvent};
 use crate::error::Result;
 use crate::utils::api_base::api_url;
+use crate::utils::api_utils::parse_response_with_logging;
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_patch, nrc_post, nrc_put};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -95,10 +96,27 @@ struct ChatList {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MessageList {
     messages: Vec<MessageView>,
     #[serde(default)]
     next: Option<String>,
+    #[serde(default)]
+    synced_at: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Changes {
+    pub reset: bool,
+    pub messages: Vec<MessageView>,
+    pub synced_at: i64,
+}
+
+impl Changes {
+    pub fn since_last_time(self) -> Option<(Vec<ChatMessage>, i64)> {
+        (!self.reset).then(|| (self.messages.into_iter().map(Into::into).collect(), self.synced_at))
+    }
 }
 
 #[derive(Deserialize)]
@@ -222,7 +240,7 @@ pub async fn chats(auth: &ChatAuth) -> Result<Vec<ChatSummary>> {
     Ok(direct_chats(list.chats))
 }
 
-pub async fn messages(auth: &ChatAuth, chat_id: &str, cursor: Option<&str>, limit: u32) -> Result<MessagePage> {
+async fn page(auth: &ChatAuth, chat_id: &str, cursor: Option<&str>, limit: u32) -> Result<(MessagePage, Option<i64>)> {
     let mut query = vec![("limit", limit.clamp(1, 100).to_string())];
     if let Some(before) = cursor {
         query.push(("before", before.to_string()));
@@ -232,7 +250,29 @@ pub async fn messages(auth: &ChatAuth, chat_id: &str, cursor: Option<&str>, limi
         .query(&query)
         .json::<MessageList>("Chat v2 messages")
         .await?;
-    Ok(MessagePage { messages: list.messages.into_iter().map(Into::into).collect(), next: list.next })
+    let page = MessagePage { messages: list.messages.into_iter().map(Into::into).collect(), next: list.next };
+    Ok((page, list.synced_at))
+}
+
+pub async fn messages(auth: &ChatAuth, chat_id: &str, cursor: Option<&str>, limit: u32) -> Result<MessagePage> {
+    page(auth, chat_id, cursor, limit).await.map(|(page, _)| page)
+}
+
+pub async fn first_page(auth: &ChatAuth, chat_id: &str, limit: u32) -> Result<(MessagePage, Option<i64>)> {
+    page(auth, chat_id, None, limit).await
+}
+
+pub async fn changes(auth: &ChatAuth, chat_id: &str, since: i64) -> Result<Option<(Vec<ChatMessage>, i64)>> {
+    let context = "Chat v2 changes";
+    let response = nrc_get(chat_url(auth, chat_id, "changes"))
+        .bearer(&auth.token)
+        .query(&[("since", since.to_string())])
+        .send(context)
+        .await?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    parse_response_with_logging::<Changes>(response, context).await.map(Changes::since_last_time)
 }
 
 pub async fn send(auth: &ChatAuth, chat_id: &str, content: &str, reply_to: Option<String>, images: Vec<String>) -> Result<ChatMessage> {

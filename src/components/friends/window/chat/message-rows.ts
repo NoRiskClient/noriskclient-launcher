@@ -3,24 +3,6 @@ import { isSameDay } from "../time";
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
-export function sortByTime(list: ChatMessage[]): ChatMessage[] {
-  return [...list].sort((a, b) => messageTime(a) - messageTime(b));
-}
-
-export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
-  const byId = new Map(current.map((m) => [m.id, m]));
-  let changed = false;
-  for (const m of incoming) {
-    if (!m?.id) continue;
-    const prev = byId.get(m.id);
-    if (JSON.stringify(prev) !== JSON.stringify(m)) {
-      byId.set(m.id, m);
-      changed = true;
-    }
-  }
-  return changed ? sortByTime([...byId.values()]) : current;
-}
-
 export interface MessageRowData {
   message: ChatMessage;
   original: ChatMessage | undefined;

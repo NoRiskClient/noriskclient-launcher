@@ -1,3 +1,5 @@
+mod history;
+
 use base64::Engine;
 use noriskclient_launcher_v3_lib::feature_flags::{FeatureFlags, FlagState};
 use noriskclient_launcher_v3_lib::friends::chat::media::{check_images, image_type};

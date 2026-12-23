@@ -57,6 +57,11 @@ export interface MessagePage {
   next: string | null;
 }
 
+export interface SyncedMessages extends MessagePage {
+  older: ChatMessage[];
+  reset: boolean;
+}
+
 export function messageTime(message: { createdAt: number } | null | undefined): number {
   return message?.createdAt ?? 0;
 }

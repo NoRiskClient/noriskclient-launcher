@@ -1,3 +1,4 @@
+pub mod history;
 pub mod live;
 pub mod media;
 pub mod model;
@@ -8,6 +9,7 @@ pub use model::*;
 
 use crate::error::{AppError, Result};
 use crate::feature_flags::{self, FeatureFlags};
+use crate::state::db::launcher_pool;
 use uuid::Uuid;
 
 pub const V2_FLAG: &str = "chat.v2";
@@ -54,6 +56,26 @@ impl ChatBackend {
         match self {
             Self::V1 => v1::messages(auth, chat_id, cursor, limit).await,
             Self::V2 => v2::messages(auth, chat_id, cursor, limit).await,
+        }
+    }
+
+    pub async fn stored(self, auth: &ChatAuth, chat_id: &str) -> Result<Option<MessagePage>> {
+        match self {
+            Self::V1 => Ok(None),
+            Self::V2 => {
+                let history = history::load(&launcher_pool().await?, auth, chat_id).await?;
+                Ok(history.map(|history| history.page()))
+            }
+        }
+    }
+
+    pub async fn sync(self, auth: &ChatAuth, chat_id: &str, limit: u32) -> Result<SyncedMessages> {
+        match self {
+            Self::V1 => {
+                let page = v1::messages(auth, chat_id, None, limit).await?;
+                Ok(SyncedMessages { page, older: Vec::new(), reset: false })
+            }
+            Self::V2 => history::sync(&launcher_pool().await?, auth, chat_id, limit).await,
         }
     }
 
