@@ -618,7 +618,7 @@ pub async fn resolve_target_mods(
     minecraft_version: &str,
     loader_str: &str,
     mod_cache_dir: &PathBuf,
-) -> Result<(ResolvedMods, ModResolutionReport)> {
+) -> Result<(Vec<TargetMod>, ModResolutionReport)> {
     let mut final_mods: HashMap<String, TargetMod> = HashMap::new(); // Key: Canonical Mod Identifier
     let mut report = ModResolutionReport::new(minecraft_version, loader_str);
 
@@ -746,41 +746,7 @@ pub async fn resolve_target_mods(
         final_target_list.len()
     );
     debug!("Final target mods for sync: {:?}", final_target_list);
-    let resolved = if accepted_loaders.len() > 1 {
-        ResolvedMods::split_for_connector(final_target_list, minecraft_version).await
-    } else {
-        ResolvedMods {
-            native: final_target_list,
-            ..Default::default()
-        }
-    };
-    Ok((resolved, report))
-}
-
-#[derive(Debug, Default)]
-pub struct ResolvedMods {
-    pub native: Vec<TargetMod>,
-    pub through_connector: Vec<TargetMod>,
-}
-
-impl ResolvedMods {
-    pub async fn split_for_connector(mods: Vec<TargetMod>, minecraft_version: &str) -> Self {
-        let native_loader = if minecraft_version == "1.20.1" {
-            ModLoader::Forge
-        } else {
-            ModLoader::NeoForge
-        };
-        let mut resolved = Self::default();
-        for target in mods {
-            let loaders = jar_loaders(&target.cache_path).await;
-            if loaders.contains(&ModLoader::Fabric) && !loaders.contains(&native_loader) {
-                resolved.through_connector.push(target);
-            } else {
-                resolved.native.push(target);
-            }
-        }
-        resolved
-    }
+    Ok((final_target_list, report))
 }
 
 /// Collects loose jars sitting directly in `<instance>/mods`.
@@ -906,36 +872,4 @@ pub async fn build_forge_add_mods_meta(
 
     fs::write(&meta_file_path, meta_contents).await?;
     Ok(meta_file_path)
-}
-
-pub async fn prepare_connector_mods_dir(dir: &Path, mods: &[TargetMod]) -> Result<()> {
-    if let Err(e) = fs::remove_dir_all(dir).await {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            warn!("Could not clear {}: {}", dir.display(), e);
-        }
-    }
-    fs::create_dir_all(dir).await?;
-    for target in mods {
-        let link = dir.join(&target.filename);
-        if fs::hard_link(&target.cache_path, &link).await.is_err() && !link.exists() {
-            fs::copy(&target.cache_path, &link).await?;
-        }
-    }
-    Ok(())
-}
-
-pub async fn build_connector_mods_arg(
-    profile_id: Uuid,
-    minecraft_version: &str,
-    mods: &[TargetMod],
-) -> Result<String> {
-    let dir = LAUNCHER_DIRECTORY
-        .meta_dir()
-        .join("runtime")
-        .join(format!("nrc_connector_mods_{}_{}", profile_id, minecraft_version));
-    prepare_connector_mods_dir(&dir, mods).await?;
-    Ok(format!(
-        "-Dconnector.additionalModLocations={}",
-        dir.to_string_lossy().replace("\\", "/")
-    ))
 }

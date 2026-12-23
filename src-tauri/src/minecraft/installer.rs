@@ -860,7 +860,7 @@ pub async fn install_minecraft_version(
         .calculate_instance_path_for_profile(profile)?;
     let root_mods =
         crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(&instance_path).await;
-    let (resolved_mods, mut mod_resolution) = summary_phase!(summary, "resolve", {
+    let (target_mods, mut mod_resolution) = summary_phase!(summary, "resolve", {
         crate::minecraft::downloads::mod_resolver::resolve_target_mods(
             profile,
             loaded_norisk_config.as_ref(),
@@ -873,10 +873,6 @@ pub async fn install_minecraft_version(
         )
         .await?
     });
-    let crate::minecraft::downloads::mod_resolver::ResolvedMods {
-        native: target_mods,
-        through_connector: connector_mods,
-    } = resolved_mods;
 
     let jar_loaders = mod_resolution.jar_loaders();
     if !jar_loaders.is_empty() {
@@ -898,7 +894,7 @@ pub async fn install_minecraft_version(
         &state,
         EventType::SyncingMods,
         profile.id,
-        &format!("Resolved {} mods for sync. ({}ms)", target_mods.len() + connector_mods.len(), resolve_start.elapsed().as_millis()),
+        &format!("Resolved {} mods for sync. ({}ms)", target_mods.len(), resolve_start.elapsed().as_millis()),
         1.0,
         None,
     )
@@ -950,22 +946,6 @@ pub async fn install_minecraft_version(
         let mut current_jvm_args = launch_params.additional_jvm_args.clone();
         let meta_path_str = meta_path.to_string_lossy().replace("\\", "/");
         current_jvm_args.push(format!("-Dnrc.addMods=@{}", meta_path_str));
-
-        if !connector_mods.is_empty() {
-            info!(
-                "Handing {} Fabric mod(s) to Sinytra Connector for profile '{}'",
-                connector_mods.len(),
-                profile.name
-            );
-            current_jvm_args.push(
-                crate::minecraft::downloads::mod_resolver::build_connector_mods_arg(
-                    profile.id,
-                    version_id,
-                    &connector_mods,
-                )
-                .await?,
-            );
-        }
 
         if is_legacy_forge {
             current_jvm_args.push("-Dfml.coreMods.load=gg.norisk.forgeloader.forge.ForgeModLoader".to_string());
