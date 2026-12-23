@@ -588,6 +588,13 @@ impl LauncherConfig {
 }
 
 #[allow(deprecated)]
+impl LauncherConfig {
+    pub fn backend_domain(&self) -> String {
+        let dev_server = self.dev_server.as_deref().and_then(crate::utils::api_base::normalize_dev_server);
+        crate::utils::api_base::hosted_domain(self.is_experimental, dev_server.as_deref())
+    }
+}
+
 impl Default for LauncherConfig {
     fn default() -> Self {
         Self {

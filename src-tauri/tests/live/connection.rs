@@ -1,7 +1,7 @@
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use norisk_voice::control::GatewayTransport;
-use noriskclient_launcher_v3_lib::error::Result;
+use noriskclient_launcher_v3_lib::error::{AppError, Result};
 use noriskclient_launcher_v3_lib::live::connection::{LiveAccess, LiveConnection, LiveEvents, LiveTarget};
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -264,6 +264,29 @@ async fn leaving_experimental_mode_drops_the_connection_and_tells_the_app() {
     assert!(app.has("live:disconnected"));
     assert!(!live.is_connected().await);
     assert_eq!(*app.3.lock().unwrap(), 1, "voice hangs up when nobody is signed in any more");
+}
+
+struct SignInFails;
+
+impl LiveAccess for SignInFails {
+    async fn target(&self, _fresh_token: bool) -> Result<Option<LiveTarget>> {
+        Err(AppError::NoCredentialsError)
+    }
+}
+
+#[tokio::test]
+async fn a_failed_sign_in_on_the_new_backend_still_leaves_the_old_one() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let live = LiveConnection::default();
+    live.connect(Recorded::default(), access(Some(address))).await.unwrap();
+    let _ = next(&mut gateway).await;
+
+    let app = Recorded::default();
+    assert!(live.reconnect(app.clone(), Arc::new(SignInFails)).await.is_err());
+
+    assert!(matches!(next(&mut gateway).await, Seen::Closed));
+    assert!(app.has("live:disconnected"));
+    assert!(!live.is_connected().await);
 }
 
 #[tokio::test]

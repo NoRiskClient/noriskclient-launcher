@@ -15,7 +15,7 @@ pub async fn get_launcher_config() -> Result<LauncherConfig> {
 #[command]
 pub async fn set_launcher_config(app: AppHandle, config: LauncherConfig) -> Result<LauncherConfig> {
     let state = State::get().await?;
-    let was_experimental = state.config_manager.is_experimental_mode().await;
+    let previous_backend = state.config_manager.get_config().await.backend_domain();
 
     // Validate concurrent downloads value
     if config.concurrent_downloads == 0 || config.concurrent_downloads > 10 {
@@ -41,10 +41,12 @@ pub async fn set_launcher_config(app: AppHandle, config: LauncherConfig) -> Resu
         }
     }
 
-    if was_experimental != config.is_experimental {
-        if let Err(e) = state.live.connect(app, std::sync::Arc::new(crate::live::app::ActiveAccount)).await {
-            log::warn!("[Live] Could not follow the experimental switch: {e}");
-        }
+    if previous_backend != config.backend_domain() {
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = state.live.reconnect(app, std::sync::Arc::new(crate::live::app::ActiveAccount)).await {
+                log::warn!("[Live] Could not follow the backend switch: {e}");
+            }
+        });
     }
 
     // Return the updated config
