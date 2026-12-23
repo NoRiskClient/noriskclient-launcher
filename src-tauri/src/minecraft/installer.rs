@@ -16,6 +16,7 @@ use crate::minecraft::downloads::norisk_assets_download::install_asset_overrides
 use crate::minecraft::downloads::ModDownloadService;
 use crate::minecraft::dto::JavaDistribution;
 use crate::minecraft::launch::launch_summary::LaunchSummary;
+use crate::minecraft::launch::pre_launch_hook::run_pre_launch_hook;
 use crate::minecraft::{
     base64_intrinsics_mitigation, parse_jvm_rules, plan_jvm_rules, sets_gc, JvmContext, MinecraftLaunchParameters,
     MinecraftLauncher,
@@ -1035,25 +1036,7 @@ pub async fn install_minecraft_version(
         )
         .await?;
 
-        let mut cmd = hook.split(' ');
-        if let Some(command) = cmd.next() {
-            let result = std::process::Command::new(command)
-                .args(cmd.collect::<Vec<&str>>())
-                .current_dir(&game_directory)
-                .spawn()
-                .map_err(|e| AppError::Io(e))?
-                .wait()
-                .map_err(|e| AppError::Io(e))?;
-
-            if !result.success() {
-                let error_msg = format!(
-                    "Pre-launch hook failed with exit code: {}",
-                    result.code().unwrap_or(-1)
-                );
-                error!("{}", error_msg);
-                return Err(AppError::Other(error_msg));
-            }
-        }
+        run_pre_launch_hook(hook, &game_directory).inspect_err(|e| error!("{}", e))?;
         info!("Pre-launch hook executed successfully");
     }
 

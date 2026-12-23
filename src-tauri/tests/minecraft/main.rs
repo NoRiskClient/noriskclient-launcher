@@ -15,6 +15,7 @@ mod pack_jvm_rules;
 mod review_account;
 mod sandbox_launch;
 mod player_skin;
+mod pre_launch_hook;
 mod share_details;
 mod temp_profile;
 mod twitch_auth;
