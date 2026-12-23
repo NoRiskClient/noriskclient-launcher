@@ -67,6 +67,9 @@ pub enum AppError {
     #[error("This file is not a modpack")]
     NotAModpack,
 
+    #[error("This modpack file is damaged or incomplete")]
+    DamagedModpack,
+
     #[error("The clip engine is not running")]
     ClipEngineOff,
 

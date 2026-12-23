@@ -2027,6 +2027,7 @@
   "profiles.import.review_title": "Controlla l'importazione del modpack",
   "profiles.import.reading_pack": "lettura del modpack...",
   "profiles.import.confirm": "importa",
+  "profiles.import.damaged_file": "Questo file del modpack è danneggiato o non è stato scaricato completamente. Scaricalo di nuovo e riprova.",
   "profiles.import.preview_failed": "Impossibile leggere il modpack: {{error}}",
   "profiles.import.field_name": "nome del profilo",
   "profiles.import.field_name_placeholder": "Nome del profilo importato",

@@ -2027,6 +2027,7 @@
   "profiles.import.review_title": "Vérifier l'import du modpack",
   "profiles.import.reading_pack": "lecture du modpack...",
   "profiles.import.confirm": "importer",
+  "profiles.import.damaged_file": "Ce fichier de modpack est endommagé ou n'a pas été téléchargé entièrement. Téléchargez-le à nouveau et réessayez.",
   "profiles.import.preview_failed": "Impossible de lire le modpack : {{error}}",
   "profiles.import.field_name": "nom du profil",
   "profiles.import.field_name_placeholder": "Nom du profil importé",

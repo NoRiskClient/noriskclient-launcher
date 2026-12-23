@@ -2031,6 +2031,7 @@
   "profiles.import.review_title": "मॉडपैक आयात की समीक्षा करें",
   "profiles.import.reading_pack": "मॉडपैक पढ़ा जा रहा है...",
   "profiles.import.confirm": "आयात करें",
+  "profiles.import.damaged_file": "यह मॉडपैक फ़ाइल खराब है या पूरी डाउनलोड नहीं हुई। इसे फिर से डाउनलोड करें और दोबारा कोशिश करें।",
   "profiles.import.preview_failed": "मॉडपैक पढ़ा नहीं जा सका: {{error}}",
   "profiles.import.field_name": "प्रोफ़ाइल नाम",
   "profiles.import.field_name_placeholder": "आयातित प्रोफ़ाइल का नाम",
