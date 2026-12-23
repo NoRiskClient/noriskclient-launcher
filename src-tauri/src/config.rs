@@ -1,7 +1,7 @@
 use directories::ProjectDirs;
 use once_cell::sync::Lazy;
 use reqwest::Client;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::time::Duration;
 
@@ -15,6 +15,14 @@ pub static LAUNCHER_DIRECTORY: Lazy<ProjectDirs> =
 
 pub fn development_directory() -> Option<PathBuf> {
     std::env::var_os("NRC_LAUNCHER_DIR").map(PathBuf::from).filter(|path| cfg!(debug_assertions) && path.is_absolute())
+}
+
+pub fn first_run_skipped() -> bool {
+    skips_first_run(development_directory().as_deref(), std::env::var("NRC_SKIP_FIRST_RUN").ok().as_deref())
+}
+
+pub fn skips_first_run(development_directory: Option<&Path>, switch: Option<&str>) -> bool {
+    development_directory.is_some() && switch == Some("1")
 }
 
 pub static CUSTOM_GAME_DIR_CACHE: Lazy<RwLock<Option<Option<PathBuf>>>> = 

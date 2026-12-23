@@ -109,12 +109,14 @@ export function App() {
   const loadLegalStatus = useLegalStore((s) => s.load);
   const legalChecked = useLegalStore((s) => s.checked);
   const legalNotice = useLegalStore((s) => s.notice);
+  const firstRunSkipped = useLegalStore((s) => s.firstRunSkipped);
   useEffect(() => {
     loadLegalStatus(legalLocale(language), acceptedLegacyTerms);
   }, [loadLegalStatus, language, acceptedLegacyTerms]);
 
   const ready = accountsLoaded && legalChecked;
-  const showWelcome = ready && !activeAccount && !welcomeSkipped;
+  const showWelcome = ready && !activeAccount && !welcomeSkipped && !firstRunSkipped;
+  const showAnalyticsBanner = legalChecked && !legalNotice && !firstRunSkipped && shouldShowAnalyticsBanner();
 
   const activeTab = location.pathname.substring(1) || "play";
 
@@ -580,7 +582,7 @@ export function App() {
         </AppLayout>
       )}
       <LegalUpdateBanner />
-      {!legalNotice && shouldShowAnalyticsBanner() && (
+      {showAnalyticsBanner && (
         <AnalyticsConsentBanner
           onAccept={handleAnalyticsAccept}
           onDecline={handleAnalyticsDecline}

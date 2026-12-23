@@ -15,6 +15,7 @@ mod download_utils;
 mod export_utils;
 mod file_names;
 mod file_utils;
+mod first_run;
 mod flathub;
 mod flathub_metainfo;
 mod game_detect;

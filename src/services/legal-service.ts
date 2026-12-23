@@ -20,6 +20,7 @@ export interface LegalPrompt {
 export interface LegalStatus {
   prompt: LegalPrompt | null;
   notice: PendingLegalDocument | null;
+  firstRunSkipped: boolean;
 }
 
 export function getLegalStatus(locale: LegalLocale, acceptedLegacyTerms: boolean): Promise<LegalStatus> {

@@ -12,6 +12,7 @@ interface LegalState {
   checked: boolean;
   prompt: LegalPrompt | null;
   notice: PendingLegalDocument | null;
+  firstRunSkipped: boolean;
   load: (locale: LegalLocale, acceptedLegacyTerms: boolean) => Promise<void>;
   acknowledge: () => Promise<void>;
   dismissNotice: () => Promise<void>;
@@ -23,13 +24,14 @@ export const useLegalStore = create<LegalState>((set) => ({
   checked: false,
   prompt: null,
   notice: null,
+  firstRunSkipped: false,
 
   load: async (locale, acceptedLegacyTerms) => {
     const request = ++latestRequest;
     try {
-      const { prompt, notice } = await getLegalStatus(locale, acceptedLegacyTerms);
+      const { prompt, notice, firstRunSkipped } = await getLegalStatus(locale, acceptedLegacyTerms);
       if (request !== latestRequest) return;
-      set({ checked: true, prompt, notice });
+      set({ checked: true, prompt, notice, firstRunSkipped });
     } catch (error) {
       if (request !== latestRequest) return;
       console.error("[LegalStore] Failed to load legal status:", error);
