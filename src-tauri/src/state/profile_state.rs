@@ -63,6 +63,17 @@ pub enum ModSource {
     }, // New variant for CurseForge mods
 }
 
+impl ModSource {
+    pub fn sha1(&self) -> Option<&str> {
+        match self {
+            Self::Modrinth { file_hash_sha1, .. } | Self::CurseForge { file_hash_sha1, .. } => {
+                file_hash_sha1.as_deref()
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Mod {
     #[serde(default = "Uuid::new_v4")] // Assign a new UUID if missing
@@ -279,6 +290,16 @@ pub struct Profile {
 }
 
 impl Profile {
+    pub fn matching_mod_ids(&self, mod_id: Option<Uuid>, sha1: Option<&str>) -> Vec<Uuid> {
+        self.mods
+            .iter()
+            .filter(|entry| {
+                Some(entry.id) == mod_id || (sha1.is_some() && entry.source.sha1() == sha1)
+            })
+            .map(|entry| entry.id)
+            .collect()
+    }
+
     pub async fn effective_norisk_pack_id(&self) -> Option<String> {
         let original = self.selected_norisk_pack_id.as_deref()?;
         Some(

@@ -44,5 +44,5 @@ export function archiveIconKey(item: {
   sha1_hash?: string | null;
   path: string;
 }): string {
-  return item.sha1_hash && item.sha1_hash !== "0" ? item.sha1_hash : item.path;
+  return item.sha1_hash || item.path;
 }
