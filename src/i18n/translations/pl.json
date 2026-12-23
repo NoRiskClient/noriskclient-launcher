@@ -2025,6 +2025,7 @@
   "profiles.import.review_title": "Sprawdź import modpacka",
   "profiles.import.reading_pack": "wczytywanie modpacka...",
   "profiles.import.confirm": "importuj",
+  "profiles.import.damaged_file": "Ten plik modpacka jest uszkodzony lub nie został pobrany w całości. Pobierz go ponownie i spróbuj jeszcze raz.",
   "profiles.import.preview_failed": "Nie udało się odczytać modpacka: {{error}}",
   "profiles.import.field_name": "nazwa profilu",
   "profiles.import.field_name_placeholder": "Nazwa importowanego profilu",

@@ -2025,6 +2025,7 @@
   "profiles.import.review_title": "Проверьте импорт модпака",
   "profiles.import.reading_pack": "чтение модпака...",
   "profiles.import.confirm": "импортировать",
+  "profiles.import.damaged_file": "Файл модпака повреждён или загружен не полностью. Скачайте его заново и попробуйте ещё раз.",
   "profiles.import.preview_failed": "Не удалось прочитать модпак: {{error}}",
   "profiles.import.field_name": "имя профиля",
   "profiles.import.field_name_placeholder": "Имя импортируемого профиля",

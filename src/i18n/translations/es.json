@@ -2017,6 +2017,7 @@
   "profiles.import.review_title": "Revisar la importación del modpack",
   "profiles.import.reading_pack": "leyendo el modpack...",
   "profiles.import.confirm": "importar",
+  "profiles.import.damaged_file": "Este archivo de modpack está dañado o no se descargó por completo. Descárgalo de nuevo e inténtalo otra vez.",
   "profiles.import.preview_failed": "No se pudo leer el modpack: {{error}}",
   "profiles.import.field_name": "nombre del perfil",
   "profiles.import.field_name_placeholder": "Nombre del perfil importado",

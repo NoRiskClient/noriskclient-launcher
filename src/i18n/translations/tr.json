@@ -2017,6 +2017,7 @@
   "profiles.import.review_title": "Modpack içe aktarmayı gözden geçir",
   "profiles.import.reading_pack": "modpack okunuyor...",
   "profiles.import.confirm": "içe aktar",
+  "profiles.import.damaged_file": "Bu modpack dosyası bozuk veya tam indirilmemiş. Dosyayı yeniden indirip tekrar deneyin.",
   "profiles.import.preview_failed": "Modpack okunamadı: {{error}}",
   "profiles.import.field_name": "profil adı",
   "profiles.import.field_name_placeholder": "İçe aktarılan profilin adı",

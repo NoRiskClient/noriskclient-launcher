@@ -1760,6 +1760,7 @@
   "profiles.import.review_title": "Review Modpack Import",
   "profiles.import.reading_pack": "reading modpack...",
   "profiles.import.confirm": "import",
+  "profiles.import.damaged_file": "This modpack file is damaged or was not downloaded completely. Download it again and try once more.",
   "profiles.import.preview_failed": "Could not read modpack: {{error}}",
   "profiles.import.field_name": "profile name",
   "profiles.import.field_name_placeholder": "Name for the imported profile",

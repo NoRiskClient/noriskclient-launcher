@@ -1818,6 +1818,7 @@
   "profiles.import.review_title": "Modpack-Import prüfen",
   "profiles.import.reading_pack": "modpack wird gelesen...",
   "profiles.import.confirm": "importieren",
+  "profiles.import.damaged_file": "Diese Modpack-Datei ist beschädigt oder wurde nicht vollständig heruntergeladen. Lade sie neu herunter und versuche es noch einmal.",
   "profiles.import.preview_failed": "Modpack konnte nicht gelesen werden: {{error}}",
   "profiles.import.field_name": "profilname",
   "profiles.import.field_name_placeholder": "Name für das importierte Profil",
