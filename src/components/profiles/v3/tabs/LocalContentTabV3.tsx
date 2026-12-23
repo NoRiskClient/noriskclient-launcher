@@ -134,7 +134,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
 
   const accentColor = useThemeStore((s) => s.accentColor);
   const navigate = useNavigate();
-  const { setActiveDropContext, registerRefreshCallback, unregisterRefreshCallback } = useAppDragDropStore();
+  const { setActiveDropContentType, registerRefreshCallback, unregisterRefreshCallback } = useAppDragDropStore();
 
   const backendContentType = contentType as BackendContentType;
 
@@ -142,14 +142,14 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   fetchDataRef.current = manager.fetchData;
   useEffect(() => {
     if (!profile?.id) return;
-    setActiveDropContext(profile.id, backendContentType);
+    setActiveDropContentType(backendContentType);
     const refresh = () => fetchDataRef.current(true);
     registerRefreshCallback(backendContentType, refresh);
     return () => {
-      setActiveDropContext(null, null);
+      setActiveDropContentType(null);
       unregisterRefreshCallback(backendContentType);
     };
-  }, [profile?.id, backendContentType, setActiveDropContext, registerRefreshCallback, unregisterRefreshCallback]);
+  }, [profile?.id, backendContentType, setActiveDropContentType, registerRefreshCallback, unregisterRefreshCallback]);
 
   const navigateToModDetail = useCallback((item: LocalContentItem) => {
     if (item.modrinth_info?.project_id) {

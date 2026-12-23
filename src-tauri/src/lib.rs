@@ -201,7 +201,8 @@ use commands::nrc_commands::{check_update_available_command, download_and_instal
 // Import Content commands
 #[cfg(desktop)]
 use commands::content_command::{
-    bulk_toggle_mod_updates, copy_contents_to_profile, install_content_to_profile, install_local_content_to_profile,
+    bulk_toggle_mod_updates, copy_contents_to_profile, detect_dropped_content, import_schematics_to_profile,
+    install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
     update_contents_from_profile,
     uninstall_contents_from_profile,
@@ -921,6 +922,8 @@ pub fn run() {
             get_local_content,
             #[cfg(desktop)]
             install_local_content_to_profile,
+            detect_dropped_content,
+            import_schematics_to_profile,
             #[cfg(desktop)]
             copy_contents_to_profile,
             #[cfg(desktop)]
