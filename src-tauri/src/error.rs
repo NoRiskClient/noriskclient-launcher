@@ -1,3 +1,5 @@
+#[cfg(desktop)]
+use crate::utils::game_options::GameOptionsError;
 use fastnbt::error::Error as FastNbtError;
 use fs_extra::error::Error as FsExtraError;
 use serde::Serialize;
@@ -63,6 +65,10 @@ pub enum AppError {
 
     #[error("The clip engine is not running")]
     ClipEngineOff,
+
+    #[cfg(desktop)]
+    #[error(transparent)]
+    GameOptions(#[from] GameOptionsError),
 
     #[error("Database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -192,6 +198,14 @@ impl From<AppError> for CommandError {
                 translatable_key: Some(translatable_key.clone()),
                 args: Some(args.clone()),
                 status: Some(*status),
+            },
+            #[cfg(desktop)]
+            AppError::GameOptions(GameOptionsError::InUse) => CommandError {
+                message: error.to_string(),
+                kind: "GameOptionsInUse".to_string(),
+                translatable_key: Some("profiles.settings.gameOptions.inUse".to_string()),
+                args: None,
+                status: None,
             },
             _ => CommandError {
                 message: error.to_string(),

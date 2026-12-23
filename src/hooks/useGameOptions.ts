@@ -7,6 +7,7 @@ import type { GameOption } from "../types/gameOptions";
 import { parseErrorMessage } from "../utils/error-utils";
 import { applyEdits, createOptionsSaver } from "../utils/game-options";
 import { logError } from "../utils/logging-utils";
+import { translateApiError } from "../utils/nrc-error-translations";
 import { TYPING_SAVE_DELAY_MS } from "../utils/profile-patch";
 import { useLatest } from "./useLatest";
 
@@ -53,9 +54,8 @@ export function useGameOptions(profileId: string): GameOptionsEditor {
   }, [profileId, saver]);
 
   const onSaveError = useLatest((error: unknown) => {
-    const message = parseErrorMessage(error);
-    logError(`Failed to save game options of profile ${profileId}: ${message}`);
-    toast.error(t("profiles.settings.saveError", { error: message }));
+    logError(`Failed to save game options of profile ${profileId}: ${parseErrorMessage(error)}`);
+    toast.error(t("profiles.settings.saveError", { error: translateApiError(error) }));
     void reload();
   });
 

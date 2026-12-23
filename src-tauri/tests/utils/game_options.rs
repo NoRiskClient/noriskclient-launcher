@@ -1,3 +1,4 @@
+use noriskclient_launcher_v3_lib::error::CommandError;
 use noriskclient_launcher_v3_lib::utils::game_options::{
     apply_option_edits, edit_options, is_in_use, parse_options, profiles_sharing, read_options,
     GameOption, GameOptionsError, GameOptionsUsage,
@@ -243,7 +244,11 @@ async fn an_edit_is_refused_while_the_options_are_in_use() {
         .await
         .unwrap_err();
 
-    assert!(error.to_string().contains(&GameOptionsError::InUse.to_string()));
+    assert_eq!(error.to_string(), GameOptionsError::InUse.to_string());
+    assert_eq!(
+        CommandError::from(error).translatable_key.as_deref(),
+        Some("profiles.settings.gameOptions.inUse")
+    );
     assert_eq!(options_in(&own), OPTIONS);
 }
 

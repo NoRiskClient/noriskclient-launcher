@@ -130,15 +130,14 @@ pub async fn edit_options(
     shared: Option<&SharedOptions>,
 ) -> Result<()> {
     if is_in_use(instance, active_instances).await {
-        return Err(AppError::Other(GameOptionsError::InUse.to_string()));
+        return Err(GameOptionsError::InUse.into());
     }
     let _guard = OPTIONS_LOCK.lock().await;
     let path = instance.join(OPTIONS_FILE);
     let target = fs::canonicalize(&path).await?;
     let text = fs::read_to_string(&target).await?;
     let merged = merge_shared(&text, &path, shared).await;
-    let updated = apply_option_edits(merged.as_deref().unwrap_or(&text), edits)
-        .map_err(|e| AppError::Other(e.to_string()))?;
+    let updated = apply_option_edits(merged.as_deref().unwrap_or(&text), edits)?;
     let Some(updated) = updated else {
         return Ok(());
     };
