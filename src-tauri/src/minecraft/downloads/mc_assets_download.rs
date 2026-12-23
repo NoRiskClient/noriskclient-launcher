@@ -1,5 +1,6 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::downloads::named_assets::place_named_assets;
 use crate::minecraft::dto::piston_meta::{AssetIndex, AssetIndexContent};
 use crate::minecraft::launch::launch_summary::DownloadStats;
 use crate::state::event_state::{EventPayload, EventType, ProgressThrottle};
@@ -9,7 +10,7 @@ use crate::utils::file_utils::scan_object_store;
 use crate::utils::mc_utils;
 use futures::stream::{self, StreamExt};
 use log::{debug, error, info, trace, warn};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::fs;
 use uuid::Uuid;
@@ -282,11 +283,28 @@ impl MinecraftAssetsDownloadService {
         }
     }
 
-    async fn download_asset_index(&self, asset_index: &AssetIndex) -> Result<AssetIndexContent> {
-        let index_path = self
-            .assets_path
+    pub async fn prepare_game_assets(
+        &self,
+        asset_index: &AssetIndex,
+        game_directory: &Path,
+    ) -> Result<PathBuf> {
+        let index = Self::read_asset_index(&self.index_path(asset_index)).await?;
+        place_named_assets(index, &asset_index.id, &self.assets_path, game_directory).await
+    }
+
+    fn index_path(&self, asset_index: &AssetIndex) -> PathBuf {
+        self.assets_path
             .join("indexes")
-            .join(format!("{}.json", asset_index.id));
+            .join(format!("{}.json", asset_index.id))
+    }
+
+    async fn read_asset_index(index_path: &Path) -> Result<AssetIndexContent> {
+        let content = fs::read(index_path).await?;
+        Ok(serde_json::from_slice(&content)?)
+    }
+
+    async fn download_asset_index(&self, asset_index: &AssetIndex) -> Result<AssetIndexContent> {
+        let index_path = self.index_path(asset_index);
 
         info!("[Assets Download] Downloading asset index: {}", asset_index.id);
 
@@ -302,9 +320,7 @@ impl MinecraftAssetsDownloadService {
 
         info!("[Assets Download] Successfully downloaded asset index: {}", asset_index.id);
 
-        // Read and parse the downloaded index
-        let content = fs::read(&index_path).await?;
-        Ok(serde_json::from_slice(&content)?)
+        Self::read_asset_index(&index_path).await
     }
 
     /// Helper method for emitting progress events

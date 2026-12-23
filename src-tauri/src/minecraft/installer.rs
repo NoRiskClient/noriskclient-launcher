@@ -554,6 +554,17 @@ pub async fn install_minecraft_version(
         launch_params = launch_params.with_quick_play_multiplayer(server_address);
     }
 
+    let reads_named_assets = piston_meta
+        .minecraft_arguments
+        .as_deref()
+        .is_some_and(|arguments| arguments.contains("${game_assets}"));
+    if reads_named_assets {
+        let game_assets = assets_service
+            .prepare_game_assets(&piston_meta.asset_index, &game_directory)
+            .await?;
+        launch_params = launch_params.with_game_assets(game_assets);
+    }
+
     // Install modloader using the factory
     if modloader_enum != ModLoader::Vanilla {
         // Resolve loader version using the new modloader factory method

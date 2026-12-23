@@ -22,6 +22,7 @@ use uuid::Uuid;
 pub struct MinecraftLaunchParameters {
     pub main_class: String,
     pub additional_libraries: Vec<PathBuf>,
+    pub game_assets: PathBuf,
     pub additional_jvm_args: Vec<String>,
     pub additional_game_args: Vec<String>,
     pub custom_client_jar: Option<PathBuf>,
@@ -40,6 +41,7 @@ impl MinecraftLaunchParameters {
         Self {
             main_class: String::new(),
             additional_libraries: Vec::new(),
+            game_assets: LAUNCHER_DIRECTORY.meta_dir().join("assets"),
             additional_jvm_args: Vec::new(),
             additional_game_args: Vec::new(),
             custom_client_jar: None,
@@ -66,6 +68,11 @@ impl MinecraftLaunchParameters {
 
     pub fn with_additional_libraries(mut self, libraries: Vec<PathBuf>) -> Self {
         self.additional_libraries = libraries;
+        self
+    }
+
+    pub fn with_game_assets(mut self, game_assets: PathBuf) -> Self {
+        self.game_assets = game_assets;
         self
     }
 
@@ -197,28 +204,19 @@ impl MinecraftLauncher {
     fn process_old_arguments(
         &self,
         minecraft_arguments: Option<String>,
-        piston_meta: &PistonMeta,
+        game_args: &GameArguments,
     ) -> Option<Vec<String>> {
         minecraft_arguments.map(|args_string| {
             info!("Processing old format arguments (with advanced splitting):");
 
-            // 1. Create the helper to resolve variables
-            let game_args_resolver = GameArguments::new(
-                self.credentials.clone(),
-                piston_meta.id.clone(),
-                self.game_directory.clone(),
-                piston_meta.version_type.clone(),
-                piston_meta.asset_index.id.clone(),
-            );
-
-            // 2. Split the *original* string by whitespace
+            // 1. Split the *original* string by whitespace
             let tokens = args_string.split_whitespace();
 
-            // 3. Iterate and replace variables in each token
+            // 2. Iterate and replace variables in each token
             let mut processed_args: Vec<String> = Vec::new();
             for token in tokens {
                 // Use the resolver's method for each token
-                processed_args.push(game_args_resolver.replace_variables(token));
+                processed_args.push(game_args.replace_variables(token));
             }
 
             info!("Processed old arguments: {:?}", processed_args);
@@ -513,6 +511,7 @@ impl MinecraftLauncher {
             self.game_directory.clone(),
             piston_meta.version_type.clone(),
             piston_meta.asset_index.id.clone(),
+            params.game_assets.clone(),
         );
 
         // Process and add game arguments
@@ -522,7 +521,7 @@ impl MinecraftLauncher {
                 command.arg(arg);
             }
         } else if let Some(processed_args) =
-            self.process_old_arguments(params.old_minecraft_arguments, piston_meta)
+            self.process_old_arguments(params.old_minecraft_arguments, &game_args)
         {
             for arg in processed_args {
                 command.arg(arg);
