@@ -110,12 +110,8 @@ impl Share {
 pub struct ShareApi;
 
 impl ShareApi {
-    fn media_base(is_experimental: bool) -> &'static str {
-        if is_experimental {
-            "https://ugc-staging.norisk.gg/api/v1/media"
-        } else {
-            "https://ugc.norisk.gg/api/v1/media"
-        }
+    fn media_base(is_experimental: bool) -> String {
+        format!("{}/media", crate::utils::api_base::service_base(is_experimental, "ugc"))
     }
 
     fn shares_url(is_experimental: bool) -> String {

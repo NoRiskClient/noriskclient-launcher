@@ -14,6 +14,7 @@ use crate::minecraft::JvmArguments;
 use crate::minecraft::{sets_gc, DEFAULT_GC_ARGS};
 use crate::state::profile_state::{ImageSource, Profile, ProfileBanner, WindowSize};
 use crate::state::state_manager::State;
+use crate::utils::api_base::{PROD_DOMAIN, STAGING_DOMAIN};
 use crate::utils::mod_cache_cleanup::remove_broken_jars;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
@@ -115,6 +116,15 @@ impl MinecraftLaunchParameters {
     pub fn with_quick_play_multiplayer(mut self, server_address: String) -> Self {
         self.quick_play_multiplayer = Some(server_address);
         self
+    }
+}
+
+pub fn point_client_at_backend(command: &mut Command, domain: &str) {
+    if [PROD_DOMAIN, STAGING_DOMAIN].contains(&domain) {
+        command.env_remove("NORISK_DOMAIN");
+    } else {
+        info!("[NoRisk Launcher] Using dev server: {}", domain);
+        command.env("NORISK_DOMAIN", domain);
     }
 }
 
@@ -390,26 +400,14 @@ impl MinecraftLauncher {
             }
         }
 
+        point_client_at_backend(&mut command, &crate::utils::api_base::domain(params.is_experimental_mode));
+
         if let Some(creds) = &self.credentials {
             if has_norisk_pack {
                 // Get the appropriate NoRisk token based on experimental mode setting
-                if let Some(norisk_token) = if params.is_experimental_mode {
-                    info!("[NoRisk Launcher] Using experimental mode token");
-                    creds
-                        .norisk_credentials
-                        .experimental
-                        .as_ref()
-                        .map(|t| &t.value)
-                } else {
-                    info!("[NoRisk Launcher] Using production mode token");
-                    creds
-                        .norisk_credentials
-                        .production
-                        .as_ref()
-                        .map(|t| &t.value)
-                } {
+                if let Some(norisk_token) = creds.norisk_credentials.current_token(params.is_experimental_mode) {
                     info!("[NoRisk Launcher] Adding NoRisk token to launch parameters");
-                    command.arg(format!("-Dnorisk.token={}", norisk_token));
+                    command.arg(format!("-Dnorisk.token={}", norisk_token.value));
                 } else {
                     info!("[NoRisk Launcher] No NoRisk token available for the selected mode");
                 }

@@ -101,7 +101,7 @@ export function SocialsModal() {
           if (config.is_experimental) {
             const betaFlag = config.check_beta_channel ? "true" : "false";
             setReferralLink(
-              `https://api-staging.norisk.gg/api/v1/launcher/referral/download?code=${activeAccount.username}&beta=${betaFlag}`
+              `https://api.noriskclient.dev/api/v1/launcher/referral/download?code=${activeAccount.username}&beta=${betaFlag}`
             );
           } else {
             setReferralLink(`https://nrc.gg/invite/${activeAccount.username}`);

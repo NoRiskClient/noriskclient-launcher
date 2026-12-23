@@ -501,11 +501,10 @@ impl NoRiskApi {
         request_uuid: &str,
         is_experimental: bool,
     ) -> Result<serde_json::Value> {
-        let base_url = if is_experimental {
-            "https://discord-api-staging.norisk.gg/api/v1/discord"
-        } else {
-            "https://discord-api.norisk.gg/api/v1/discord"
-        };
+        let base_url = format!(
+            "{}/discord",
+            crate::utils::api_base::service_base(is_experimental, "discord-api")
+        );
         let endpoint = "crashlog/check";
         let url = format!("{}/{}", base_url, endpoint);
 

@@ -564,3 +564,15 @@ mod clip_quality_tests {
         }
     }
 }
+
+#[test]
+fn the_backend_follows_the_dev_server_only_in_experimental_mode() {
+    let backend = |is_experimental, dev_server: Option<&str>| {
+        LauncherConfig { is_experimental, dev_server: dev_server.map(str::to_string), ..Default::default() }.backend_domain()
+    };
+    let dev = Some("https://Feature.developer.noriskclient.dev/");
+    assert_eq!(backend(true, dev), "feature.developer.noriskclient.dev");
+    assert_eq!(backend(true, None), "noriskclient.dev");
+    assert_eq!(backend(true, Some("not a host")), "noriskclient.dev");
+    assert_eq!(backend(false, dev), "norisk.gg");
+}

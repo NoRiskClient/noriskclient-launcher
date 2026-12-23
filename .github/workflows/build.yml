@@ -651,5 +651,5 @@ jobs:
           curl -X POST \
                -H "Content-Type: application/json" \
                -H "Authorization: Bearer ${{ secrets.BACKEND_API_KEY }}" \
-               https://api-staging.norisk.gg/api/v1/launcher/releases/update
+               https://api.noriskclient.dev/api/v1/launcher/releases/update
         shell: bash

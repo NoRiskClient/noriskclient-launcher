@@ -252,7 +252,8 @@
           "https://api.iconify.design",
           "https://*.modrinth.com",
           "https://sessionserver.mojang.com",
-          "https://*.norisk.gg"
+          "https://*.norisk.gg",
+          "https://*.noriskclient.dev"
         ],
         "img-src": [
           "'self'",
@@ -262,6 +263,7 @@
           "https://*.modrinth.com",
           "https://cdn.modrinth.com",
           "https://*.norisk.gg",
+          "https://*.noriskclient.dev",
           "https://textures.minecraft.net",
           "http://textures.minecraft.net",
           "https://crafatar.com",
@@ -297,7 +299,7 @@
           "https://www.youtube-nocookie.com",
           "https://player.vimeo.com",
           "https://api.norisk.gg",
-          "https://api-staging.norisk.gg"
+          "https://*.noriskclient.dev"
         ],
         "media-src": [
           "'self'",
@@ -306,7 +308,8 @@
           "https://asset.localhost",
           "blob:",
           "data:",
-          "https://*.norisk.gg"
+          "https://*.norisk.gg",
+          "https://*.noriskclient.dev"
         ]
       },
       "assetProtocol": {
