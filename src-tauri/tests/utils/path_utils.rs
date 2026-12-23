@@ -136,3 +136,22 @@ async fn duplicating_a_profile_keeps_files_of_folders_linked_from_elsewhere() {
 
     assert!(copy.join("config").join("options.txt").is_file());
 }
+
+#[tokio::test]
+async fn copying_new_files_keeps_what_is_already_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("downloads");
+    let target = dir.path().join("profile").join("schematics");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(source.join("house.litematic"), "new").unwrap();
+    std::fs::write(source.join("tower.litematic"), "new").unwrap();
+    std::fs::write(target.join("house.litematic"), "old").unwrap();
+
+    let sources = [source.join("house.litematic"), source.join("tower.litematic")];
+    let skipped = copy_new_files(&sources, &target).await.unwrap();
+
+    assert_eq!(skipped, ["house.litematic"]);
+    assert_eq!(std::fs::read_to_string(target.join("house.litematic")).unwrap(), "old");
+    assert_eq!(std::fs::read_to_string(target.join("tower.litematic")).unwrap(), "new");
+}

@@ -67,6 +67,7 @@ import { LoaderBadgeV3 } from "./chips/LoaderBadgeV3";
 import { LoaderVersionPickerV3 } from "./chips/LoaderVersionPickerV3";
 import { useHeroChipEditors } from "./chips/useHeroChipEditors";
 import { LocalContentTabV3 } from "./tabs/LocalContentTabV3";
+import { FilesTabV3 } from "./tabs/FilesTabV3";
 import { WorldsTabV3 } from "./tabs/WorldsTabV3";
 import { ScreenshotsTabV3 } from "./tabs/ScreenshotsTabV3";
 import { LogsTabV3 } from "./tabs/LogsTabV3";
@@ -649,6 +650,8 @@ export function ProfileDetailViewV3({
           {activeNavItem === "logs" && (
             <LogsTabV3 profile={currentProfile} isActive={true} onRefresh={handleRefresh} />
           )}
+
+          {activeNavItem === "files" && <FilesTabV3 profile={currentProfile} />}
         </main>
 
         <RailPanel>
