@@ -2,10 +2,12 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result}; // Dein Result- und Fehlertyp
 use crate::integrations::norisk_packs::{get_norisk_pack_mod_filename, NoriskModEntryDefinition};
 use crate::state::State;
+use crate::utils::disk_space_utils::DiskSpaceUtils;
 use crate::utils::download_utils; // Added for DownloadUtils
-use futures::future::try_join_all; // Added for joining futures
+use futures::future::{join_all, try_join_all}; // Added for joining futures
 use log::{error, info, warn};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc; // Added for Arc<Semaphore>
 use tokio::fs; // Verwende tokio::fs für async checks
 use tokio::sync::Semaphore; // Added for io_semaphore
@@ -692,30 +694,7 @@ pub async fn copy_dir_recursively(src: &Path, dst: &Path, semaphore: Arc<Semapho
         ops.len()
     );
 
-    let mut copy_futures = Vec::new();
-    for (source_file, dest_file) in ops {
-        let sem_clone = semaphore.clone();
-        let fut = async move {
-            let _permit = sem_clone
-                .acquire_owned()
-                .await
-                .map_err(|e| AppError::Other(format!("Semaphore acquire error: {}", e)))?;
-
-            fs::copy(&source_file, &dest_file).await.map_err(|e| {
-                error!(
-                    "Failed to copy file {} to {}: {}",
-                    source_file.display(),
-                    dest_file.display(),
-                    e
-                );
-                AppError::Io(e)
-            })?;
-            Ok::<(), AppError>(())
-        };
-        copy_futures.push(fut);
-    }
-
-    try_join_all(copy_futures).await?;
+    copy_files(&ops, &semaphore).await?;
 
     info!(
         "Parallel copy from {} to {} completed.",
@@ -724,6 +703,68 @@ pub async fn copy_dir_recursively(src: &Path, dst: &Path, semaphore: Arc<Semapho
     );
 
     Ok(())
+}
+
+async fn copy_files(ops: &[(PathBuf, PathBuf)], semaphore: &Semaphore) -> Result<()> {
+    let has_failed = AtomicBool::new(false);
+    let has_failed = &has_failed;
+
+    let copies = ops.iter().map(|(source_file, dest_file)| async move {
+        let _permit = semaphore
+            .acquire()
+            .await
+            .map_err(|e| AppError::Other(format!("Semaphore acquire error: {}", e)))?;
+        if has_failed.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+
+        fs::copy(source_file, dest_file).await.map_err(|e| {
+            has_failed.store(true, Ordering::Relaxed);
+            error!(
+                "Failed to copy file {} to {}: {}",
+                source_file.display(),
+                dest_file.display(),
+                e
+            );
+            AppError::Io(e)
+        })?;
+        Ok(())
+    });
+
+    join_all(copies).await.into_iter().collect()
+}
+
+async fn ensure_space_for_copy(ops: &[(PathBuf, PathBuf)], dst: &Path) -> Result<()> {
+    let mut required_bytes = 0;
+    for (source_file, _) in ops {
+        required_bytes += fs::metadata(source_file).await.map_or(0, |meta| meta.len());
+    }
+
+    match DiskSpaceUtils::ensure_space_for_download(dst, required_bytes, 0.0).await {
+        Err(e @ AppError::InsufficientDiskSpace { .. }) => Err(e),
+        _ => Ok(()),
+    }
+}
+
+pub async fn copy_profile_dir(src: &Path, dst: &Path, semaphore: Arc<Semaphore>) -> Result<u64> {
+    let mut ops = Vec::new();
+    collect_copy_operations(src, dst, &mut ops, &mut Vec::new()).await?;
+    ensure_space_for_copy(&ops, dst).await?;
+    copy_files(&ops, &semaphore).await?;
+    Ok(ops.len() as u64)
+}
+
+pub async fn remove_dir_on_failure<T>(
+    dir: &Path,
+    work: impl std::future::Future<Output = Result<T>>,
+) -> Result<T> {
+    let result = work.await;
+    if result.is_err() {
+        if let Err(e) = fs::remove_dir_all(dir).await {
+            warn!("Could not remove incomplete folder {}: {}", dir.display(), e);
+        }
+    }
+    result
 }
 
 /// Counts files recursively in a directory
