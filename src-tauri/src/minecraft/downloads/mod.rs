@@ -8,6 +8,7 @@ pub mod mc_assets_download;
 pub mod mc_client_download;
 pub mod mc_libraries_download;
 pub mod mc_natives_download;
+pub mod mod_conflicts;
 pub mod mod_downloader;
 pub mod mod_resolver;
 pub mod named_assets;

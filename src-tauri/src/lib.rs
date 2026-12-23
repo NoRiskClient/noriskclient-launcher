@@ -205,7 +205,7 @@ use commands::content_command::{
     bulk_toggle_mod_updates, copy_contents_to_profile, detect_dropped_content, import_schematics_to_profile,
     install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
-    update_contents_from_profile,
+    find_mod_conflicts, update_contents_from_profile,
     uninstall_contents_from_profile,
     toggle_mod_updates,
     uninstall_content_from_profile,
@@ -910,6 +910,8 @@ pub fn run() {
             toggle_contents_from_profile,
             #[cfg(desktop)]
             update_contents_from_profile,
+            #[cfg(desktop)]
+            find_mod_conflicts,
             #[cfg(desktop)]
             uninstall_contents_from_profile,
             #[cfg(desktop)]

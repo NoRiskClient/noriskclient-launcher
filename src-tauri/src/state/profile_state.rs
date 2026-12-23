@@ -9,6 +9,7 @@ use crate::integrations::unified_mod::UnifiedVersion;
 use crate::minecraft::downloads::mod_downloader::ModDownloadService;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::backup_utils::{self, BackupConfig};
+use crate::utils::file_names::is_sources_jar;
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::hash_utils;
 use crate::utils::mc_utils;
@@ -745,6 +746,13 @@ pub struct ProfileStoreStatus {
     pub legacy_json_available: bool,
 }
 
+fn require_playable_file(mod_name: &str, file_name: &str) -> Result<()> {
+    if is_sources_jar(file_name) {
+        return Err(AppError::SourcesJar(mod_name.to_string()));
+    }
+    Ok(())
+}
+
 /// Rewrite an installed mod in-place to a [`UnifiedVersion`] (Modrinth or CurseForge): source,
 /// version, game versions, loader, and force-include the profile MC if the version omits it.
 /// Shared by both unified version-switch paths. Errors if the version has no file.
@@ -761,6 +769,10 @@ fn apply_unified_version_to_mod(
         .find(|f| f.primary)
         .or_else(|| v.files.first())
         .ok_or_else(|| AppError::Other(format!("Unified version {} has no file", v.id)))?;
+    require_playable_file(
+        m.display_name.as_deref().unwrap_or(&v.name),
+        &primary_file.filename,
+    )?;
 
     m.source = match v.source {
         ModPlatform::Modrinth => ModSource::Modrinth {
@@ -1618,6 +1630,7 @@ impl ProfileManager {
         use crate::integrations::unified_mod::ModPlatform;
 
         let display_name_log = payload.content_name.as_deref().unwrap_or(&payload.project_id);
+        require_playable_file(display_name_log, &payload.file_name)?;
         let platform_name = match payload.source {
             ModPlatform::Modrinth => "Modrinth",
             ModPlatform::CurseForge => "CurseForge",
