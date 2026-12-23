@@ -13,6 +13,12 @@ pub enum AppError {
     #[error("IO error: {0}")]
     Io(#[from] io::Error),
 
+    #[error("Could not access {}: {source}", .path.display())]
+    FileAccess {
+        path: std::path::PathBuf,
+        source: io::Error,
+    },
+
     #[error("Download error: {0}")]
     Download(String),
 
@@ -58,11 +64,20 @@ pub enum AppError {
     #[error("Mod with ID '{mod_id}' not found in profile '{profile_id}'")]
     ModNotFoundInProfile { profile_id: Uuid, mod_id: Uuid },
 
+    #[error("File is in use by another program: {}", .0.display())]
+    FileInUse(std::path::PathBuf),
+
+    #[error("{0} only offers its source code in this version. Minecraft cannot start with it, choose another version.")]
+    SourcesJar(String),
+
     #[error("Other error: {0}")]
     Other(String),
 
     #[error("This file is not a modpack")]
     NotAModpack,
+
+    #[error("This modpack file is damaged or incomplete")]
+    DamagedModpack,
 
     #[error("The clip engine is not running")]
     ClipEngineOff,
@@ -158,6 +173,9 @@ pub enum AppError {
     #[error("Invalid operation: {0}")]
     InvalidOperation(String),
 
+    #[error("A skin must be a PNG image with 64x64 or 64x32 pixels")]
+    InvalidSkinImage,
+
     #[error("Image processing error: {0}")]
     ImageProcessingError(String),
 
@@ -168,6 +186,19 @@ pub enum AppError {
         available_mb: u64,
         shortfall_mb: u64,
     },
+}
+
+impl AppError {
+    pub fn file_access(path: &std::path::Path) -> impl FnOnce(io::Error) -> Self + '_ {
+        move |source| Self::FileAccess {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+
+    pub fn is_database_failure(&self) -> bool {
+        matches!(self, Self::Database(_) | Self::DatabaseUnavailable(_))
+    }
 }
 
 #[derive(Serialize, Debug, Default)]
@@ -195,6 +226,27 @@ impl From<AppError> for CommandError {
                 translatable_key: Some(translatable_key.clone()),
                 args: Some(args.clone()),
                 status: Some(*status),
+            },
+            AppError::FileInUse(path) => CommandError {
+                message: error.to_string(),
+                kind: "FileInUse".to_string(),
+                translatable_key: Some("errors.file_in_use".to_string()),
+                args: Some(vec![path.display().to_string()]),
+                status: None,
+            },
+            AppError::SourcesJar(mod_name) => CommandError {
+                message: error.to_string(),
+                kind: "SourcesJar".to_string(),
+                translatable_key: Some("errors.sources_jar".to_string()),
+                args: Some(vec![mod_name.clone()]),
+                status: None,
+            },
+            AppError::InvalidSkinImage => CommandError {
+                message: error.to_string(),
+                kind: "InvalidSkinImage".to_string(),
+                translatable_key: Some("skins.invalidImage".to_string()),
+                args: None,
+                status: None,
             },
             _ => CommandError {
                 message: error.to_string(),

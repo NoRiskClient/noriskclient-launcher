@@ -11,19 +11,32 @@ import { Icon } from '@iconify/react';
 import { toast } from 'react-hot-toast';
 import { getProfile } from '../../services/profile-service';
 import { uploadLog } from '../../services/log-service';
-import { checkCrashLog, fetchCrashReport, getProcessLogCursor } from '../../services/process-service';
+import { LOG_VIEW_LEVELS, checkCrashLog, fetchCrashReport, getLogViewText } from '../../services/process-service';
 import type { CrashlogDto, ProcessMetadata } from '../../types/processState';
 import type { CrashCheckResult } from '../../types/crash-analysis';
 import { openExternalUrl } from '../../services/tauri-service';
 import { useGlobalModal } from '../../hooks/useGlobalModal';
 import { CrashAnalysisModal } from './CrashAnalysisModal';
 import { logError, logWarn } from '../../utils/logging-utils';
+import { findModProblems, type ModProblem } from '../../lib/fabric-mod-problems';
+import { ModProblemList } from './ModProblemList';
 import { Window } from '@tauri-apps/api/window';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import type { EventPayload, CrashReportContentAvailablePayload } from '../../types/events';
 import { EventType } from '../../types/events';
 import { BetaBadge } from '../ui/BetaBadge';
+
+const MAX_GAME_LOG_BYTES = 10 * 1024 * 1024;
+
+const readGameLog = (logSessionId: string): Promise<string> =>
+  getLogViewText(
+    logSessionId,
+    { levels: LOG_VIEW_LEVELS, search: "", fromLine: 0 },
+    0,
+    Number.MAX_SAFE_INTEGER,
+    MAX_GAME_LOG_BYTES,
+  );
 
 export function GlobalCrashReportModal() {
   const { t } = useTranslation();
@@ -35,7 +48,22 @@ export function GlobalCrashReportModal() {
   const [analyzeWithNoRisk, setAnalyzeWithNoRisk] = useState(true);
   const [statusText, setStatusText] = useState<string | null>(null); // inline progress while analyzing
   const [displayedCrashReportContent, setDisplayedCrashReportContent] = useState<string | undefined>(undefined);
+  const [modProblems, setModProblems] = useState<ModProblem[]>([]);
   const hasFetchedCrashReportRef = React.useRef(false);
+
+  useEffect(() => {
+    setModProblems([]);
+    const { log_session_id: logSessionId, minecraft_version: minecraft } = crashData?.process_metadata ?? {};
+    if (!logSessionId) return;
+
+    let alive = true;
+    readGameLog(logSessionId)
+      .then((log) => alive && setModProblems(findModProblems(log, minecraft)))
+      .catch((e) => logWarn(`Could not read the game log to look for unfitting mods: ${e}`));
+    return () => {
+      alive = false;
+    };
+  }, [crashData]);
 
   useEffect(() => {
     if (crashData?.profile_id) {
@@ -200,9 +228,7 @@ export function GlobalCrashReportModal() {
     }
 
     setStatusText(t('crash_modal.toast.fetching_log'));
-    const gameLog = metadata.log_session_id
-      ? (await getProcessLogCursor(metadata.log_session_id, 0)).output
-      : "";
+    const gameLog = metadata.log_session_id ? await readGameLog(metadata.log_session_id) : "";
 
     const content = crashReport?.trim()
       ? `--- CRASH REPORT ---
@@ -350,9 +376,13 @@ ${gameLog}`
           </div>
         ) : (
           <>
-            <p className="pt-3 text-gray-300 text-lg font-minecraft">
-              {t('crash_modal.description')}
-            </p>
+            {modProblems.length > 0 ? (
+              <ModProblemList problems={modProblems} />
+            ) : (
+              <p className="pt-3 text-gray-300 text-lg font-minecraft">
+                {t('crash_modal.description')}
+              </p>
+            )}
 
             <p className="pt-4 text-base font-smallcaps text-red-400">
               {t('crash_modal.exit_code')}: {crashData.exit_code ?? 'N/A'}

@@ -11,7 +11,7 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "../../../../utils/opener-utils";
 
 import type { Profile } from "../../../../types/profile";
 import type { WorldInfo, ServerInfo, ServerPingInfo, ServerListEdit } from "../../../../types/minecraft";
@@ -63,7 +63,7 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
   const { t } = useTranslation();
   const streamerMode = useStreamerMode();
   const accentColor = useThemeStore((s) => s.accentColor);
-  const { setActiveDropContext, registerWorldsRefreshCallback, unregisterWorldsRefreshCallback } = useAppDragDropStore();
+  const { registerWorldsRefreshCallback, unregisterWorldsRefreshCallback } = useAppDragDropStore();
   const { showModal, hideModal } = useGlobalModal();
 
   // useProfileLaunch teilt den State ueber den Zustand-Store pro profileId
@@ -147,13 +147,11 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
   loadDataRef.current = loadData;
   useEffect(() => {
     if (!isActive || !profile?.id) return;
-    setActiveDropContext(profile.id, null);
     registerWorldsRefreshCallback(() => loadDataRef.current());
     return () => {
-      setActiveDropContext(null, null);
       unregisterWorldsRefreshCallback();
     };
-  }, [isActive, profile?.id, setActiveDropContext, registerWorldsRefreshCallback, unregisterWorldsRefreshCallback]);
+  }, [isActive, profile?.id, registerWorldsRefreshCallback, unregisterWorldsRefreshCallback]);
 
   // ── Sort + Filter ─────────────────────────────────────────────────────────
   const visibleWorlds = useMemo(() => {

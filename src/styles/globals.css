@@ -257,6 +257,10 @@
         user-select: none;
     }
 
+    .iconify > * {
+        pointer-events: none;
+    }
+
     button,
     a {
         user-select: none;

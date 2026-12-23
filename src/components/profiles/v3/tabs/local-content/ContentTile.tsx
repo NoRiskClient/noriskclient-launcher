@@ -21,6 +21,7 @@ export interface ContentTileProps {
   onToggle: () => void;
   onDelete: () => void;
   onOpenFolder: () => void;
+  onConfigure?: () => void;
   onNameClick?: () => void;
   menuOpen: boolean;
   onMenuToggle: (open: boolean) => void;
@@ -52,6 +53,7 @@ export function ContentTile({
   onToggle,
   onDelete,
   onOpenFolder,
+  onConfigure,
   onNameClick,
   menuOpen,
   onMenuToggle,
@@ -97,6 +99,7 @@ export function ContentTile({
 
   return (
     <div
+      onContextMenu={(e) => { e.preventDefault(); onMenuToggle(true); }}
       style={isSelected ? { backgroundColor: `${accentColor.value}1a`, borderColor: `${accentColor.value}66` } : undefined}
       className={`group relative flex items-center gap-4 p-3 rounded-lg border transition-colors ${
         isSelected
@@ -276,6 +279,14 @@ export function ContentTile({
           >
             {t("profiles.v3.tile.openFolder")}
           </ThemedDropdownItem>
+          {onConfigure && (
+            <ThemedDropdownItem
+              icon="solar:tuning-2-bold"
+              onClick={() => { onConfigure(); onMenuToggle(false); }}
+            >
+              {t("profiles.v3.tile.configure")}
+            </ThemedDropdownItem>
+          )}
           {onToggleUpdateChecks && (
             <>
               <ThemedDropdownDivider />

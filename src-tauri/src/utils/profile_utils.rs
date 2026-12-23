@@ -2448,22 +2448,16 @@ impl LocalContentLoader {
             let mut hash_tasks: Vec<JoinHandle<(usize, std::result::Result<String, AppError>)>> =
                 Vec::new();
 
-            // Create a vector of (index, path, filename) to avoid borrowing final_items in the async tasks
-            let hash_items_info: Vec<(usize, String, String)> = items_to_hash_indices
+            // Create a vector of (index, path) to avoid borrowing final_items in the async tasks
+            let hash_items_info: Vec<(usize, String)> = items_to_hash_indices
                 .iter()
-                .map(|&idx| {
-                    (
-                        idx,
-                        final_items[idx].path_str.clone(),
-                        final_items[idx].filename.clone(),
-                    )
-                })
+                .map(|&idx| (idx, final_items[idx].path_str.clone()))
                 .collect();
 
             let cached_hashes = if params.cache_behaviour != CacheBehaviour::Bypass {
                 let requests: Vec<(String, u64, u64)> = hash_items_info
                     .iter()
-                    .filter_map(|(idx, path_str, _)| {
+                    .filter_map(|(idx, path_str)| {
                         file_mtimes
                             .get(path_str)
                             .map(|mtime| (path_str.clone(), final_items[*idx].file_size, *mtime))
@@ -2475,7 +2469,7 @@ impl LocalContentLoader {
             };
 
             let mut items_to_hash = Vec::new();
-            for (index_in_final_items, path_str, filename) in hash_items_info {
+            for (index_in_final_items, path_str) in hash_items_info {
                 let file_size = final_items[index_in_final_items].file_size;
                 let mtime_ms = file_mtimes.get(&path_str).copied();
 
@@ -2483,7 +2477,7 @@ impl LocalContentLoader {
                     final_items[index_in_final_items].sha1_hash = Some(cached_hash.clone());
                     continue;
                 }
-                items_to_hash.push((index_in_final_items, path_str, filename, file_size, mtime_ms));
+                items_to_hash.push((index_in_final_items, path_str, file_size, mtime_ms));
             }
 
             debug!(
@@ -2495,12 +2489,12 @@ impl LocalContentLoader {
 
             let hash_meta: HashMap<usize, (String, u64, u64)> = items_to_hash
                 .iter()
-                .filter_map(|(idx, path, _, size, mtime)| {
+                .filter_map(|(idx, path, size, mtime)| {
                     mtime.map(|mtime| (*idx, (path.clone(), *size, mtime)))
                 })
                 .collect();
 
-            for (index_in_final_items, path_str, filename, _, _) in items_to_hash {
+            for (index_in_final_items, path_str, _, _) in items_to_hash {
                 let path_buf = PathBuf::from(&path_str);
                 let semaphore_clone = Arc::clone(&state.io_semaphore);
 
@@ -2512,17 +2506,6 @@ impl LocalContentLoader {
                             index_in_final_items,
                             Err(AppError::Other("Semaphore acquisition failed".to_string())),
                         );
-                    }
-
-                    // Permit is acquired, proceed with hashing
-                    if !path_buf.exists() {
-                        // If file doesn't exist, return "0" as hash instead of error
-                        warn!(
-                            "Path doesn't exist for {}: {}",
-                            filename,
-                            path_buf.display()
-                        );
-                        return (index_in_final_items, Ok("0".to_string()));
                     }
 
                     let hash_result = hash_utils::calculate_sha1(&path_buf)
@@ -2538,17 +2521,15 @@ impl LocalContentLoader {
             for task_result in hash_calculation_results {
                 match task_result {
                     Ok((item_idx, Ok(sha1))) => {
-                        if sha1 != "0" {
-                            if let Some((path_str, size, mtime_ms)) = hash_meta.get(&item_idx) {
-                                new_cache_entries.push((
-                                    path_str.clone(),
-                                    FileHashEntry {
-                                        size: *size,
-                                        mtime_ms: *mtime_ms,
-                                        sha1: sha1.clone(),
-                                    },
-                                ));
-                            }
+                        if let Some((path_str, size, mtime_ms)) = hash_meta.get(&item_idx) {
+                            new_cache_entries.push((
+                                path_str.clone(),
+                                FileHashEntry {
+                                    size: *size,
+                                    mtime_ms: *mtime_ms,
+                                    sha1: sha1.clone(),
+                                },
+                            ));
                         }
                         if let Some(item_to_update) = final_items.get_mut(item_idx) {
                             item_to_update.sha1_hash = Some(sha1);
@@ -2579,7 +2560,7 @@ impl LocalContentLoader {
             let mut hashes_for_modrinth_lookup: HashMap<String, Vec<usize>> = HashMap::new(); // sha1 -> Vec of indices in final_items
             for (index, item) in final_items.iter().enumerate() {
                 if let Some(hash) = &item.sha1_hash {
-                    if !item.is_directory && hash != "0" {
+                    if !item.is_directory {
                         // Only fetch for files with hashes
                         hashes_for_modrinth_lookup
                             .entry(hash.clone())

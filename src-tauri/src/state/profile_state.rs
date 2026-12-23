@@ -1,10 +1,15 @@
-use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+use crate::config::LAUNCHER_DIRECTORY;
 use crate::error::AppError;
 use crate::error::Result;
+use crate::integrations::fabric_manifest::{is_newer_version, FabricManifest};
+use crate::integrations::mod_lookup::mod_from_unified_version;
 use crate::integrations::modrinth::{self, ModrinthDependencyType, ModrinthVersion};
 use crate::integrations::norisk_packs::NoriskPackDefinition;
+use crate::integrations::unified_mod::UnifiedVersion;
+use crate::minecraft::downloads::mod_downloader::ModDownloadService;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::backup_utils::{self, BackupConfig};
+use crate::utils::file_names::is_sources_jar;
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::hash_utils;
 use crate::utils::mc_utils;
@@ -57,6 +62,17 @@ pub enum ModSource {
         file_hash_sha1: Option<String>, // Optional SHA1 hash for verification
         file_fingerprint: Option<u64>, // CurseForge fingerprint for update checking
     }, // New variant for CurseForge mods
+}
+
+impl ModSource {
+    pub fn sha1(&self) -> Option<&str> {
+        match self {
+            Self::Modrinth { file_hash_sha1, .. } | Self::CurseForge { file_hash_sha1, .. } => {
+                file_hash_sha1.as_deref()
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -275,6 +291,16 @@ pub struct Profile {
 }
 
 impl Profile {
+    pub fn matching_mod_ids(&self, mod_id: Option<Uuid>, sha1: Option<&str>) -> Vec<Uuid> {
+        self.mods
+            .iter()
+            .filter(|entry| {
+                Some(entry.id) == mod_id || (sha1.is_some() && entry.source.sha1() == sha1)
+            })
+            .map(|entry| entry.id)
+            .collect()
+    }
+
     pub async fn effective_norisk_pack_id(&self) -> Option<String> {
         let original = self.selected_norisk_pack_id.as_deref()?;
         Some(
@@ -720,6 +746,13 @@ pub struct ProfileStoreStatus {
     pub legacy_json_available: bool,
 }
 
+fn require_playable_file(mod_name: &str, file_name: &str) -> Result<()> {
+    if is_sources_jar(file_name) {
+        return Err(AppError::SourcesJar(mod_name.to_string()));
+    }
+    Ok(())
+}
+
 /// Rewrite an installed mod in-place to a [`UnifiedVersion`] (Modrinth or CurseForge): source,
 /// version, game versions, loader, and force-include the profile MC if the version omits it.
 /// Shared by both unified version-switch paths. Errors if the version has no file.
@@ -736,6 +769,10 @@ fn apply_unified_version_to_mod(
         .find(|f| f.primary)
         .or_else(|| v.files.first())
         .ok_or_else(|| AppError::Other(format!("Unified version {} has no file", v.id)))?;
+    require_playable_file(
+        m.display_name.as_deref().unwrap_or(&v.name),
+        &primary_file.filename,
+    )?;
 
     m.source = match v.source {
         ModPlatform::Modrinth => ModSource::Modrinth {
@@ -875,7 +912,7 @@ impl ProfileManager {
     async fn prune_database_snapshots(&self) {
         const KEEP: usize = 10;
 
-        let dir = LAUNCHER_DIRECTORY.meta_dir().join("backups").join("db");
+        let dir = backup_utils::database_backup_dir();
         let Ok(mut entries) = std::fs::read_dir(&dir) else {
             return;
         };
@@ -923,10 +960,7 @@ impl ProfileManager {
     }
 
     async fn snapshot_database(&self, label: &str) {
-        let destination = LAUNCHER_DIRECTORY
-            .meta_dir()
-            .join("backups")
-            .join("db")
+        let destination = backup_utils::database_backup_dir()
             .join(format!("app.db.{}.{}", Utc::now().timestamp(), label));
         if let Err(e) = crate::state::db::vacuum_into(&self.db, &destination).await {
             warn!("Could not snapshot the database before {}: {}", label, e);
@@ -1593,6 +1627,7 @@ impl ProfileManager {
         use crate::integrations::unified_mod::ModPlatform;
 
         let display_name_log = payload.content_name.as_deref().unwrap_or(&payload.project_id);
+        require_playable_file(display_name_log, &payload.file_name)?;
         let platform_name = match payload.source {
             ModPlatform::Modrinth => "Modrinth",
             ModPlatform::CurseForge => "CurseForge",
@@ -1668,7 +1703,7 @@ impl ProfileManager {
         display_name_log: &str,
         platform_name: &str,
     ) -> Result<()> {
-        use crate::integrations::unified_mod::{ModPlatform, UnifiedVersion};
+        use crate::integrations::unified_mod::ModPlatform;
 
         info!(
             "Installing dependencies for {} mod {} (version: {})",
@@ -1741,13 +1776,8 @@ impl ProfileManager {
             display_name_log
         );
 
-        self.install_missing_dependencies(
-            payload.profile_id,
-            &version.dependencies,
-            &payload.source,
-            &version.date_published,
-        )
-        .await
+        self.install_missing_dependencies(payload.profile_id, &[&version])
+            .await
     }
 
     // Public wrapper function to add a Modrinth mod and its dependencies
@@ -3233,24 +3263,12 @@ impl ProfileManager {
             profile_id
         );
 
-        let mut seen = std::collections::HashSet::new();
-        for slot in &applied {
-            let payload = payloads[*slot];
-            if payload.new_version_details.dependencies.is_empty() {
-                continue;
-            }
-            if let Err(e) = self
-                .install_missing_dependencies_seen(
-                    profile_id,
-                    &payload.new_version_details.dependencies,
-                    &payload.new_version_details.source,
-                    &payload.new_version_details.date_published,
-                    &mut seen,
-                )
-                .await
-            {
-                error!("Bulk update could not install dependencies: {}", e);
-            }
+        let updated: Vec<&UnifiedVersion> = applied
+            .iter()
+            .map(|slot| &payloads[*slot].new_version_details)
+            .collect();
+        if let Err(e) = self.install_missing_dependencies(profile_id, &updated).await {
+            error!("Bulk update could not install dependencies: {}", e);
         }
 
         Ok(applied)
@@ -3317,12 +3335,10 @@ impl ProfileManager {
         // Install missing dependencies if any
         if !payload.new_version_details.dependencies.is_empty() {
             info!("Processing {} dependencies for updated mod", payload.new_version_details.dependencies.len());
-            if let Err(e) = self.install_missing_dependencies(
-                profile_id,
-                &payload.new_version_details.dependencies,
-                &payload.new_version_details.source,
-                &payload.new_version_details.date_published,
-            ).await {
+            if let Err(e) = self
+                .install_missing_dependencies(profile_id, &[&payload.new_version_details])
+                .await
+            {
                 error!("Failed to install dependencies: {}", e);
                 // Don't fail the entire operation if dependency installation fails
             }
@@ -3344,31 +3360,10 @@ impl ProfileManager {
     async fn install_missing_dependencies(
         &self,
         profile_id: Uuid,
-        dependencies: &[crate::integrations::unified_mod::UnifiedDependency],
-        platform: &crate::integrations::unified_mod::ModPlatform,
-        parent_date: &str,
-    ) -> Result<()> {
-        let mut seen = std::collections::HashSet::new();
-        self.install_missing_dependencies_seen(
-            profile_id,
-            dependencies,
-            platform,
-            parent_date,
-            &mut seen,
-        )
-        .await
-    }
-
-    async fn install_missing_dependencies_seen(
-        &self,
-        profile_id: Uuid,
-        dependencies: &[crate::integrations::unified_mod::UnifiedDependency],
-        platform: &crate::integrations::unified_mod::ModPlatform,
-        parent_date: &str,
-        seen: &mut std::collections::HashSet<String>,
+        parents: &[&UnifiedVersion],
     ) -> Result<()> {
         use crate::integrations::mod_dependencies::{
-            resolve_required_dependencies_seen, DependencyTarget,
+            resolve_required_dependencies_seen, DependencyTarget, DEPENDENCY_DEPTH,
         };
 
         let profile = self.get_profile(profile_id).await?;
@@ -3377,15 +3372,25 @@ impl ProfileManager {
             game_version: profile.game_version.clone(),
         };
 
-        let resolved = resolve_required_dependencies_seen(
-            platform,
-            dependencies,
-            parent_date,
-            &target,
-            crate::integrations::mod_dependencies::DEPENDENCY_DEPTH,
-            seen,
-        )
-        .await;
+        let mut seen = HashSet::new();
+        let mut resolved = Vec::new();
+        for parent in parents {
+            resolved.extend(
+                resolve_required_dependencies_seen(
+                    &parent.source,
+                    &parent.dependencies,
+                    &parent.date_published,
+                    &target,
+                    DEPENDENCY_DEPTH,
+                    &mut seen,
+                )
+                .await,
+            );
+        }
+
+        let mut requiring: Vec<UnifiedVersion> =
+            parents.iter().map(|parent| (*parent).clone()).collect();
+        let mut present: Vec<UnifiedVersion> = Vec::new();
 
         for dependency in resolved {
             if let Some((existing_id, enabled)) =
@@ -3408,6 +3413,7 @@ impl ProfileManager {
                         );
                     }
                 }
+                present.push(dependency.version);
                 continue;
             }
 
@@ -3433,14 +3439,17 @@ impl ProfileManager {
                 content_type: crate::utils::profile_utils::ContentType::Mod,
                 loaders: Some(version.loaders.clone()),
                 game_versions: Some(version.game_versions.clone()),
-                source: platform.clone(),
+                source: version.source.clone(),
             };
 
             match Box::pin(self.add_mod_from_payload(&dep_payload, false)).await {
-                Ok(_) => info!(
-                    "Successfully installed dependency '{}'",
-                    dependency.project_id
-                ),
+                Ok(_) => {
+                    info!(
+                        "Successfully installed dependency '{}'",
+                        dependency.project_id
+                    );
+                    requiring.push(dependency.version);
+                }
                 Err(e) => error!(
                     "Failed to install dependency '{}': {}",
                     dependency.project_id, e
@@ -3448,8 +3457,105 @@ impl ProfileManager {
             }
         }
 
+        self.update_outdated_dependencies(profile_id, &requiring, present)
+            .await
+    }
+
+    async fn update_outdated_dependencies(
+        &self,
+        profile_id: Uuid,
+        requiring: &[UnifiedVersion],
+        present: Vec<UnifiedVersion>,
+    ) -> Result<()> {
+        let profile = self.get_profile(profile_id).await?;
+        if !matches!(profile.loader, ModLoader::Fabric | ModLoader::Quilt) {
+            return Ok(());
+        }
+
+        let mut candidates: Vec<(&Mod, UnifiedVersion)> = present
+            .into_iter()
+            .filter_map(|version| {
+                let index = find_mod_by_project_id(&profile.mods, &version.project_id)?;
+                let installed = &profile.mods[index];
+                may_be_outdated(installed, &version).then_some((installed, version))
+            })
+            .collect();
+        if candidates.is_empty() {
+            return Ok(());
+        }
+
+        let mut manifests = Vec::new();
+        for version in requiring {
+            if candidates.iter().any(|(_, candidate)| requires(version, candidate)) {
+                manifests.extend(manifest_of_version(version).await);
+            }
+        }
+
+        let mut index = 0;
+        while index < candidates.len() {
+            let (installed, version) = &candidates[index];
+            let Some(current) = cached_manifest(installed).await else {
+                index += 1;
+                continue;
+            };
+            if !manifests.iter().any(|manifest| manifest.rejects(&current)) {
+                index += 1;
+                continue;
+            }
+
+            match manifest_of_version(version).await {
+                Some(update)
+                    if update.is_newer_than(&current)
+                        && !manifests.iter().any(|manifest| manifest.rejects(&update)) =>
+                {
+                    self.update_mod_to_unified_version(profile_id, installed.id, version)
+                        .await?;
+                    manifests.push(update);
+                    candidates.remove(index);
+                    index = 0;
+                }
+                _ => {
+                    warn!(
+                        "Installed version of dependency {} is not the required one, but {} does not fit either",
+                        version.project_id, version.version_number
+                    );
+                    index += 1;
+                }
+            }
+        }
+
         Ok(())
     }
+}
+
+fn may_be_outdated(installed: &Mod, version: &UnifiedVersion) -> bool {
+    let same_version = mod_platform_ids(&installed.source)
+        .is_some_and(|(_, _, version_id)| version_id == version.id);
+    let not_newer = installed.version.as_deref().is_some_and(|current| {
+        is_newer_version(&version.version_number, current) == Some(false)
+    });
+    installed.updates_enabled && !same_version && !not_newer
+}
+
+fn requires(version: &UnifiedVersion, dependency: &UnifiedVersion) -> bool {
+    version
+        .dependencies
+        .iter()
+        .any(|entry| entry.project_id.as_deref() == Some(dependency.project_id.as_str()))
+}
+
+async fn manifest_of_version(version: &UnifiedVersion) -> Option<FabricManifest> {
+    let entry = mod_from_unified_version(version, version.name.clone())?;
+    cached_manifest(&entry).await
+}
+
+async fn cached_manifest(entry: &Mod) -> Option<FabricManifest> {
+    let jar = ModDownloadService::with_concurrency(1)
+        .cached_jar(entry)
+        .await
+        .inspect_err(|e| warn!("Could not load a mod to read its requirements: {}", e))
+        .ok()?;
+    FabricManifest::read(&jar).await
 }
 
 #[async_trait]

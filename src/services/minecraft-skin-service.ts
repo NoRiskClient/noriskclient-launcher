@@ -32,6 +32,10 @@ export class MinecraftSkinService {
         return await invoke<MinecraftSkin[]>("get_all_skins");
     }
 
+    static async getAccountSkins(): Promise<MinecraftSkin[]> {
+        return await invoke<MinecraftSkin[]>("get_account_skins");
+    }
+
     /**
      * Applies a locally stored skin (using its base64 data) to the user's profile.     * @param base64Data - The base64 encoded PNG data of the skin.
      * @param skinVariant - The model variant ('classic' or 'slim').
@@ -135,6 +139,10 @@ export class MinecraftSkinService {
         return await invoke<boolean>("remove_skin", { id: skinId });
     }
 
+    static async saveSkinImage(skinId: string, path: string): Promise<void> {
+        await invoke("save_skin_image", { id: skinId, path });
+    }
+
     /**
      * Extracts base64 encoded image data from various skin sources.
      * This method processes different source types (Profile, URL, FilePath, Base64) and returns the base64 encoded image data.
@@ -155,6 +163,10 @@ export class MinecraftSkinService {
      */
     static async getActiveSkin(): Promise<ActiveSkin | null> {
         return await invoke<ActiveSkin | null>("get_active_skin");
+    }
+
+    static async getAppliedSkinIds(): Promise<string[]> {
+        return await invoke<string[]>("get_applied_skin_ids");
     }
 
     static async getFaceAvatar(uuid: string, size?: number, overlay: boolean = true): Promise<string> {

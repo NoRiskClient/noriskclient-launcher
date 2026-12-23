@@ -38,6 +38,7 @@ import { ContentGroupDivider } from "./local-content/ContentGroupDivider";
 import { ContentGridSkeleton } from "./local-content/ContentGridSkeleton";
 import { NoriskPackBar } from "./local-content/NoriskPackBar";
 import { ownModulesLast, sortByPreviewRank } from "../../../../lib/pack-preview-order";
+import { ModConfigDialog } from "./local-content/ModConfigDialog";
 import { CopyContentDialog } from "./local-content/CopyContentDialog";
 import { syncModKey, syncModPlatform, type ProfileSyncPackMod } from "../../../../types/syncPacks";
 import {
@@ -121,7 +122,8 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   emptyStateIconOverride,
   onRefreshRequired,
 }: LocalContentTabV3Props<T>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const typeInSentence = i18n.language.startsWith("de") ? itemTypeNamePlural : itemTypeNamePlural.toLowerCase();
 
   const manager = useLocalContentManager<T>({
     profile,
@@ -134,7 +136,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
 
   const accentColor = useThemeStore((s) => s.accentColor);
   const navigate = useNavigate();
-  const { setActiveDropContext, registerRefreshCallback, unregisterRefreshCallback } = useAppDragDropStore();
+  const { setActiveDropContentType, registerRefreshCallback, unregisterRefreshCallback } = useAppDragDropStore();
 
   const backendContentType = contentType as BackendContentType;
 
@@ -142,14 +144,14 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   fetchDataRef.current = manager.fetchData;
   useEffect(() => {
     if (!profile?.id) return;
-    setActiveDropContext(profile.id, backendContentType);
+    setActiveDropContentType(backendContentType);
     const refresh = () => fetchDataRef.current(true);
     registerRefreshCallback(backendContentType, refresh);
     return () => {
-      setActiveDropContext(null, null);
+      setActiveDropContentType(null);
       unregisterRefreshCallback(backendContentType);
     };
-  }, [profile?.id, backendContentType, setActiveDropContext, registerRefreshCallback, unregisterRefreshCallback]);
+  }, [profile?.id, backendContentType, setActiveDropContentType, registerRefreshCallback, unregisterRefreshCallback]);
 
   const navigateToModDetail = useCallback((item: LocalContentItem) => {
     if (item.modrinth_info?.project_id) {
@@ -167,6 +169,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   const versionOptions = useVersionOptions();
   const [switchingVersionFor, setSwitchingVersionFor] = useState<string | null>(null);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [configItem, setConfigItem] = useState<T | null>(null);
   const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false);
 
   const getItemPlatformAndProjectId = useCallback((item: LocalContentItem): { platform: ModPlatform | null; projectId: string | null } => {
@@ -512,6 +515,18 @@ export function LocalContentTabV3<T extends LocalContentItem>({
       tooltip: t("profiles.v3.toolbar.updateAllTitle", { count: manager.updatableContentCount }),
       onClick: manager.handleUpdateAllAvailableContent,
     }] : []),
+    ...(manager.undoableUpdateCount > 0 ? [{
+      id: "undo-update",
+      label: manager.updatableContentCount > 0
+        ? undefined
+        : `${t("profiles.v3.toolbar.undoUpdate")} (${manager.undoableUpdateCount})`,
+      icon: "solar:undo-left-bold",
+      variant: "text" as const,
+      disabled: manager.isUndoingUpdate || manager.isUpdatingAll || manager.itemsBeingUpdated.size > 0,
+      loading: manager.isUndoingUpdate,
+      tooltip: t("profiles.v3.toolbar.undoUpdateTitle"),
+      onClick: manager.handleUndoLastUpdate,
+    }] : []),
     {
       id: "refresh",
       icon: "solar:refresh-bold",
@@ -576,6 +591,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         onToggle={() => owner.handleToggleItemEnabled(item)}
         onDelete={() => owner.handleDeleteItem(item)}
         onOpenFolder={() => owner.handleOpenItemFolder(item)}
+        onConfigure={contentType === "Mod" || contentType === "NoRiskMod" ? () => setConfigItem(item) : undefined}
         onNameClick={(item.modrinth_info?.project_id || item.curseforge_info?.project_id) ? () => navigateToModDetail(item) : undefined}
         menuOpen={hoverMenuId === item.filename}
         onMenuToggle={(open) => setHoverMenuId(open ? item.filename : null)}
@@ -672,7 +688,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         <SearchWithFilters
           searchValue={manager.searchQuery}
           onSearchChange={manager.setSearchQuery}
-          placeholder={t("profiles.v3.toolbar.searchPlaceholder", { type: itemTypeNamePlural.toLowerCase() })}
+          placeholder={t("profiles.v3.toolbar.searchPlaceholder", { type: typeInSentence })}
           sortOptions={sortDropdownOptions}
           sortValue={sortBy}
           onSortChange={(v) => setSortBy(v as SortKey)}
@@ -734,10 +750,10 @@ export function LocalContentTabV3<T extends LocalContentItem>({
           <EmptyStateV3
             icon={emptyStateIconOverride ?? "solar:widget-bold-duotone"}
             title={manager.searchQuery
-              ? t("profiles.v3.content.noMatch", { type: itemTypeNamePlural.toLowerCase(), query: manager.searchQuery })
-              : t("profiles.v3.content.noItems", { type: itemTypeNamePlural.toLowerCase() })}
+              ? t("profiles.v3.content.noMatch", { type: typeInSentence, query: manager.searchQuery })
+              : t("profiles.v3.content.noItems", { type: typeInSentence })}
             hint={canBrowse
-              ? t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: itemTypeNamePlural.toLowerCase() })
+              ? t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: typeInSentence })
               : undefined}
           />
         ) : (
@@ -782,7 +798,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/10 py-4 font-minecraft text-xs text-white/40 transition-colors hover:border-white/25 hover:text-white/70"
                   >
                     <Icon icon="solar:add-circle-bold" className="h-4 w-4" />
-                    {t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: itemTypeNamePlural.toLowerCase() })}
+                    {t("profiles.v3.content.emptyHint", { cta: addContentButtonText, type: typeInSentence })}
                   </button>
                 </div>
               )}
@@ -821,6 +837,15 @@ export function LocalContentTabV3<T extends LocalContentItem>({
       />
 
       {sync.confirmDialog}
+
+      {configItem && (
+        <ModConfigDialog
+          profileId={profile.id}
+          modName={getDisplayFileName(configItem)}
+          modPath={configItem.path}
+          onClose={() => setConfigItem(null)}
+        />
+      )}
 
       {isCopyDialogOpen && profile && (
         <CopyContentDialog

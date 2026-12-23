@@ -143,6 +143,8 @@ impl State {
         ready_step("ConfigManager", initial_state_arc.config_manager.on_state_ready(app.clone())).await?;
 
         // Must run after ConfigManager: meta_dir() resolves CUSTOM_GAME_DIR_CACHE.
+        #[cfg(desktop)]
+        crate::utils::backup_utils::move_backups_out_of_meta().await;
         crate::state::db::open_or_reopen(&initial_state_arc.db).await?;
 
         ready_step("ContentCacheManager", initial_state_arc.content_cache.on_state_ready(app.clone())).await?;

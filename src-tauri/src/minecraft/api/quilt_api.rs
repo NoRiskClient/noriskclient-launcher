@@ -1,11 +1,25 @@
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
 use crate::error::Result;
 use crate::minecraft::dto::quilt_meta::QuiltVersionInfo;
+use crate::minecraft::launch::version::compare_versions;
 use crate::utils::file_utils::write_atomic;
 use log::{debug, error};
 use serde_json;
 use std::path::PathBuf;
 use tokio::fs as tokio_fs;
+
+pub fn parse_versions_newest_first(json: &str) -> serde_json::Result<Vec<QuiltVersionInfo>> {
+    let mut versions: Vec<QuiltVersionInfo> = serde_json::from_str(json)?;
+    versions.sort_by(|a, b| compare_versions(&b.loader.version, &a.loader.version));
+    for version in &mut versions {
+        version.loader.stable = !version.loader.version.contains('-');
+    }
+    Ok(versions)
+}
+
+pub fn latest_stable(versions: Vec<QuiltVersionInfo>) -> Option<QuiltVersionInfo> {
+    versions.into_iter().find(|v| v.loader.stable)
+}
 
 pub struct QuiltApi {
     base_url: String,
@@ -45,12 +59,12 @@ impl QuiltApi {
             )));
         }
 
-        let versions = response
-            .json::<Vec<QuiltVersionInfo>>()
-            .await
-            .map_err(|e| {
-                crate::error::AppError::QuiltError(format!("Failed to parse Quilt versions: {}", e))
-            })?;
+        let body = response.text().await.map_err(|e| {
+            crate::error::AppError::QuiltError(format!("Failed to read Quilt versions: {}", e))
+        })?;
+        let versions = parse_versions_newest_first(&body).map_err(|e| {
+            crate::error::AppError::QuiltError(format!("Failed to parse Quilt versions: {}", e))
+        })?;
 
         let json_data = serde_json::to_string_pretty(&versions).map_err(|e| {
             crate::error::AppError::QuiltError(format!("Failed to serialize versions: {}", e))
@@ -88,7 +102,7 @@ impl QuiltApi {
             
             match tokio_fs::read_to_string(&cache_path).await {
                 Ok(cached_data) => {
-                    match serde_json::from_str::<Vec<QuiltVersionInfo>>(&cached_data) {
+                    match parse_versions_newest_first(&cached_data) {
                         Ok(cached_versions) => {
                             let base_url = self.base_url.clone();
                             let minecraft_version = minecraft_version.to_string();
@@ -121,12 +135,8 @@ impl QuiltApi {
     ) -> Result<QuiltVersionInfo> {
         let versions = self.get_loader_versions(minecraft_version).await?;
 
-        versions
-            .into_iter()
-            .filter(|v| v.loader.stable)
-            .max_by_key(|v| v.loader.build)
-            .ok_or_else(|| {
-                crate::error::AppError::QuiltError("No stable Quilt version found".to_string())
-            })
+        latest_stable(versions).ok_or_else(|| {
+            crate::error::AppError::QuiltError("No stable Quilt version found".to_string())
+        })
     }
 }

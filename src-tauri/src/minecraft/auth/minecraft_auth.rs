@@ -98,7 +98,12 @@ impl Credentials {
         let username = std::mem::take(&mut self.username);
         let ignore_child_protection_warning =
             self.ignore_child_protection_warning || refreshed.ignore_child_protection_warning;
-        *self = Credentials { username, ignore_child_protection_warning, ..refreshed };
+        *self = Credentials {
+            username,
+            ignore_child_protection_warning,
+            active: self.active,
+            ..refreshed
+        };
     }
 }
 
@@ -276,7 +281,7 @@ impl MinecraftAuthStore {
         // Create accounts directory if it doesn't exist
         let accounts_path = LAUNCHER_DIRECTORY.root_dir();
         if !accounts_path.exists() {
-            std::fs::create_dir_all(&accounts_path)?;
+            std::fs::create_dir_all(&accounts_path).map_err(AppError::file_access(&accounts_path))?;
         }
 
         let store_path = accounts_path.join("accounts.json");
@@ -295,7 +300,7 @@ impl MinecraftAuthStore {
     pub async fn load(&self) -> Result<()> {
         trace!("[Storage] Starting load operation");
 
-        if self.store_path.try_exists()? {
+        if self.store_path.try_exists().map_err(AppError::file_access(&self.store_path))? {
             trace!(
                 "[Storage] Account file exists at: {}",
                 self.store_path.display()
@@ -919,10 +924,10 @@ impl MinecraftAuthStore {
 
                     // Update the account in storage
                     info!("[NoRisk Token] Updating account in storage");
-                    self.update_or_insert(copied_credentials.clone()).await?;
+                    let stored = self.store_refreshed(copied_credentials).await?;
 
                     info!("[Token Refresh] Token refresh completed successfully");
-                    Ok((copied_credentials, true))
+                    Ok((stored, true))
                 }
                 Err(e) => {
                     info!("[NoRisk Token] Token refresh failed: {:?}", e);
@@ -1027,10 +1032,10 @@ impl MinecraftAuthStore {
         };
 
         info!("[Token Refresh] Updating account in storage");
-        self.update_or_insert(val.clone()).await?;
+        let stored = self.store_refreshed(val).await?;
         info!("[Token Refresh] Token refresh completed successfully (Direct flow)");
 
-        Ok(Some(val))
+        Ok(Some(stored))
     }
 
     /// Refresh token using SISU flow (device flow)
@@ -1082,10 +1087,10 @@ impl MinecraftAuthStore {
         };
 
         info!("[Token Refresh] Updating account in storage");
-        self.update_or_insert(val.clone()).await?;
+        let stored = self.store_refreshed(val).await?;
         info!("[Token Refresh] Token refresh completed successfully (SISU flow)");
 
-        Ok(Some(val))
+        Ok(Some(stored))
     }
 
     pub async fn get_account_by_id(&self, id: Uuid) -> Result<Option<Credentials>> {
@@ -1164,9 +1169,10 @@ impl MinecraftAuthStore {
 
         {
             let mut accounts = self.accounts.write().await;
+            let activate = credentials.active;
 
             // If new credentials are active, deactivate all other accounts first
-            if credentials.active {
+            if activate {
                 debug!("[Account Manager] New account is active, deactivating all other accounts");
                 for account in accounts.iter_mut() {
                     account.active = false;
@@ -1177,6 +1183,7 @@ impl MinecraftAuthStore {
             if let Some(existing) = accounts.iter_mut().find(|acc| acc.id == credentials.id) {
                 debug!("[Account Manager] Found existing account, updating credentials");
                 existing.apply_refresh(credentials);
+                existing.active |= activate;
                 info!("[Account Manager] Account successfully updated");
             } else {
                 // Wenn der Account nicht existiert, füge ihn hinzu

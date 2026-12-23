@@ -75,6 +75,10 @@ pub async fn move_path_to_trash<P: AsRef<Path>>(source_path: P, category: Option
                 source_path.display(),
                 rename_err
             );
+            if let Some(path) = path_in_use(source_path).await? {
+                let _ = fs::remove_dir(&wrapper_dir).await;
+                return Err(AppError::FileInUse(path));
+            }
             // copy recursively if dir, else copy file
             let meta = fs::metadata(&source_path).await.map_err(AppError::Io)?;
             if meta.is_dir() {
@@ -102,6 +106,46 @@ pub async fn move_path_to_trash<P: AsRef<Path>>(source_path: P, category: Option
     f.write_all(ts_str.as_bytes()).await.map_err(AppError::Io)?;
 
     Ok(wrapper_dir)
+}
+
+#[cfg(windows)]
+async fn path_in_use(root: &Path) -> Result<Option<PathBuf>> {
+    let root = root.to_path_buf();
+    Ok(tokio::task::spawn_blocking(move || first_path_in_use(&root)).await?)
+}
+
+#[cfg(not(windows))]
+async fn path_in_use(_root: &Path) -> Result<Option<PathBuf>> {
+    Ok(None)
+}
+
+#[cfg(windows)]
+fn first_path_in_use(path: &Path) -> Option<PathBuf> {
+    let is_dir = std::fs::symlink_metadata(path).ok()?.is_dir();
+    let inside = is_dir.then(|| std::fs::read_dir(path).ok()).flatten().and_then(|entries| {
+        entries
+            .flatten()
+            .find_map(|entry| first_path_in_use(&entry.path()))
+    });
+    inside.or_else(|| blocks_deletion(path).then(|| path.to_path_buf()))
+}
+
+#[cfg(windows)]
+fn blocks_deletion(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const DELETE: u32 = 0x0001_0000;
+    const SHARE_READ_WRITE_DELETE: u32 = 0x7;
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+
+    std::fs::OpenOptions::new()
+        .access_mode(DELETE)
+        .share_mode(SHARE_READ_WRITE_DELETE)
+        .custom_flags(OPEN_REPARSE_POINT | BACKUP_SEMANTICS)
+        .open(path)
+        .is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
 }
 
 /// Recursively copy a directory tree from src to dst

@@ -5,6 +5,8 @@ use crate::error::{AppError, Result};
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
+use crate::minecraft::downloads::copied_mods;
+use crate::minecraft::downloads::forge_libraries_download::has_forgeloader;
 use crate::minecraft::downloads::java_download::JavaDownloadService;
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
@@ -16,6 +18,7 @@ use crate::minecraft::downloads::norisk_assets_download::install_asset_overrides
 use crate::minecraft::downloads::ModDownloadService;
 use crate::minecraft::dto::JavaDistribution;
 use crate::minecraft::launch::launch_summary::LaunchSummary;
+use crate::minecraft::launch::pre_launch_hook::run_pre_launch_hook;
 use crate::minecraft::{
     base64_intrinsics_mitigation, parse_jvm_rules, plan_jvm_rules, sets_gc, JvmContext, MinecraftLaunchParameters,
     MinecraftLauncher,
@@ -66,20 +69,21 @@ async fn timed_step<F, Fut, T>(
     event_type: EventType,
     profile_id: Uuid,
     label: &str,
+    status: &str,
     f: F,
 ) -> Result<T>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<T>>,
 {
-    emit_progress_event(state, event_type.clone(), profile_id, &format!("{}...", label), 0.0, None).await?;
+    emit_progress_event(state, event_type.clone(), profile_id, &format!("{}...", status), 0.0, None).await?;
     trace!("{}", label);
     let start = Instant::now();
     let result = f().await?;
     let elapsed_ms = start.elapsed().as_millis();
     trace!("[Timing] {} took {}ms", label, elapsed_ms);
     summary.record_phase(label, elapsed_ms);
-    emit_progress_event(state, event_type, profile_id, &format!("{} completed! ({}ms)", label, elapsed_ms), 1.0, None).await?;
+    emit_progress_event(state, event_type, profile_id, &format!("{} completed! ({}ms)", status, elapsed_ms), 1.0, None).await?;
     Ok(result)
 }
 
@@ -446,6 +450,7 @@ pub async fn install_minecraft_version(
         EventType::SyncingPacks,
         profile.id,
         "sync packs",
+        "Preparing sync packs",
         || async { crate::sync::engine::SyncEngine::prepare_for_launch(profile).await },
     )
     .await
@@ -481,11 +486,11 @@ pub async fn install_minecraft_version(
 
     // Libraries, natives and MC assets (the last handles progress events internally)
     let vanilla_steps = async {
-        timed_step(&state, &summary, EventType::DownloadingLibraries, profile.id, "libraries", || async {
+        timed_step(&state, &summary, EventType::DownloadingLibraries, profile.id, "libraries", "Downloading libraries", || async {
             libraries_service.download_libraries(&piston_meta.libraries).await
         }).await?;
 
-        timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", || async {
+        timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", "Extracting natives", || async {
             natives_service.extract_natives(&piston_meta.libraries, version_id, cache_natives).await
         }).await?;
 
@@ -517,7 +522,7 @@ pub async fn install_minecraft_version(
 
     // Download Minecraft client
     let client_service = MinecraftClientDownloadService::new().with_stats(summary.client.clone());
-    timed_step(&state, &summary, EventType::DownloadingClient, profile.id, "client", || async {
+    timed_step(&state, &summary, EventType::DownloadingClient, profile.id, "client", "Downloading client", || async {
         client_service.download_client(&piston_meta.downloads.client, &piston_meta.id).await
     }).await?;
 
@@ -550,6 +555,19 @@ pub async fn install_minecraft_version(
     } else if let Some(server_address) = quick_play_multiplayer {
         launch_params = launch_params.with_quick_play_multiplayer(server_address);
     }
+
+    let reads_named_assets = piston_meta
+        .minecraft_arguments
+        .as_deref()
+        .is_some_and(|arguments| arguments.contains("${game_assets}"));
+    if reads_named_assets {
+        let game_assets = assets_service
+            .prepare_game_assets(&piston_meta.asset_index, &game_directory)
+            .await?;
+        launch_params = launch_params.with_game_assets(game_assets);
+    }
+
+    let mut mods_to_copy = Vec::new();
 
     // Install modloader using the factory
     if modloader_enum != ModLoader::Vanilla {
@@ -595,6 +613,8 @@ pub async fn install_minecraft_version(
         } else {
             launch_params = launch_params.with_main_class(&piston_meta.main_class);
         }
+
+        mods_to_copy = modloader_result.copied_mods;
 
         if !modloader_result.libraries.is_empty() {
             launch_params = launch_params.with_additional_libraries(modloader_result.libraries);
@@ -690,13 +710,13 @@ pub async fn install_minecraft_version(
     let mod_downloader_service =
         ModDownloadService::with_concurrency(launcher_config.concurrent_downloads)
             .with_stats(summary.mods.clone());
-    timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "profile mods", || async {
+    timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "profile mods", "Downloading profile mods", || async {
         mod_downloader_service.download_mods_to_cache(&profile).await
     }).await?;
 
     if !sync_result.extra_mods.is_empty() {
         let sync_pack_mods = sync_result.extra_mods.clone();
-        timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "sync pack mods", || async {
+        timed_step(&state, &summary, EventType::DownloadingMods, profile.id, "sync pack mods", "Downloading sync pack mods", || async {
             mod_downloader_service
                 .download_mod_list_to_cache(&sync_pack_mods)
                 .await
@@ -853,12 +873,20 @@ pub async fn install_minecraft_version(
 
     // Call the resolver function using the already loaded config (or None)
     let resolve_start = Instant::now();
+    let instance_path = state
+        .profile_manager
+        .calculate_instance_path_for_profile(profile)?;
+    let instance_mods_dir = instance_path.join("mods");
+    copied_mods::remove(&instance_mods_dir).await;
+    let root_mods =
+        crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(&instance_path).await;
     let (target_mods, mut mod_resolution) = summary_phase!(summary, "resolve", {
         crate::minecraft::downloads::mod_resolver::resolve_target_mods(
             profile,
             loaded_norisk_config.as_ref(),
             Some(&custom_mod_infos),
             &sync_result.extra_mods,
+            &root_mods,
             version_id,
             modloader_enum.as_str(),
             &mod_cache_dir,
@@ -897,12 +925,6 @@ pub async fn install_minecraft_version(
         // Loose jars in <instance>/mods are invisible to Fabric, because fabric.modsFolder
         // replaces that directory rather than adding to it. Pass them through addMods so
         // dropping a jar into mods/ behaves the same as it does on Forge.
-        let instance_path = state
-            .profile_manager
-            .calculate_instance_path_for_profile(profile)?;
-        let root_mods =
-            crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(&instance_path)
-                .await;
         if !root_mods.is_empty() {
             info!(
                 "Including {} loose jar(s) from {}/mods for profile '{}'",
@@ -922,6 +944,8 @@ pub async fn install_minecraft_version(
         current_jvm_args.push(add_mods_arg);
         launch_params = launch_params.with_additional_jvm_args(current_jvm_args);
         info!("Configured Fabric addMods meta file for profile '{}'", profile.name);
+    } else if modloader_enum == ModLoader::Forge && !has_forgeloader(version_id) {
+        mods_to_copy.extend(target_mods.iter().cloned());
     } else if modloader_enum == ModLoader::Forge || modloader_enum == ModLoader::NeoForge {
         let loader_str = if modloader_enum == ModLoader::NeoForge { "neoforge" } else { "forge" };
         let is_legacy_forge = modloader_enum == ModLoader::Forge
@@ -960,10 +984,14 @@ pub async fn install_minecraft_version(
         );
     }
 
+    if !mods_to_copy.is_empty() {
+        copied_mods::copy(&mods_to_copy, &instance_mods_dir).await?;
+    }
+
     // --- Step: Sync mods from cache to profile directory ---
     let profile_mods_path = state.profile_manager.get_profile_mods_path(profile)?;
 
-    timed_step(&state, &summary, EventType::SyncingMods, profile.id, "sync mods", || async {
+    timed_step(&state, &summary, EventType::SyncingMods, profile.id, "sync mods", "Syncing mods", || async {
         if modloader_enum == ModLoader::Vanilla {
             info!("Vanilla loader: skipping mod sync — vanilla does not load mods from mods/.");
         } else {
@@ -1033,30 +1061,12 @@ pub async fn install_minecraft_version(
         )
         .await?;
 
-        let mut cmd = hook.split(' ');
-        if let Some(command) = cmd.next() {
-            let result = std::process::Command::new(command)
-                .args(cmd.collect::<Vec<&str>>())
-                .current_dir(&game_directory)
-                .spawn()
-                .map_err(|e| AppError::Io(e))?
-                .wait()
-                .map_err(|e| AppError::Io(e))?;
-
-            if !result.success() {
-                let error_msg = format!(
-                    "Pre-launch hook failed with exit code: {}",
-                    result.code().unwrap_or(-1)
-                );
-                error!("{}", error_msg);
-                return Err(AppError::Other(error_msg));
-            }
-        }
+        run_pre_launch_hook(hook, &game_directory).inspect_err(|e| error!("{}", e))?;
         info!("Pre-launch hook executed successfully");
     }
 
     // --- Launch Minecraft ---
-    timed_step(&state, &summary, EventType::LaunchingMinecraft, profile.id, "launch", || async {
+    timed_step(&state, &summary, EventType::LaunchingMinecraft, profile.id, "launch", "Launching Minecraft", || async {
         launcher.launch(&piston_meta, launch_params, Some(profile.clone())).await
     }).await?;
 
