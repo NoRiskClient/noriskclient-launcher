@@ -1,35 +1,60 @@
 use crate::config::HTTP_CLIENT;
 use crate::error::{AppError, Result};
-use crate::minecraft::dto::{JavaDistribution, ZuluApiResponse};
-use crate::state::State;
+use crate::minecraft::downloads::java_runtime_check::find_damage;
+use crate::minecraft::dto::{JavaDistribution, ZuluApiResponse, ZuluPackage};
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE, OS};
-use async_zip::tokio::read::seek::ZipFileReader;
 use flate2::read::GzDecoder;
-use futures::future::try_join_all;
-use log::{debug, error, info};
-use std::io::Cursor;
-use std::path::PathBuf;
+use log::{debug, error, info, warn};
+use std::fs::File;
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tar::Archive;
 use tokio::fs;
-use tokio::io::BufReader;
-use tokio_util::compat::FuturesAsyncReadCompatExt;
+use tokio::sync::Mutex;
+use zip::read::root_dir_common_filter;
+use zip::result::ZipError;
+use zip::ZipArchive;
 
 const JAVA_DIR: &str = "java";
+const CHECKSUM_TIMEOUT: Duration = Duration::from_secs(10);
+const RENAME_ATTEMPTS: u32 = 10;
+const RENAME_PAUSE: Duration = Duration::from_millis(300);
+
+static INSTALL_LOCK: Mutex<()> = Mutex::const_new(());
 
 // Legacy Java component that requires x86_64 Java on ARM64 Macs
 const LEGACY_JAVA_COMPONENT: &str = "jre-legacy";
 
+#[derive(Clone)]
 pub struct JavaDownloadService {
     base_path: PathBuf,
 }
 
 impl JavaDownloadService {
     pub fn new() -> Self {
-        let base_path = crate::config::standard_meta_dir().join(JAVA_DIR);
-        Self {
-            base_path,
-        }
+        Self::with_path(crate::config::standard_meta_dir().join(JAVA_DIR))
+    }
+
+    pub fn with_path(base_path: PathBuf) -> Self {
+        Self { base_path }
+    }
+
+    pub fn runtime_dirs(
+        &self,
+        distribution: &JavaDistribution,
+        version: u32,
+        force_x86_64: bool,
+    ) -> [PathBuf; 2] {
+        let runtime_dir = self.base_path.join(format!(
+            "{}_{}{}",
+            distribution.get_name(),
+            version,
+            if force_x86_64 { "_x86_64" } else { "" }
+        ));
+        let replacement_dir = with_suffix(&runtime_dir, "new");
+        [runtime_dir, replacement_dir]
     }
 
     // Check if we need to use x86_64 Java based on the Java component
@@ -60,23 +85,79 @@ impl JavaDownloadService {
         // Handle architecture override for legacy Java component on ARM64 Mac
         let force_x86_64 = self.needs_x86_64_java(java_component);
 
-        // Check if Java is already downloaded
-        if let Ok(java_binary) = self
-            .find_java_binary(distribution, &version, force_x86_64)
-            .await
-        {
-            info!("Found existing Java installation at: {:?}", java_binary);
+        let runtime_dirs = self.runtime_dirs(distribution, version, force_x86_64);
+        if let Some(java_binary) = self.find_intact_java(&runtime_dirs).await {
             return Ok(java_binary);
         }
 
-        // Download and setup Java
-        info!("Downloading Java {}...", version);
-        self.download_java(version, distribution, force_x86_64)
-            .await?;
+        let service = self.clone();
+        let distribution = distribution.clone();
+        tokio::spawn(async move {
+            service
+                .install_java(version, &distribution, force_x86_64, &runtime_dirs)
+                .await
+        })
+        .await
+        .map_err(|e| AppError::JavaDownload(format!("Java installation stopped: {}", e)))?
+    }
 
-        // Find and return Java binary
-        self.find_java_binary(distribution, &version, force_x86_64)
+    async fn install_java(
+        &self,
+        version: u32,
+        distribution: &JavaDistribution,
+        force_x86_64: bool,
+        runtime_dirs: &[PathBuf; 2],
+    ) -> Result<PathBuf> {
+        let _guard = INSTALL_LOCK.lock().await;
+        if let Some(java_binary) = self.find_intact_java(runtime_dirs).await {
+            return Ok(java_binary);
+        }
+
+        info!("Downloading Java {}...", version);
+        match self
+            .download_java(version, distribution, force_x86_64, runtime_dirs)
             .await
+        {
+            Ok(()) => self.find_intact_java(runtime_dirs).await.ok_or_else(|| {
+                AppError::JavaDownload("Failed to find Java binary".to_string())
+            }),
+            Err(e) => self.find_unfinished_java(runtime_dirs).await.ok_or(e),
+        }
+    }
+
+    async fn find_unfinished_java(&self, runtime_dirs: &[PathBuf; 2]) -> Option<PathBuf> {
+        for runtime_dir in runtime_dirs.iter().filter(|dir| dir.exists()) {
+            if let Ok(java_binary) = self.find_undamaged_binary(runtime_dir).await {
+                warn!("Java could not be downloaded again, using {:?}", java_binary);
+                return Some(java_binary);
+            }
+        }
+        None
+    }
+
+    pub async fn find_intact_java(&self, runtime_dirs: &[PathBuf; 2]) -> Option<PathBuf> {
+        for runtime_dir in runtime_dirs.iter().filter(|dir| dir.exists()) {
+            if has_unfinished_extraction(runtime_dir) {
+                warn!("The extraction of Java in {:?} never finished", runtime_dir);
+                continue;
+            }
+            match self.find_undamaged_binary(runtime_dir).await {
+                Ok(java_binary) => {
+                    info!("Found existing Java installation at: {:?}", java_binary);
+                    return Some(java_binary);
+                }
+                Err(e) => warn!("Java in {:?} cannot be used: {}", runtime_dir, e),
+            }
+        }
+        None
+    }
+
+    async fn find_undamaged_binary(&self, runtime_dir: &Path) -> Result<PathBuf> {
+        let java_binary = self.find_java_binary(runtime_dir).await?;
+        match find_damage(&java_binary).await {
+            Some(damage) => Err(AppError::JavaDownload(damage)),
+            None => Ok(java_binary),
+        }
     }
 
     pub async fn download_java(
@@ -84,7 +165,8 @@ impl JavaDownloadService {
         version: u32,
         distribution: &JavaDistribution,
         force_x86_64: bool,
-    ) -> Result<PathBuf> {
+        runtime_dirs: &[PathBuf; 2],
+    ) -> Result<()> {
         let arch_suffix = if force_x86_64 { "_x86_64" } else { "" };
         info!(
             "Downloading Java {} for distribution: {}{}",
@@ -125,377 +207,74 @@ impl JavaDownloadService {
             initial_url
         };
 
-        // Create version-specific directory with architecture suffix for legacy support
-        let dir_name = format!(
-            "{}_{}{}",
-            distribution.get_name(),
-            version,
-            if force_x86_64 { "_x86_64" } else { "" }
-        );
-        let version_dir = self.base_path.join(dir_name);
-        fs::create_dir_all(&version_dir).await?;
-
-        // Save the downloaded file
-        let archive_path = version_dir.join(format!("java.{}", OS.get_archive_type()?));
+        let archive_path = with_suffix(&runtime_dirs[0], OS.get_archive_type()?);
 
         // Download Java archive using the centralized utility (fixes issue #1203)
-        let config = DownloadConfig::new()
+        let mut config = DownloadConfig::new()
             .with_streaming(true)  // Java archives are large files
             .with_retries(3)  // Built-in retry logic for network issues
             .with_force_overwrite(true);  // Always download fresh Java
+
+        if let Some(sha256) = fetch_checksum(distribution, version, force_x86_64, &download_url).await {
+            config = config.with_sha256(sha256);
+        }
 
         DownloadUtils::download_file(&download_url, &archive_path, config)
             .await
             .map_err(|e| AppError::JavaDownload(format!("Failed to download Java archive: {}", e)))?;
 
-        // Extract the archive
-        self.extract_java_archive(&archive_path, &version_dir)
-            .await?;
-
-        // Clean up the archive
-        fs::remove_file(&archive_path).await?;
-
-        Ok(version_dir)
+        let installed = self.install_archive(&archive_path, runtime_dirs).await;
+        if let Err(e) = fs::remove_file(&archive_path).await {
+            warn!("Could not remove Java archive {:?}: {}", archive_path, e);
+        }
+        installed
     }
 
-    async fn extract_java_archive(
+    pub async fn install_archive(
         &self,
-        archive_path: &PathBuf,
-        target_dir: &PathBuf,
+        archive_path: &Path,
+        runtime_dirs: &[PathBuf; 2],
+    ) -> Result<()> {
+        let staging_dir = with_suffix(&runtime_dirs[0], "partial");
+        remove_dir_if_exists(&staging_dir).await?;
+
+        let installed = self
+            .extract_and_publish(archive_path, &staging_dir, runtime_dirs)
+            .await;
+        if installed.is_err() {
+            if let Err(e) = remove_dir_if_exists(&staging_dir).await {
+                warn!("Could not remove {:?}: {}", staging_dir, e);
+            }
+        }
+        installed
+    }
+
+    async fn extract_and_publish(
+        &self,
+        archive_path: &Path,
+        staging_dir: &Path,
+        runtime_dirs: &[PathBuf; 2],
     ) -> Result<()> {
         info!(
             "Extracting Java archive: {:?} to {:?}",
-            archive_path, target_dir
+            archive_path, staging_dir
         );
-
-        match OS {
-            OperatingSystem::WINDOWS => {
-                let state = State::get().await?;
-                let io_semaphore = state.io_semaphore.clone();
-
-                // Initial open for listing entries and determining root_dir
-                let file_for_listing = tokio::fs::File::open(archive_path).await.map_err(|e| {
-                    error!(
-                        "Failed to open Java ZIP for listing {:?}: {}",
-                        archive_path, e
-                    );
-                    AppError::JavaDownload(format!("ZIP Open error for listing: {}", e))
-                })?;
-                let mut buf_reader_listing = BufReader::new(file_for_listing);
-                let zip_lister = ZipFileReader::with_tokio(&mut buf_reader_listing)
-                    .await
-                    .map_err(|e| {
-                        error!("Failed to read Java ZIP for listing: {}", e);
-                        AppError::JavaDownload(format!("ZIP Read error for listing: {}", e))
-                    })?;
-
-                let entries_meta = zip_lister
-                    .file()
-                    .entries()
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, e)| {
-                        let filename = e.filename().as_str().unwrap_or("").to_string();
-                        let is_dir = e.dir().unwrap_or(false);
-                        let uncompressed_size = e.uncompressed_size();
-                        (idx, filename, is_dir, uncompressed_size)
-                    })
-                    .collect::<Vec<_>>();
-
-                // Determine the common root directory from the collected metadata
-                let mut root_dir_prefix: Option<String> = None;
-                for (_, path_str, is_dir, _) in &entries_meta {
-                    if *is_dir && path_str.chars().filter(|&c| c == '/').count() == 1 {
-                        root_dir_prefix = Some(path_str.clone());
-                        debug!(
-                            "Detected Java archive root directory: {:?}",
-                            root_dir_prefix
-                        );
-                        break;
-                    }
-                }
-                // Drop the lister and its file handle, we have the metadata needed.
-                drop(zip_lister);
-                drop(buf_reader_listing);
-
-                let mut extraction_tasks = Vec::new();
-
-                for (original_entry_index, full_path_str, is_entry_dir, entry_size) in entries_meta
-                {
-                    // Calculate the path relative to target_dir, stripping the root_dir_prefix if present
-                    let relative_path_str = if let Some(ref root) = root_dir_prefix {
-                        if full_path_str.starts_with(root) && full_path_str != *root {
-                            full_path_str[root.len()..].to_string()
-                        } else if full_path_str == *root {
-                            continue; // Skip the root directory entry itself
-                        } else {
-                            full_path_str.to_string() // Should not happen if root_dir_prefix is determined correctly
-                        }
-                    } else {
-                        full_path_str.to_string()
-                    };
-
-                    if relative_path_str.is_empty() {
-                        continue;
-                    }
-
-                    let final_dest_path = target_dir.join(relative_path_str);
-
-                    let task_archive_path = archive_path.clone();
-                    let task_io_semaphore = io_semaphore.clone();
-                    let task_final_dest_path = final_dest_path.clone();
-                    // original_entry_index is already defined from the loop
-
-                    if is_entry_dir {
-                        extraction_tasks.push(tokio::spawn(async move {
-                            let _permit = task_io_semaphore.acquire().await.map_err(|e| {
-                                error!(
-                                    "Java Task: Failed to acquire semaphore for dir {}: {}",
-                                    task_final_dest_path.display(),
-                                    e
-                                );
-                                AppError::JavaDownload(format!(
-                                    "Semaphore error for dir {}: {}",
-                                    task_final_dest_path.display(),
-                                    e
-                                ))
-                            })?;
-                            if !task_final_dest_path.exists() {
-                                debug!("Java Task: Creating directory: {:?}", task_final_dest_path);
-                                fs::create_dir_all(&task_final_dest_path)
-                                    .await
-                                    .map_err(|e| {
-                                        error!(
-                                            "Java Task: Failed to create dir {:?}: {}",
-                                            task_final_dest_path, e
-                                        );
-                                        AppError::JavaDownload(format!("Create dir error: {}", e))
-                                    })?;
-                            }
-                            Ok::<(), AppError>(())
-                        }));
-                    } else {
-                        info!(
-                            "Java Task: Queueing concurrent streaming for '{}' -> {:?} (Size: {} bytes)",
-                            full_path_str, task_final_dest_path, entry_size
-                        );
-                        extraction_tasks.push(tokio::spawn(async move {
-                            let _permit = task_io_semaphore.acquire().await.map_err(|e| {
-                                error!(
-                                    "Java Task: Failed to acquire semaphore for '{}': {}",
-                                    task_final_dest_path.display(),
-                                    e
-                                );
-                                AppError::JavaDownload(format!(
-                                    "Semaphore error for '{}': {}",
-                                    task_final_dest_path.display(),
-                                    e
-                                ))
-                            })?;
-
-                            if let Some(parent) = task_final_dest_path.parent() {
-                                if !parent.exists() {
-                                    fs::create_dir_all(parent).await.map_err(|e| {
-                                        error!(
-                                            "Java Task: Failed to create parent for '{}': {}",
-                                            task_final_dest_path.display(),
-                                            e
-                                        );
-                                        AppError::JavaDownload(format!(
-                                            "Create parent error: {}",
-                                            e
-                                        ))
-                                    })?;
-                                }
-                            }
-
-                            let task_file = tokio::fs::File::open(&task_archive_path)
-                                .await
-                                .map_err(|e| {
-                                    error!(
-                                        "Java Task: Failed to open archive {:?}: {}",
-                                        task_archive_path, e
-                                    );
-                                    AppError::JavaDownload(format!("ZIP Open error in task: {}", e))
-                                })?;
-                            let mut task_buf_reader = BufReader::new(task_file);
-                            let mut task_zip_reader =
-                                ZipFileReader::with_tokio(&mut task_buf_reader)
-                                    .await
-                                    .map_err(|e| {
-                                        error!(
-                                            "Java Task: Failed to read archive as ZIP for '{}': {}",
-                                            task_final_dest_path.display(),
-                                            e
-                                        );
-                                        AppError::JavaDownload(format!(
-                                            "ZIP Read error in task for {}: {}",
-                                            task_final_dest_path.display(),
-                                            e
-                                        ))
-                                    })?;
-
-                            let entry_reader_futures = task_zip_reader
-                                .reader_without_entry(original_entry_index)
-                                .await
-                                .map_err(|e| {
-                                    error!(
-                                    "Java Task: Failed to get entry reader for '{}' (index {}): {}",
-                                    task_final_dest_path.display(), original_entry_index, e
-                                );
-                                    AppError::JavaDownload(format!(
-                                        "Entry reader error for {}: {}",
-                                        task_final_dest_path.display(),
-                                        e
-                                    ))
-                                })?;
-                            let mut entry_reader_tokio = entry_reader_futures.compat();
-
-                            let mut file_writer =
-                                fs::File::create(&task_final_dest_path).await.map_err(|e| {
-                                    error!(
-                                        "Java Task: Failed to create dest file {:?}: {}",
-                                        task_final_dest_path, e
-                                    );
-                                    AppError::JavaDownload(format!("File create error: {}", e))
-                                })?;
-
-                            let bytes_copied =
-                                tokio::io::copy(&mut entry_reader_tokio, &mut file_writer)
-                                    .await
-                                    .map_err(|e| {
-                                        error!(
-                                            "Java Task: Failed to stream for '{}' to {:?}: {}",
-                                            task_final_dest_path.display(),
-                                            task_final_dest_path,
-                                            e
-                                        );
-                                        AppError::JavaDownload(format!(
-                                            "Streaming copy error: {}",
-                                            e
-                                        ))
-                                    })?;
-
-                            debug!(
-                                "Java Task: Streamed {} bytes for: {}",
-                                bytes_copied,
-                                task_final_dest_path.display()
-                            );
-                            Ok::<(), AppError>(())
-                        }));
-                    }
-                }
-
-                if !extraction_tasks.is_empty() {
-                    info!(
-                        "Java Task: Waiting for {} extraction tasks to complete...",
-                        extraction_tasks.len()
-                    );
-                    let results = try_join_all(extraction_tasks).await.map_err(|e| {
-                        error!("Error joining Java extraction tasks: {}", e);
-                        AppError::JavaDownload(format!("Java extraction tasks panicked: {}", e))
-                    })?;
-
-                    for result in results {
-                        result?;
-                    }
-                    info!("Java Task: Successfully extracted all queued Java files.");
-                } else {
-                    info!("Java Task: No files found or queued for extraction.");
-                }
+        let (archive, target) = (archive_path.to_path_buf(), staging_dir.to_path_buf());
+        tokio::task::spawn_blocking(move || {
+            extract_archive(&archive, &target)?;
+            if let Err(e) = sync_files(&target) {
+                warn!("Could not flush {:?} to disk: {}", target, e);
             }
-            OperatingSystem::LINUX | OperatingSystem::OSX => {
-                // Read the entire archive into memory
-                let bytes = fs::read(archive_path).await?;
-                let cursor = Cursor::new(bytes);
-                let gz = GzDecoder::new(cursor);
-                let mut archive = Archive::new(gz);
+            Ok::<(), AppError>(())
+        })
+        .await
+        .map_err(|e| AppError::JavaDownload(format!("Java extraction stopped: {}", e)))??;
 
-                // First, find the root directory name
-                let mut root_dir = String::new();
-
-                for entry in archive.entries()? {
-                    let entry = entry?;
-                    let path = entry.path()?;
-
-                    if path.components().count() == 1 {
-                        if let Some(name) = path
-                            .components()
-                            .next()
-                            .and_then(|c| c.as_os_str().to_str())
-                        {
-                            root_dir = name.to_string();
-                            break;
-                        }
-                    }
-                }
-
-                // Re-read the archive since we consumed it
-                let bytes = fs::read(archive_path).await?;
-                let cursor = Cursor::new(bytes);
-                let gz = GzDecoder::new(cursor);
-                let mut archive = Archive::new(gz);
-
-                // Process entries, skipping the root directory
-                for entry_result in archive.entries()? {
-                    let mut entry = entry_result?;
-                    let path = entry.path()?.to_path_buf();
-
-                    // Skip the root directory itself
-                    if path.to_string_lossy() == root_dir {
-                        continue;
-                    }
-
-                    // Create the path without the root directory
-                    let relative_path = if let Ok(rel_path) = path.strip_prefix(&root_dir) {
-                        rel_path.to_path_buf()
-                    } else {
-                        // If stripping fails, just use the original path
-                        path
-                    };
-
-                    // Skip empty paths
-                    if relative_path.as_os_str().is_empty() {
-                        continue;
-                    }
-
-                    let target_path = target_dir.join(relative_path);
-
-                    // Create parent directories
-                    if let Some(parent) = target_path.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-
-                    entry.unpack(&target_path)?;
-                }
-            }
-            _ => return Err(AppError::JavaDownload("Unsupported OS".to_string())),
-        }
-
-        info!("Finished Java archive extraction.");
-        Ok(())
+        self.find_undamaged_binary(staging_dir).await?;
+        publish(staging_dir, runtime_dirs).await
     }
 
-    pub async fn find_java_binary(
-        &self,
-        distribution: &JavaDistribution,
-        version: &u32,
-        force_x86_64: bool,
-    ) -> Result<PathBuf> {
-        debug!(
-            "Attempting to find Java binary for distribution: {}, version: {}, force_x86_64: {}",
-            distribution.get_name(),
-            version,
-            force_x86_64
-        );
-        let arch_suffix = if force_x86_64 { "_x86_64" } else { "" };
-        let runtime_path = self.base_path.join(format!(
-            "{}_{}{}",
-            distribution.get_name(),
-            version,
-            arch_suffix
-        ));
-
+    async fn find_java_binary(&self, runtime_path: &Path) -> Result<PathBuf> {
         // Now that we extract directly to the target directory without the root folder,
         // we should look for the Java binary directly in standard locations
         let java_binary_paths = match OS {
@@ -543,16 +322,15 @@ impl JavaDownloadService {
         }
 
         debug!(
-            "Java binary not found in standard locations for distribution: {}, version: {}. Attempting recursive search.",
-            distribution.get_name(),
-            version
+            "Java binary not found in standard locations in {:?}. Attempting recursive search.",
+            runtime_path
         );
         // If we couldn't find a binary in the expected locations, let's scan the directory recursively
-        self.find_java_binary_recursive(&runtime_path).await
+        self.find_java_binary_recursive(runtime_path).await
     }
 
     // Helper method to recursively find Java binary
-    async fn find_java_binary_recursive(&self, dir: &PathBuf) -> Result<PathBuf> {
+    async fn find_java_binary_recursive(&self, dir: &Path) -> Result<PathBuf> {
         let binary_name = match OS {
             OperatingSystem::WINDOWS => "javaw.exe",
             _ => "java",
@@ -562,7 +340,7 @@ impl JavaDownloadService {
             binary_name, dir
         );
 
-        let mut dirs_to_search = vec![dir.clone()];
+        let mut dirs_to_search = vec![dir.to_path_buf()];
 
         while let Some(current_dir) = dirs_to_search.pop() {
             debug!("Recursively searching in: {:?}", current_dir);
@@ -598,5 +376,164 @@ impl JavaDownloadService {
         Err(AppError::JavaDownload(
             "Failed to find Java binary".to_string(),
         ))
+    }
+}
+
+async fn fetch_checksum(
+    distribution: &JavaDistribution,
+    version: u32,
+    force_x86_64: bool,
+    download_url: &str,
+) -> Option<String> {
+    let checksum_url = distribution.get_checksum_url(version, force_x86_64)?;
+    let request = HTTP_CLIENT.get(checksum_url).timeout(CHECKSUM_TIMEOUT).send();
+    let packages = match request.await.and_then(|response| response.error_for_status()) {
+        Ok(response) => response.json::<Vec<ZuluPackage>>().await,
+        Err(e) => Err(e),
+    };
+    let checksum = packages
+        .inspect_err(|e| warn!("Failed to fetch the Java checksum: {}", e))
+        .ok()?
+        .into_iter()
+        .find(|package| file_name(&package.download_url) == file_name(download_url))
+        .and_then(|package| package.sha256_hash);
+    if checksum.is_none() {
+        warn!("No checksum known for {}", download_url);
+    }
+    checksum
+}
+
+fn file_name(url: &str) -> Option<&str> {
+    url.rsplit('/').next()
+}
+
+fn extract_archive(archive_path: &Path, target_dir: &Path) -> Result<()> {
+    if archive_path.extension().is_some_and(|extension| extension == "zip") {
+        extract_zip(archive_path, target_dir)
+    } else {
+        extract_tar_gz(archive_path, target_dir)
+    }
+}
+
+fn extract_zip(archive_path: &Path, target_dir: &Path) -> Result<()> {
+    ZipArchive::new(BufReader::new(File::open(archive_path)?))
+        .and_then(|mut archive| {
+            archive.extract_unwrapped_root_dir(target_dir, root_dir_common_filter)
+        })
+        .map_err(|e| match e {
+            ZipError::Io(e) => e.into(),
+            e => AppError::JavaDownload(format!("Failed to extract Java archive: {}", e)),
+        })
+}
+
+fn extract_tar_gz(archive_path: &Path, target_dir: &Path) -> Result<()> {
+    let root_dir = tar_root_dir(archive_path)?;
+    let mut archive = open_tar_gz(archive_path)?;
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let path = entry.path()?.into_owned();
+        let relative_path = path.strip_prefix(&root_dir).unwrap_or(&path);
+        if relative_path.as_os_str().is_empty() {
+            continue;
+        }
+
+        let target_path = target_dir.join(relative_path);
+        if let Some(parent) = target_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        entry.unpack(&target_path)?;
+    }
+    std::io::copy(&mut archive.into_inner(), &mut std::io::sink())?;
+    Ok(())
+}
+
+fn tar_root_dir(archive_path: &Path) -> Result<PathBuf> {
+    for entry in open_tar_gz(archive_path)?.entries()? {
+        let path = entry?.path()?.into_owned();
+        if path.components().count() == 1 {
+            return Ok(path);
+        }
+    }
+    Ok(PathBuf::new())
+}
+
+fn open_tar_gz(archive_path: &Path) -> Result<Archive<GzDecoder<BufReader<File>>>> {
+    let file = BufReader::new(File::open(archive_path)?);
+    Ok(Archive::new(GzDecoder::new(file)))
+}
+
+fn sync_files(dir: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            sync_files(&entry.path())?;
+        } else if file_type.is_file() {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(cfg!(windows))
+                .open(entry.path())?
+                .sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+fn has_unfinished_extraction(runtime_dir: &Path) -> bool {
+    OS.get_archive_type()
+        .is_ok_and(|archive_type| runtime_dir.join(format!("java.{archive_type}")).exists())
+}
+
+async fn publish(staging_dir: &Path, runtime_dirs: &[PathBuf; 2]) -> Result<()> {
+    for runtime_dir in runtime_dirs {
+        let previous_dir = with_suffix(runtime_dir, "old");
+        if let Err(e) = move_aside(runtime_dir, &previous_dir).await {
+            warn!("Java in {:?} cannot be replaced now: {}", runtime_dir, e);
+            continue;
+        }
+
+        if let Err(e) = rename_when_free(staging_dir, runtime_dir).await {
+            let _ = fs::rename(&previous_dir, runtime_dir).await;
+            return Err(e.into());
+        }
+        if let Err(e) = remove_dir_if_exists(&previous_dir).await {
+            warn!("Could not remove old Java {:?}: {}", previous_dir, e);
+        }
+        return Ok(());
+    }
+    Err(AppError::JavaDownload(
+        "The damaged Java is still in use".to_string(),
+    ))
+}
+
+async fn move_aside(runtime_dir: &Path, previous_dir: &Path) -> std::io::Result<()> {
+    remove_dir_if_exists(previous_dir).await?;
+    if runtime_dir.exists() {
+        fs::rename(runtime_dir, previous_dir).await?;
+    }
+    Ok(())
+}
+
+async fn rename_when_free(from: &Path, to: &Path) -> std::io::Result<()> {
+    for _ in 1..RENAME_ATTEMPTS {
+        match fs::rename(from, to).await {
+            Err(_) => tokio::time::sleep(RENAME_PAUSE).await,
+            renamed => return renamed,
+        }
+    }
+    fs::rename(from, to).await
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut path = path.as_os_str().to_owned();
+    path.push(".");
+    path.push(suffix);
+    PathBuf::from(path)
+}
+
+async fn remove_dir_if_exists(dir: &Path) -> std::io::Result<()> {
+    match fs::remove_dir_all(dir).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
