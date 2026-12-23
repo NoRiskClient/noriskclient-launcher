@@ -8,7 +8,6 @@ import { EmptyState } from "../ui/EmptyState";
 import { Button } from "../ui/buttons/Button";
 
 import { ProfileCardV2 } from "../profiles/ProfileCardV2";
-import { OrphanedProfilesBanner } from "../profiles/OrphanedProfilesBanner";
 import { SearchWithFilters } from "../ui/SearchWithFilters";
 import { MultiVersionFilter } from "../ui/MultiVersionFilter";
 import { GroupTabs, type GroupTab } from "../ui/GroupTabs";
@@ -310,23 +309,20 @@ export function ProfilesTabV2() {
 
   if (profiles.length === 0) {
     return (
-      <div className="h-full flex flex-col p-4">
-        <OrphanedProfilesBanner />
-        <EmptyState
-          icon="solar:widget-bold"
-          message={t('profiles.noProfilesFound')}
-          action={
-            <Button
-              variant="default"
-              size="md"
-              onClick={() => openWizard(null)}
-              icon={<Icon icon="solar:widget-add-bold" className="w-5 h-5" />}
-            >
-              {t('profiles.createNewProfile')}
-            </Button>
-          }
-        />
-      </div>
+      <EmptyState
+        icon="solar:widget-bold"
+        message={t('profiles.noProfilesFound')}
+        action={
+          <Button
+            variant="default"
+            size="md"
+            onClick={() => openWizard(null)}
+            icon={<Icon icon="solar:widget-add-bold" className="w-5 h-5" />}
+          >
+            {t('profiles.createNewProfile')}
+          </Button>
+        }
+      />
     );
   }
 
@@ -343,8 +339,6 @@ export function ProfilesTabV2() {
           showAddButton={false}
         />
       </RailPanel>
-
-      <OrphanedProfilesBanner />
 
       {/* Search & Filter Header */}
       <div className="mb-6 pb-4 border-b border-white/10">

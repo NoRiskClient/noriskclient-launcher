@@ -115,14 +115,22 @@ async fn move_backup(source: &Path, target: &Path) -> Result<bool> {
         return Ok(true);
     }
 
-    let modified = fs::metadata(source).await?.modified()?;
     let unfinished = target.with_file_name(format!("{}.part", Uuid::new_v4().simple()));
-    fs::copy(source, &unfinished).await?;
-    let copy = fs::OpenOptions::new().write(true).open(&unfinished).await?;
-    copy.into_std().await.set_modified(modified)?;
-    fs::rename(&unfinished, target).await?;
+    if let Err(e) = copy_with_age(source, &unfinished, target).await {
+        let _ = fs::remove_file(&unfinished).await;
+        return Err(e);
+    }
     fs::remove_file(source).await?;
     Ok(true)
+}
+
+async fn copy_with_age(source: &Path, unfinished: &Path, target: &Path) -> Result<()> {
+    let modified = fs::metadata(source).await?.modified()?;
+    fs::copy(source, unfinished).await?;
+    let copy = fs::OpenOptions::new().write(true).open(unfinished).await?;
+    copy.into_std().await.set_modified(modified)?;
+    fs::rename(unfinished, target).await?;
+    Ok(())
 }
 
 /// Ensure backup root (and optional category) exists

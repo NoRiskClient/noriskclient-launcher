@@ -9,7 +9,7 @@ use crate::integrations::unified_mod::UnifiedVersion;
 use crate::minecraft::downloads::mod_downloader::ModDownloadService;
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::backup_utils::{self, BackupConfig};
-use crate::utils::orphaned_profiles::{self, OrphanedProfile};
+use crate::utils::file_names::is_sources_jar;
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::hash_utils;
 use crate::utils::mc_utils;
@@ -291,37 +291,6 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn new(name: String, path: String, game_version: String, loader: ModLoader) -> Self {
-        Self {
-            id: Uuid::new_v4(),
-            name,
-            path,
-            game_version,
-            loader,
-            loader_version: None,
-            created: Utc::now(),
-            last_played: None,
-            settings: ProfileSettings::default(),
-            state: ProfileState::NotInstalled,
-            mods: Vec::new(),
-            selected_norisk_pack_id: None,
-            disabled_norisk_mods_detailed: HashSet::new(),
-            source_standard_profile_id: None,
-            group: None,
-            use_shared_minecraft_folder: false,
-            is_standard_version: false,
-            description: None,
-            banner: None,
-            background: None,
-            norisk_information: None,
-            modpack_info: None,
-            preferred_account_id: None,
-            playtime_seconds: 0,
-            sync_pack_ids: Vec::new(),
-            extra: Default::default(),
-        }
-    }
-
     pub fn matching_mod_ids(&self, mod_id: Option<Uuid>, sha1: Option<&str>) -> Vec<Uuid> {
         self.mods
             .iter()
@@ -777,6 +746,13 @@ pub struct ProfileStoreStatus {
     pub legacy_json_available: bool,
 }
 
+fn require_playable_file(mod_name: &str, file_name: &str) -> Result<()> {
+    if is_sources_jar(file_name) {
+        return Err(AppError::SourcesJar(mod_name.to_string()));
+    }
+    Ok(())
+}
+
 /// Rewrite an installed mod in-place to a [`UnifiedVersion`] (Modrinth or CurseForge): source,
 /// version, game versions, loader, and force-include the profile MC if the version omits it.
 /// Shared by both unified version-switch paths. Errors if the version has no file.
@@ -793,6 +769,10 @@ fn apply_unified_version_to_mod(
         .find(|f| f.primary)
         .or_else(|| v.files.first())
         .ok_or_else(|| AppError::Other(format!("Unified version {} has no file", v.id)))?;
+    require_playable_file(
+        m.display_name.as_deref().unwrap_or(&v.name),
+        &primary_file.filename,
+    )?;
 
     m.source = match v.source {
         ModPlatform::Modrinth => ModSource::Modrinth {
@@ -985,43 +965,6 @@ impl ProfileManager {
         if let Err(e) = crate::state::db::vacuum_into(&self.db, &destination).await {
             warn!("Could not snapshot the database before {}: {}", label, e);
         }
-    }
-
-    pub async fn list_orphaned_profiles(&self) -> Result<Vec<OrphanedProfile>> {
-        if !self.store.is_migrated().await? {
-            return Err(AppError::Other("The profiles are still being loaded".to_string()));
-        }
-        self.ensure_profiles_loaded().await?;
-        let stored = self.store.counts().await?.0 as usize;
-        let known: Vec<PathBuf> = {
-            let profiles = self.profiles.read().await;
-            if stored > profiles.len() {
-                warn!("Not looking for unknown profile folders, only {} of {} profiles are loaded", profiles.len(), stored);
-                return Ok(Vec::new());
-            }
-            profiles
-                .values()
-                .flat_map(|profile| {
-                    [Some(Self::build_path_from_profile_path(profile)), self.calculate_instance_path_for_profile(profile).ok()]
-                })
-                .flatten()
-                .collect()
-        };
-        orphaned_profiles::find(default_profile_path(), known).await
-    }
-
-    pub async fn restore_orphaned_profile(&self, folder: &str, game_version: String, loader: ModLoader) -> Result<Uuid> {
-        let orphan = self
-            .list_orphaned_profiles()
-            .await?
-            .into_iter()
-            .find(|orphan| orphan.folder == folder)
-            .ok_or_else(|| AppError::Other(format!("The folder {} is not an unknown profile", folder)))?;
-
-        let mut profile = Profile::new(orphan.name, orphan.folder, game_version, loader);
-        profile.last_played = orphan.last_played;
-        orphaned_profiles::keep_installed_mods(&Self::build_path_from_profile_path(&profile), loader).await?;
-        self.create_profile(profile).await
     }
 
     /// Inserts a profile into the in-memory map WITHOUT persisting to
@@ -1684,6 +1627,7 @@ impl ProfileManager {
         use crate::integrations::unified_mod::ModPlatform;
 
         let display_name_log = payload.content_name.as_deref().unwrap_or(&payload.project_id);
+        require_playable_file(display_name_log, &payload.file_name)?;
         let platform_name = match payload.source {
             ModPlatform::Modrinth => "Modrinth",
             ModPlatform::CurseForge => "CurseForge",

@@ -13,6 +13,12 @@ pub enum AppError {
     #[error("IO error: {0}")]
     Io(#[from] io::Error),
 
+    #[error("Could not access {}: {source}", .path.display())]
+    FileAccess {
+        path: std::path::PathBuf,
+        source: io::Error,
+    },
+
     #[error("Download error: {0}")]
     Download(String),
 
@@ -60,6 +66,9 @@ pub enum AppError {
 
     #[error("File is in use by another program: {}", .0.display())]
     FileInUse(std::path::PathBuf),
+
+    #[error("{0} only offers its source code in this version. Minecraft cannot start with it, choose another version.")]
+    SourcesJar(String),
 
     #[error("Other error: {0}")]
     Other(String),
@@ -179,6 +188,19 @@ pub enum AppError {
     },
 }
 
+impl AppError {
+    pub fn file_access(path: &std::path::Path) -> impl FnOnce(io::Error) -> Self + '_ {
+        move |source| Self::FileAccess {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+
+    pub fn is_database_failure(&self) -> bool {
+        matches!(self, Self::Database(_) | Self::DatabaseUnavailable(_))
+    }
+}
+
 #[derive(Serialize, Debug, Default)]
 pub struct CommandError {
     pub message: String,
@@ -210,6 +232,13 @@ impl From<AppError> for CommandError {
                 kind: "FileInUse".to_string(),
                 translatable_key: Some("errors.file_in_use".to_string()),
                 args: Some(vec![path.display().to_string()]),
+                status: None,
+            },
+            AppError::SourcesJar(mod_name) => CommandError {
+                message: error.to_string(),
+                kind: "SourcesJar".to_string(),
+                translatable_key: Some("errors.sources_jar".to_string()),
+                args: Some(vec![mod_name.clone()]),
                 status: None,
             },
             AppError::InvalidSkinImage => CommandError {

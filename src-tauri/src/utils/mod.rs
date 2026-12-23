@@ -100,8 +100,6 @@ pub mod migration_utils; // Migration utilities for profile and config updates
 pub mod perf_utils;
 pub mod preview_cache;
 #[cfg(desktop)]
-pub mod orphaned_profiles;
-#[cfg(desktop)]
 pub mod path_utils; // Deklariert das neue Modul und macht seinen Inhalt (wenn `pub`) nutzbar
 #[cfg(desktop)]
 pub mod profile_utils; // Utility-Funktionen für Profilinhalte wie das Installieren von Modrinth-Content
@@ -111,6 +109,7 @@ pub mod repair_utils; // Repair utilities for fixing profile issues
 pub mod resourcepack_utils; // ResourcePack-Utils für das Scannen und Verwalten von ResourcePacks
 pub mod security_utils; // Security utilities for masking sensitive data
 pub mod server_list;
+pub mod startup_failure;
 pub mod streaming_detect;
 pub mod server_ping; // Server-Ping-Modul für die Kommunikation mit Minecraft-Servern
 #[cfg(desktop)]

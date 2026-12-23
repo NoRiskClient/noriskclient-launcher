@@ -15,6 +15,7 @@ import { revealItemInDir } from '../utils/opener-utils';
 import { getUpdateIdentifier, getContentPlatform } from '../utils/update-identifier-utils';
 import { versionLoadersForContent } from '../utils/mod-install';
 import { parseErrorMessage } from "../utils/error-utils";
+import { warnAboutModConflicts } from "../utils/mod-conflict-warning";
 import { logWarn } from '../utils/logging-utils';
 import { contentCacheKey, useContentCacheStore } from '../store/content-cache-store';
 import { archiveIconKey, useIconCacheStore } from '../store/icon-cache-store';
@@ -1154,6 +1155,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
 
     const updatedItem = buildSwitchedItem(item, newVersion);
     applySwitchedItems([{ item, updatedItem }], options.removeUpdateNotification === true);
+    if (contentType === 'Mod') void warnAboutModConflicts(profile.id);
     return updatedItem;
   }, [profile, contentType, buildSwitchedItem, applySwitchedItems]);
 
@@ -1291,6 +1293,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
       });
       applySwitchedItems(switched, true);
       if (switched.length > 0) {
+        if (contentType === 'Mod') void warnAboutModConflicts(profile.id);
         setUpdateHistory(prev => [...prev, switched.map(({ item, updatedItem, version }) => ({
           previousItem: item,
           updatedFilename: updatedItem.filename,

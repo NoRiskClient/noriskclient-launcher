@@ -42,12 +42,12 @@ mod migration_utils;
 mod minecraft_skin;
 mod mod_cache_cleanup;
 mod mp4_probe;
-mod orphaned_profiles;
 mod path_utils;
 mod preview_cache;
 mod screen_time;
 mod security_utils;
 mod server_list;
+mod startup_failure;
 mod streaming_detect;
 mod updater_utils;
 #[cfg(target_os = "linux")]

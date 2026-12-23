@@ -96,14 +96,6 @@ struct VersionData {
     // Add Id and Snapshot if needed later
 }
 
-#[cfg(desktop)]
-pub fn world_version_name(level_dat: &std::path::Path) -> Option<String> {
-    let mut nbt = Vec::new();
-    let file = std::fs::File::open(level_dat).ok()?;
-    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(file), &mut nbt).ok()?;
-    from_bytes::<LevelDat>(&nbt).ok()?.data.version?.name
-}
-
 /// Helper function to check if a Minecraft version is legacy (< 1.13)
 /// This is useful for determining path structures and compatibility
 pub fn is_legacy_minecraft_version(mc_version: &str) -> bool {

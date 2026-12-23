@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tokio::fs::File;
+use tokio::io::{AsyncBufRead, AsyncSeek};
 
 pub const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
@@ -123,8 +124,8 @@ fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     files
 }
 
-pub(crate) async fn read_zip_entry_bytes(
-    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+pub(crate) async fn read_zip_entry_bytes<R: AsyncBufRead + AsyncSeek + Unpin>(
+    zip: &mut ZipFileReader<R>,
     entry_index: usize,
     entry_filename_for_error: &str,
 ) -> Result<Vec<u8>> {
@@ -332,7 +333,7 @@ pub async fn read_file_content_lossy(file_path: &Path) -> Result<String> {
         }
         Err(e) => {
             log::error!("Failed to read file content {}: {}", file_path.display(), e);
-            Err(AppError::Io(e))
+            Err(AppError::file_access(file_path)(e))
         }
     }
 }

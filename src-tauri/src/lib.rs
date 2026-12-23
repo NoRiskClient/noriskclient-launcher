@@ -205,7 +205,7 @@ use commands::content_command::{
     bulk_toggle_mod_updates, copy_contents_to_profile, detect_dropped_content, import_schematics_to_profile,
     install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
-    update_contents_from_profile,
+    find_mod_conflicts, update_contents_from_profile,
     uninstall_contents_from_profile,
     toggle_mod_updates,
     uninstall_content_from_profile,
@@ -242,7 +242,11 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
     #[cfg(target_os = "linux")]
-    let webkit_notes = [utils::webkit_gpu_linux::prepare(), utils::webkit_video_linux::prepare()];
+    let webkit_notes = [
+        utils::webkit_gpu_linux::prepare(),
+        utils::webkit_gpu_linux::keep_colors(),
+        utils::webkit_video_linux::prepare(),
+    ];
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
@@ -349,35 +353,24 @@ pub fn run() {
                             DialogExt, MessageDialogButtons, MessageDialogKind,
                         };
 
-                        let reset = state_init_app_handle
-                            .dialog()
-                            .message(
-                                [
-                                    "The NoRisk Launcher could not start.".to_string(),
-                                    String::new(),
-                                    e.to_string(),
-                                    String::new(),
-                                    "If that does not help:".to_string(),
-                                    concat!(
-                                        "\"Reset database and restart\" keeps the old ",
-                                        "database as app.db.broken.<time> and restores ",
-                                        "your profiles from profiles.json.migrated."
-                                    )
-                                    .to_string(),
-                                    String::new(),
-                                    "Support: https://discord.norisk.gg".to_string(),
-                                ]
-                                .join("\n"),
-                            )
-                            .kind(MessageDialogKind::Error)
-                            .title("NoRisk Launcher - Startup Failed")
-                            .buttons(MessageDialogButtons::OkCancelCustom(
+                        let can_reset = e.is_database_failure();
+                        let buttons = if can_reset {
+                            MessageDialogButtons::OkCancelCustom(
                                 "Reset database and restart".to_string(),
                                 "Quit".to_string(),
-                            ))
+                            )
+                        } else {
+                            MessageDialogButtons::OkCustom("Quit".to_string())
+                        };
+                        let confirmed = state_init_app_handle
+                            .dialog()
+                            .message(utils::startup_failure::message(&e))
+                            .kind(MessageDialogKind::Error)
+                            .title("NoRisk Launcher - Startup Failed")
+                            .buttons(buttons)
                             .blocking_show();
 
-                        if reset {
+                        if can_reset && confirmed {
                             match state::db::quarantine_database().await {
                                 Ok(moved) => {
                                     info!("Database moved aside to {:?}, restarting", moved);
@@ -687,10 +680,6 @@ pub fn run() {
             #[cfg(desktop)]
             restore_profile_backup,
             #[cfg(desktop)]
-            commands::profile_command::list_orphaned_profiles,
-            #[cfg(desktop)]
-            commands::profile_command::restore_orphaned_profile,
-            #[cfg(desktop)]
             commands::profile_command::list_removed_standard_profiles,
             #[cfg(desktop)]
             commands::profile_command::restore_standard_profile,
@@ -921,6 +910,8 @@ pub fn run() {
             toggle_contents_from_profile,
             #[cfg(desktop)]
             update_contents_from_profile,
+            #[cfg(desktop)]
+            find_mod_conflicts,
             #[cfg(desktop)]
             uninstall_contents_from_profile,
             #[cfg(desktop)]

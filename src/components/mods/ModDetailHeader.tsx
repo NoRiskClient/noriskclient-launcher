@@ -17,6 +17,7 @@ import { ModrinthQuickInstallProfilesModal } from "../modrinth/v2/ModrinthQuickI
 import UnifiedService from "../../services/unified-service";
 import { ModrinthService } from "../../services/modrinth-service";
 import { CurseForgeService } from "../../services/curseforge-service";
+import { parseErrorMessage } from "../../utils/error-utils";
 import { installContentToProfile, installContentToTarget } from "../../services/content-service";
 import { ContentType, type ContentInstallTarget, type InstallContentPayload } from "../../types/content";
 import { EventType, type EventPayload } from "../../types/events";
@@ -254,7 +255,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
       await installContentToTarget(payload, installTarget);
     } catch (error) {
       console.error("Installation failed:", error);
-      toast.error(t('mod_detail.install_failed', { error }));
+      toast.error(t('mod_detail.install_failed', { error: parseErrorMessage(error) }));
     } finally {
       setInstallingProfiles(prev => ({ ...prev, [profile.id]: false }));
     }
@@ -345,7 +346,7 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
         await installContentToProfile(payload);
       } catch (error) {
         console.error("Installation failed:", error);
-        toast.error(t('mod_detail.install_failed', { error }));
+        toast.error(t('mod_detail.install_failed', { error: parseErrorMessage(error) }));
       } finally {
         setInstallingProfiles(prev => ({ ...prev, [profile.id]: false }));
       }
