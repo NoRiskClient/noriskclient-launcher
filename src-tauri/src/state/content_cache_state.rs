@@ -524,6 +524,22 @@ impl ContentCacheManager {
         self.put_entries(kind::FILE_HASH, rows).await;
     }
 
+    pub async fn forget_file_hashes_in(&self, dir: &Path) -> Result<u64> {
+        let Some(pool) = self.pool().await else { return Ok(0) };
+        let prefix = dir.join("").to_string_lossy().into_owned();
+
+        let res = sqlx::query(
+            "DELETE FROM cache WHERE data_type = ?1 AND substr(id, 1, length(?2)) = ?2",
+        )
+        .bind(kind::FILE_HASH)
+        .bind(&prefix)
+        .execute(&pool)
+        .await
+        .map_err(|e| AppError::Other(format!("Could not forget file hashes: {}", e)))?;
+
+        Ok(res.rows_affected())
+    }
+
     #[cfg(desktop)]
     pub async fn get_modrinth_versions_by_hashes(
         &self,

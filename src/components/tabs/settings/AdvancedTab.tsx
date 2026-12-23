@@ -12,6 +12,13 @@ import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { useStreamerMode } from "../../../store/streamer-mode-store";
 import { redactUserPath } from "../../../lib/streamer-mode";
 import { PATH_FIELD_CLASS } from "../../ui/settings/path-field";
+import { isWindows } from "../../../utils/platform";
+
+const WINDOWS_HOOK_EXAMPLES = {
+  preLaunch: "cmd /c echo Starting game...",
+  wrapper: "C:\\Tools\\wrapper.exe",
+  postExit: "cmd /c echo Game finished",
+};
 
 export function AdvancedTab() {
   const { t } = useTranslation();
@@ -19,6 +26,8 @@ export function AdvancedTab() {
   const kw = useSettingsKeywords();
   const { tempConfig, setTempConfig, saving } = useSettingsConfig();
   const { confirm, confirmDialog } = useConfirmDialog();
+
+  const windowsHookExamples = isWindows() ? WINDOWS_HOOK_EXAMPLES : null;
 
   const [isHooksExpanded, setIsHooksExpanded] = useState(false);
   const [isPreLaunchEditEnabled, setIsPreLaunchEditEnabled] = useState(false);
@@ -194,7 +203,7 @@ export function AdvancedTab() {
                     });
                   }
                 }}
-                placeholder={t("settings.hooks.pre_launch.placeholder")}
+                placeholder={windowsHookExamples?.preLaunch ?? t("settings.hooks.pre_launch.placeholder")}
                 className="w-full p-3 rounded-md bg-black/40 border border-[#ffffff20] text-white placeholder-white/40 font-minecraft focus:outline-none focus:ring-2 focus:ring-white/30"
                 disabled={saving || !isPreLaunchEditEnabled}
                 title={!isPreLaunchEditEnabled ? t("settings.hooks.pre_launch.disabled_tooltip") : undefined}
@@ -256,7 +265,7 @@ export function AdvancedTab() {
                     });
                   }
                 }}
-                placeholder={t("settings.hooks.wrapper.placeholder")}
+                placeholder={windowsHookExamples?.wrapper ?? t("settings.hooks.wrapper.placeholder")}
                 className="w-full p-3 rounded-md bg-black/40 border border-[#ffffff20] text-white placeholder-white/40 font-minecraft focus:outline-none focus:ring-2 focus:ring-white/30"
                 disabled={saving || !isWrapperEditEnabled}
                 title={!isWrapperEditEnabled ? t("settings.hooks.wrapper.disabled_tooltip") : undefined}
@@ -318,7 +327,7 @@ export function AdvancedTab() {
                     });
                   }
                 }}
-                placeholder={t("settings.hooks.post_exit.placeholder")}
+                placeholder={windowsHookExamples?.postExit ?? t("settings.hooks.post_exit.placeholder")}
                 className="w-full p-3 rounded-md bg-black/40 border border-[#ffffff20] text-white placeholder-white/40 font-minecraft focus:outline-none focus:ring-2 focus:ring-white/30"
                 disabled={saving || !isPostExitEditEnabled}
                 title={!isPostExitEditEnabled ? t("settings.hooks.post_exit.disabled_tooltip") : undefined}
@@ -347,9 +356,9 @@ export function AdvancedTab() {
                     {t("settings.hooks.examples.title")}
                   </h4>
                   <div className="space-y-2 text-sm text-blue-200/80 font-minecraft">
-                    <p><strong>{t("settings.hooks.pre_launch.title")}:</strong> <code>{t("settings.hooks.examples.pre_launch")}</code></p>
-                    <p><strong>{t("settings.hooks.wrapper.title")}:</strong> <code>{t("settings.hooks.examples.wrapper")}</code> {t("common.or")} <code>{t("settings.hooks.examples.wrapper_alt")}</code></p>
-                    <p><strong>{t("settings.hooks.post_exit.title")}:</strong> <code>{t("settings.hooks.examples.post_exit")}</code></p>
+                    <p><strong>{t("settings.hooks.pre_launch.title")}:</strong> <code>{windowsHookExamples?.preLaunch ?? t("settings.hooks.examples.pre_launch")}</code></p>
+                    <p><strong>{t("settings.hooks.wrapper.title")}:</strong> {windowsHookExamples ? <code>{windowsHookExamples.wrapper}</code> : <><code>{t("settings.hooks.examples.wrapper")}</code> {t("common.or")} <code>{t("settings.hooks.examples.wrapper_alt")}</code></>}</p>
+                    <p><strong>{t("settings.hooks.post_exit.title")}:</strong> <code>{windowsHookExamples?.postExit ?? t("settings.hooks.examples.post_exit")}</code></p>
                   </div>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import type { LocalContentItem } from '../hooks/useLocalContentManager';
+import type { LocalContentItem } from '../types/profile';
 
 /**
  * Determines the update identifier for a content item based on platform detection logic.

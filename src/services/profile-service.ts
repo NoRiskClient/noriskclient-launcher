@@ -90,8 +90,16 @@ export async function getDefaultJvmArgs(profile: Profile, heapMb: number): Promi
   return invoke<string>("get_default_jvm_args", { profile, heapMb });
 }
 
-export async function openProfileFolder(profileId: string): Promise<void> {
-  return invoke<void>("open_profile_folder", { profileId });
+export async function openProfileFolder(profileId: string, subPath?: string): Promise<void> {
+  return invoke<void>("open_profile_folder", { profileId, subPath });
+}
+
+export async function addProfileFiles(
+  profileId: string,
+  subPath: string,
+  sources: string[],
+): Promise<string[]> {
+  return invoke<string[]>("add_profile_files", { profileId, subPath, sources });
 }
 
 export async function getProfileDirectoryStructure(
@@ -105,6 +113,23 @@ export async function getProfileDirectoryLevel(
   subPath?: string,
 ): Promise<FileNode> {
   return invoke<FileNode>("get_profile_directory_level", { profileId, subPath });
+}
+
+export async function listModConfigFiles(profileId: string, modPath: string): Promise<string[]> {
+  return invoke<string[]>("list_mod_config_files", { profileId, modPath });
+}
+
+export async function readModConfigFile(profileId: string, file: string): Promise<string> {
+  return invoke<string>("read_mod_config_file", { profileId, file });
+}
+
+export async function writeModConfigFile(
+  profileId: string,
+  file: string,
+  previous: string,
+  content: string,
+): Promise<void> {
+  return invoke<void>("write_mod_config_file", { profileId, file, previous, content });
 }
 
 export async function isContentInstalled(

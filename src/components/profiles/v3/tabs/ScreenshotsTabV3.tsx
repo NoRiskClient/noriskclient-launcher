@@ -20,7 +20,7 @@ import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { formatRelativeTime } from "../../../../utils/format-relative-time";
 import { ProfileScreenshotModal } from "../../ProfileScreenshotModal";
 import { ConfirmDeleteDialog } from "../../../modals/ConfirmDeleteDialog";
-import { useGlobalModal } from "../../../../hooks/useGlobalModal";
+import { ABOVE_IMAGE_VIEWER, useGlobalModal } from "../../../../hooks/useGlobalModal";
 import { isEditableTarget, isGlobalModalOpen } from "../../../../utils/keyboard-guards";
 import { SearchWithFilters } from "../../../ui/SearchWithFilters";
 import { ContentActionButtons } from "../../../ui/ContentActionButtons";
@@ -50,7 +50,7 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
   const { t } = useTranslation();
   const accentColor = useThemeStore((s) => s.accentColor);
   const { showModal, hideModal } = useGlobalModal();
-  const { openShare, shareDialog, isSharing } = useShareDialog();
+  const { openShare, isSharing } = useShareDialog();
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([]);
@@ -160,7 +160,7 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
         title={t("profiles.v3.screenshots.batchDeleteTitle")}
         message={<p className="text-white/80 font-minecraft">{t("profiles.v3.screenshots.batchDeleteConfirm", { count: paths.length })}</p>}
       />
-    ));
+    ), ABOVE_IMAGE_VIEWER);
   }, [screenshots, loadData, showModal, hideModal, t]);
 
   const modalIndex = modalScreenshot ? visibleScreenshots.findIndex(s => s.path === modalScreenshot.path) : -1;
@@ -334,8 +334,6 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
         position={modalIndex >= 0 ? { index: modalIndex, total: visibleScreenshots.length } : undefined}
         onNavigate={navigate}
       />
-
-      {shareDialog}
     </div>
   );
 }

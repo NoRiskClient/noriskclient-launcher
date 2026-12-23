@@ -118,6 +118,7 @@ use commands::minecraft_command::{
     get_user_skin_data,
     ping_minecraft_server,
     remove_skin,
+    save_skin_image,
     update_skin_properties,
 };
 #[cfg(desktop)]
@@ -127,7 +128,7 @@ use commands::profile_command::{
     create_profile, delete_profile, delete_world,
     export_profile, get_all_profiles_and_last_played, get_local_content,
     get_log_file_content,
-    get_norisk_packs_resolved, get_profile, get_profile_directory_level,
+    get_norisk_packs_resolved, get_profile, get_profile_directory_level, add_profile_files,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
@@ -201,7 +202,8 @@ use commands::nrc_commands::{check_update_available_command, download_and_instal
 // Import Content commands
 #[cfg(desktop)]
 use commands::content_command::{
-    bulk_toggle_mod_updates, copy_contents_to_profile, install_content_to_profile, install_local_content_to_profile,
+    bulk_toggle_mod_updates, copy_contents_to_profile, detect_dropped_content, import_schematics_to_profile,
+    install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
     update_contents_from_profile,
     uninstall_contents_from_profile,
@@ -576,6 +578,10 @@ pub fn run() {
                 error!("Failed to register deep link schemes: {}", e);
             } else {
                 info!("Deep link schemes registered successfully.");
+                #[cfg(target_os = "linux")]
+                if let Err(e) = utils::deep_link_entry_linux::add_icon(&app_handle) {
+                    error!("Failed to add the icon to the deep link entry: {}", e);
+                }
             }
 
             app.manage(utils::deep_link_utils::PendingDeepLinks::default());
@@ -785,12 +791,21 @@ pub fn run() {
             #[cfg(desktop)]
             delete_file,
             open_file_directory,
+            commands::file_command::reveal_file,
             #[cfg(desktop)]
             download_and_install_modrinth_modpack,
             #[cfg(desktop)]
             get_profile_directory_structure,
             #[cfg(desktop)]
             get_profile_directory_level,
+            #[cfg(desktop)]
+            commands::mod_config_command::list_mod_config_files,
+            #[cfg(desktop)]
+            commands::mod_config_command::read_mod_config_file,
+            #[cfg(desktop)]
+            commands::mod_config_command::write_mod_config_file,
+            #[cfg(desktop)]
+            add_profile_files,
             #[cfg(desktop)]
             copy_profile,
             #[cfg(desktop)]
@@ -816,6 +831,7 @@ pub fn run() {
             get_active_skin,
             get_all_skins,
             remove_skin,
+            save_skin_image,
             update_skin_properties,
             #[cfg(desktop)]
             set_discord_state,
@@ -909,6 +925,7 @@ pub fn run() {
             bulk_toggle_mod_updates,
             #[cfg(desktop)]
             install_content_to_profile,
+            commands::minecraft_command::get_applied_skin_ids,
             commands::minecraft_command::add_skin_locally,
             commands::minecraft_command::get_base64_from_skin_source_command,
             #[cfg(desktop)]
@@ -921,6 +938,10 @@ pub fn run() {
             get_local_content,
             #[cfg(desktop)]
             install_local_content_to_profile,
+            #[cfg(desktop)]
+            detect_dropped_content,
+            #[cfg(desktop)]
+            import_schematics_to_profile,
             #[cfg(desktop)]
             copy_contents_to_profile,
             #[cfg(desktop)]

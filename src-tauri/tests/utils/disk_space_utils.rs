@@ -50,3 +50,19 @@ async fn not_yet_created_path_still_resolves() {
 
     assert!(info.total_bytes > 0);
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_linked_folder_reports_the_disk_it_points_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let link = dir.path().join("home");
+    std::os::unix::fs::symlink("/dev/shm", &link).unwrap();
+    let mut shm: libc::statvfs = unsafe { std::mem::zeroed() };
+    assert_eq!(unsafe { libc::statvfs(c"/dev/shm".as_ptr(), &mut shm) }, 0);
+
+    let info = DiskSpaceUtils::get_disk_space(link.join("not/there/yet.jar"))
+        .await
+        .unwrap();
+
+    assert_eq!(info.total_bytes, shm.f_blocks as u64 * shm.f_frsize as u64);
+}

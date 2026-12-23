@@ -1,6 +1,8 @@
 import { ReactNode } from "react";
 import { create } from "zustand";
 
+export const ABOVE_IMAGE_VIEWER = 1200;
+
 interface GlobalModalState {
   modals: Array<{
     id: string;
