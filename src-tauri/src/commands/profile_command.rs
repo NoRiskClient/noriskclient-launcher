@@ -15,7 +15,7 @@ pub use crate::minecraft::temp_profile::TempLaunchArgs;
 use crate::minecraft::temp_profile::{build_temp_profile, prepare_temp_launch, run_temp_launch};
 use crate::commands::analytics_command::track_event as track_analytics;
 use crate::utils::mc_utils::{self, WorldInfo};
-use crate::utils::path_utils::{find_unique_profile_segment, copy_dir_recursively, count_files_recursively};
+use crate::utils::path_utils::find_unique_profile_segment;
 use crate::utils::profile_utils::{
     CheckContentParams, ContentInstallStatus, LoadItemsParams as ProfileUtilLoadItemsParams, LocalContentItem,
     LocalContentLoader as ProfileUtilLocalContentLoader, MigrationInfo, ScreenshotInfo,
@@ -1119,58 +1119,53 @@ pub async fn copy_profile(params: CopyProfileParams) -> Result<Uuid, CommandErro
         .calculate_instance_path_for_profile(&source_profile)?;
     // The calculate_instance_path_for_profile function has its own trace logging
 
-    // 8. Kopiere die Dateien basierend auf den Parametern
-    let files_copied = if let Some(include_files) = &params.include_files {
-        if !include_files.is_empty() {
-            // Wenn eine nicht-leere Include-Liste angegeben wurde, kopiere nur diese Dateien
-            info!(
-                "Copying only specified files ({} paths) to new profile {}",
-                include_files.len(),
-                new_profile.id
-            );
+    let new_instance_path = state
+        .profile_manager
+        .calculate_instance_path_for_profile(&new_profile)?;
 
-            // Die neue Funktion kümmert sich um alles in einem Schritt
-            path_utils::copy_profile_with_includes(
-                &source_full_path,
-                &new_profile_path,
-                include_files,
-            )
-                .await?
-        } else {
-            // Leere include_files bedeutet: kopiere nichts
-            info!(
-                "Empty include_files list, not copying any files to new profile {}",
-                new_profile.id
-            );
-            0
-        }
-    } else if params.copy_all_files == Some(false) {
-        // Explizit auf false gesetzt bedeutet: kopiere nichts
+    // 8. Kopiere die Dateien basierend auf den Parametern
+    let copies_nothing = params.include_files.as_ref().map_or(
+        params.copy_all_files == Some(false),
+        |include_files| include_files.is_empty(),
+    );
+    let files_copied = if new_instance_path == source_full_path {
         info!(
-            "copy_all_files explicitly set to false, not copying any files to new profile {}",
-            new_profile.id
+            "New profile {} keeps using the shared folder {}, not copying any files",
+            new_profile.id,
+            source_full_path.display()
         );
         0
+    } else if copies_nothing {
+        info!("No files requested for new profile {}", new_profile.id);
+        0
     } else {
-        // Default: kopiere alle Dateien (copy_all_files ist true oder nicht angegeben)
         info!(
-            "Copying all files recursively from {} to {} for new profile {}",
+            "Copying files from {} to {} for new profile {}",
             source_full_path.display(),
             new_profile_path.display(),
             new_profile.id
         );
-
-        let io_semaphore = state.io_semaphore.clone();
-        copy_dir_recursively(&source_full_path, &new_profile_path, io_semaphore).await?;
-        
-        // Zähle die kopierten Dateien für die Log-Ausgabe
-        let files_count = count_files_recursively(&new_profile_path).await.unwrap_or(0);
-        info!(
-            "Successfully copied all files ({} files) to new profile {}",
-            files_count,
-            new_profile.id
-        );
-        files_count as u64
+        path_utils::remove_dir_on_failure(&new_profile_path, async {
+            match &params.include_files {
+                Some(include_files) => {
+                    path_utils::copy_profile_with_includes(
+                        &source_full_path,
+                        &new_profile_path,
+                        include_files,
+                    )
+                    .await
+                }
+                None => {
+                    path_utils::copy_profile_dir(
+                        &source_full_path,
+                        &new_profile_path,
+                        state.io_semaphore.clone(),
+                    )
+                    .await
+                }
+            }
+        })
+        .await?
     };
 
     info!(
