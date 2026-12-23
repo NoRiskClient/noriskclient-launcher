@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { SkinRenderer } from "@noriskclient/nrc-skin-renderer/react";
+import type { SnapshotCosmetic } from "@noriskclient/nrc-skin-renderer/snapshot";
 import { WebGLBoundary } from "../WebGLBoundary";
 import { IconButton } from "../ui/buttons/IconButton";
 import { CapeImage } from "../capes/CapeImage";
@@ -9,17 +10,20 @@ import type { SkinVariant } from "../../types/localSkin";
 import { useIdleEmote } from "../../hooks/useIdleEmote";
 
 const FILL_STYLE = { width: "100%", height: "100%" };
-const NO_COSMETICS: never[] = [];
+const NO_COSMETICS: SnapshotCosmetic[] = [];
+const ZOOM = 1.9;
+const ZOOM_WITH_COSMETICS = 1.6;
 
 interface PlayerPreview3DProps {
   skinUrl: string | null;
   variant?: SkinVariant;
   capeUrl?: string | null;
+  cosmetics?: SnapshotCosmetic[];
   height?: number | "fill";
   facing?: "front" | "back";
 }
 
-export function PlayerPreview3D({ skinUrl, variant, capeUrl = null, height = "fill", facing = "front" }: PlayerPreview3DProps) {
+export function PlayerPreview3D({ skinUrl, variant, capeUrl = null, cosmetics = NO_COSMETICS, height = "fill", facing = "front" }: PlayerPreview3DProps) {
   const { t } = useTranslation();
   const [showElytra, setShowElytra] = useState(false);
   const idleEmote = useIdleEmote();
@@ -51,14 +55,14 @@ export function PlayerPreview3D({ skinUrl, variant, capeUrl = null, height = "fi
             key={variant ?? "auto"}
             textureUrl={skinUrl}
             variant={variant ?? "auto"}
-            cosmetics={NO_COSMETICS}
+            cosmetics={cosmetics}
             cape={cape}
             rotation={facing === "back" ? Math.PI : 0}
             draggable
             emote={idleEmote.urls}
             emoteLoop={idleEmote.loop}
             onEmoteEnd={idleEmote.onEnd}
-            zoom={1.9}
+            zoom={cosmetics.length > 0 ? ZOOM_WITH_COSMETICS : ZOOM}
             fps={30}
             style={FILL_STYLE}
           />

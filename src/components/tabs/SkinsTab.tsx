@@ -19,6 +19,7 @@ import { useGlobalModal } from "../../hooks/useGlobalModal";
 import { AddSkinModal } from "../modals/AddSkinModal";
 import { cn } from "../../lib/utils";
 import { useSkinPreview } from "../../hooks/useSkinPreview";
+import { useWornCosmetics } from "../../hooks/useWornCosmetics";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { translateApiError } from "../../utils/nrc-error-translations";
@@ -62,10 +63,11 @@ interface SkinPanelProps {
 
 function SkinPanel({ skin, applied, busy, onApply }: SkinPanelProps) {
   const { t } = useTranslation();
+  const { cosmetics } = useWornCosmetics();
 
   return (
     <>
-      <PlayerPreview3D skinUrl={skin?.textureUrl ?? null} variant={skin?.variant} />
+      <PlayerPreview3D skinUrl={skin?.textureUrl ?? null} variant={skin?.variant} cosmetics={cosmetics} />
       <AccentButton disabled={!onApply || busy || applied} onClick={() => onApply?.()}>
         {busy ? t("skins.applying") : applied ? t("skins.applied") : t("skins.applySkin")}
       </AccentButton>
