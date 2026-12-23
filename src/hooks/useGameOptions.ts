@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
@@ -8,6 +8,7 @@ import { parseErrorMessage } from "../utils/error-utils";
 import { applyEdits, createOptionsSaver } from "../utils/game-options";
 import { logError } from "../utils/logging-utils";
 import { TYPING_SAVE_DELAY_MS } from "../utils/profile-patch";
+import { useLatest } from "./useLatest";
 
 export type GameOptionsState =
   | { status: "loading" }
@@ -24,13 +25,12 @@ export interface GameOptionsEditor {
 export function useGameOptions(profileId: string): GameOptionsEditor {
   const { t } = useTranslation();
   const [state, setState] = useState<GameOptionsState>({ status: "loading" });
-  const handleSaveError = useRef<(error: unknown) => void>(() => {});
 
   const saver = useMemo(
     () =>
       createOptionsSaver(
         (edits) => editProfileOptions(profileId, edits),
-        (error) => handleSaveError.current(error),
+        (error) => onSaveError.current(error),
         TYPING_SAVE_DELAY_MS,
       ),
     [profileId],
@@ -52,12 +52,12 @@ export function useGameOptions(profileId: string): GameOptionsEditor {
     }
   }, [profileId, saver]);
 
-  handleSaveError.current = (error) => {
+  const onSaveError = useLatest((error: unknown) => {
     const message = parseErrorMessage(error);
     logError(`Failed to save game options of profile ${profileId}: ${message}`);
     toast.error(t("profiles.settings.saveError", { error: message }));
     void reload();
-  };
+  });
 
   const edit = useCallback(
     (key: string, value: string) => {

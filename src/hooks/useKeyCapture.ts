@@ -11,8 +11,6 @@ interface KeyCaptureHandlers {
   onCancel: () => void;
 }
 
-const SWALLOWED_EVENTS = ["click", "auxclick", "contextmenu"];
-
 function swallow(event: Event) {
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -51,11 +49,6 @@ export function useKeyCapture(active: boolean, handlers: KeyCaptureHandlers) {
       }
     };
 
-    const onKeyUp = (event: KeyboardEvent) => {
-      swallow(event);
-      finish();
-    };
-
     const onPointerDown = (event: PointerEvent) => event.stopImmediatePropagation();
 
     const onMouseDown = (event: MouseEvent) => {
@@ -63,30 +56,31 @@ export function useKeyCapture(active: boolean, handlers: KeyCaptureHandlers) {
       captured ??= mouseBinding(event.button);
     };
 
-    const onMouseUp = (event: MouseEvent) => {
+    const onRelease = (event: Event) => {
       swallow(event);
       finish();
     };
 
     const onBlur = () => (captured ? finish() : latest.current.onCancel());
 
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("mousedown", onMouseDown, true);
-    window.addEventListener("mouseup", onMouseUp, true);
+    const inputListeners = Object.entries({
+      keydown: onKeyDown,
+      keyup: onRelease,
+      pointerdown: onPointerDown,
+      mousedown: onMouseDown,
+      mouseup: onRelease,
+      click: swallow,
+      auxclick: swallow,
+      contextmenu: swallow,
+    });
+
+    for (const [name, listener] of inputListeners) window.addEventListener(name, listener, true);
     window.addEventListener("blur", onBlur);
-    for (const name of SWALLOWED_EVENTS) window.addEventListener(name, swallow, true);
 
     return () => {
       clearTimeout(finishTimer);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("mousedown", onMouseDown, true);
-      window.removeEventListener("mouseup", onMouseUp, true);
+      for (const [name, listener] of inputListeners) window.removeEventListener(name, listener, true);
       window.removeEventListener("blur", onBlur);
-      for (const name of SWALLOWED_EVENTS) window.removeEventListener(name, swallow, true);
     };
   }, [active, latest]);
 }

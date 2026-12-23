@@ -44,22 +44,23 @@ export function KeybindInput({ value, label, onChange }: KeybindInputProps) {
         button: (number) => t("profiles.settings.gameOptions.keybinds.mouseButton", { number }),
       })
     : t("hotkey.none");
+  const text = recording ? t("hotkey.press") : name;
 
   return (
     <div className="flex w-full items-center gap-2">
       <button
         type="button"
-        aria-label={`${label}: ${recording ? t("hotkey.press") : name}`}
+        aria-label={`${label}: ${text}`}
         onClick={() => setRecording(true)}
         className={cn(
           "flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border px-4 font-minecraft text-sm transition-colors",
-          recording ? "text-white" : "border-white/10 bg-black/50 hover:border-white/20",
-          !recording && (bound ? "text-white" : "text-white/40"),
+          recording || bound ? "text-white" : "text-white/40",
+          !recording && "border-white/10 bg-black/50 hover:border-white/20",
         )}
         style={recording ? { borderColor: accent, backgroundColor: `${accent}20` } : undefined}
       >
         {recording && <Icon icon="svg-spinners:pulse-rings-3" className="h-4 w-4 shrink-0" style={{ color: accent }} />}
-        <span className="truncate">{recording ? t("hotkey.press") : name}</span>
+        <span className="truncate">{text}</span>
       </button>
       <IconAction
         icon="solar:close-circle-bold"

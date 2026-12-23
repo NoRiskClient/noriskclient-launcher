@@ -1,13 +1,14 @@
 use crate::error::{AppError, Result};
 use crate::sync::model::MergeFormat;
 use crate::sync::options_format::{separator_for, OptionsDocument};
+use crate::sync::subscribers::canonical_of;
 use crate::utils::file_utils::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 
-pub const OPTIONS_FILE: &str = "options.txt";
+const OPTIONS_FILE: &str = "options.txt";
 const VERSION_KEY: &str = "version";
 
 static OPTIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -62,44 +63,44 @@ pub fn apply_option_edits(
         if value.contains(['\n', '\r']) {
             return Err(GameOptionsError::LineBreak(key.clone()));
         }
-        match document.get(key) {
-            None => return Err(GameOptionsError::UnknownKey(key.clone())),
-            Some(current) if current == value => {}
-            Some(_) => {
-                document.set(key, value);
-                changed = true;
-            }
+        let current = document
+            .get(key)
+            .ok_or_else(|| GameOptionsError::UnknownKey(key.clone()))?;
+        if current != value {
+            document.set(key, value);
+            changed = true;
         }
     }
     Ok(changed.then(|| document.render()))
 }
 
-pub async fn read_options(path: &Path) -> Result<Option<Vec<GameOption>>> {
-    match fs::read_to_string(path).await {
+async fn options_path(instance: &Path) -> PathBuf {
+    canonical_of(&instance.join(OPTIONS_FILE)).await
+}
+
+pub async fn read_options(instance: &Path) -> Result<Option<Vec<GameOption>>> {
+    match fs::read_to_string(instance.join(OPTIONS_FILE)).await {
         Ok(text) => Ok(Some(parse_options(&text))),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(AppError::Io(e)),
     }
 }
 
-async fn resolve(path: PathBuf) -> PathBuf {
-    fs::canonicalize(&path).await.unwrap_or(path)
-}
-
-pub async fn is_in_use(path: &Path, active_instances: &[PathBuf]) -> bool {
-    let target = resolve(path.to_path_buf()).await;
-    for instance in active_instances {
-        if resolve(instance.join(OPTIONS_FILE)).await == target {
+pub async fn is_in_use(instance: &Path, active_instances: &[PathBuf]) -> bool {
+    let path = options_path(instance).await;
+    for active in active_instances {
+        if options_path(active).await == path {
             return true;
         }
     }
     false
 }
 
-pub async fn profiles_sharing(path: &Path, others: Vec<(String, PathBuf)>) -> Vec<String> {
+pub async fn profiles_sharing(instance: &Path, others: Vec<(String, PathBuf)>) -> Vec<String> {
+    let path = options_path(instance).await;
     let mut names = Vec::new();
-    for (name, instance) in others {
-        if is_in_use(path, &[instance]).await {
+    for (name, other) in others {
+        if options_path(&other).await == path {
             names.push(name);
         }
     }
@@ -108,20 +109,20 @@ pub async fn profiles_sharing(path: &Path, others: Vec<(String, PathBuf)>) -> Ve
 }
 
 pub async fn edit_options(
-    path: &Path,
+    instance: &Path,
     edits: &[GameOption],
     active_instances: &[PathBuf],
 ) -> Result<()> {
-    if is_in_use(path, active_instances).await {
+    if is_in_use(instance, active_instances).await {
         return Err(AppError::Other(GameOptionsError::InUse.to_string()));
     }
     let _guard = OPTIONS_LOCK.lock().await;
-    let target = fs::canonicalize(path).await?;
-    let text = fs::read_to_string(&target).await?;
+    let path = fs::canonicalize(instance.join(OPTIONS_FILE)).await?;
+    let text = fs::read_to_string(&path).await?;
     let updated =
         apply_option_edits(&text, edits).map_err(|e| AppError::Other(e.to_string()))?;
     if let Some(updated) = updated {
-        write_atomic(&target, updated).await?;
+        write_atomic(&path, updated).await?;
     }
     Ok(())
 }

@@ -1,0 +1,138 @@
+import { memo, useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useLatest } from "../../../hooks/useLatest";
+import { cn } from "../../../lib/utils";
+import { useThemeStore } from "../../../store/useThemeStore";
+import type { GameOption } from "../../../types/gameOptions";
+import { OPTION_GROUPS, optionGroup, readableOptionName, type OptionGroup } from "../../../utils/game-option-catalog";
+import { filterOptions, isReadOnlyOption } from "../../../utils/game-options";
+import { clashingKeybinds } from "../../../utils/keybinds";
+import { SearchStyleInput } from "../../ui/Input";
+import { useSettingsSearch } from "../../ui/settings/SettingsSearchContext";
+import { GameOptionControl } from "./GameOptionControl";
+import { Chip, FILTER_CHIP_CLASS } from "./SettingsSection";
+
+const COLLATOR = new Intl.Collator(undefined, { numeric: true });
+
+interface OptionRowProps {
+  option: GameOption;
+  label: string;
+  usedBy?: string;
+  onEdit: (key: string, value: string) => void;
+}
+
+const OptionRow = memo(function OptionRow({ option, label, usedBy, onEdit }: OptionRowProps) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        "flex min-h-[3.5rem] items-center gap-4 border-b border-white/10 py-2 last:border-b-0",
+        isReadOnlyOption(option.key) && "opacity-50",
+      )}
+    >
+      <span title={option.key} className="min-w-0 flex-1 break-words font-minecraft text-sm text-white/80">
+        {label}
+        {usedBy && (
+          <span className="mt-0.5 block text-xs text-amber-300">
+            {t("profiles.settings.gameOptions.keybinds.alsoUsedBy", { names: usedBy })}
+          </span>
+        )}
+      </span>
+      <div className="flex w-1/2 shrink-0 justify-end">
+        <GameOptionControl option={option} label={label} onEdit={onEdit} />
+      </div>
+    </div>
+  );
+});
+
+function useOptionLabel() {
+  const { t } = useTranslation();
+  return useCallback(
+    (key: string) => t(`profiles.settings.gameOptions.names.${key}`, { defaultValue: readableOptionName(key) }),
+    [t],
+  );
+}
+
+const groupsIn = (rows: { group: OptionGroup }[]) =>
+  OPTION_GROUPS.filter((group) => rows.some((row) => row.group === group));
+
+export function GameOptionsList({ options, onEdit }: { options: GameOption[]; onEdit: OptionRowProps["onEdit"] }) {
+  const { t } = useTranslation();
+  const label = useOptionLabel();
+  const accent = useThemeStore((state) => state.accentColor.value);
+  const settingsQuery = useSettingsSearch();
+  const [query, setQuery] = useState("");
+  const [selectedGroup, setSelectedGroup] = useState<OptionGroup | null>(null);
+  const latestOptions = useLatest(options);
+
+  const foundByLastSearch = useMemo(
+    () => new Set(filterOptions(latestOptions.current, label, settingsQuery, query).map(({ key }) => key)),
+    [latestOptions, options.length, label, settingsQuery, query],
+  );
+
+  const clashes = useMemo(() => clashingKeybinds(options), [options]);
+
+  const rows = useMemo(
+    () =>
+      options
+        .map((option) => ({ option, label: label(option.key), group: optionGroup(option.key) }))
+        .sort((a, b) => COLLATOR.compare(a.label, b.label)),
+    [options, label],
+  );
+  const visibleRows = rows.filter(
+    ({ option, group }) =>
+      foundByLastSearch.has(option.key) && (selectedGroup === null || group === selectedGroup),
+  );
+
+  const groupChip = (group: OptionGroup | null) => (
+    <Chip
+      key={group ?? "all"}
+      active={selectedGroup === group}
+      accent={accent}
+      onClick={() => setSelectedGroup(group)}
+      className={FILTER_CHIP_CLASS}
+    >
+      {t(`profiles.settings.gameOptions.groups.${group ?? "all"}`)}
+    </Chip>
+  );
+
+  return (
+    <div className="space-y-3">
+      <SearchStyleInput
+        icon="solar:magnifer-bold"
+        value={query}
+        placeholder={t("profiles.settings.gameOptions.search")}
+        onChange={(event) => setQuery(event.target.value)}
+        className="text-sm"
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {groupChip(null)}
+        {groupsIn(rows).map((group) => groupChip(group))}
+      </div>
+      {visibleRows.length === 0 && (
+        <p className="py-6 text-center font-minecraft text-sm text-white/50">
+          {t("profiles.settings.gameOptions.noResults")}
+        </p>
+      )}
+      {groupsIn(visibleRows).map((group) => (
+        <div key={group} className="pt-2">
+          <h4 className="font-smallcaps text-base text-white">{t(`profiles.settings.gameOptions.groups.${group}`)}</h4>
+          {visibleRows
+            .filter((row) => row.group === group)
+            .map((row) => (
+              <OptionRow
+                key={row.option.key}
+                option={row.option}
+                label={row.label}
+                usedBy={clashes.get(row.option.key)?.map(label).join(", ")}
+                onEdit={onEdit}
+              />
+            ))}
+        </div>
+      ))}
+    </div>
+  );
+}

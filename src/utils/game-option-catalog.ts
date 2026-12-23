@@ -1,4 +1,4 @@
-import { isNamedBinding } from "./keybinds.ts";
+import { capitalize, isNamedBinding } from "./keybinds.ts";
 
 export const OPTION_GROUPS = ["video", "sound", "controls", "chat", "skin", "other"] as const;
 export type OptionGroup = (typeof OPTION_GROUPS)[number];
@@ -24,56 +24,57 @@ export type OptionControl =
   | { type: "keybind" }
   | { type: "text" };
 
-const VIDEO_KEYS = [
-  "allowBlockAlternatives", "anaglyph3d", "ao", "attackIndicator", "biomeBlendRadius", "bobView",
-  "chunkSectionFadeInTime", "cloudRange", "cutoutLeaves", "damageTiltStrength", "darknessEffectScale",
-  "debugGuiScale", "enableVsync", "entityDistanceScaling", "entityShadows", "exclusiveFullscreen",
-  "fancyGraphics", "fboEnable", "fov", "fovEffectScale", "fullscreen", "fullscreenResolution", "gamma",
-  "glintSpeed", "glintStrength", "graphicsMode", "graphicsPreset", "guiScale", "hideLightningFlashes",
-  "improvedFog", "improvedTransparency", "inactivityFpsLimit", "maxAnisotropyBit", "maxFps",
-  "menuBackgroundBlurriness", "mipmapLevels", "overrideHeight", "overrideWidth", "particles",
-  "preferDXGIPresent", "preferredGraphicsBackend", "prioritizeChunkUpdates", "renderClouds",
-  "renderDistance", "saturation", "screenEffectScale", "showAutosaveIndicator", "simulationDistance",
-  "textureFiltering", "useVbo", "vignette", "weatherRadius",
-];
-
-const SOUND_KEYS = ["directionalAudio", "musicFrequency", "musicToast", "showSubtitles", "soundDevice"];
-
-const CONTROL_KEYS = [
-  "allowCursorChanges", "autoJump", "ctrlClickEmulatesRightClick", "discrete_mouse_scroll", "invertXMouse",
-  "invertYMouse", "mouseSensitivity", "mouseWheelSensitivity", "operatorItemsTab", "quitShortcuts",
-  "rawMouseInput", "rotateWithMinecart", "sprintWindow", "toggleAttack", "toggleCrouch", "toggleSprint",
-  "toggleUse", "touchscreen",
-];
-
-const CHAT_KEYS = [
-  "autoSuggestions", "backgroundForChatOnly", "hideMatchedNames", "narrator", "narratorHotkey",
-  "onlyShowSecureChat", "reducedDebugInfo", "saveChatDrafts", "textBackgroundOpacity",
-];
-
-const GROUP_BY_KEY = new Map<string, OptionGroup>([
-  ...VIDEO_KEYS.map((key): [string, OptionGroup] => [key, "video"]),
-  ...SOUND_KEYS.map((key): [string, OptionGroup] => [key, "sound"]),
-  ...CONTROL_KEYS.map((key): [string, OptionGroup] => [key, "controls"]),
-  ...CHAT_KEYS.map((key): [string, OptionGroup] => [key, "chat"]),
-  ["mainHand", "skin"],
-]);
-
-const GROUP_BY_PATTERN: [RegExp, OptionGroup][] = [
-  [/^key_/, "controls"],
-  [/^soundCategory_/, "sound"],
-  [/^modelPart_/, "skin"],
-  [/^chat[A-Z]/, "chat"],
+const GROUPS: { group: OptionGroup; keys: string[]; pattern?: RegExp }[] = [
+  {
+    group: "video",
+    keys: [
+      "allowBlockAlternatives", "anaglyph3d", "ao", "attackIndicator", "biomeBlendRadius", "bobView",
+      "chunkSectionFadeInTime", "cloudRange", "cutoutLeaves", "damageTiltStrength", "darknessEffectScale",
+      "debugGuiScale", "enableVsync", "entityDistanceScaling", "entityShadows", "exclusiveFullscreen",
+      "fancyGraphics", "fboEnable", "fov", "fovEffectScale", "fullscreen", "fullscreenResolution", "gamma",
+      "glintSpeed", "glintStrength", "graphicsMode", "graphicsPreset", "guiScale", "hideLightningFlashes",
+      "improvedFog", "improvedTransparency", "inactivityFpsLimit", "maxAnisotropyBit", "maxFps",
+      "menuBackgroundBlurriness", "mipmapLevels", "overrideHeight", "overrideWidth", "particles",
+      "preferDXGIPresent", "preferredGraphicsBackend", "prioritizeChunkUpdates", "renderClouds",
+      "renderDistance", "saturation", "screenEffectScale", "showAutosaveIndicator", "simulationDistance",
+      "textureFiltering", "useVbo", "vignette", "weatherRadius",
+    ],
+  },
+  {
+    group: "sound",
+    keys: ["directionalAudio", "musicFrequency", "musicToast", "showSubtitles", "soundDevice"],
+    pattern: /^soundCategory_/,
+  },
+  {
+    group: "controls",
+    keys: [
+      "allowCursorChanges", "autoJump", "ctrlClickEmulatesRightClick", "discrete_mouse_scroll", "invertXMouse",
+      "invertYMouse", "mouseSensitivity", "mouseWheelSensitivity", "operatorItemsTab", "quitShortcuts",
+      "rawMouseInput", "rotateWithMinecart", "sprintWindow", "toggleAttack", "toggleCrouch", "toggleSprint",
+      "toggleUse", "touchscreen",
+    ],
+    pattern: /^key_/,
+  },
+  {
+    group: "chat",
+    keys: [
+      "autoSuggestions", "backgroundForChatOnly", "hideMatchedNames", "narrator", "narratorHotkey",
+      "onlyShowSecureChat", "reducedDebugInfo", "saveChatDrafts", "textBackgroundOpacity",
+    ],
+    pattern: /^chat[A-Z]/,
+  },
+  { group: "skin", keys: ["mainHand"], pattern: /^modelPart_/ },
 ];
 
 const PERCENT: SliderRange = { min: 0, max: 1, step: 0.01, format: "percent" };
 
+const PERCENT_KEYS = [
+  "chatHeightFocused", "chatHeightUnfocused", "chatLineSpacing", "chatOpacity", "chatScale", "chatWidth",
+  "damageTiltStrength", "darknessEffectScale", "fovEffectScale", "gamma", "glintSpeed", "glintStrength",
+  "panoramaScrollSpeed", "screenEffectScale", "textBackgroundOpacity",
+];
+
 const SLIDERS = new Map<string, SliderRange>([
-  ...[
-    "chatHeightFocused", "chatHeightUnfocused", "chatLineSpacing", "chatOpacity", "chatScale", "chatWidth",
-    "damageTiltStrength", "darknessEffectScale", "fovEffectScale", "gamma", "glintSpeed", "glintStrength",
-    "panoramaScrollSpeed", "screenEffectScale", "textBackgroundOpacity",
-  ].map((key): [string, SliderRange] => [key, PERCENT]),
   ["biomeBlendRadius", { min: 0, max: 7, step: 1, format: "plain" }],
   ["chatDelay", { min: 0, max: 6, step: 0.1, format: "seconds" }],
   ["cloudRange", { min: 2, max: 128, step: 1, format: "plain" }],
@@ -107,7 +108,7 @@ const CHOICES = new Map<string, OptionChoice[]>([
 
 export const OPTION_CHOICE_LABELS = [...CHOICES.values()].flat().map((choice) => choice.label);
 
-const TEXT: OptionControl = { type: "text" };
+export const TEXT_CONTROL: OptionControl = { type: "text" };
 
 const isQuoted = (value: string): boolean => value.length >= 2 && value.startsWith('"') && value.endsWith('"');
 
@@ -116,22 +117,28 @@ export const unquote = (value: string): string => (isQuoted(value) ? value.slice
 export const quoteLike = (original: string, value: string): string => (isQuoted(original) ? `"${value}"` : value);
 
 export function optionGroup(key: string): OptionGroup {
-  return GROUP_BY_KEY.get(key) ?? GROUP_BY_PATTERN.find(([pattern]) => pattern.test(key))?.[1] ?? "other";
+  return GROUPS.find(({ keys, pattern }) => keys.includes(key) || pattern?.test(key))?.group ?? "other";
+}
+
+function sliderRange(key: string): SliderRange | undefined {
+  const isPercent = key.startsWith("soundCategory_") || PERCENT_KEYS.includes(key);
+  return isPercent ? PERCENT : SLIDERS.get(key);
+}
+
+function isWithin({ min, max }: SliderRange, value: string): boolean {
+  return /^-?\d+(\.\d+)?$/.test(value) && Number(value) >= min && Number(value) <= max;
 }
 
 export function optionControl(key: string, value: string): OptionControl {
-  if (key.startsWith("key_")) return isNamedBinding(value) ? { type: "keybind" } : TEXT;
+  if (key.startsWith("key_")) return isNamedBinding(value) ? { type: "keybind" } : TEXT_CONTROL;
 
   const known = CHOICES.get(key);
   if (known?.some((choice) => choice.value === unquote(value))) return { type: "choice", choices: known };
 
-  const range = SLIDERS.get(key) ?? (key.startsWith("soundCategory_") ? PERCENT : undefined);
-  if (range && /^-?\d+(\.\d+)?$/.test(value)) {
-    const number = Number(value);
-    return number >= range.min && number <= range.max ? { type: "slider", ...range } : TEXT;
-  }
+  const range = sliderRange(key);
+  if (range && isWithin(range, value)) return { type: "slider", ...range };
 
-  return value === "true" || value === "false" ? { type: "toggle" } : TEXT;
+  return value === "true" || value === "false" ? { type: "toggle" } : TEXT_CONTROL;
 }
 
 export function sliderValue(original: string, value: number): string {
@@ -159,10 +166,10 @@ export function sliderLabel(format: SliderFormat, value: number, names: { auto: 
 }
 
 export function readableOptionName(key: string): string {
-  return key
+  const words = key
     .replace(/^(key_key\.|key_|soundCategory_|modelPart_)/, "")
     .replace(/[._]+/g, " ")
     .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-    .trim()
-    .replace(/(^|\s)\S/g, (start) => start.toUpperCase());
+    .trim();
+  return capitalize(words);
 }

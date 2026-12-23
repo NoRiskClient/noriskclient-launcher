@@ -1334,19 +1334,17 @@ impl ProcessManager {
     }
 
     pub async fn active_profile_ids(&self) -> HashSet<Uuid> {
-        let launching = self
+        let mut ids: HashSet<Uuid> = self
             .launching_processes
             .iter()
-            .filter(|entry| !entry.value().is_finished())
-            .map(|entry| *entry.key());
-        let mut ids: HashSet<Uuid> = launching.collect();
-        ids.extend(
-            self.list_processes()
-                .await
-                .into_iter()
-                .filter(|process| process.state.is_active())
-                .map(|process| process.profile_id),
-        );
+            .filter(|launch| !launch.value().is_finished())
+            .map(|launch| *launch.key())
+            .collect();
+        for process in self.list_processes().await {
+            if process.state.is_active() {
+                ids.insert(process.profile_id);
+            }
+        }
         ids
     }
 

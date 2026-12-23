@@ -10,6 +10,8 @@ export interface MouseNames {
 }
 
 const LEGACY_UNBOUND = "0";
+const DEBUG_KEYS = ["key_key.debug.overlay", "key_key.debug.modifier"];
+const SHARED_BY_DEFAULT = [DEBUG_KEYS, ["key_key.pickItem", "key_key.spectatorHotbar"]];
 const NAMED_BINDING = /^(key\.(keyboard|mouse)\.[a-z0-9.]+|scancode\.\d+)(:[A-Z]+)?$/;
 
 const NAME_BY_CODE = new Map(
@@ -88,28 +90,21 @@ const SYMBOL_BY_NAME = new Map(
   }),
 );
 
-const SHARED_DEFAULTS = new Map(
-  Object.entries({
-    "key_key.debug.overlay": "debug",
-    "key_key.debug.modifier": "debug",
-    "key_key.pickItem": "middle",
-    "key_key.spectatorHotbar": "middle",
-  }),
-);
-
-const capitalize = (text: string): string => text.replace(/(^|\s)\S/g, (start) => start.toUpperCase());
+export const capitalize = (text: string): string => text.replace(/(^|\s)\S/g, (start) => start.toUpperCase());
 
 export const isNamedBinding = (value: string): boolean => NAMED_BINDING.test(value);
 
+function keyName(code: string, onWindows: boolean): string | undefined {
+  if (/^Key[A-Z]$/.test(code)) return code.slice("Key".length).toLowerCase();
+  if (/^Digit\d$/.test(code)) return code.slice("Digit".length);
+  if (/^Numpad\d$/.test(code)) return `keypad.${code.slice("Numpad".length)}`;
+  if (/^F([1-9]|1\d|2[0-5])$/.test(code)) return code.toLowerCase();
+  if (code === "IntlBackslash") return onWindows ? "world.2" : "world.1";
+  return NAME_BY_CODE.get(code);
+}
+
 export function keyboardBinding(code: string, onWindows = false): string | null {
-  if (code === "IntlBackslash") return `key.keyboard.world.${onWindows ? 2 : 1}`;
-  const plain = /^(?:Key([A-Z])|Digit(\d)|(F(?:[1-9]|1\d|2[0-5])))$/.exec(code);
-  const numpad = /^Numpad(\d)$/.exec(code);
-  const name = plain
-    ? (plain[1] ?? plain[2] ?? plain[3]).toLowerCase()
-    : numpad
-      ? `keypad.${numpad[1]}`
-      : NAME_BY_CODE.get(code);
+  const name = keyName(code, onWindows);
   return name ? `key.keyboard.${name}` : null;
 }
 
@@ -137,21 +132,20 @@ function plainLabel(binding: string, mouse: MouseNames): string {
   return SYMBOL_BY_NAME.get(name) ?? capitalize(name.replace(/\./g, " "));
 }
 
+const isBound = (value: string): boolean => value !== "" && value !== UNBOUND && value !== LEGACY_UNBOUND;
+
+const needsDebugKey = (key: string): boolean => key.startsWith("key_key.debug.") && !DEBUG_KEYS.includes(key);
+
+const mayShareKey = (a: string, b: string): boolean =>
+  a === b || SHARED_BY_DEFAULT.some((keys) => keys.includes(a) && keys.includes(b));
+
 export function clashingKeybinds(options: GameOption[]): Map<string, string[]> {
-  const owner = (key: string) => SHARED_DEFAULTS.get(key) ?? key;
-  const byValue = new Map<string, string[]>();
-  for (const { key, value } of options) {
-    if (!key.startsWith("key_") || !value || value === UNBOUND || value === LEGACY_UNBOUND) continue;
-    if (key.startsWith("key_key.debug.") && !SHARED_DEFAULTS.has(key)) continue;
-    byValue.set(value, [...(byValue.get(value) ?? []), key]);
-  }
+  const keybinds = options.filter(({ key, value }) => key.startsWith("key_") && isBound(value) && !needsDebugKey(key));
 
   const clashes = new Map<string, string[]>();
-  for (const keys of byValue.values()) {
-    for (const key of keys) {
-      const others = keys.filter((other) => owner(other) !== owner(key));
-      if (others.length > 0) clashes.set(key, others);
-    }
+  for (const { key, value } of keybinds) {
+    const others = keybinds.filter((other) => other.value === value && !mayShareKey(key, other.key));
+    if (others.length > 0) clashes.set(key, others.map((other) => other.key));
   }
   return clashes;
 }

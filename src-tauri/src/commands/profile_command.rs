@@ -14,7 +14,7 @@ use crate::state::state_manager::State;
 pub use crate::minecraft::temp_profile::TempLaunchArgs;
 use crate::minecraft::temp_profile::{build_temp_profile, prepare_temp_launch, run_temp_launch};
 use crate::commands::analytics_command::track_event as track_analytics;
-use crate::utils::game_options::{self, GameOption, GameOptionsUsage, OPTIONS_FILE};
+use crate::utils::game_options::{self, GameOption, GameOptionsUsage};
 use crate::utils::mc_utils::{self, WorldInfo};
 use crate::utils::path_utils::{find_unique_profile_segment, copy_dir_recursively, count_files_recursively};
 use crate::utils::profile_utils::{
@@ -1431,7 +1431,7 @@ pub async fn get_profile_options(
         .profile_manager
         .get_profile_instance_path(profile_id)
         .await?;
-    Ok(game_options::read_options(&instance.join(OPTIONS_FILE)).await?)
+    Ok(game_options::read_options(&instance).await?)
 }
 
 #[tauri::command]
@@ -1445,7 +1445,7 @@ pub async fn edit_profile_options(
         .get_profile_instance_path(profile_id)
         .await?;
     let active_instances = active_instance_paths(&state).await?;
-    Ok(game_options::edit_options(&instance.join(OPTIONS_FILE), &edits, &active_instances).await?)
+    Ok(game_options::edit_options(&instance, &edits, &active_instances).await?)
 }
 
 #[tauri::command]
@@ -1454,22 +1454,19 @@ pub async fn get_profile_options_usage(
 ) -> Result<GameOptionsUsage, CommandError> {
     let state = State::get().await?;
     let profiles = &state.profile_manager;
-    let options = profiles
-        .get_profile_instance_path(profile_id)
-        .await?
-        .join(OPTIONS_FILE);
+    let instance = profiles.get_profile_instance_path(profile_id).await?;
 
     let mut others = Vec::new();
     for (profile, _) in profiles.list_profiles_without_mods().await? {
         if profile.id != profile_id {
-            let instance = profiles.calculate_instance_path_for_profile(&profile)?;
-            others.push((profile.name, instance));
+            let other = profiles.calculate_instance_path_for_profile(&profile)?;
+            others.push((profile.name, other));
         }
     }
 
     Ok(GameOptionsUsage {
-        in_use: game_options::is_in_use(&options, &active_instance_paths(&state).await?).await,
-        shared_with: game_options::profiles_sharing(&options, others).await,
+        in_use: game_options::is_in_use(&instance, &active_instance_paths(&state).await?).await,
+        shared_with: game_options::profiles_sharing(&instance, others).await,
     })
 }
 

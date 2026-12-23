@@ -25,12 +25,12 @@ export const useKeyboardLayoutStore = create<KeyboardLayoutStore>((set, get) => 
   },
 }));
 
-let detection: Promise<void> | undefined;
+let detected = false;
 
-export function detectKeyboardLayout(): Promise<void> {
+export async function detectKeyboardLayout(): Promise<void> {
+  if (detected) return;
+  detected = true;
   const { keyboard } = navigator as Navigator & { keyboard?: KeyboardLayoutApi };
-  detection ??= Promise.resolve(keyboard?.getLayoutMap?.())
-    .then((layout) => layout && useKeyboardLayoutStore.getState().learn(layout))
-    .catch(() => undefined);
-  return detection;
+  const layout = await keyboard?.getLayoutMap?.().catch(() => undefined);
+  if (layout) useKeyboardLayoutStore.getState().learn(layout);
 }

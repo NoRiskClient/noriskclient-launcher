@@ -3,7 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import type { GameOption } from "../../../types/gameOptions";
 import { isReadOnlyOption } from "../../../utils/game-options";
-import { optionControl, quoteLike, sliderLabel, sliderValue, unquote } from "../../../utils/game-option-catalog";
+import {
+  optionControl,
+  quoteLike,
+  sliderLabel,
+  sliderValue,
+  TEXT_CONTROL,
+  unquote,
+} from "../../../utils/game-option-catalog";
 import { SearchStyleInput } from "../../ui/Input";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { Select } from "../../ui/Select";
@@ -20,7 +27,7 @@ export function GameOptionControl({ option, label, onEdit }: GameOptionControlPr
   const { t } = useTranslation();
   const { key, value } = option;
   const [startedAsText] = useState(() => optionControl(key, value).type === "text");
-  const control = startedAsText ? ({ type: "text" } as const) : optionControl(key, value);
+  const control = startedAsText ? TEXT_CONTROL : optionControl(key, value);
 
   if (control.type === "toggle") {
     return <ToggleSwitch checked={value === "true"} onChange={(checked) => onEdit(key, String(checked))} size="sm" />;

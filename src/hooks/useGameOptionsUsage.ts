@@ -4,18 +4,15 @@ import { getProfileOptionsUsage } from "../services/game-options-service";
 import type { GameOptionsUsage } from "../types/gameOptions";
 import { parseErrorMessage } from "../utils/error-utils";
 import { logError } from "../utils/logging-utils";
-import { useLatest } from "./useLatest";
 
 const REFRESH_INTERVAL_MS = 2000;
 const NOT_USED: GameOptionsUsage = { inUse: false, sharedWith: [] };
 
-export function useGameOptionsUsage(profileId: string, onReleased: () => void): GameOptionsUsage | null {
+export function useGameOptionsUsage(profileId: string): GameOptionsUsage | null {
   const [usage, setUsage] = useState<GameOptionsUsage | null>(null);
-  const latestOnReleased = useLatest(onReleased);
 
   useEffect(() => {
     let stopped = false;
-    let wasInUse = false;
     let failed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -24,8 +21,6 @@ export function useGameOptionsUsage(profileId: string, onReleased: () => void): 
         const next = await getProfileOptionsUsage(profileId);
         if (stopped) return;
         failed = false;
-        if (wasInUse && !next.inUse) latestOnReleased.current();
-        wasInUse = next.inUse;
         setUsage((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
       } catch (error) {
         if (stopped) return;
@@ -42,7 +37,7 @@ export function useGameOptionsUsage(profileId: string, onReleased: () => void): 
       stopped = true;
       clearTimeout(timer);
     };
-  }, [profileId, latestOnReleased]);
+  }, [profileId]);
 
   return usage;
 }

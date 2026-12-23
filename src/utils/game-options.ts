@@ -1,8 +1,6 @@
 import type { GameOption } from "../types/gameOptions";
 
-const READ_ONLY_KEYS = new Set(["version"]);
-
-export const isReadOnlyOption = (key: string): boolean => READ_ONLY_KEYS.has(key);
+export const isReadOnlyOption = (key: string): boolean => key === "version";
 
 export function filterOptions(
   options: GameOption[],
@@ -47,9 +45,7 @@ export function createOptionsSaver(
     if (queued.size > 0) {
       const edits = pending();
       queued = new Map();
-      lastSave = lastSave.then(() => save(edits)).catch((error) => {
-        onError(error);
-      });
+      lastSave = lastSave.then(() => save(edits)).catch(onError);
     }
     return lastSave;
   };
