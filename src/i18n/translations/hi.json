@@ -649,6 +649,7 @@
   "capes.failedToUploadCape": "केप अपलोड करने में विफल",
   "capes.capeSubmittedForReview": "केप समीक्षा के लिए सबमिट हुई!",
   "capes.doesThisLookCorrect": "क्या यह सही दिखता है?",
+  "capes.unusualSizeHint": "यह छवि {{size}} पिक्सेल की है, इसलिए अपलोड शायद अस्वीकार हो जाएगा। केप के लिए {{capeOnlySize}} पिक्सेल चाहिए, Elytra के साथ {{fullSize}}। टेम्पलेट डाउनलोड करें और अपनी छवि उसमें रखें।",
   "capes.reviewsCanTake24Hours": "समीक्षाओं में 24 घंटे तक का समय लग सकता है",
   "capes.uploading": "अपलोड हो रहा है...",
   "capes.confirmDeletion": "हटाने की पुष्टि करें",

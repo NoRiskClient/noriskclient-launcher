@@ -647,6 +647,7 @@
   "capes.failedToUploadCape": "Falha ao enviar capa",
   "capes.capeSubmittedForReview": "Capa enviada para revisão!",
   "capes.doesThisLookCorrect": "Isso parece correto?",
+  "capes.unusualSizeHint": "Esta imagem tem {{size}} pixels, por isso provavelmente será recusada. Uma capa precisa de {{capeOnlySize}} pixels, ou {{fullSize}} com élitros. Baixe o modelo e coloque a sua imagem nele.",
   "capes.reviewsCanTake24Hours": "Revisões podem levar até 24 horas",
   "capes.uploading": "Enviando...",
   "capes.confirmDeletion": "Confirmar Exclusão",

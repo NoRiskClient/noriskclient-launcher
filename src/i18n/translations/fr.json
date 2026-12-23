@@ -647,6 +647,7 @@
   "capes.failedToUploadCape": "Échec du téléversement de la cape",
   "capes.capeSubmittedForReview": "Cape soumise pour révision !",
   "capes.doesThisLookCorrect": "Est-ce que ça a l'air correct ?",
+  "capes.unusualSizeHint": "Cette image fait {{size}} pixels, elle sera donc probablement refusée. Une cape doit faire {{capeOnlySize}} pixels, ou {{fullSize}} avec les élytres. Téléchargez le modèle et placez-y votre image.",
   "capes.reviewsCanTake24Hours": "Les révisions peuvent prendre jusqu'à 24 heures",
   "capes.uploading": "Téléversement...",
   "capes.confirmDeletion": "Confirmer la Suppression",
