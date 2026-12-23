@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
 import { Select } from "../../ui/Select";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
-import { Input } from "../../ui/Input";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { ColorPicker } from "../../ColorPicker";
@@ -19,6 +18,7 @@ import { usePermission } from "../../../hooks/usePermission";
 import { PERMISSION } from "../../../constants/permissions";
 import { invalidateAnalyticsCache } from "../../../services/analytics-service";
 import { LANGUAGE_OPTIONS, type SupportedLanguage } from "../../../i18n";
+import { DevServerInput } from "./DevServerInput";
 import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { supportsClips } from "../../../utils/platform";
 import { useCapturePermissionsReady } from "../../../store/capture-permissions-store";
@@ -47,15 +47,6 @@ export function GeneralTab() {
     usePermission(PERMISSION.EXPERIMENTAL_MODE) ||
     !!tempConfig?.is_experimental ||
     !!config?.is_experimental;
-
-  // Mirrors normalize_dev_server: any host name, optionally with scheme, port and trailing slash.
-  const DEV_SERVER_HOST = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?\/?$/;
-  // The usual naming; anything else still works but gets a warning.
-  const DEV_SERVER_CONVENTION = /^(https?:\/\/)?([a-z0-9-]+\.){2,}noriskclient\.dev(:\d{1,5})?\/?$/;
-  const devServer = tempConfig?.dev_server ?? "";
-  const devServerLower = devServer.toLowerCase();
-  const devServerInvalid = devServer !== "" && !DEV_SERVER_HOST.test(devServerLower);
-  const devServerUnusual = devServer !== "" && !devServerInvalid && !DEV_SERVER_CONVENTION.test(devServerLower);
 
   const handleAutoUpdatesChange = async (checked: boolean) => {
     if (!tempConfig) return;
@@ -284,18 +275,11 @@ export function GeneralTab() {
             searchKeywords={kw("settings.dev_server", "dev", "server", "backend", "staging")}
             disabled={saving}
           >
-            <div className="w-72">
-              <Input
-                value={devServer}
-                onChange={(e) => setTempConfig({ ...tempConfig, dev_server: e.target.value.trim() || null })}
-                error={devServerInvalid ? t("settings.dev_server.invalid") : undefined}
-                disabled={saving}
-                size="sm"
-              />
-              {devServerUnusual && (
-                <p className="mt-1 text-sm text-yellow-400 font-smallcaps">{t("settings.dev_server.unusual")}</p>
-              )}
-            </div>
+            <DevServerInput
+              value={tempConfig.dev_server}
+              onCommit={(dev_server) => setTempConfig({ ...tempConfig, dev_server })}
+              disabled={saving}
+            />
           </SettingRow>
         )}
         {!isMobile && (

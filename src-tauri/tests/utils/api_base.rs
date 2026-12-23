@@ -169,3 +169,12 @@ fn the_usual_naming_is_only_a_hint() {
     assert!(!is_conventional_dev_server("feature.developer.noriskclient.dev.example.com"));
     assert!(!is_conventional_dev_server("dev.example.com"));
 }
+
+#[test]
+fn the_launcher_accepts_exactly_the_hosts_the_window_accepts() {
+    let hosts: std::collections::BTreeMap<String, Option<String>> =
+        serde_json::from_str(include_str!("../fixtures/dev_server_hosts.json")).unwrap();
+    for (typed, expected) in hosts {
+        assert_eq!(normalize_dev_server(&typed), expected, "{typed:?}");
+    }
+}

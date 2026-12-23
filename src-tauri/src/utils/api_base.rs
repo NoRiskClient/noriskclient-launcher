@@ -26,17 +26,20 @@ pub fn set_dev_server(dev_server: Option<&str>) {
 /// Dev servers usually live under `noriskclient.dev`, but that is only a hint in the UI.
 pub fn normalize_dev_server(raw: &str) -> Option<String> {
     let host = raw.trim().to_ascii_lowercase();
-    let host = host.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
+    let host = host.strip_prefix("https://").or_else(|| host.strip_prefix("http://")).unwrap_or(&host).trim_end_matches('/');
     let (name, port) = match host.rsplit_once(':') {
         Some((name, port)) => (name, Some(port)),
         None => (host, None),
     };
-    let valid_port = port.map_or(true, |p| !p.is_empty() && p.parse::<u16>().is_ok());
+    let valid_port = port.map_or(true, |p| {
+        p.len() <= 5 && p.chars().all(|c| c.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|port| port > 0)
+    });
+    let is_ip = name.rsplit('.').next().is_some_and(|label| label.chars().all(|c| c.is_ascii_digit()));
     let valid_name = !name.is_empty()
         && name.split('.').all(|label| {
             !label.is_empty() && label.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         });
-    (valid_name && valid_port).then(|| host.to_string())
+    (valid_name && valid_port && !is_ip).then(|| host.to_string())
 }
 
 /// True for the usual `<what>.<developer>.noriskclient.dev` naming.
