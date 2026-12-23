@@ -856,12 +856,18 @@ pub async fn install_minecraft_version(
 
     // Call the resolver function using the already loaded config (or None)
     let resolve_start = Instant::now();
+    let instance_path = state
+        .profile_manager
+        .calculate_instance_path_for_profile(profile)?;
+    let root_mods =
+        crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(&instance_path).await;
     let (target_mods, mut mod_resolution) = summary_phase!(summary, "resolve", {
         crate::minecraft::downloads::mod_resolver::resolve_target_mods(
             profile,
             loaded_norisk_config.as_ref(),
             Some(&custom_mod_infos),
             &sync_result.extra_mods,
+            &root_mods,
             version_id,
             modloader_enum.as_str(),
             &mod_cache_dir,
@@ -900,12 +906,6 @@ pub async fn install_minecraft_version(
         // Loose jars in <instance>/mods are invisible to Fabric, because fabric.modsFolder
         // replaces that directory rather than adding to it. Pass them through addMods so
         // dropping a jar into mods/ behaves the same as it does on Forge.
-        let instance_path = state
-            .profile_manager
-            .calculate_instance_path_for_profile(profile)?;
-        let root_mods =
-            crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(&instance_path)
-                .await;
         if !root_mods.is_empty() {
             info!(
                 "Including {} loose jar(s) from {}/mods for profile '{}'",
