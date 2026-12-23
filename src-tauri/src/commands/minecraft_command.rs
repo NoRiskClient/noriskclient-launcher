@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::minecraft::dto::skin_payloads::{
     AddLocalSkinCommandPayload, SkinModelVariant, SkinSource,
 };
-use crate::utils::mc_utils::{atomic_write, extract_skin_info_from_profile, fetch_skin_base64_for_uuid, get_base64_from_skin_source, normalize_uuid};
+use crate::utils::mc_utils::{atomic_write, ensure_minecraft_skin, extract_skin_info_from_profile, fetch_skin_base64_for_uuid, get_base64_from_skin_source, normalize_uuid};
 use chrono::Utc;
 // --- End New Imports ---
 
@@ -256,6 +256,8 @@ pub async fn apply_skin_from_base64(
             "Invalid skin variant. Must be 'classic' or 'slim'"
         ))));
     }
+
+    ensure_minecraft_skin(&base64_data)?;
 
     let (uuid, access_token) = active_skin_credentials().await?;
     if access_token.is_empty() {
