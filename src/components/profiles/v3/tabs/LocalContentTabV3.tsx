@@ -38,6 +38,7 @@ import { ContentGroupDivider } from "./local-content/ContentGroupDivider";
 import { ContentGridSkeleton } from "./local-content/ContentGridSkeleton";
 import { NoriskPackBar } from "./local-content/NoriskPackBar";
 import { ownModulesLast, sortByPreviewRank } from "../../../../lib/pack-preview-order";
+import { sortByRecentlyAdded } from "../../../../lib/recently-added";
 import { CopyContentDialog } from "./local-content/CopyContentDialog";
 import { syncModKey, syncModPlatform, type ProfileSyncPackMod } from "../../../../types/syncPacks";
 import {
@@ -59,7 +60,7 @@ preloadIcons([
   "solar:play-bold", "solar:pause-bold", "solar:volume-cross-bold",
   "solar:volume-cross-linear", "solar:volume-loud-linear", "solar:volume-loud-bold",
   "solar:box-bold", "solar:danger-triangle-bold", "solar:close-circle-bold",
-  "solar:sort-from-top-to-bottom-bold", "solar:ruler-bold", "solar:list-bold",
+  "solar:sort-from-top-to-bottom-bold", "solar:ruler-bold", "solar:list-bold", "solar:clock-circle-bold",
   "solar:hand-stars-bold", "solar:link-round-bold", "solar:copy-bold", "solar:copy-bold-duotone",
 ]);
 
@@ -67,7 +68,7 @@ const NRC_GROUP_ID = "norisk-pack";
 
 type ContentManager<T extends LocalContentItem> = ReturnType<typeof useLocalContentManager<T>>;
 
-type SortKey = "name" | "size" | "type" | "updates";
+type SortKey = "name" | "added" | "size" | "type" | "updates";
 type FilterKey =
   | "all" | "enabled" | "disabled"
   | "hasUpdate" | "fromModpack" | "manuallyAdded" | "fromSyncPack" | "updatesPaused" | "noriskIssues";
@@ -85,6 +86,7 @@ interface LocalContentTabV3Props<T extends LocalContentItem> {
 
 const SORT_OPTIONS: { value: SortKey; labelKey: string; icon: string }[] = [
   { value: "name",    labelKey: "profiles.v3.sort.name",          icon: "solar:sort-from-top-to-bottom-bold" },
+  { value: "added",   labelKey: "profiles.v3.sort.recentlyAdded", icon: "solar:clock-circle-bold" },
   { value: "updates", labelKey: "profiles.v3.sort.updatesFirst",  icon: "solar:arrow-up-bold" },
   { value: "size",    labelKey: "profiles.v3.sort.size",          icon: "solar:ruler-bold" },
   { value: "type",    labelKey: "profiles.v3.sort.source",        icon: "solar:box-bold" },
@@ -320,6 +322,8 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         return status === "blocked" || status === "warning";
       }); break;
     }
+
+    if (sortBy === "added") return sortByRecentlyAdded(list);
 
     const sorted = [...list];
     switch (sortBy) {

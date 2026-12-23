@@ -1706,6 +1706,7 @@
   "profiles.v3.sort.updatesFirst": "पहले अपडेट",
   "profiles.v3.sort.size": "आकार",
   "profiles.v3.sort.source": "स्रोत",
+  "profiles.v3.sort.recentlyAdded": "हाल ही में जोड़े गए",
   "profiles.v3.filter.all": "सभी",
   "profiles.v3.filter.enabled": "सक्रिय",
   "profiles.v3.filter.disabled": "निष्क्रिय",

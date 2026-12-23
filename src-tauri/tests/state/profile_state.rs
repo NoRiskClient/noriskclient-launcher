@@ -56,6 +56,7 @@ fn item_for(id: Option<String>, project_id: Option<&str>) -> LocalContentItem {
         associated_loader: None,
         modpack_origin: None,
         updates_enabled: None,
+        added_at_ms: None,
     }
 }
 

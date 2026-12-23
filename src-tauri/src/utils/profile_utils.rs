@@ -1945,6 +1945,8 @@ pub struct LocalContentItem {
     // Neue Felder für ModPack-Integration
     pub modpack_origin: Option<String>, // "modrinth:project_id" oder "curseforge:project_id:file_id"
     pub updates_enabled: Option<bool>,  // None = Standard (true), Some(true/false) = explizit gesetzt
+    #[serde(default)]
+    pub added_at_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)] // Ensure Serialize and Deserialize are here
@@ -2106,6 +2108,7 @@ impl LocalContentLoader {
                                 associated_loader: None,
                                 modpack_origin: None, // NoRisk mods kommen nicht aus ModPacks
                                 updates_enabled: None, // Default behavior
+                                added_at_ms: None,
                             });
                         }
                     }
@@ -2116,6 +2119,8 @@ impl LocalContentLoader {
             }
         } else if params.content_type == ContentType::Mod {
             // First process profile.mods entries (for tracking enabled status)
+            let loaded_at_ms = unix_ms(std::time::SystemTime::now());
+            let mut latest_added_ms = 0;
             for mod_item in &profile.mods {
                 let mut filename = mod_item.file_name_override.clone();
                 if filename.is_none() {
@@ -2186,6 +2191,8 @@ impl LocalContentLoader {
                         _ => content_dirs[0].join(&actual_filename),
                     }
                 };
+                let downloaded_ms = fs::metadata(&path_buf).await.map(|m| created_ms(&m));
+                latest_added_ms = latest_added_ms.max(downloaded_ms.unwrap_or(loaded_at_ms));
                 let path_str = path_buf.to_string_lossy().into_owned();
 
                 let file_size = 0; // Placeholder due to cache logic - will revisit
@@ -2264,6 +2271,7 @@ impl LocalContentLoader {
                     associated_loader: mod_item.primary_loader(),
                     modpack_origin: mod_item.modpack_origin.clone(), // Übernimm ModPack-Origin
                     updates_enabled: Some(mod_item.updates_enabled), // Übernimm Update-Einstellung
+                    added_at_ms: Some(latest_added_ms),
                 });
             }
         }
@@ -2388,6 +2396,7 @@ impl LocalContentLoader {
                     associated_loader: None,
                     modpack_origin: None, // Lokale Dateien kommen nicht aus ModPacks
                     updates_enabled: None, // Default behavior für lokale Dateien
+                    added_at_ms: Some(created_ms(&metadata)),
                 });
             }
         }
@@ -2793,10 +2802,15 @@ impl LocalContentLoader {
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
-    metadata
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+    metadata.modified().map(unix_ms).unwrap_or(0)
+}
+
+fn created_ms(metadata: &std::fs::Metadata) -> u64 {
+    metadata.created().map(unix_ms).unwrap_or_else(|_| modified_ms(metadata))
+}
+
+fn unix_ms(time: std::time::SystemTime) -> u64 {
+    time.duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
