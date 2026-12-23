@@ -370,6 +370,7 @@
   "skins.chooseOther": "Scegli un'altra skin",
   "skins.sourcePlaceholder": "Nome, UUID o URL",
   "skins.fileHint": "PNG, 64×64",
+  "skins.invalidImage": "Questa non è una skin valida. Deve essere un'immagine PNG di 64×64 o 64×32 pixel.",
   "skins.load": "Carica",
   "skins.or": "oppure",
   "skins.previewPlaceholder": "Qui appare la tua skin",
