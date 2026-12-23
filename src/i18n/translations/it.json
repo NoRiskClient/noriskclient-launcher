@@ -648,6 +648,7 @@
   "capes.failedToUploadCape": "Impossibile caricare mantello",
   "capes.capeSubmittedForReview": "Mantello inviato per revisione!",
   "capes.doesThisLookCorrect": "È corretto?",
+  "capes.unusualSizeHint": "Questa immagine è di {{size}} pixel, quindi probabilmente verrà rifiutata. Un mantello deve essere di {{capeOnlySize}} pixel, o {{fullSize}} con le elitre. Scarica il template e inserisci lì la tua immagine.",
   "capes.reviewsCanTake24Hours": "Le revisioni possono richiedere fino a 24 ore",
   "capes.uploading": "Caricamento...",
   "capes.confirmDeletion": "Conferma eliminazione",

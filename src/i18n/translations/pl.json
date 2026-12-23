@@ -650,6 +650,7 @@
   "capes.failedToUploadCape": "Nie udało się przesłać peleryny",
   "capes.capeSubmittedForReview": "Peleryna wysłana do recenzji!",
   "capes.doesThisLookCorrect": "Czy to wygląda poprawnie?",
+  "capes.unusualSizeHint": "Ten obraz ma {{size}} pikseli, więc prawdopodobnie zostanie odrzucony. Peleryna musi mieć {{capeOnlySize}} pikseli, a z elytrą {{fullSize}}. Pobierz szablon i wstaw do niego swój obraz.",
   "capes.reviewsCanTake24Hours": "Recenzje mogą trwać do 24 godzin",
   "capes.uploading": "Przesyłanie...",
   "capes.confirmDeletion": "Potwierdź usunięcie",

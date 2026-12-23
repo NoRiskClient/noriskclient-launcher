@@ -616,6 +616,7 @@
   "capes.failedToUploadCape": "Failed to upload cape",
   "capes.capeSubmittedForReview": "Cape submitted for review!",
   "capes.doesThisLookCorrect": "Does this look correct?",
+  "capes.unusualSizeHint": "This image is {{size}} pixels, so the upload will probably be rejected. A cape needs {{capeOnlySize}} pixels, or {{fullSize}} with elytra. Download the template and put your picture into it.",
   "capes.reviewsCanTake24Hours": "Reviews can take up to 24 hours",
   "capes.uploading": "Uploading...",
   "capes.confirmDeletion": "Confirm Deletion",

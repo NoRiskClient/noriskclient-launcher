@@ -648,6 +648,7 @@
   "capes.failedToUploadCape": "Error al subir capa",
   "capes.capeSubmittedForReview": "¡Capa enviada para revisión!",
   "capes.doesThisLookCorrect": "¿Esto se ve correcto?",
+  "capes.unusualSizeHint": "Esta imagen mide {{size}} píxeles, así que probablemente se rechazará. Una capa necesita {{capeOnlySize}} píxeles, o {{fullSize}} con élitros. Descarga la plantilla y coloca tu imagen en ella.",
   "capes.reviewsCanTake24Hours": "Las revisiones pueden tardar hasta 24 horas",
   "capes.uploading": "Subiendo...",
   "capes.confirmDeletion": "Confirmar Eliminación",

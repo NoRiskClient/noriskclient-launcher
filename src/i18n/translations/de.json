@@ -616,6 +616,7 @@
   "capes.failedToUploadCape": "Cape konnte nicht hochgeladen werden",
   "capes.capeSubmittedForReview": "Cape zur Überprüfung eingereicht!",
   "capes.doesThisLookCorrect": "Sieht das richtig aus?",
+  "capes.unusualSizeHint": "Dieses Bild ist {{size}} Pixel groß, der Upload wird deshalb wahrscheinlich abgelehnt. Ein Cape braucht {{capeOnlySize}} Pixel, mit Elytra {{fullSize}}. Lade dir die Vorlage herunter und setze dein Bild dort ein.",
   "capes.reviewsCanTake24Hours": "Überprüfungen können bis zu 24 Stunden dauern",
   "capes.uploading": "Wird hochgeladen...",
   "capes.confirmDeletion": "Löschen bestätigen",
