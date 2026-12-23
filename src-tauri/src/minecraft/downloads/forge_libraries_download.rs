@@ -21,8 +21,6 @@ pub fn has_forgeloader(minecraft_version: &str) -> bool {
     compare_versions(minecraft_version, OLDEST_FORGELOADER_VERSION) != Ordering::Less
 }
 
-/// Up to Minecraft 1.6.4 the Forge jar is called `minecraftforge` and only ships inside the
-/// installer, which is unpacked next to itself.
 fn is_bundled_forge(library_name: &str) -> bool {
     library_name.starts_with("net.minecraftforge:minecraftforge:")
 }
@@ -358,7 +356,6 @@ impl ForgeLibrariesDownload {
         Ok(())
     }
 
-    /// Forge's own fix for its old versions on Java 8. Forge only finds it as a mod.
     pub async fn download_java_fixer(&self) -> Result<TargetMod> {
         let cache_path = self.base_path.join(JAVA_FIXER_PATH);
         DownloadUtils::download_file(

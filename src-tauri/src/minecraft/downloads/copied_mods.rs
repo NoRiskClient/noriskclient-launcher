@@ -9,19 +9,23 @@ const LIST_FILE: &str = ".nrc-copied-mods";
 pub async fn copy(mods: &[TargetMod], mods_dir: &Path) -> Result<()> {
     fs::create_dir_all(mods_dir).await?;
 
-    let mut copied = Vec::new();
+    let list_file = mods_dir.join(LIST_FILE);
+    let mut copied: Vec<String> = fs::read_to_string(&list_file)
+        .await
+        .map(|list| list.lines().map(str::to_string).collect())
+        .unwrap_or_default();
     for entry in mods {
         let target = mods_dir.join(&entry.filename);
         if fs::try_exists(&target).await? {
-            info!("Keeping the player's own {}", target.display());
+            info!("{} is there already", target.display());
             continue;
         }
-        copied.push(entry.filename.as_str());
-        fs::write(mods_dir.join(LIST_FILE), copied.join("\n")).await?;
+        copied.push(entry.filename.clone());
+        fs::write(&list_file, copied.join("\n")).await?;
         fs::copy(&entry.cache_path, &target).await?;
     }
 
-    info!("Copied {} mod(s) to {}", copied.len(), mods_dir.display());
+    info!("{} copied mod(s) in {}", copied.len(), mods_dir.display());
     Ok(())
 }
 

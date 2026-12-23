@@ -18,12 +18,8 @@ use uuid::Uuid;
 
 const FIRST_LAUNCHWRAPPER_FOR_JAVA_8: &str = "1.11";
 
-/// Current Java 8 builds no longer accept the old signature of the Minecraft jar and Forge then
-/// refuses to start. The launcher has checked the jar against Mojang's SHA-1 already.
 const IGNORE_MINECRAFT_SIGNATURE: &str = "-Dfml.ignoreInvalidMinecraftCertificates=true";
 
-/// Forge builds that still ship an older launchwrapper sort their tweakers in a way that crashes
-/// on Java 8 (`ConcurrentModificationException`).
 pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
     forge_version
         .libraries
