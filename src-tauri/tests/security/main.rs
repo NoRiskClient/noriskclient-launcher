@@ -1,3 +1,5 @@
+mod content_policy;
+
 use noriskclient_launcher_v3_lib::ipc_guard::allows;
 
 #[test]
