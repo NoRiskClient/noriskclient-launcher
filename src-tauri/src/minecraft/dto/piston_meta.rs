@@ -52,6 +52,17 @@ pub struct Arguments {
 }
 
 impl Arguments {
+    pub fn supports_quick_play(&self) -> bool {
+        self.game.iter().any(|argument| match argument {
+            GameArgument::Simple(_) => false,
+            GameArgument::Complex(complex) => complex
+                .rules
+                .iter()
+                .filter_map(|rule| rule.features.as_ref())
+                .any(|features| features.has_quick_plays_support == Some(true)),
+        })
+    }
+
     pub fn simple_jvm(&self) -> impl Iterator<Item = &str> {
         self.jvm.iter().filter_map(|argument| match argument {
             GameArgument::Simple(value) => Some(value.as_str()),
