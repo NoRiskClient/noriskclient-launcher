@@ -1,12 +1,15 @@
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
+use noriskclient_launcher_v3_lib::config::download_client;
 use noriskclient_launcher_v3_lib::error::AppError;
 use noriskclient_launcher_v3_lib::utils::download_utils::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::fs;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const UNREACHABLE_URL: &str = "http://127.0.0.1:1/artifact.jar";
 
@@ -264,4 +267,38 @@ async fn a_finished_download_replaces_the_target_and_leaves_nothing_else() {
 
     assert_eq!(fs::read(&path).await.unwrap(), CONTENT);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+const STALL_TIMEOUT: Duration = Duration::from_millis(500);
+
+async fn serve_in_pieces(announced: usize, pieces: usize) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/pack", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = socket.read(&mut [0; 1024]).await.unwrap();
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {announced}\r\n\r\n");
+        socket.write_all(head.as_bytes()).await.unwrap();
+        for _ in 0..pieces {
+            tokio::time::sleep(STALL_TIMEOUT / 5).await;
+            socket.write_all(b"x").await.unwrap();
+        }
+        std::future::pending::<()>().await;
+    });
+    url
+}
+
+#[tokio::test]
+async fn a_download_that_stops_receiving_data_is_given_up() {
+    let url = serve_in_pieces(10, 1).await;
+    let response = download_client(STALL_TIMEOUT).get(url).send().await.unwrap();
+    let outcome = tokio::time::timeout(STALL_TIMEOUT * 10, response.bytes()).await;
+    assert!(outcome.expect("the download must not wait forever").is_err());
+}
+
+#[tokio::test]
+async fn a_slow_download_that_keeps_receiving_data_finishes() {
+    let url = serve_in_pieces(10, 10).await;
+    let response = download_client(STALL_TIMEOUT).get(url).send().await.unwrap();
+    assert_eq!(response.bytes().await.unwrap().len(), 10);
 }
