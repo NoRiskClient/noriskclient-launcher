@@ -269,7 +269,6 @@ function RequestAction({
       className="group !rounded-full"
       onClick={onClick}
       disabled={disabled}
-      title={label}
       aria-label={label}
       icon={<Icon icon={busy ? "svg-spinners:ring-resize" : icon} className={`h-5 w-5 text-white/60 transition-colors ${tone}`} />}
     />

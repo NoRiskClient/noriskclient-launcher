@@ -55,7 +55,6 @@ export function SelfBar() {
         className="fw-icon-btn"
         data-active={settingsOpen}
         onClick={() => setSettingsOpen(true)}
-        title={t("common.settings")}
         aria-label={t("common.settings")}
       >
         <Icon icon="solar:settings-bold" className="h-4 w-4" />
