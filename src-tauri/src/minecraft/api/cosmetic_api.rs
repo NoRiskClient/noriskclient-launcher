@@ -1,4 +1,8 @@
-use crate::{error::Result, utils::http_client::{nrc_get, nrc_post}};
+use crate::{
+    error::Result,
+    minecraft::dto::skin_payloads::SkinModelVariant,
+    utils::http_client::{nrc_get, nrc_post},
+};
 use log::trace;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -13,6 +17,43 @@ pub fn parse_wishlist(json: &str) -> serde_json::Result<Vec<Uuid>> {
     let ids: Vec<Uuid> = serde_json::from_str(json)?;
     let mut seen = std::collections::HashSet::new();
     Ok(ids.into_iter().filter(|id| seen.insert(*id)).collect())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedSkin {
+    name: String,
+    skin_payload: SavedSkinPayload,
+}
+
+#[derive(Deserialize)]
+struct SavedSkinPayload {
+    variant: SkinModelVariant,
+    url: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AccountSkin {
+    pub id: Uuid,
+    pub name: String,
+    pub variant: SkinModelVariant,
+    pub url: String,
+}
+
+pub fn parse_account_skins(json: &str) -> serde_json::Result<Vec<AccountSkin>> {
+    let saved: std::collections::HashMap<Uuid, SavedSkin> = serde_json::from_str(json)?;
+    let mut skins: Vec<AccountSkin> = saved
+        .into_iter()
+        .filter(|(_, skin)| skin.skin_payload.url.starts_with("http"))
+        .map(|(id, skin)| AccountSkin {
+            id,
+            name: skin.name,
+            variant: skin.skin_payload.variant,
+            url: skin.skin_payload.url,
+        })
+        .collect();
+    skins.sort_by_cached_key(|skin| (skin.name.to_lowercase(), skin.id));
+    Ok(skins)
 }
 
 #[derive(Deserialize)]
@@ -124,6 +165,23 @@ impl CosmeticApi {
             .await?;
 
         Ok(())
+    }
+
+    pub async fn get_account_skins(
+        &self,
+        norisk_token: &str,
+        account_uuid: &Uuid,
+        is_experimental: bool,
+    ) -> Result<Vec<AccountSkin>> {
+        let url = format!("{}/user/skins", Self::get_api_base(is_experimental));
+        trace!("[Cosmetic API get_account_skins] URL: {}", url);
+
+        let json = nrc_get(&url)
+            .bearer(norisk_token)
+            .query(&[("uuid", account_uuid)])
+            .text("Account skins")
+            .await?;
+        Ok(parse_account_skins(&json)?)
     }
 
     pub async fn get_player_outfit(

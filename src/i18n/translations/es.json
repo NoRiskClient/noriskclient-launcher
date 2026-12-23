@@ -558,6 +558,8 @@
   "skins.slim": "Delgado",
   "skins.classic": "Clásico",
   "skins.applied": "Aplicado",
+  "skins.savedInGame": "En el juego",
+  "skins.savedInGameHint": "Guardada en el juego, en Cosmetics. Allí puedes editarla y eliminarla.",
   "skins.saveAndApply": "Guardar y aplicar",
   "skins.download": "Descargar skin",
   "skins.downloaded": "Skin \"{{name}}\" guardada",

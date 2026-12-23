@@ -524,6 +524,8 @@
   "skins.slim": "Slim",
   "skins.classic": "Classic",
   "skins.applied": "Applied",
+  "skins.savedInGame": "In game",
+  "skins.savedInGameHint": "Saved in the game under Cosmetics. You can edit and delete it there.",
   "skins.saveAndApply": "Save & Apply Skin",
   "skins.download": "Download skin",
   "skins.downloaded": "Skin \"{{name}}\" saved",

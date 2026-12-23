@@ -1,3 +1,4 @@
+mod account_skins;
 mod cape_browse;
 mod cosmetic_pack_api;
 mod forge_patched_jar;
