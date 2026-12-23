@@ -1088,7 +1088,7 @@
   "content.filters.server": "Sunucu",
   "content.search_modrinth": "Modrinth'te Ara",
   "content.search_curseforge": "CurseForge'da Ara",
-  "content.search.error": "Hata: {{error}}",
+  "content.search.error": "{{source}} yüklenemedi",
   "content.search.no_results": "Sonuç bulunamadı. Filtreleri veya arama terimini ayarlamayı deneyin.",
   "content.search.load_more": "Daha Fazla Yükle ({{remaining}} kalan)",
   "content.search.loading_more": "Daha fazla öğe yükleniyor...",

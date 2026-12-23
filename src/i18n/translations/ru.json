@@ -1279,7 +1279,7 @@
   "content.filters.server": "Сервер",
   "content.search_modrinth": "Искать на Modrinth",
   "content.search_curseforge": "Искать на CurseForge",
-  "content.search.error": "Ошибка: {{error}}",
+  "content.search.error": "Не удалось загрузить {{source}}",
   "content.search.no_results": "Результаты не найдены. Попробуйте изменить фильтры или поисковый запрос.",
   "content.search.load_more": "Загрузить ещё (осталось {{remaining}})",
   "content.search.loading_more": "Загрузка дополнительных элементов...",

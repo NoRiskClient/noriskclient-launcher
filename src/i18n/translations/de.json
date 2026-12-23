@@ -1058,7 +1058,7 @@
   "content.filters.server": "Server",
   "content.search_modrinth": "Modrinth durchsuchen",
   "content.search_curseforge": "CurseForge durchsuchen",
-  "content.search.error": "Fehler: {{error}}",
+  "content.search.error": "{{source}} konnte nicht geladen werden",
   "content.search.no_results": "Keine Ergebnisse gefunden. Versuche die Filter oder den Suchbegriff anzupassen.",
   "content.search.load_more": "Mehr laden ({{remaining}} weitere)",
   "content.search.loading_more": "Lade weitere Einträge...",

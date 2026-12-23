@@ -1088,7 +1088,7 @@
   "content.filters.server": "Serveur",
   "content.search_modrinth": "Rechercher sur Modrinth",
   "content.search_curseforge": "Rechercher sur CurseForge",
-  "content.search.error": "Erreur: {{error}}",
+  "content.search.error": "Impossible de charger {{source}}",
   "content.search.no_results": "Aucun résultat trouvé. Essayez d'ajuster les filtres ou le terme de recherche.",
   "content.search.load_more": "Charger Plus ({{remaining}} restants)",
   "content.search.loading_more": "Chargement d'éléments supplémentaires...",
