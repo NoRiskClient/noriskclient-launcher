@@ -281,7 +281,7 @@ impl MinecraftAuthStore {
         // Create accounts directory if it doesn't exist
         let accounts_path = LAUNCHER_DIRECTORY.root_dir();
         if !accounts_path.exists() {
-            std::fs::create_dir_all(&accounts_path)?;
+            std::fs::create_dir_all(&accounts_path).map_err(AppError::file_access(&accounts_path))?;
         }
 
         let store_path = accounts_path.join("accounts.json");
@@ -300,7 +300,7 @@ impl MinecraftAuthStore {
     pub async fn load(&self) -> Result<()> {
         trace!("[Storage] Starting load operation");
 
-        if self.store_path.try_exists()? {
+        if self.store_path.try_exists().map_err(AppError::file_access(&self.store_path))? {
             trace!(
                 "[Storage] Account file exists at: {}",
                 self.store_path.display()

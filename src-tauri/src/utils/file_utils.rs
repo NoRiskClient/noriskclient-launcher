@@ -332,7 +332,7 @@ pub async fn read_file_content_lossy(file_path: &Path) -> Result<String> {
         }
         Err(e) => {
             log::error!("Failed to read file content {}: {}", file_path.display(), e);
-            Err(AppError::Io(e))
+            Err(AppError::file_access(file_path)(e))
         }
     }
 }

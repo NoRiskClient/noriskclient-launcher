@@ -1,5 +1,5 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::state::post_init::PostInitializationHandler;
 use crate::state::skin_state::MinecraftSkin;
 use crate::utils::mc_utils::{fetch_skin_base64_for_uuid, normalize_uuid, skin_pixels};
@@ -98,11 +98,11 @@ impl ActiveSkinManager {
         let _guard = self.save_lock.lock().await;
         if let Some(parent) = self.path.parent() {
             if !parent.exists() {
-                fs::create_dir_all(parent).await?;
+                fs::create_dir_all(parent).await.map_err(AppError::file_access(parent))?;
             }
         }
         let data = serde_json::to_string_pretty(&*self.db.read().await)?;
-        fs::write(&self.path, data).await?;
+        fs::write(&self.path, data).await.map_err(AppError::file_access(&self.path))?;
         debug!("Saved active skins database to: {:?}", self.path);
         Ok(())
     }
