@@ -148,7 +148,7 @@ export function ExportSettingsTab({
     } catch (err) {
       const message = parseErrorMessage(err);
       console.error("Failed to export profile:", err);
-      toast.error(t('export.export_failed', { error: message }), { id: toastId });
+      toast.error(t('export.export_failed', { error: message }), { id: toastId, duration: 10000 });
       setIsExporting(false);
       setExportProgress(null);
       setExportMessage("");
