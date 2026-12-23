@@ -1378,8 +1378,10 @@ function BitrateNotice({
   const bpp = bitsPerPixel(spec);
   if (bpp >= 0.05) return null;
 
-  const suggested =
-    Math.ceil((spec.width * spec.height * spec.fps * 0.09) / 1000 / 1000) * 1000;
+  const suggested = Math.min(
+    Math.ceil((spec.width * spec.height * spec.fps * 0.09) / 1000 / 1000) * 1000,
+    Math.max(...CUSTOM_BITRATES_KBPS),
+  );
 
   return (
     <StatusMessage

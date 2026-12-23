@@ -60,6 +60,9 @@ export const importWorld = (profileId: string, sourceWorldPath: string, targetWo
   });
 };
 
+export const exportWorld = (profileId: string, worldFolder: string): Promise<string> =>
+  invoke('export_world', { profileId, worldFolder });
+
 /**
  * Deletes a specific world from a profile.
  */
