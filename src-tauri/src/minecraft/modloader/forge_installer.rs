@@ -3,7 +3,9 @@ use crate::error::{AppError, Result};
 use crate::minecraft::api::forge_api::ForgeApi;
 use crate::minecraft::downloads::{ForgeLibrariesDownload, LoaderInstallerDownloadService, FORGE_INSTALLER};
 use crate::minecraft::dto::forge_install_profile::ForgeInstallProfile;
+use crate::minecraft::downloads::mod_resolver::TargetMod;
 use crate::minecraft::dto::forge_meta::ForgeVersion;
+use crate::minecraft::launch::version::compare_versions;
 use crate::minecraft::launch::forge_arguments::ForgeArguments;
 use crate::minecraft::ForgePatcher;
 use crate::state::event_state::{EventPayload, EventType};
@@ -13,6 +15,18 @@ use super::patched_jar::{patched_client_jar, processors_needed};
 use log::info;
 use std::path::PathBuf;
 use uuid::Uuid;
+
+const FIRST_LAUNCHWRAPPER_FOR_JAVA_8: &str = "1.11";
+
+const IGNORE_MINECRAFT_SIGNATURE: &str = "-Dfml.ignoreInvalidMinecraftCertificates=true";
+
+pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
+    forge_version
+        .libraries
+        .iter()
+        .filter_map(|library| library.name.strip_prefix("net.minecraft:launchwrapper:"))
+        .any(|version| compare_versions(version, FIRST_LAUNCHWRAPPER_FOR_JAVA_8).is_lt())
+}
 
 pub struct ForgeInstaller {
     java_path: PathBuf,
@@ -162,7 +176,7 @@ impl ForgeInstaller {
             .download_libraries(&forge_version)
             .await?;
         let libraries = forge_libraries_download
-            .get_library_paths(&forge_version, profile_json.is_none())
+            .get_library_paths(&forge_version, profile_json.is_none(), &target_forge_version)
             .await?;
 
         info!("Forge Libraries: {:?}", libraries);
@@ -297,7 +311,14 @@ impl ForgeInstaller {
             }
         };
 
-        let result = ForgeInstallResult {
+        let predates_java_8 = predates_java_8(&forge_version);
+        let copied_mods = if predates_java_8 {
+            vec![forge_libraries_download.download_java_fixer().await?]
+        } else {
+            Vec::new()
+        };
+
+        let mut result = ForgeInstallResult {
             libraries,
             main_class: forge_version.main_class.clone(),
             jvm_args: ForgeArguments::get_jvm_arguments(
@@ -316,7 +337,11 @@ impl ForgeInstaller {
             game_args: ForgeArguments::get_game_arguments(&forge_version),
             minecraft_arguments: forge_version.minecraft_arguments.clone(),
             custom_client_path,
+            copied_mods,
         };
+        if predates_java_8 {
+            result.jvm_args.push(IGNORE_MINECRAFT_SIGNATURE.to_string());
+        }
 
         Ok(result)
     }
@@ -329,6 +354,7 @@ pub struct ForgeInstallResult {
     pub game_args: Vec<String>,
     pub minecraft_arguments: Option<String>,
     pub custom_client_path: Option<PathBuf>,
+    pub copied_mods: Vec<TargetMod>,
 }
 
 /// Forge's launch generations, which differ in how the Minecraft classes reach the JVM.

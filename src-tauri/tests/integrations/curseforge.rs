@@ -1,5 +1,6 @@
 use noriskclient_launcher_v3_lib::integrations::curseforge::*;
 use noriskclient_launcher_v3_lib::state::profile_state::ModLoader;
+use serde_json::json;
 
 #[test]
 fn extracts_plain_loader_versions() {
@@ -71,4 +72,41 @@ fn primary_loader_wins_over_first_entry() {
     let (loader, version) = determine_loader_from_curseforge_loaders(&loaders, Some("1.20.1"));
     assert_eq!(loader, ModLoader::NeoForge);
     assert_eq!(version.as_deref(), Some("47.1.106"));
+}
+
+fn update_offered_for(loader: &str) -> Option<u32> {
+    let file = |id: u32| {
+        json!({
+            "id": id, "gameId": 432, "modId": 394468, "isAvailable": true, "displayName": "Sodium",
+            "fileName": "sodium.jar", "releaseType": 1, "fileStatus": 4, "hashes": [],
+            "fileDate": "2025-10-10T00:00:00Z", "fileLength": 1, "downloadCount": 1,
+            "downloadUrl": "https://example.com/sodium.jar", "gameVersions": ["1.21.8"],
+            "dependencies": [], "alternateFileId": 0, "isServerPack": false,
+            "fileFingerprint": 1, "modules": []
+        })
+    };
+    let index = |id: u32, mod_loader: u32| {
+        json!({"gameVersion": "1.21.8", "fileId": id, "filename": "sodium.jar", "releaseType": 1, "modLoader": mod_loader})
+    };
+    let sodium: CurseForgeMod = serde_json::from_value(json!({
+        "id": 394468, "gameId": 432, "name": "Sodium", "slug": "sodium", "summary": "", "status": 4,
+        "links": {"websiteUrl": ""}, "downloadCount": 1, "isFeatured": false, "primaryCategoryId": 1,
+        "mainFileId": 20, "dateCreated": "", "dateModified": "", "dateReleased": "",
+        "gamePopularityRank": 1, "isAvailable": true, "thumbsUpCount": 0,
+        "latestFilesIndexes": [index(26, 6), index(25, 5), index(24, 4), index(21, 1)]
+    }))
+    .unwrap();
+    let installed: CurseForgeFingerprintMatch =
+        serde_json::from_value(json!({"id": 394468, "file": file(10)})).unwrap();
+
+    check_mod_update_by_file_index(&sodium, &installed, &["1.21.8".to_string()], &[loader.to_string()])
+        .map(|update| update.file_id)
+}
+
+#[test]
+fn offers_the_update_built_for_the_installed_loader() {
+    assert_eq!(update_offered_for("forge"), Some(21));
+    assert_eq!(update_offered_for("fabric"), Some(24));
+    assert_eq!(update_offered_for("quilt"), Some(25));
+    assert_eq!(update_offered_for("neoforge"), Some(26));
 }

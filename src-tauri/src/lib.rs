@@ -118,6 +118,7 @@ use commands::minecraft_command::{
     get_user_skin_data,
     ping_minecraft_server,
     remove_skin,
+    save_skin_image,
     update_skin_properties,
 };
 #[cfg(desktop)]
@@ -127,7 +128,7 @@ use commands::profile_command::{
     create_profile, delete_profile, delete_world,
     export_profile, get_all_profiles_and_last_played, get_local_content,
     get_log_file_content,
-    get_norisk_packs_resolved, get_profile, get_profile_directory_level,
+    get_norisk_packs_resolved, get_profile, get_profile_directory_level, add_profile_files,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
@@ -201,9 +202,10 @@ use commands::nrc_commands::{check_update_available_command, download_and_instal
 // Import Content commands
 #[cfg(desktop)]
 use commands::content_command::{
-    bulk_toggle_mod_updates, copy_contents_to_profile, install_content_to_profile, install_local_content_to_profile,
+    bulk_toggle_mod_updates, copy_contents_to_profile, detect_dropped_content, import_schematics_to_profile,
+    install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
-    update_contents_from_profile,
+    find_mod_conflicts, update_contents_from_profile,
     uninstall_contents_from_profile,
     toggle_mod_updates,
     uninstall_content_from_profile,
@@ -241,7 +243,11 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
     #[cfg(target_os = "linux")]
-    let webkit_notes = [utils::webkit_gpu_linux::prepare(), utils::webkit_video_linux::prepare()];
+    let webkit_notes = [
+        utils::webkit_gpu_linux::prepare(),
+        utils::webkit_gpu_linux::keep_colors(),
+        utils::webkit_video_linux::prepare(),
+    ];
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
@@ -348,35 +354,24 @@ pub fn run() {
                             DialogExt, MessageDialogButtons, MessageDialogKind,
                         };
 
-                        let reset = state_init_app_handle
-                            .dialog()
-                            .message(
-                                [
-                                    "The NoRisk Launcher could not start.".to_string(),
-                                    String::new(),
-                                    e.to_string(),
-                                    String::new(),
-                                    "If that does not help:".to_string(),
-                                    concat!(
-                                        "\"Reset database and restart\" keeps the old ",
-                                        "database as app.db.broken.<time> and restores ",
-                                        "your profiles from profiles.json.migrated."
-                                    )
-                                    .to_string(),
-                                    String::new(),
-                                    "Support: https://discord.norisk.gg".to_string(),
-                                ]
-                                .join("\n"),
-                            )
-                            .kind(MessageDialogKind::Error)
-                            .title("NoRisk Launcher - Startup Failed")
-                            .buttons(MessageDialogButtons::OkCancelCustom(
+                        let can_reset = e.is_database_failure();
+                        let buttons = if can_reset {
+                            MessageDialogButtons::OkCancelCustom(
                                 "Reset database and restart".to_string(),
                                 "Quit".to_string(),
-                            ))
+                            )
+                        } else {
+                            MessageDialogButtons::OkCustom("Quit".to_string())
+                        };
+                        let confirmed = state_init_app_handle
+                            .dialog()
+                            .message(utils::startup_failure::message(&e))
+                            .kind(MessageDialogKind::Error)
+                            .title("NoRisk Launcher - Startup Failed")
+                            .buttons(buttons)
                             .blocking_show();
 
-                        if reset {
+                        if can_reset && confirmed {
                             match state::db::quarantine_database().await {
                                 Ok(moved) => {
                                     info!("Database moved aside to {:?}, restarting", moved);
@@ -798,6 +793,14 @@ pub fn run() {
             #[cfg(desktop)]
             get_profile_directory_level,
             #[cfg(desktop)]
+            commands::mod_config_command::list_mod_config_files,
+            #[cfg(desktop)]
+            commands::mod_config_command::read_mod_config_file,
+            #[cfg(desktop)]
+            commands::mod_config_command::write_mod_config_file,
+            #[cfg(desktop)]
+            add_profile_files,
+            #[cfg(desktop)]
             copy_profile,
             #[cfg(desktop)]
             export_profile,
@@ -822,6 +825,7 @@ pub fn run() {
             get_active_skin,
             get_all_skins,
             remove_skin,
+            save_skin_image,
             update_skin_properties,
             #[cfg(desktop)]
             set_discord_state,
@@ -908,6 +912,8 @@ pub fn run() {
             #[cfg(desktop)]
             update_contents_from_profile,
             #[cfg(desktop)]
+            find_mod_conflicts,
+            #[cfg(desktop)]
             uninstall_contents_from_profile,
             #[cfg(desktop)]
             toggle_mod_updates,
@@ -915,6 +921,8 @@ pub fn run() {
             bulk_toggle_mod_updates,
             #[cfg(desktop)]
             install_content_to_profile,
+            commands::minecraft_command::get_account_skins,
+            commands::minecraft_command::get_applied_skin_ids,
             commands::minecraft_command::add_skin_locally,
             commands::minecraft_command::get_base64_from_skin_source_command,
             #[cfg(desktop)]
@@ -927,6 +935,10 @@ pub fn run() {
             get_local_content,
             #[cfg(desktop)]
             install_local_content_to_profile,
+            #[cfg(desktop)]
+            detect_dropped_content,
+            #[cfg(desktop)]
+            import_schematics_to_profile,
             #[cfg(desktop)]
             copy_contents_to_profile,
             #[cfg(desktop)]

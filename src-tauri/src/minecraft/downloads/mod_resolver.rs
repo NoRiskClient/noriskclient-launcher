@@ -419,7 +419,7 @@ async fn resolve_pack_entry(
 
 pub async fn resolve_profile_mod(
     mod_info: &Mod,
-    profile_loader: ModLoader,
+    accepted_loaders: &[ModLoader],
     minecraft_version: &str,
     mod_cache_dir: &PathBuf,
     final_mods: &mut HashMap<String, TargetMod>,
@@ -441,7 +441,11 @@ pub async fn resolve_profile_mod(
         return ModOutcome::skipped(ModResolutionStatus::GameVersionMismatch);
     }
 
-    let mut loader_skip = match mod_info.supports_loader(profile_loader) {
+    let supported = accepted_loaders
+        .iter()
+        .filter_map(|loader| mod_info.supports_loader(*loader))
+        .reduce(|any, supports| any || supports);
+    let mut loader_skip = match supported {
         Some(true) => None,
         Some(false) => Some(ModResolutionStatus::LoaderMismatch),
         None => Some(ModResolutionStatus::NoAssociatedLoader),
@@ -501,7 +505,7 @@ pub async fn resolve_profile_mod(
                 "Read loaders {:?} from the jar of profile mod '{}'",
                 found, mod_name
             );
-            loader_skip = (!found.contains(&profile_loader))
+            loader_skip = (!found.iter().any(|loader| accepted_loaders.contains(loader)))
                 .then_some(ModResolutionStatus::LoaderMismatch);
             outcome.jar_loaders = found;
         }
@@ -510,7 +514,7 @@ pub async fn resolve_profile_mod(
     if let Some(status) = loader_skip {
         debug!(
             "Skipping profile mod '{}' because it does not support loader {:?}",
-            mod_name, profile_loader
+            mod_name, accepted_loaders
         );
         return ModOutcome {
             status,
@@ -535,23 +539,72 @@ pub async fn resolve_profile_mod(
     outcome
 }
 
-pub async fn jar_loaders(jar: &Path) -> Vec<ModLoader> {
+async fn jar_entry_names(jar: &Path) -> Vec<String> {
     let Ok(file) = fs::File::open(jar).await else {
         return Vec::new();
     };
     let Ok(zip) = ZipFileReader::with_tokio(tokio::io::BufReader::new(file)).await else {
         return Vec::new();
     };
-    let names: Vec<&str> = zip
-        .file()
+    zip.file()
         .entries()
         .iter()
-        .filter_map(|entry| entry.filename().as_str().ok())
-        .collect();
+        .filter_map(|entry| entry.filename().as_str().ok().map(str::to_string))
+        .collect()
+}
+
+pub async fn jar_loaders(jar: &Path) -> Vec<ModLoader> {
+    let names = jar_entry_names(jar).await;
     ModLoader::MODDED
         .into_iter()
-        .filter(|loader| loader.jar_manifest().map_or(false, |m| names.contains(&m)))
+        .filter(|loader| {
+            loader
+                .jar_manifest()
+                .is_some_and(|manifest| names.iter().any(|name| name == manifest))
+        })
         .collect()
+}
+
+const CONNECTOR_PACKAGE: &str = "org/sinytra/connector/";
+
+pub async fn is_sinytra_connector(jar: &Path) -> bool {
+    let named_like_connector = jar
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().contains("connector"));
+    named_like_connector
+        && jar_entry_names(jar)
+            .await
+            .iter()
+            .any(|name| name.starts_with(CONNECTOR_PACKAGE))
+}
+
+async fn accepted_loaders(
+    profile_loader: ModLoader,
+    minecraft_version: &str,
+    mods: impl Iterator<Item = &Mod>,
+    custom_mods: &[CustomModInfo],
+    loose_jars: &[PathBuf],
+    mod_cache_dir: &Path,
+) -> Vec<ModLoader> {
+    if !matches!(profile_loader, ModLoader::Forge | ModLoader::NeoForge) {
+        return vec![profile_loader];
+    }
+    let managed = mods
+        .filter(|entry| entry.enabled && entry.targets_game_version(minecraft_version))
+        .filter(|entry| entry.supports_loader(profile_loader) != Some(false))
+        .filter_map(|entry| profile_state::get_profile_mod_filename(&entry.source).ok())
+        .map(|filename| mod_cache_dir.join(filename));
+    let custom = custom_mods
+        .iter()
+        .filter(|info| info.is_enabled)
+        .map(|info| info.path.clone());
+    for jar in managed.chain(custom).chain(loose_jars.iter().cloned()) {
+        if is_sinytra_connector(&jar).await {
+            info!("Sinytra Connector found, Fabric mods are loaded too: {}", jar.display());
+            return vec![profile_loader, ModLoader::Fabric];
+        }
+    }
+    vec![profile_loader]
 }
 
 // --- Helper function to resolve the final list of mods (Focus on Modrinth) ---
@@ -561,6 +614,7 @@ pub async fn resolve_target_mods(
     norisk_config: Option<&NoriskModpacksConfig>,
     custom_mod_infos: Option<&[CustomModInfo]>,
     extra_mods: &[Mod],
+    loose_jars: &[PathBuf],
     minecraft_version: &str,
     loader_str: &str,
     mod_cache_dir: &PathBuf,
@@ -612,10 +666,19 @@ pub async fn resolve_target_mods(
         "Resolving manually added/overridden mods for profile: '{}'",
         profile.name
     );
+    let accepted_loaders = accepted_loaders(
+        profile.loader,
+        minecraft_version,
+        extra_mods.iter().chain(profile.mods.iter()),
+        custom_mod_infos.unwrap_or_default(),
+        loose_jars,
+        mod_cache_dir,
+    )
+    .await;
     for mod_info in extra_mods.iter().chain(profile.mods.iter()) {
         let outcome = resolve_profile_mod(
             mod_info,
-            profile.loader,
+            &accepted_loaders,
             minecraft_version,
             mod_cache_dir,
             &mut final_mods,

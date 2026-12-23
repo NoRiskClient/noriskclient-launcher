@@ -36,6 +36,8 @@ pub mod java_command;
 pub mod minecraft_auth_command;
 pub mod minecraft_command;
 #[cfg(desktop)]
+pub mod mod_config_command;
+#[cfg(desktop)]
 pub mod modrinth_commands;
 pub mod nrc_commands;
 #[cfg(desktop)]

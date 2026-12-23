@@ -65,3 +65,58 @@ fn rejects_other_hosts_and_plain_http() {
     ));
     assert!(!is_whitelisted_modpack_url(""));
 }
+
+fn primary_file(files: &[(&str, bool)]) -> Option<String> {
+    let files: Vec<serde_json::Value> = files
+        .iter()
+        .map(|(filename, primary)| {
+            serde_json::json!({
+                "hashes": {}, "url": "", "filename": filename, "primary": primary, "size": 1
+            })
+        })
+        .collect();
+    let version: ModrinthVersion = serde_json::from_value(serde_json::json!({
+        "id": "v", "project_id": "p", "featured": false, "name": "n", "version_number": "1",
+        "game_versions": [], "version_type": "release", "loaders": [], "files": files,
+        "date_published": ""
+    }))
+    .unwrap();
+    version
+        .files
+        .into_iter()
+        .find(|file| file.primary)
+        .map(|file| file.filename)
+}
+
+#[test]
+fn the_mod_is_picked_over_its_source_code() {
+    let picked = Some("mod-1.0.jar".to_string());
+    assert_eq!(
+        primary_file(&[("mod-1.0-sources.jar", true), ("mod-1.0.jar", false)]),
+        picked
+    );
+    assert_eq!(
+        primary_file(&[("mod-1.0-sources.jar", false), ("mod-1.0.jar", false)]),
+        picked
+    );
+    assert_eq!(
+        primary_file(&[
+            ("mod-1.0-sources.jar", true),
+            ("mod-1.0-javadoc.jar", false),
+            ("mod-1.0.jar", false)
+        ]),
+        picked
+    );
+}
+
+#[test]
+fn other_files_keep_the_choice_of_the_author() {
+    assert_eq!(
+        primary_file(&[("mod-api.jar", false), ("mod-1.0.jar", true)]),
+        Some("mod-1.0.jar".to_string())
+    );
+    assert_eq!(
+        primary_file(&[("mod-1.0-sources.jar", true), ("readme.txt", false)]),
+        Some("mod-1.0-sources.jar".to_string())
+    );
+}

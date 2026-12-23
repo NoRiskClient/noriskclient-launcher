@@ -1,5 +1,5 @@
 use crate::error::{AppError, Result};
-use crate::utils::system_info::{ARCHITECTURE, OS};
+use crate::utils::system_info::{OperatingSystem, ARCHITECTURE, OS};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize, Clone, PartialEq)]
@@ -23,6 +23,12 @@ impl Default for JavaDistribution {
 #[derive(Deserialize)]
 pub struct ZuluApiResponse {
     pub url: String,
+}
+
+#[derive(Deserialize)]
+pub struct ZuluPackage {
+    pub download_url: String,
+    pub sha256_hash: Option<String>,
 }
 
 impl JavaDistribution {
@@ -100,6 +106,24 @@ impl JavaDistribution {
                 )
             }
         })
+    }
+
+    pub fn get_checksum_url(&self, jre_version: u32, force_x86_64: bool) -> Option<String> {
+        if *self != JavaDistribution::Zulu {
+            return None;
+        }
+
+        let arch = if force_x86_64 { "x64" } else { ARCHITECTURE.get_simple_name().ok()? };
+        let archive_type = OS.get_archive_type().ok()?;
+        let os = match OS {
+            OperatingSystem::WINDOWS => "windows",
+            OperatingSystem::LINUX => "linux",
+            OperatingSystem::OSX => "macos",
+            _ => return None,
+        };
+        Some(format!(
+            "https://api.azul.com/metadata/v1/zulu/packages/?java_version={jre_version}&os={os}&arch={arch}&archive_type={archive_type}&java_package_type=jre&latest=true&include_fields=sha256_hash"
+        ))
     }
 
     pub fn requires_api_response(&self) -> bool {

@@ -1,6 +1,8 @@
 #![cfg(target_os = "linux")]
 
-use noriskclient_launcher_v3_lib::utils::webkit_gpu_linux::{can_force_gpu, nvidia_driver_branch};
+use std::ffi::OsStr;
+
+use noriskclient_launcher_v3_lib::utils::webkit_gpu_linux::{can_force_gpu, nvidia_driver_branch, swaps_red_and_blue};
 
 fn drivers(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
@@ -21,4 +23,15 @@ fn forces_the_gpu_only_where_it_is_safe() {
     assert!(!can_force_gpu(580, false, &drivers(&["nvidia"])));
     assert!(!can_force_gpu(615, true, &drivers(&["nvidia"])));
     assert!(!can_force_gpu(615, false, &drivers(&["i915", "nvidia"])));
+}
+
+#[test]
+fn colors_swap_only_without_gbm_and_shared_memory() {
+    let on = Some(OsStr::new("1"));
+    let off = Some(OsStr::new("0"));
+    assert!(swaps_red_and_blue(on, None));
+    assert!(!swaps_red_and_blue(on, on));
+    assert!(!swaps_red_and_blue(on, off));
+    assert!(!swaps_red_and_blue(off, None));
+    assert!(!swaps_red_and_blue(None, None));
 }

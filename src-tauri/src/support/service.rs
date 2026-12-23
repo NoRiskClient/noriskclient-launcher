@@ -98,7 +98,8 @@ impl SupportSession {
 
     fn ensure_can_prepare(&self, account_id: Uuid, profile_id: Option<Uuid>) -> SupportResult<()> {
         if self.account_id != account_id {
-            return Err(SupportError::unknown(
+            return Err(SupportError::with_detail(
+                SupportErrorKind::SessionLost,
                 "account does not match the loaded request",
             ));
         }
@@ -213,7 +214,7 @@ async fn refreshed_token(account_id: Uuid, experimental: bool) -> SupportResult<
         .ok_or_else(|| SupportError::new(SupportErrorKind::NotLoggedIn))?
         .norisk_credentials
         .get_token_for_mode(experimental)
-        .map_err(|_| SupportError::new(SupportErrorKind::NotLoggedIn))
+        .map_err(|_| SupportError::login_expired())
 }
 
 pub async fn with_account_token<T, F, Fut>(
@@ -233,7 +234,12 @@ where
     match first {
         Err(e) if e.kind == SupportErrorKind::NotLoggedIn => {
             let token = refreshed_token(account_id, experimental).await?;
-            Ok((call(token).await?, username))
+            match call(token).await {
+                Err(e) if e.kind == SupportErrorKind::NotLoggedIn => {
+                    Err(SupportError::login_expired())
+                }
+                other => other.map(|v| (v, username)),
+            }
         }
         other => other.map(|v| (v, username)),
     }
@@ -270,6 +276,8 @@ pub async fn fetch(raw_code: &str, try_other_accounts: bool) -> SupportResult<Su
     }
     let others_available = all_accounts.iter().any(|a| Some(a.id) != active_id);
 
+    info!("[Support] Loading request with {} account(s)", candidates.len());
+    let mut login_error = SupportError::new(SupportErrorKind::NotLoggedIn);
     let mut tried_any = false;
     for account_id in candidates {
         let result = with_account_token(account_id, experimental, |token| {
@@ -302,13 +310,14 @@ pub async fn fetch(raw_code: &str, try_other_accounts: bool) -> SupportResult<Su
                     "[Support] Account {} has no valid NoRisk session",
                     account_id
                 );
+                login_error = e;
             }
             Err(e) => return Err(e),
         }
     }
 
     if !tried_any {
-        return Err(SupportError::new(SupportErrorKind::NotLoggedIn));
+        return Err(login_error);
     }
     if !try_other_accounts && others_available {
         return Err(SupportError::with_detail(
