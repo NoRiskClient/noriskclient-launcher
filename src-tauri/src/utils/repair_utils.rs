@@ -38,6 +38,12 @@ pub async fn repair_profile(profile_id: Uuid) -> Result<()> {
     debug!("Repairing profile: {} ({})", profile.name, profile.id);
     debug!("Game version: {}, Loader: {}", profile.game_version, profile.loader.as_str());
 
+    let forgotten = state
+        .content_cache
+        .forget_file_hashes_in(&LAUNCHER_DIRECTORY.meta_dir())
+        .await?;
+    debug!("Forgot {} verified files so they are hashed again", forgotten);
+
     repair_profile_libraries(profile_id).await?;
     repair_profile_mods(profile_id).await?;
 

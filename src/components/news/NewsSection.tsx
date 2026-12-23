@@ -123,11 +123,11 @@ export function NewsSection({ className }: { className?: string }) {
   return (
     <div className={cn("h-full flex flex-col", className)}>
       <AdventCalendarLink />
-      <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar relative">
+      <div className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden no-scrollbar relative">
         {renderContent()}
 
         <div
-          className="sticky bottom-0 left-0 right-0 h-20 pointer-events-none z-10"
+          className="sticky bottom-0 left-0 right-0 mt-auto h-20 shrink-0 pointer-events-none z-10"
           style={{
             background: `linear-gradient(to top,
               rgba(0, 0, 0, ${(fadeStrength * 0.01)}) 0%,

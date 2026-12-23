@@ -10,6 +10,13 @@ use tokio::fs::File;
 
 pub const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
+pub async fn reveal_in_file_manager(path: PathBuf) -> Result<()> {
+    tokio::task::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(path))
+        .await
+        .map_err(|e| AppError::Other(format!("Could not show the file in its folder: {e}")))?
+        .map_err(|e| AppError::Other(format!("Could not show the file in its folder: {e}")))
+}
+
 pub async fn remove_older_than(dir: &Path, max_age: std::time::Duration) -> u32 {
     remove_matching_older_than(dir, max_age, |_| true).await
 }

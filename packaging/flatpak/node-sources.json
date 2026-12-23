@@ -1128,9 +1128,9 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/mdast-util-gfm-autolink-literal/-/mdast-util-gfm-autolink-literal-2.0.1.tgz",
-        "sha512": "e4754fd8c29a3fa2fe1ba61ac4f363b8bd013ebabda2b1b74ecad9f585db037bc3c3f002238304b27a03a67e99366ec69d982d01c38d2723e138ff2d34941abd",
-        "dest-filename": "mdast-util-gfm-autolink-literal-2.0.1.tgz",
+        "url": "https://registry.npmjs.org/mdast-util-gfm-autolink-literal/-/mdast-util-gfm-autolink-literal-2.0.0.tgz",
+        "sha512": "172cccb1db9964749cde2d0fc773d07014f858963f5ff442b4424abb26e20bab233ea2efee1d72a8092620b66dbb1312b14c9a2d458da7bd7ebd01f6ceaa7972",
+        "dest-filename": "mdast-util-gfm-autolink-literal-2.0.0.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {

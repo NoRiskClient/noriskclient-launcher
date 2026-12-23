@@ -78,5 +78,8 @@
     "tailwindcss": "^3.4.17",
     "typescript": "~7.0.2",
     "vite": "~8.4.0"
+  },
+  "resolutions": {
+    "mdast-util-gfm-autolink-literal": "2.0.0"
   }
 }

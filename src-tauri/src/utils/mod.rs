@@ -133,6 +133,8 @@ pub mod http_client; // NrcRequest: fluent request builder over HTTP_CLIENT
 // Füge hier ggf. andere Util-Module hinzu
 // pub mod network_utils;
 pub mod string_utils;
+#[cfg(target_os = "linux")]
+pub mod deep_link_entry_linux;
 #[cfg(desktop)]
 pub mod deep_link_utils;
 

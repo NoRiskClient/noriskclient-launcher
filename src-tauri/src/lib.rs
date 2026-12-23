@@ -576,6 +576,10 @@ pub fn run() {
                 error!("Failed to register deep link schemes: {}", e);
             } else {
                 info!("Deep link schemes registered successfully.");
+                #[cfg(target_os = "linux")]
+                if let Err(e) = utils::deep_link_entry_linux::add_icon(&app_handle) {
+                    error!("Failed to add the icon to the deep link entry: {}", e);
+                }
             }
 
             app.manage(utils::deep_link_utils::PendingDeepLinks::default());
@@ -785,6 +789,7 @@ pub fn run() {
             #[cfg(desktop)]
             delete_file,
             open_file_directory,
+            commands::file_command::reveal_file,
             #[cfg(desktop)]
             download_and_install_modrinth_modpack,
             #[cfg(desktop)]

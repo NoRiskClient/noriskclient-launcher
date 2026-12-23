@@ -1,4 +1,3 @@
-use crate::state::state_manager::State;
 use log::{error, info, warn};
 use serde::Serialize;
 use std::sync::Mutex;
@@ -9,13 +8,6 @@ use url::Url;
 #[derive(Clone, Serialize)]
 pub struct AuthBridgeRequest {
     pub session_id: String,
-    pub username: String,
-}
-
-#[derive(Clone, Serialize)]
-pub struct AuthBridgeResult {
-    pub success: bool,
-    pub message: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -106,7 +98,7 @@ pub async fn handle_deep_link(app_handle: &AppHandle, urls: Vec<Url>) {
         match url.host_str() {
             Some("auth") => {
                 if url.path() == "/bridge" {
-                    handle_auth_bridge(app_handle, &url).await;
+                    handle_auth_bridge(app_handle, &url);
                 } else {
                     warn!("[DeepLink] Unknown auth path: {}", url.path());
                 }
@@ -182,80 +174,24 @@ fn focus_main_window(app_handle: &AppHandle) {
     }
 }
 
-/// Handles `norisk://auth/bridge?sessionId=xxx` deep links.
-/// Emits a confirmation request to the frontend before proceeding.
-async fn handle_auth_bridge(app_handle: &AppHandle, url: &Url) {
+fn handle_auth_bridge(app_handle: &AppHandle, url: &Url) {
     focus_main_window(app_handle);
 
-    let session_id = match url
+    let session_id = url
         .query_pairs()
         .find(|(key, _)| key == "sessionId")
         .map(|(_, value)| value.to_string())
-    {
-        Some(id) if !id.is_empty() => id,
-        _ => {
-            error!("[DeepLink] Auth bridge URL missing sessionId parameter");
-            deliver(app_handle, "deep-link-auth-result", AuthBridgeResult {
-                success: false,
-                message: "Missing sessionId parameter".to_string(),
-            });
-            return;
-        }
+        .filter(|id| !id.is_empty());
+
+    let Some(session_id) = session_id else {
+        error!("[DeepLink] Auth bridge URL missing sessionId parameter");
+        deliver(app_handle, "deep-link-auth-error", ());
+        return;
     };
 
     info!(
         "[DeepLink] Auth bridge request with sessionId: {}",
         crate::utils::security_utils::mask_identifier(&session_id)
     );
-
-    // Check if user is logged in
-    let state = match State::get().await {
-        Ok(s) => s,
-        Err(e) => {
-            error!("[DeepLink] Failed to get state: {}", e);
-            deliver(app_handle, "deep-link-auth-result", AuthBridgeResult {
-                success: false,
-                message: "Internal error".to_string(),
-            });
-            return;
-        }
-    };
-
-    let account = match state
-        .minecraft_account_manager_v2
-        .get_active_account()
-        .await
-    {
-        Ok(Some(acc)) => acc,
-        Ok(None) => {
-            warn!("[DeepLink] No active account for auth bridge");
-            deliver(app_handle, "deep-link-auth-result", AuthBridgeResult {
-                success: false,
-                message: "not_logged_in".to_string(),
-            });
-            return;
-        }
-        Err(e) => {
-            error!("[DeepLink] Failed to get active account: {}", e);
-            deliver(app_handle, "deep-link-auth-result", AuthBridgeResult {
-                success: false,
-                message: "Failed to get account".to_string(),
-            });
-            return;
-        }
-    };
-
-    // Emit confirmation request to the frontend
-    info!(
-        "[DeepLink] Emitting auth bridge confirmation request for user: {}",
-        account.username
-    );
-    deliver(
-        app_handle,
-        "deep-link-auth-request",
-        AuthBridgeRequest {
-            session_id: session_id.clone(),
-            username: account.username.clone(),
-        },
-    );
+    deliver(app_handle, "deep-link-auth-request", AuthBridgeRequest { session_id });
 }

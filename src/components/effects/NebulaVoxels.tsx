@@ -91,6 +91,7 @@ export function NebulaVoxels({
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
       ctx.scale(dpr, dpr);
+      if (!shouldAnimate) staticFrameRenderedRef.current = false;
 
       if (cubesRef.current.length === 0) {
         initCubes();
@@ -321,7 +322,13 @@ export function NebulaVoxels({
       sortedCubes.forEach(drawCube);
     };
 
-    window.addEventListener("resize", resize);
+    const onResize = () => {
+      resize();
+      if (shouldAnimate) return;
+      cancelAnimationFrame(animationFrameIdRef.current);
+      animationFrameIdRef.current = requestAnimationFrame(renderCubes);
+    };
+    window.addEventListener("resize", onResize);
     resize();
     
     // Start animation or render static frame
@@ -329,7 +336,7 @@ export function NebulaVoxels({
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
 
       if (animationFrameIdRef.current) {
         cancelAnimationFrame(animationFrameIdRef.current);
