@@ -2372,15 +2372,15 @@ pub struct CurseForgeUpdateInfo {
 }
 
 /// Convert CurseForge mod loader ID to string name
-/// Maps CurseForge loader IDs (1=Forge, 2=Fabric, etc.) to string names
+/// Maps CurseForge loader IDs (1=Forge, 4=Fabric, etc.) to string names
 pub fn curseforge_loader_id_to_string(loader_id: u32) -> &'static str {
     match loader_id {
         1 => "forge",
-        2 => "fabric",
-        3 => "quilt",
-        4 => "neoforge",
-        5 => "liteloader",
-        6 => "cauldron",
+        2 => "cauldron",
+        3 => "liteloader",
+        4 => "fabric",
+        5 => "quilt",
+        6 => "neoforge",
         _ => "unknown"
     }
 }
