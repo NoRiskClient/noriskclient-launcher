@@ -451,9 +451,8 @@ export function ProfileDetailViewV3({
                 const stored = currentProfile.loader_version ?? null;
                 const effectiveVersion = resolved || stored;
                 // `reason: "not_resolved"` with no effective version means the
-                // loader's API has no releases for this MC (e.g. Quilt for
-                // 26.x today) — surface it explicitly instead of the useless
-                // "latest" placeholder.
+                // loader's API has no releases for this MC — surface it
+                // explicitly instead of the useless "latest" placeholder.
                 const notSupported =
                   resolvedLoaderVersion?.reason === "not_resolved" && !effectiveVersion;
                 const stripped = effectiveVersion?.replace(/\s*\(stable\)\s*$/i, "") ?? null;
