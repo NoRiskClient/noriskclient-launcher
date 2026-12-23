@@ -64,6 +64,7 @@ export async function disableMods(profileId: string, mods: LocalContentItem[]): 
       profile_id: profileId,
       enabled: false,
       content_type: ContentType.Mod,
+      mod_id: mod.id ?? undefined,
       sha1_hash: mod.sha1_hash ?? undefined,
       file_path: mod.source_type === "custom" ? mod.path_str : undefined,
     })),

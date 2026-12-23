@@ -5,7 +5,7 @@ import {
   InlineIcon,
 } from "@iconify/react/dist/offline.js";
 import type { IconProps } from "@iconify/react/dist/offline.js";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import "./icon-bundle";
 
 export { addCollection, addIcon, InlineIcon };
@@ -31,7 +31,7 @@ function IconPlaceholder({ name, className, style }: { name: string; className?:
   return <svg className={className} style={style} width="1em" height="1em" aria-hidden="true" />;
 }
 
-export function Icon(props: IconProps) {
+export const Icon = memo(function Icon(props: IconProps) {
   if (props.children) return <IconifyIcon {...props} />;
 
   const name = typeof props.icon === "string" ? props.icon : "inline icon data";
@@ -40,4 +40,4 @@ export function Icon(props: IconProps) {
       <IconPlaceholder name={name} className={props.className} style={props.style} />
     </IconifyIcon>
   );
-}
+});

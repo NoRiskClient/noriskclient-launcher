@@ -1,3 +1,4 @@
+pub mod copied_mods;
 pub mod fabric_libraries_download;
 pub mod forge_libraries_download;
 pub mod java_download;
@@ -10,6 +11,7 @@ pub mod mc_libraries_download;
 pub mod mc_natives_download;
 pub mod mod_downloader;
 pub mod mod_resolver;
+pub mod named_assets;
 pub mod neo_forge_libraries_download;
 pub mod norisk_asset_bucket;
 pub mod norisk_assets_download;

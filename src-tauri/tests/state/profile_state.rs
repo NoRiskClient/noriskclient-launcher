@@ -30,6 +30,54 @@ fn modrinth_mod(project_id: &str, version_id: &str, file_name: &str, enabled: bo
     }
 }
 
+fn curseforge_mod(file_name: &str, sha1: Option<&str>) -> Mod {
+    Mod {
+        source: ModSource::CurseForge {
+            project_id: file_name.to_string(),
+            file_id: "1".to_string(),
+            file_name: file_name.to_string(),
+            download_url: format!("https://example.invalid/{}", file_name),
+            file_hash_sha1: sha1.map(str::to_string),
+            file_fingerprint: None,
+        },
+        ..modrinth_mod(file_name, "1", file_name, true)
+    }
+}
+
+#[test]
+fn a_curseforge_mod_without_a_stored_hash_is_found_by_its_id() {
+    let mut profile = persistence_fixture("pack");
+    profile.mods = vec![curseforge_mod("a.jar", None), curseforge_mod("b.jar", None)];
+    let wanted = profile.mods[1].id;
+
+    assert_eq!(profile.matching_mod_ids(Some(wanted), Some("computed")), vec![wanted]);
+    assert_eq!(profile.matching_mod_ids(Some(wanted), None), vec![wanted]);
+}
+
+#[test]
+fn mods_without_a_stored_hash_never_match_a_missing_hash() {
+    let mut profile = persistence_fixture("pack");
+    profile.mods = vec![curseforge_mod("a.jar", None), curseforge_mod("b.jar", None)];
+
+    assert!(profile.matching_mod_ids(None, None).is_empty());
+    assert!(profile.matching_mod_ids(None, Some("computed")).is_empty());
+}
+
+#[test]
+fn a_stored_hash_still_finds_every_entry_of_that_file() {
+    let mut profile = persistence_fixture("pack");
+    profile.mods = vec![
+        curseforge_mod("a.jar", Some("abc")),
+        modrinth_mod("other", "1", "other.jar", true),
+        curseforge_mod("a.jar", Some("abc")),
+    ];
+
+    assert_eq!(
+        profile.matching_mod_ids(None, Some("abc")),
+        vec![profile.mods[0].id, profile.mods[2].id]
+    );
+}
+
 fn item_for(id: Option<String>, project_id: Option<&str>) -> LocalContentItem {
     LocalContentItem {
         filename: "whatever.jar".to_string(),
