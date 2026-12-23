@@ -9,7 +9,7 @@ import { OPTION_GROUPS, optionGroup, readableOptionName, type OptionGroup } from
 import { filterOptions, isReadOnlyOption } from "../../../utils/game-options";
 import { clashingKeybinds } from "../../../utils/keybinds";
 import { SearchStyleInput } from "../../ui/Input";
-import { useSettingsSearch } from "../../ui/settings/SettingsSearchContext";
+import { fuzzyMatch, useSettingsSearch } from "../../ui/settings/SettingsSearchContext";
 import { GameOptionControl } from "./GameOptionControl";
 import { Chip, FILTER_CHIP_CLASS } from "./SettingsSection";
 
@@ -63,7 +63,8 @@ export function GameOptionsList({ options, onEdit }: { options: GameOption[]; on
   const { t } = useTranslation();
   const label = useOptionLabel();
   const accent = useThemeStore((state) => state.accentColor.value);
-  const settingsQuery = useSettingsSearch();
+  const sidebarQuery = useSettingsSearch();
+  const settingsQuery = fuzzyMatch(t("profiles.settings.gameOptions"), sidebarQuery) ? "" : sidebarQuery;
   const [query, setQuery] = useState("");
   const [selectedGroup, setSelectedGroup] = useState<OptionGroup | null>(null);
   const latestOptions = useLatest(options);
