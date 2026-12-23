@@ -11,6 +11,7 @@ const OPTIONS = [
 ];
 
 const option = (key: string, value: string) => ({ key, value });
+const sameName = (key: string) => key;
 const keys = (options: { key: string }[]) => options.map(({ key }) => key);
 
 function deferred() {
@@ -35,22 +36,27 @@ function recordingSaver() {
 }
 
 test("an empty search keeps every option", () => {
-  assert.deepEqual(filterOptions(OPTIONS, "", "  "), OPTIONS);
+  assert.deepEqual(filterOptions(OPTIONS, sameName, "", "  "), OPTIONS);
 });
 
 test("the search looks at names and values and ignores case", () => {
-  assert.deepEqual(keys(filterOptions(OPTIONS, "RENDER")), ["renderDistance"]);
-  assert.deepEqual(keys(filterOptions(OPTIONS, "fancy")), ["graphicsPreset"]);
+  assert.deepEqual(keys(filterOptions(OPTIONS, sameName, "RENDER")), ["renderDistance"]);
+  assert.deepEqual(keys(filterOptions(OPTIONS, sameName, "fancy")), ["graphicsPreset"]);
+});
+
+test("the search finds options by their readable name", () => {
+  const label = (key: string) => (key === "renderDistance" ? "Sichtweite" : key);
+  assert.deepEqual(keys(filterOptions(OPTIONS, label, "sichtweite")), ["renderDistance"]);
 });
 
 test("every search word has to match", () => {
-  assert.deepEqual(keys(filterOptions(OPTIONS, "attack mouse")), ["key_key.attack"]);
-  assert.deepEqual(filterOptions(OPTIONS, "attack fancy"), []);
+  assert.deepEqual(keys(filterOptions(OPTIONS, sameName, "attack mouse")), ["key_key.attack"]);
+  assert.deepEqual(filterOptions(OPTIONS, sameName, "attack fancy"), []);
 });
 
 test("the settings search and the tab search are combined", () => {
-  assert.deepEqual(keys(filterOptions(OPTIONS, "key", "left")), ["key_key.attack"]);
-  assert.deepEqual(filterOptions(OPTIONS, "render", "attack"), []);
+  assert.deepEqual(keys(filterOptions(OPTIONS, sameName, "key", "left")), ["key_key.attack"]);
+  assert.deepEqual(filterOptions(OPTIONS, sameName, "render", "attack"), []);
 });
 
 test("only the version is read only", () => {

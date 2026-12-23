@@ -1,34 +1,44 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
 import type { GameOptionsEditor } from "../../../hooks/useGameOptions";
+import { useLatest } from "../../../hooks/useLatest";
+import { cn } from "../../../lib/utils";
+import { useThemeStore } from "../../../store/useThemeStore";
 import type { GameOption } from "../../../types/gameOptions";
+import { OPTION_GROUPS, optionGroup, readableOptionName, type OptionGroup } from "../../../utils/game-option-catalog";
 import { filterOptions, isReadOnlyOption } from "../../../utils/game-options";
 import { SearchStyleInput } from "../../ui/Input";
 import { useSettingsSearch } from "../../ui/settings/SettingsSearchContext";
-import { Section, SectionButton } from "./SettingsSection";
+import { GameOptionControl } from "./GameOptionControl";
+import { Chip, FILTER_CHIP_CLASS, Section, SectionButton } from "./SettingsSection";
+
+const COLLATOR = new Intl.Collator(undefined, { numeric: true });
 
 interface OptionRowProps {
   option: GameOption;
+  label: string;
   onEdit: (key: string, value: string) => void;
 }
 
-const OptionRow = memo(function OptionRow({ option, onEdit }: OptionRowProps) {
-  const readOnly = isReadOnlyOption(option.key);
+const OptionRow = memo(function OptionRow({ option, label, onEdit }: OptionRowProps) {
   return (
-    <label className="flex items-center gap-4 border-b border-white/10 py-2 last:border-b-0">
-      <span className="min-w-0 flex-1 break-words font-minecraft text-sm text-white/80">{option.key}</span>
-      <div className={readOnly ? "w-1/2 shrink-0 opacity-50" : "w-1/2 shrink-0"}>
-        <SearchStyleInput
-          value={option.value}
-          placeholder=""
-          disabled={readOnly}
-          onChange={(event) => onEdit(option.key, event.target.value)}
-          className="text-sm"
-        />
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        "flex min-h-[3.5rem] items-center gap-4 border-b border-white/10 py-2 last:border-b-0",
+        isReadOnlyOption(option.key) && "opacity-50",
+      )}
+    >
+      <span title={option.key} className="min-w-0 flex-1 break-words font-minecraft text-sm text-white/80">
+        {label}
+      </span>
+      <div className="flex w-1/2 shrink-0 justify-end">
+        <GameOptionControl option={option} label={label} onEdit={onEdit} />
       </div>
-    </label>
+    </div>
   );
 });
 
@@ -58,11 +68,56 @@ function OptionsMessage({
   );
 }
 
+function useOptionLabel() {
+  const { t } = useTranslation();
+  return useCallback(
+    (key: string) => t(`profiles.settings.gameOptions.names.${key}`, { defaultValue: readableOptionName(key) }),
+    [t],
+  );
+}
+
 function OptionsList({ options, onEdit }: { options: GameOption[]; onEdit: OptionRowProps["onEdit"] }) {
   const { t } = useTranslation();
+  const label = useOptionLabel();
+  const accent = useThemeStore((state) => state.accentColor.value);
   const settingsQuery = useSettingsSearch();
   const [query, setQuery] = useState("");
-  const visible = useMemo(() => filterOptions(options, settingsQuery, query), [options, settingsQuery, query]);
+  const [selectedGroup, setSelectedGroup] = useState<OptionGroup | null>(null);
+  const latestOptions = useLatest(options);
+
+  const matches = useMemo(
+    () => new Set(filterOptions(latestOptions.current, label, settingsQuery, query).map(({ key }) => key)),
+    [latestOptions, options.length, label, settingsQuery, query],
+  );
+
+  const groups = useMemo(
+    () =>
+      OPTION_GROUPS.map((group) => ({
+        group,
+        rows: options
+          .filter(({ key }) => optionGroup(key) === group)
+          .map((option) => ({ option, label: label(option.key) }))
+          .sort((a, b) => COLLATOR.compare(a.label, b.label)),
+      })).filter(({ rows }) => rows.length > 0),
+    [options, label],
+  );
+
+  const visible = groups
+    .filter(({ group }) => selectedGroup === null || group === selectedGroup)
+    .map(({ group, rows }) => ({ group, rows: rows.filter(({ option }) => matches.has(option.key)) }))
+    .filter(({ rows }) => rows.length > 0);
+
+  const groupChip = (group: OptionGroup | null) => (
+    <Chip
+      key={group ?? "all"}
+      active={selectedGroup === group}
+      accent={accent}
+      onClick={() => setSelectedGroup(group)}
+      className={FILTER_CHIP_CLASS}
+    >
+      {t(`profiles.settings.gameOptions.groups.${group ?? "all"}`)}
+    </Chip>
+  );
 
   return (
     <div className="space-y-3">
@@ -73,17 +128,23 @@ function OptionsList({ options, onEdit }: { options: GameOption[]; onEdit: Optio
         onChange={(event) => setQuery(event.target.value)}
         className="text-sm"
       />
-      {visible.length === 0 ? (
+      <div className="flex flex-wrap gap-1.5">
+        {groupChip(null)}
+        {groups.map(({ group }) => groupChip(group))}
+      </div>
+      {visible.length === 0 && (
         <p className="py-6 text-center font-minecraft text-sm text-white/50">
           {t("profiles.settings.gameOptions.noResults")}
         </p>
-      ) : (
-        <div>
-          {visible.map((option) => (
-            <OptionRow key={option.key} option={option} onEdit={onEdit} />
+      )}
+      {visible.map(({ group, rows }) => (
+        <div key={group} className="pt-2">
+          <h4 className="font-smallcaps text-base text-white">{t(`profiles.settings.gameOptions.groups.${group}`)}</h4>
+          {rows.map((row) => (
+            <OptionRow key={row.option.key} option={row.option} label={row.label} onEdit={onEdit} />
           ))}
         </div>
-      )}
+      ))}
     </div>
   );
 }

@@ -4,11 +4,15 @@ const READ_ONLY_KEYS = new Set(["version"]);
 
 export const isReadOnlyOption = (key: string): boolean => READ_ONLY_KEYS.has(key);
 
-export function filterOptions(options: GameOption[], ...queries: string[]): GameOption[] {
+export function filterOptions(
+  options: GameOption[],
+  label: (key: string) => string,
+  ...queries: string[]
+): GameOption[] {
   const terms = queries.join(" ").toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return options;
   return options.filter(({ key, value }) => {
-    const text = `${key} ${value}`.toLowerCase();
+    const text = `${label(key)} ${key} ${value}`.toLowerCase();
     return terms.every((term) => text.includes(term));
   });
 }
