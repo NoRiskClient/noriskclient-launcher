@@ -316,7 +316,7 @@ const ChatRow = memo(function ChatRow({
             {latest?.deleted ? (
               <span className="italic">{t("chat.message_deleted")}</span>
             ) : (
-              latest && lastMessageText(latest, t)
+              latest && (lastMessageText(latest, t) || t("chat.message_without_text"))
             )}
           </span>
           <CallIndicator friendUuid={friend.uuid} />

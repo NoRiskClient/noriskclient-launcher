@@ -2,6 +2,9 @@ use log::info;
 
 const PROD_API: &str = "https://api.norisk.gg/api/v1";
 const STAGING_API: &str = "https://api-staging.norisk.gg/api/v1";
+const PROD_MEDIA: &str = "https://ugc.norisk.gg/api/v1/media";
+const STAGING_MEDIA: &str = "https://ugc-staging.norisk.gg/api/v1/media";
+const MEDIA: &str = "media";
 const BASE_VAR: &str = "NRC_API_BASE";
 const WS_VAR: &str = "NRC_WS_BASE";
 
@@ -53,6 +56,22 @@ pub fn api_url(is_experimental: bool, path: &str) -> String {
         path,
         env_override(BASE_VAR).as_deref(),
         env_override(&service_env_var(path)).as_deref(),
+    )
+}
+
+pub fn resolve_media_url(is_experimental: bool, override_base: Option<&str>, service_override: Option<&str>) -> String {
+    match non_empty(service_override).or(non_empty(override_base)) {
+        Some(base) => join(base, MEDIA),
+        None if is_experimental => STAGING_MEDIA.to_string(),
+        None => PROD_MEDIA.to_string(),
+    }
+}
+
+pub fn media_url(is_experimental: bool) -> String {
+    resolve_media_url(
+        is_experimental,
+        env_override(BASE_VAR).as_deref(),
+        env_override(&service_env_var(MEDIA)).as_deref(),
     )
 }
 
