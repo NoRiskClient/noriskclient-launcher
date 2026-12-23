@@ -8,6 +8,7 @@ import { SearchStyleInput } from "../../ui/Input";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { Select } from "../../ui/Select";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
+import { KeybindInput } from "./KeybindInput";
 
 interface GameOptionControlProps {
   option: GameOption;
@@ -23,6 +24,10 @@ export function GameOptionControl({ option, label, onEdit }: GameOptionControlPr
 
   if (control.type === "toggle") {
     return <ToggleSwitch checked={value === "true"} onChange={(checked) => onEdit(key, String(checked))} size="sm" />;
+  }
+
+  if (control.type === "keybind") {
+    return <KeybindInput value={value} label={label} onChange={(next) => onEdit(key, next)} />;
   }
 
   if (control.type === "choice") {

@@ -1,3 +1,5 @@
+import { isNamedBinding } from "./keybinds.ts";
+
 export const OPTION_GROUPS = ["video", "sound", "controls", "chat", "skin", "other"] as const;
 export type OptionGroup = (typeof OPTION_GROUPS)[number];
 
@@ -19,6 +21,7 @@ export type OptionControl =
   | { type: "toggle" }
   | ({ type: "slider" } & SliderRange)
   | { type: "choice"; choices: OptionChoice[] }
+  | { type: "keybind" }
   | { type: "text" };
 
 const VIDEO_KEYS = [
@@ -115,6 +118,8 @@ export function optionGroup(key: string): OptionGroup {
 }
 
 export function optionControl(key: string, value: string): OptionControl {
+  if (key.startsWith("key_")) return isNamedBinding(value) ? { type: "keybind" } : TEXT;
+
   const known = CHOICES.get(key);
   if (known?.some((choice) => choice.value === unquote(value))) return { type: "choice", choices: known };
 

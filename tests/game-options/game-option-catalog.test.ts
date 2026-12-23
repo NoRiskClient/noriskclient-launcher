@@ -77,7 +77,12 @@ test("values that are not a number never become a slider", () => {
 test("everything else is text", () => {
   assert.equal(controlType("lang", "en_us"), "text");
   assert.equal(controlType("someMod.setting", "0.5"), "text");
-  assert.equal(controlType("key_key.attack", "key.mouse.left"), "text");
+});
+
+test("keybinds are captured in new versions and typed as numbers in old ones", () => {
+  assert.equal(controlType("key_key.attack", "key.mouse.left"), "keybind");
+  assert.equal(controlType("key_key.jump", "key.keyboard.unknown"), "keybind");
+  assert.equal(controlType("key_key.attack", "-100"), "text");
 });
 
 test("quotes are hidden from the choice and put back on save", () => {

@@ -9,6 +9,7 @@ import { useThemeStore } from "../../../store/useThemeStore";
 import type { GameOption } from "../../../types/gameOptions";
 import { OPTION_GROUPS, optionGroup, readableOptionName, type OptionGroup } from "../../../utils/game-option-catalog";
 import { filterOptions, isReadOnlyOption } from "../../../utils/game-options";
+import { clashingKeybinds } from "../../../utils/keybinds";
 import { SearchStyleInput } from "../../ui/Input";
 import { useSettingsSearch } from "../../ui/settings/SettingsSearchContext";
 import { GameOptionControl } from "./GameOptionControl";
@@ -19,10 +20,12 @@ const COLLATOR = new Intl.Collator(undefined, { numeric: true });
 interface OptionRowProps {
   option: GameOption;
   label: string;
+  usedBy?: string;
   onEdit: (key: string, value: string) => void;
 }
 
-const OptionRow = memo(function OptionRow({ option, label, onEdit }: OptionRowProps) {
+const OptionRow = memo(function OptionRow({ option, label, usedBy, onEdit }: OptionRowProps) {
+  const { t } = useTranslation();
   return (
     <div
       role="group"
@@ -34,6 +37,11 @@ const OptionRow = memo(function OptionRow({ option, label, onEdit }: OptionRowPr
     >
       <span title={option.key} className="min-w-0 flex-1 break-words font-minecraft text-sm text-white/80">
         {label}
+        {usedBy && (
+          <span className="mt-0.5 block text-xs text-amber-300">
+            {t("profiles.settings.gameOptions.keybinds.alsoUsedBy", { names: usedBy })}
+          </span>
+        )}
       </span>
       <div className="flex w-1/2 shrink-0 justify-end">
         <GameOptionControl option={option} label={label} onEdit={onEdit} />
@@ -90,6 +98,8 @@ function OptionsList({ options, onEdit }: { options: GameOption[]; onEdit: Optio
     [latestOptions, options.length, label, settingsQuery, query],
   );
 
+  const clashes = useMemo(() => clashingKeybinds(options), [options]);
+
   const groups = useMemo(
     () =>
       OPTION_GROUPS.map((group) => ({
@@ -141,7 +151,13 @@ function OptionsList({ options, onEdit }: { options: GameOption[]; onEdit: Optio
         <div key={group} className="pt-2">
           <h4 className="font-smallcaps text-base text-white">{t(`profiles.settings.gameOptions.groups.${group}`)}</h4>
           {rows.map((row) => (
-            <OptionRow key={row.option.key} option={row.option} label={row.label} onEdit={onEdit} />
+            <OptionRow
+              key={row.option.key}
+              option={row.option}
+              label={row.label}
+              usedBy={clashes.get(row.option.key)?.map(label).join(", ")}
+              onEdit={onEdit}
+            />
           ))}
         </div>
       ))}
