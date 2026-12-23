@@ -41,8 +41,8 @@ function modrinthToUnified(
     followers: project.followers,
     categories: project.categories,
     gallery: project.gallery.map((img, index) => ({
-      url: img.url,
-      thumbnail_url: img.url, // Modrinth doesn't have separate thumbnails
+      url: img.raw_url || img.url,
+      thumbnail_url: img.url,
       title: img.title,
       description: img.description,
       featured: img.featured,
