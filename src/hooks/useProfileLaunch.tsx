@@ -75,7 +75,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
             } else if (eventTypeFromPayload === FrontendEventType.Error) {
               console.log(`[useProfileLaunch] Error event via state_event for ${profileId}`);
               const eventErrorMsg = eventMessage || i18n.t('launch.error.unknown');
-              toast.error(i18n.t('launch.error', { error: eventErrorMsg }), { id: `launch-error-${profileId}` });
+              toast.error(i18n.t('launch.error', { error: eventErrorMsg }), { id: `launch-error-${profileId}`, duration: 10000 });
               setLaunchError(profileId, eventErrorMsg);
               onLaunchError?.(eventErrorMsg);
             } else {
