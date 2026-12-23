@@ -349,35 +349,24 @@ pub fn run() {
                             DialogExt, MessageDialogButtons, MessageDialogKind,
                         };
 
-                        let reset = state_init_app_handle
-                            .dialog()
-                            .message(
-                                [
-                                    "The NoRisk Launcher could not start.".to_string(),
-                                    String::new(),
-                                    e.to_string(),
-                                    String::new(),
-                                    "If that does not help:".to_string(),
-                                    concat!(
-                                        "\"Reset database and restart\" keeps the old ",
-                                        "database as app.db.broken.<time> and restores ",
-                                        "your profiles from profiles.json.migrated."
-                                    )
-                                    .to_string(),
-                                    String::new(),
-                                    "Support: https://discord.norisk.gg".to_string(),
-                                ]
-                                .join("\n"),
-                            )
-                            .kind(MessageDialogKind::Error)
-                            .title("NoRisk Launcher - Startup Failed")
-                            .buttons(MessageDialogButtons::OkCancelCustom(
+                        let can_reset = e.is_database_failure();
+                        let buttons = if can_reset {
+                            MessageDialogButtons::OkCancelCustom(
                                 "Reset database and restart".to_string(),
                                 "Quit".to_string(),
-                            ))
+                            )
+                        } else {
+                            MessageDialogButtons::OkCustom("Quit".to_string())
+                        };
+                        let confirmed = state_init_app_handle
+                            .dialog()
+                            .message(utils::startup_failure::message(&e))
+                            .kind(MessageDialogKind::Error)
+                            .title("NoRisk Launcher - Startup Failed")
+                            .buttons(buttons)
                             .blocking_show();
 
-                        if reset {
+                        if can_reset && confirmed {
                             match state::db::quarantine_database().await {
                                 Ok(moved) => {
                                     info!("Database moved aside to {:?}, restarting", moved);

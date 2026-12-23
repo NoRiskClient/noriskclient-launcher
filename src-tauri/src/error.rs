@@ -13,6 +13,12 @@ pub enum AppError {
     #[error("IO error: {0}")]
     Io(#[from] io::Error),
 
+    #[error("Could not access {}: {source}", .path.display())]
+    FileAccess {
+        path: std::path::PathBuf,
+        source: io::Error,
+    },
+
     #[error("Download error: {0}")]
     Download(String),
 
@@ -177,6 +183,19 @@ pub enum AppError {
         available_mb: u64,
         shortfall_mb: u64,
     },
+}
+
+impl AppError {
+    pub fn file_access(path: &std::path::Path) -> impl FnOnce(io::Error) -> Self + '_ {
+        move |source| Self::FileAccess {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+
+    pub fn is_database_failure(&self) -> bool {
+        matches!(self, Self::Database(_) | Self::DatabaseUnavailable(_))
+    }
 }
 
 #[derive(Serialize, Debug, Default)]
