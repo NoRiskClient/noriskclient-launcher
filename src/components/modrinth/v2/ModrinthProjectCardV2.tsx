@@ -272,7 +272,7 @@ export const ModrinthProjectCardV2 = React.memo<ModrinthProjectCardV2Props>(
         >
           {hit.icon_url ? (
             <img
-              src={hit.icon_url || "/placeholder.svg"}
+              src={hit.icon_url}
               alt={`${hit.title} icon`}
               className="w-full h-full object-cover"
             />

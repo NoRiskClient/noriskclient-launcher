@@ -87,6 +87,8 @@ export function MatrixRainEffect({
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
       context.scale(dpr, dpr);
+      context.font = `${FONT_SIZE}px monospace`;
+      if (!shouldAnimate) staticFrameRenderedRef.current = false;
 
       columns = Math.floor(canvas.width / FONT_SIZE);
       
@@ -112,8 +114,6 @@ export function MatrixRainEffect({
     };
 
     resize();
-    window.addEventListener("resize", resize);
-    context.font = `${FONT_SIZE}px monospace`;
 
     // Remove old blur/focus handlers as we now use useWindowFocus hook
 
@@ -317,12 +317,20 @@ export function MatrixRainEffect({
       }
     };
 
+    const onResize = () => {
+      resize();
+      if (shouldAnimate) return;
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = requestAnimationFrame(draw);
+    };
+    window.addEventListener("resize", onResize);
+
     // Initial draw call
     animationFrameId = window.requestAnimationFrame(draw);
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
       window.cancelAnimationFrame(animationFrameId);
     };
   }, [

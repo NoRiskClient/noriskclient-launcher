@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { setDiscordState } from '../../../utils/discordRpc';
-import { logInfo } from '../../../utils/logging-utils';
+import { logError, logInfo } from '../../../utils/logging-utils';
+import { Button } from '../../ui/buttons/Button';
+import { EmptyState } from '../../ui/EmptyState';
 import { findBestVersionForProfile, statusForNewInstall } from '../../../utils/content-status';
 import {
   buildInstallPayload,
@@ -180,7 +182,7 @@ export function ModrinthSearchV2({
   }, []);
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [hasSearchFailed, setHasSearchFailed] = useState(false);
   const limit = 20;
 
   // State to control delayed display of "No results found" message
@@ -408,7 +410,7 @@ export function ModrinthSearchV2({
 
     console.log('[ModrinthSearchV2] Proceeding with API call. Setting loading true.');
     setLoading(true);
-    setError(null);
+    setHasSearchFailed(false);
 
     // Determine game version for search
     let gameVersionForSearch = selectedGameVersions.length > 0 ? selectedGameVersions[0] : undefined;
@@ -454,8 +456,8 @@ export function ModrinthSearchV2({
     } catch (err) {
       if (isStale()) return;
 
-      console.error("Failed to search Modrinth projects:", err);
-      setError(`${err.message}`);
+      logError(`[ModrinthSearchV2] ${modSource} search failed: ${parseErrorMessage(err)}`);
+      setHasSearchFailed(true);
       if (newSearch) {
         setSearchResults([]);
         setTotalHits(0);
@@ -2802,10 +2804,17 @@ export function ModrinthSearchV2({
         {/* Search Results Area (scrollable within the left content area) */}
         <div ref={searchResultsAreaRef} onScroll={handleScrollSave} className="search-results-area flex-1 overflow-y-auto"> {/* Removed p-4 */}
           {/* {loading && searchResults.length === 0 && <p className="p-4 text-center">Loading initial results...</p>} REMOVED */}
-          {searchResults.length === 0 && !loading && error && (
-            <p className="p-4 text-red-500 text-center">{t('content.search.error', { error })}</p>
+          {searchResults.length === 0 && !loading && hasSearchFailed && (
+            <EmptyState
+              icon="solar:danger-triangle-bold"
+              message={t('content.search.error', { source: modSource })}
+              description={t('mcreal.error.body')}
+              smallDescription
+              compact
+              action={<Button size="sm" onClick={() => performSearch(true)}>{t('common.try_again')}</Button>}
+            />
           )}
-          {searchResults.length === 0 && !loading && !error && showNoResultsMessage && (
+          {searchResults.length === 0 && !loading && !hasSearchFailed && showNoResultsMessage && (
             <p className="p-4 text-center text-sm text-gray-400">{t('content.search.no_results')}</p>
           )}
 

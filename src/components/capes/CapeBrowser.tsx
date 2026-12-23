@@ -58,6 +58,7 @@ export function CapeBrowser(): JSX.Element {
   // Separate state for ALL capes and MY CAPES
   const [allCapes, setAllCapes] = useState<CosmeticCape[]>([]);
   const [myCapes, setMyCapes] = useState<CosmeticCape[]>([]);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [allPagination, setAllPagination] = useState<PaginationInfo | null>(null);
   const [myPagination, setMyPagination] = useState<PaginationInfo | null>(null);
   // Separate loading states for ALL and MY CAPES
@@ -339,6 +340,7 @@ export function CapeBrowser(): JSX.Element {
       }
 
       isLoadingRef.current = true;
+      setLoadMoreFailed(false);
 
       if (append) {
         if (currentFilters.showOwnedOnly) {
@@ -435,7 +437,9 @@ export function CapeBrowser(): JSX.Element {
       } catch (err) {
         console.error("Error fetching capes:", err);
         toast.error(translateApiError(err, t('capes.failedToLoadCapes')));
-        if (!append) {
+        if (append) {
+          setLoadMoreFailed(true);
+        } else {
           const setCapes = getCapesSetter(currentFilters.showOwnedOnly);
           const setPagination = getPaginationSetter(currentFilters.showOwnedOnly);
           setCapes([]);
@@ -1046,6 +1050,7 @@ export function CapeBrowser(): JSX.Element {
               loadMoreItems={loadMoreCapes}
               hasMoreItems={hasMoreItems}
               isFetchingMore={isFetchingMore}
+              loadMoreFailed={loadMoreFailed}
               onTriggerUpload={activeAccount ? handleUploadClick : undefined}
               onDownloadTemplate={activeAccount ? () => setShowTemplateMenu(true) : undefined}
               groupFavoritesInHeader={filters.showFavoritesOnly}
