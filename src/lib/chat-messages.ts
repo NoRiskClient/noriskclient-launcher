@@ -1,4 +1,4 @@
-import type { ChatMessage } from "../store/chat-store";
+import type { ChatMessage, SyncedMessages } from "../store/chat-store";
 import { sameUuid } from "./uuid.ts";
 import { isCallCard } from "./voice-call.ts";
 
@@ -24,6 +24,24 @@ export function lastEditable(messages: ChatMessage[], me: string | undefined): C
   return [...messages].reverse().find((m) => messageActions(m, sameUuid(m.senderId, me), true).includes("edit"));
 }
 
+export function sortByTime(list: ChatMessage[]): ChatMessage[] {
+  return [...list].sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const byId = new Map(current.map((m) => [m.id, m]));
+  let changed = false;
+  for (const m of incoming) {
+    if (!m?.id) continue;
+    const prev = byId.get(m.id);
+    if (JSON.stringify(prev) !== JSON.stringify(m)) {
+      byId.set(m.id, m);
+      changed = true;
+    }
+  }
+  return changed ? sortByTime([...byId.values()]) : current;
+}
+
 function requote(messages: ChatMessage[], id: string, content: string, deleted: boolean): ChatMessage[] {
   return messages.map((m) => (m.replyTo?.id === id ? { ...m, replyTo: { ...m.replyTo, content, deleted } } : m));
 }
@@ -38,6 +56,14 @@ export function applyDelete(messages: ChatMessage[], id: string): ChatMessage[] 
     m.id === id ? { ...m, content: "", deleted: true, reactions: [], images: [], card: null } : m,
   );
   return requote(emptied, id, "", true);
+}
+
+export function applySync(current: ChatMessage[], synced: SyncedMessages): ChatMessage[] {
+  if (synced.reset) {
+    const newest = Math.max(0, ...synced.messages.map((m) => m.createdAt));
+    return mergeMessages(sortByTime(synced.messages), current.filter((m) => m.createdAt > newest));
+  }
+  return synced.older.reduce(applyUpdate, mergeMessages(current, synced.messages));
 }
 
 export function hasReacted(message: ChatMessage, emoji: string, user: string | undefined): boolean {
