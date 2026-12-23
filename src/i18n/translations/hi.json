@@ -2096,6 +2096,7 @@
   "nrc.friends.errors.request_pending": "{{0}} के लिए अनुरोध लंबित है",
   "nrc.friends.errors.user_not_found": "उपयोगकर्ता नहीं मिला।",
   "nrc.generic.error.cooldown": "रुको यार... {{0}} सेकंड के लिए",
+  "nrc.generic.error.invalid_or_expired_token": "आपका NoRisk लॉगिन समाप्त हो गया है। लॉन्चर को रीस्टार्ट करें। अगर इससे मदद न मिले, तो अपना अकाउंट हटाकर फिर से साइन इन करें।",
   "nrc.generic.error.no_valid_uuid": "मान्य uuid नहीं।",
   "nrc.generic.error.user_not_found": "उपयोगकर्ता नहीं मिला।",
   "nrc.generic.errors.cooldown": "रुको यार... {{0}} सेकंड के लिए",

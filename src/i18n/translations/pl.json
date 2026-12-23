@@ -2100,6 +2100,7 @@
   "nrc.friends.errors.request_pending": "Zaproszenie do {{0}} oczekuje",
   "nrc.friends.errors.user_not_found": "Nie znaleziono użytkownika.",
   "nrc.generic.error.cooldown": "Spokojnie... przez {{0}} sekund",
+  "nrc.generic.error.invalid_or_expired_token": "Twoje logowanie NoRisk wygasło. Uruchom launcher ponownie. Jeśli to nie pomoże, usuń konto i zaloguj się jeszcze raz.",
   "nrc.generic.error.no_valid_uuid": "Nieprawidłowy UUID.",
   "nrc.generic.error.user_not_found": "Nie znaleziono użytkownika.",
   "nrc.generic.errors.cooldown": "Spokojnie... przez {{0}} sekund",

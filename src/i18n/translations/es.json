@@ -2092,6 +2092,7 @@
   "nrc.friends.errors.request_pending": "Solicitud a {{0}} pendiente",
   "nrc.friends.errors.user_not_found": "Usuario no encontrado.",
   "nrc.generic.error.cooldown": "Tranqui... durante {{0}} segundos",
+  "nrc.generic.error.invalid_or_expired_token": "Tu sesión de NoRisk ha caducado. Reinicia el launcher. Si no ayuda, elimina tu cuenta y vuelve a iniciar sesión.",
   "nrc.generic.error.no_valid_uuid": "UUID no válido.",
   "nrc.generic.error.user_not_found": "Usuario no encontrado.",
   "nrc.generic.errors.cooldown": "Tranqui... durante {{0}} segundos",

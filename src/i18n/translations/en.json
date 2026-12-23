@@ -2158,6 +2158,7 @@
   "nrc.friends.errors.request_pending": "Request to {{0}} is pending",
   "nrc.friends.errors.user_not_found": "User not found.",
   "nrc.generic.error.cooldown": "Chill man... for {{0}} seconds",
+  "nrc.generic.error.invalid_or_expired_token": "Your NoRisk login has expired. Restart the launcher. If that does not help, remove your account and sign in again.",
   "nrc.generic.error.no_valid_uuid": "No Valid UUID.",
   "nrc.generic.error.user_not_found": "User was not found.",
   "nrc.generic.errors.cooldown": "Chill man... for {{0}} seconds",
