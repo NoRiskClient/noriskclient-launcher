@@ -12,7 +12,7 @@ import type { LocalContentType } from "../../../hooks/useLocalContentManager";
 
 export type NavKey =
   | "mods" | "resourcepacks" | "shaderpacks" | "datapacks" | "nrc"
-  | "worlds" | "screenshots" | "logs";
+  | "worlds" | "screenshots" | "logs" | "files";
 
 export interface ContentTab {
   key: NavKey;
@@ -76,6 +76,7 @@ export function ProfileLeftRailV3({ profile, activeNavItem, onNavChange }: Profi
         { key: "worlds",      icon: "solar:planet-bold-duotone",      labelKey: "profiles.tabs.worlds" },
         { key: "screenshots", icon: "solar:camera-bold-duotone",      labelKey: "profiles.tabs.screenshots" },
         { key: "logs",        icon: "solar:code-square-bold-duotone", labelKey: "profiles.tabs.logs" },
+        { key: "files",       icon: "solar:folder-bold",              labelKey: "profiles.tabs.files" },
       ],
     },
   ];

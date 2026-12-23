@@ -200,6 +200,23 @@ pub async fn get_directory_level(root_path: &Path, include_hidden: bool) -> Resu
     walk_directory(root_path, include_hidden, Some(1), &mut Vec::new()).await
 }
 
+pub async fn copy_new_files(sources: &[PathBuf], target: &Path) -> Result<Vec<String>> {
+    fs::create_dir_all(target).await?;
+    let mut skipped = Vec::new();
+    for source in sources {
+        let name = source
+            .file_name()
+            .ok_or_else(|| AppError::Other(format!("Not a file: {}", source.display())))?;
+        let destination = target.join(name);
+        if fs::try_exists(&destination).await? {
+            skipped.push(name.to_string_lossy().into_owned());
+            continue;
+        }
+        fs::copy(source, &destination).await?;
+    }
+    Ok(skipped)
+}
+
 async fn walk_directory(root_path: &Path, include_hidden: bool, depth: Option<usize>, ancestors: &mut Vec<PathBuf>) -> Result<FileNode> {
     // Get metadata for the root path
     let metadata = fs::metadata(root_path).await.map_err(|e| AppError::Io(e))?;
