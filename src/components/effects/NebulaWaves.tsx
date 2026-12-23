@@ -82,6 +82,7 @@ export function NebulaWaves({
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
       ctx.scale(dpr, dpr);
+      if (!shouldAnimate) staticFrameRenderedRef.current = false;
     };
 
     const renderWaves = (timestamp: number) => {
@@ -217,7 +218,13 @@ export function NebulaWaves({
       }
     };
 
-    window.addEventListener("resize", resize);
+    const onResize = () => {
+      resize();
+      if (shouldAnimate) return;
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = requestAnimationFrame(renderWaves);
+    };
+    window.addEventListener("resize", onResize);
     resize();
     
     // Start animation or render static frame
@@ -225,7 +232,7 @@ export function NebulaWaves({
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
       cancelAnimationFrame(animationFrameId);
     };
   }, [accentColor.value, opacity, speed, qualityLevel, isVisible, shouldAnimate]);
