@@ -1,5 +1,6 @@
 use crate::harness::*;
 use noriskclient_launcher_v3_lib::sync::model::{DetachMode, MergeFormat, SyncTargetKind};
+use noriskclient_launcher_v3_lib::utils::game_options::{edit_options, read_options, GameOption};
 
 const TARGET: &str = "options.txt";
 
@@ -215,4 +216,112 @@ async fn what_two_profiles_changed_separately_both_survive() {
         Some("16"),
         "the other profile's change was lost from the pack",
     );
+}
+
+async fn edit_in_launcher(s: &Shared, player: &Player, other: &Player, key: &str, value: &str) {
+    let shared = s.shared_options(player, &[other.as_subscriber()]);
+    let edit = GameOption {
+        key: key.to_string(),
+        value: value.to_string(),
+    };
+    edit_options(&player.instance, &[edit], &[], Some(&shared))
+        .await
+        .unwrap();
+}
+
+async fn shown_in_launcher(s: &Shared, player: &Player, other: &Player, key: &str) -> Option<String> {
+    let shared = s.shared_options(player, &[other.as_subscriber()]);
+    let options = read_options(&player.instance, Some(&shared)).await.unwrap()?;
+    options
+        .into_iter()
+        .find(|option| option.key == key)
+        .map(|option| option.value)
+}
+
+#[tokio::test]
+async fn an_edit_in_the_launcher_keeps_what_another_profile_changed_later() {
+    let s = setup().await;
+    let alice = s.player("alice");
+    let bob = s.player("bob");
+    write(&s.master, "fov:0.0\nrenderDistance:12\n").await;
+    write(&alice.file(TARGET), "fov:0.0\nrenderDistance:12\n").await;
+    write(&bob.file(TARGET), "fov:1.0\nrenderDistance:12\n").await;
+    touch_older(&s.master).await;
+    touch_older(&s.master).await;
+    touch_older(&alice.file(TARGET)).await;
+    touch_older(&alice.file(TARGET)).await;
+    touch_older(&bob.file(TARGET)).await;
+
+    edit_in_launcher(&s, &alice, &bob, "renderDistance", "20").await;
+    s.launch_with(&alice, &[bob.as_subscriber()]).await;
+    s.launch_with(&bob, &[alice.as_subscriber()]).await;
+
+    for file in [&alice.file(TARGET), &bob.file(TARGET), &s.master] {
+        assert_eq!(
+            value(file, "fov").await.as_deref(),
+            Some("1.0"),
+            "the launcher edit brought an outdated setting back in {}",
+            file.display(),
+        );
+        assert_eq!(
+            value(file, "renderDistance").await.as_deref(),
+            Some("20"),
+            "the launcher edit did not reach {}",
+            file.display(),
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_launcher_shows_what_the_next_launch_will_use() {
+    let s = setup().await;
+    let alice = s.player("alice");
+    let bob = s.player("bob");
+    write(&alice.file(TARGET), "fov:0.0\nresourcePacks:[\"alice pack\"]\n").await;
+    write(&bob.file(TARGET), "fov:1.0\nresourcePacks:[\"bob pack\"]\n").await;
+    touch_older(&alice.file(TARGET)).await;
+    let before = read(&alice.file(TARGET)).await;
+
+    assert_eq!(
+        shown_in_launcher(&s, &alice, &bob, "fov").await.as_deref(),
+        Some("1.0"),
+    );
+    assert_eq!(
+        shown_in_launcher(&s, &alice, &bob, "resourcePacks").await.as_deref(),
+        Some("[\"alice pack\"]"),
+        "a local only key of another profile was shown",
+    );
+    assert_eq!(
+        read(&alice.file(TARGET)).await,
+        before,
+        "looking at the options changed them",
+    );
+}
+
+#[tokio::test]
+async fn an_edit_in_the_launcher_does_not_bring_in_older_shared_settings() {
+    let s = setup().await;
+    let alice = s.player("alice");
+    let bob = s.player("bob");
+    write(&alice.file(TARGET), "fov:0.0\nrenderDistance:12\n").await;
+    write(&bob.file(TARGET), "fov:1.0\nrenderDistance:12\n").await;
+    touch_older(&bob.file(TARGET)).await;
+
+    edit_in_launcher(&s, &alice, &bob, "renderDistance", "20").await;
+
+    assert_eq!(
+        text(&alice.file(TARGET)).await,
+        "fov:0.0\nrenderDistance:20\n",
+    );
+}
+
+#[tokio::test]
+async fn a_profile_that_was_never_launched_has_no_options_to_show() {
+    let s = setup().await;
+    let alice = s.player("alice");
+    let bob = s.player("bob");
+    write(&bob.file(TARGET), "fov:1.0\n").await;
+
+    assert_eq!(shown_in_launcher(&s, &alice, &bob, "fov").await, None);
+    assert!(!alice.file(TARGET).exists());
 }

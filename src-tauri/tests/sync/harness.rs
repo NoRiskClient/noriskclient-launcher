@@ -7,7 +7,9 @@ use noriskclient_launcher_v3_lib::state::sync_pack_state::SyncPackManager;
 use noriskclient_launcher_v3_lib::sync::context::SyncContext;
 use noriskclient_launcher_v3_lib::sync::handlers::dir_link::DirLinkHandler;
 use noriskclient_launcher_v3_lib::sync::handlers::file_copy::FileCopyHandler;
-use noriskclient_launcher_v3_lib::sync::handlers::options_merge::OptionsMergeHandler;
+use noriskclient_launcher_v3_lib::sync::handlers::options_merge::{
+    OptionsMergeHandler, SharedOptions,
+};
 use noriskclient_launcher_v3_lib::sync::handlers::SyncHandler;
 use noriskclient_launcher_v3_lib::sync::model::{DetachMode, SyncPack, SyncTarget, SyncTargetKind};
 use noriskclient_launcher_v3_lib::sync::report::HandlerOutcome;
@@ -130,6 +132,10 @@ impl Shared {
         self.handler()
             .apply_pre_launch(&self.context(player, &[], &HashSet::new()))
             .await
+    }
+
+    pub fn shared_options(&self, player: &Player, others: &[(Uuid, PathBuf)]) -> SharedOptions {
+        SharedOptions::of(&self.context(player, others, &HashSet::new())).unwrap()
     }
 
     pub async fn quit(&self, player: &Player) -> HandlerOutcome {

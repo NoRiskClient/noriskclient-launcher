@@ -1,7 +1,7 @@
 use chrono::Utc;
 use noriskclient_launcher_v3_lib::sync::engine::build_plan;
 use noriskclient_launcher_v3_lib::sync::model::{
-    AdoptStrategy, SyncPack, SyncTarget, SyncTargetKind,
+    AdoptStrategy, MergeFormat, SyncPack, SyncTarget, SyncTargetKind,
 };
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -42,6 +42,16 @@ fn linked(path: &str) -> SyncTarget {
 
 fn copied(path: &str) -> SyncTarget {
     target(path, SyncTargetKind::FileCopy)
+}
+
+fn merged(path: &str) -> SyncTarget {
+    target(
+        path,
+        SyncTargetKind::FileMerge {
+            format: MergeFormat::default(),
+            local_keys: Vec::new(),
+        },
+    )
 }
 
 fn planned_paths(plan: &noriskclient_launcher_v3_lib::sync::engine::Plan) -> HashSet<String> {
@@ -186,4 +196,26 @@ fn a_pack_that_already_syncs_mods_does_not_get_a_second_mods_target() {
         .filter(|t| matches!(t.target.kind, SyncTargetKind::Mods))
         .count();
     assert_eq!(mods, 1);
+}
+
+#[test]
+fn a_merged_file_belongs_to_the_pack_that_wins_it() {
+    let worlds = pack("Worlds", vec![linked("saves")]);
+    let mine = pack("Mine", vec![merged("options.txt")]);
+    let theirs = pack("Theirs", vec![merged("options.txt")]);
+    let winner = theirs.id;
+
+    let plan = build_plan(vec![worlds, mine, theirs], false);
+
+    let (pack, target) = plan.merge_target("options.txt").unwrap();
+    assert_eq!(pack.id, winner);
+    assert_eq!(target.path, "options.txt");
+}
+
+#[test]
+fn a_copied_or_unknown_file_has_no_merge_target() {
+    let plan = build_plan(vec![pack("Mine", vec![copied("options.txt")])], false);
+
+    assert!(plan.merge_target("options.txt").is_none());
+    assert!(plan.merge_target("servers.dat").is_none());
 }

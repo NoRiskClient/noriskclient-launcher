@@ -7,12 +7,14 @@ import { JavaSettingsTab } from "./settings/JavaSettingsTab";
 import { WindowSettingsTab } from "./settings/WindowSettingsTab";
 import { NRCTab } from "./settings/NRCTab";
 import { SymlinkSettingsTab } from "./settings/SymlinkSettingsTab";
+import { GameOptionsTab } from "./settings/GameOptionsTab";
 
 import { useProfileStore } from "../../store/profile-store";
 import * as ProfileService from "../../services/profile-service";
 import { logError } from "../../utils/logging-utils";
 import { SettingsShell } from "../ui/settings/SettingsShell";
 import { useThemeStore } from "../../store/useThemeStore";
+import { useGameOptions } from "../../hooks/useGameOptions";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { parseErrorMessage } from "../../utils/error-utils";
@@ -28,6 +30,7 @@ type SettingsTab =
   | "installation"
   | "java"
   | "window"
+  | "gameOptions"
   | "nrc"
   | "symlinks";
 
@@ -46,6 +49,8 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
   const isBackgroundAnimationEnabled = useThemeStore(
     (state) => state.isBackgroundAnimationEnabled,
   );
+
+  const gameOptions = useGameOptions(profile.id);
 
   const [tempRamMb, setTempRamMb] = useState(profile.settings?.memory?.max ?? 0);
 
@@ -167,6 +172,7 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
     { id: "installation", label: t('profiles.settings.installation'), icon: "solar:download-bold" },
     { id: "java", label: t('profiles.settings.javaMemory'), icon: "solar:code-bold" },
     { id: "window", label: t('profiles.settings.window'), icon: "solar:widget-bold" },
+    { id: "gameOptions", label: t('profiles.settings.gameOptions'), icon: "solar:tuning-bold" },
     { id: "nrc", label: t('profiles.settings.nrc'), icon: "solar:gamepad-bold" },
     { id: "symlinks", label: t('profiles.settings.symlinks'), icon: "solar:link-bold" },
   ];
@@ -211,6 +217,8 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
             updateProfile={updateProfileData}
           />
         );
+      case "gameOptions":
+        return <GameOptionsTab profileId={profile.id} editor={gameOptions} />;
       case "nrc":
         return (
           <NRCTab

@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use dashmap::DashMap;
 use log;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
@@ -264,6 +264,12 @@ pub enum ProcessState {
     Stopping,
     Stopped,
     Crashed(String),
+}
+
+impl ProcessState {
+    pub fn is_active(&self) -> bool {
+        matches!(self, Self::Starting | Self::Running | Self::Stopping)
+    }
 }
 
 #[derive(Debug)]
@@ -1325,6 +1331,21 @@ impl ProcessManager {
     /// Checks if a profile has an ongoing launch process
     pub fn has_launching_process(&self, profile_id: Uuid) -> bool {
         self.launching_processes.contains_key(&profile_id)
+    }
+
+    pub async fn active_profile_ids(&self) -> HashSet<Uuid> {
+        let mut ids: HashSet<Uuid> = self
+            .launching_processes
+            .iter()
+            .filter(|launch| !launch.value().is_finished())
+            .map(|launch| *launch.key())
+            .collect();
+        for process in self.list_processes().await {
+            if process.state.is_active() {
+                ids.insert(process.profile_id);
+            }
+        }
+        ids
     }
 
     // Helper function to execute post-exit hook with flatter structure

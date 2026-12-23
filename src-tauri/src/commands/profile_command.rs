@@ -14,6 +14,8 @@ use crate::state::state_manager::State;
 pub use crate::minecraft::temp_profile::TempLaunchArgs;
 use crate::minecraft::temp_profile::{build_temp_profile, prepare_temp_launch, run_temp_launch};
 use crate::commands::analytics_command::track_event as track_analytics;
+use crate::sync::engine::SyncEngine;
+use crate::utils::game_options::{self, GameOption, GameOptionsUsage, OPTIONS_FILE};
 use crate::utils::mc_utils::{self, WorldInfo};
 use crate::utils::path_utils::{find_unique_profile_segment, copy_dir_recursively, count_files_recursively};
 use crate::utils::profile_utils::{
@@ -1419,6 +1421,68 @@ pub async fn edit_servers_for_profile(
     edit: crate::utils::server_list::ServerListEdit,
 ) -> Result<(), CommandError> {
     Ok(mc_utils::edit_profile_servers(profile_id, &edit).await?)
+}
+
+#[tauri::command]
+pub async fn get_profile_options(
+    profile_id: Uuid,
+) -> Result<Option<Vec<GameOption>>, CommandError> {
+    let state = State::get().await?;
+    let instance = state
+        .profile_manager
+        .get_profile_instance_path(profile_id)
+        .await?;
+    let shared = SyncEngine::shared_options(profile_id, OPTIONS_FILE).await?;
+    Ok(game_options::read_options(&instance, shared.as_ref()).await?)
+}
+
+#[tauri::command]
+pub async fn edit_profile_options(
+    profile_id: Uuid,
+    edits: Vec<GameOption>,
+) -> Result<(), CommandError> {
+    let state = State::get().await?;
+    let instance = state
+        .profile_manager
+        .get_profile_instance_path(profile_id)
+        .await?;
+    let active_instances = active_instance_paths(&state).await?;
+    let shared = SyncEngine::shared_options(profile_id, OPTIONS_FILE).await?;
+    Ok(game_options::edit_options(&instance, &edits, &active_instances, shared.as_ref()).await?)
+}
+
+#[tauri::command]
+pub async fn get_profile_options_usage(
+    profile_id: Uuid,
+) -> Result<GameOptionsUsage, CommandError> {
+    let state = State::get().await?;
+    let profiles = &state.profile_manager;
+    let instance = profiles.get_profile_instance_path(profile_id).await?;
+
+    let mut others = Vec::new();
+    for (profile, _) in profiles.list_profiles_without_mods().await? {
+        if profile.id != profile_id {
+            let other = profiles.calculate_instance_path_for_profile(&profile)?;
+            others.push((profile.name, other));
+        }
+    }
+
+    Ok(GameOptionsUsage {
+        in_use: game_options::is_in_use(&instance, &active_instance_paths(&state).await?).await,
+        shared_with: game_options::profiles_sharing(&instance, others).await,
+    })
+}
+
+async fn active_instance_paths(state: &State) -> Result<Vec<PathBuf>, AppError> {
+    let mut instances = Vec::new();
+    for id in state.process_manager.active_profile_ids().await {
+        match state.profile_manager.get_profile_instance_path(id).await {
+            Ok(path) => instances.push(path),
+            Err(AppError::ProfileNotFound(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(instances)
 }
 
 /// Copies a singleplayer world to another profile (or the same one) with a new name.

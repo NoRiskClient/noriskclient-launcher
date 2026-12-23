@@ -46,6 +46,8 @@ pub mod screens;
 #[cfg(desktop)]
 pub mod game_detect; // Recognises a game on screen so clips are not Minecraft-only
 #[cfg(desktop)]
+pub mod game_options;
+#[cfg(desktop)]
 pub mod game_sessions;
 #[cfg(desktop)]
 pub mod game_watch; // Follows the foreground game and keeps the engine pointed at it

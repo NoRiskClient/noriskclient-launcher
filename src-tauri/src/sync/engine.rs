@@ -3,6 +3,7 @@ use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
 use crate::state::sync_pack_state::PACK_LOCK_TIMEOUT;
 use crate::sync::context::SyncContext;
+use crate::sync::handlers::options_merge::SharedOptions;
 use crate::sync::handlers::{handler_for, SyncHandler};
 use crate::sync::model::{DetachMode, SyncPack, SyncTarget, SyncTargetKind};
 use crate::sync::paths;
@@ -36,6 +37,17 @@ pub struct Plan {
     pub packs: Vec<PlannedPack>,
     pub conflicts: Vec<SyncConflict>,
     pub linked_dirs: HashSet<String>,
+}
+
+impl Plan {
+    pub fn merge_target(&self, path: &str) -> Option<(&SyncPack, &SyncTarget)> {
+        self.packs
+            .iter()
+            .flat_map(|planned| planned.targets.iter().map(move |t| (&planned.pack, &t.target)))
+            .find(|(_, target)| {
+                target.path == path && matches!(target.kind, SyncTargetKind::FileMerge { .. })
+            })
+    }
 }
 
 fn conflict_between(
@@ -469,6 +481,39 @@ impl SyncEngine {
         }
 
         Ok(out)
+    }
+
+    pub async fn shared_options(profile_id: Uuid, path: &str) -> Result<Option<SharedOptions>> {
+        let state = State::get().await?;
+        if !state.sync_pack_manager.is_available().await {
+            return Ok(None);
+        }
+
+        let profile = state.profile_manager.get_profile(profile_id).await?;
+        let packs = state
+            .sync_pack_manager
+            .get_packs(&profile.sync_pack_ids)
+            .await?;
+        let plan = build_plan(packs, false);
+        let Some((pack, target)) = plan.merge_target(path) else {
+            return Ok(None);
+        };
+
+        let instance_dir = state
+            .profile_manager
+            .calculate_instance_path_for_profile(&profile)?;
+        let instances = subscribers::unique_instances(&subscribers::of_pack(&state, pack.id).await);
+        let ctx = SyncContext::new(
+            pack,
+            target,
+            &profile,
+            &instance_dir,
+            &instances,
+            &plan.linked_dirs,
+            false,
+            &state,
+        );
+        Ok(Some(SharedOptions::of(&ctx)?))
     }
 
     pub async fn detect_conflicts(profile: &Profile) -> Result<Vec<SyncConflict>> {

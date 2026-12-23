@@ -9,6 +9,7 @@ mod export_utils;
 mod file_names;
 mod file_utils;
 mod game_detect;
+mod game_options;
 mod game_sessions;
 mod hash_utils;
 #[cfg(windows)]
