@@ -9,6 +9,7 @@ import { WebGLBoundary } from '../WebGLBoundary';
 import { isWebGLAvailable } from '@noriskclient/nrc-skin-renderer';
 import { useActiveSkinTexture, usePlayerSkinTexture } from '../../hooks/useActiveSkinTexture';
 import { useIdleEmote } from '../../hooks/useIdleEmote';
+import { useRedrawOnResize } from '../../hooks/useRedrawOnResize';
 import { useSelectedIcon } from '../../hooks/useSelectedIcon';
 import { useSkinPreview } from '../../hooks/useSkinPreview';
 import { useWindowFocus } from '../../hooks/useWindowFocus';
@@ -77,6 +78,8 @@ function useMinLoading(active: boolean, minMs: number): boolean {
 
 export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRigProps) {
   const { t } = useTranslation();
+  const rigRef = useRef<HTMLDivElement>(null);
+  useRedrawOnResize(rigRef);
   const accentColor = useThemeStore((state) => state.accentColor);
   const activeAccount = useMinecraftAuthStore((state) => state.activeAccount);
   const shownId = playerId ?? activeAccount?.id;
@@ -141,6 +144,7 @@ export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRi
 
   return (
     <div
+      ref={rigRef}
       className="relative flex-shrink-0"
       style={{
         width: `${PLAYER_RIG_WIDTH * scale}px`,
@@ -164,7 +168,7 @@ export function PlayerRig({ playerName, playerId, outline, scale = 1 }: PlayerRi
           fps={60}
           maxDpr={1.5}
           skeletonColor={accentColor.value}
-          className="bg-transparent"
+          className="bg-transparent [&_canvas]:!h-full [&_canvas]:!w-full"
           style={canvasStyle(scale)}
         />
         </WebGLBoundary>
