@@ -38,11 +38,7 @@ pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
     let norisk_creds = &selected_account_arc.norisk_credentials;
     let token = norisk_creds.get_token_for_mode(is_experimental)?;
 
-    let url_string = format!(
-        "https://api{}.norisk.gg/api/v1/core/oauth/discord?token={}",
-        if is_experimental { "-staging" } else { "" },
-        token
-    );
+    let url_string = oauth_link(is_experimental, "discord", &token);
     debug!("Generated Discord auth URL string: {}", url_string);
 
     let external_url = Url::parse(&url_string).map_err(|e| {
@@ -205,11 +201,7 @@ pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
     let norisk_creds = &selected_account_arc.norisk_credentials;
     let token = norisk_creds.get_token_for_mode(is_experimental)?;
 
-    let url_string = format!(
-        "https://api{}.norisk.gg/api/v1/core/oauth/github?token={}",
-        if is_experimental { "-staging" } else { "" },
-        token
-    );
+    let url_string = oauth_link(is_experimental, "github", &token);
     debug!("Generated GitHub auth URL string: {}", url_string);
 
     let external_url = Url::parse(&url_string).map_err(|e| {
@@ -651,9 +643,16 @@ pub async fn get_unique_players_24h_command() -> Result<UniquePlayersResponse, C
     Ok(NoRiskApi::get_unique_players_24h(is_experimental).await?)
 }
 
+pub fn oauth_link(is_experimental: bool, provider: &str, token: &str) -> String {
+    format!("{}?token={token}", oauth_url(is_experimental, provider))
+}
+
+fn oauth_url(is_experimental: bool, provider: &str) -> String {
+    crate::utils::api_base::api_url(is_experimental, &format!("core/oauth/{provider}"))
+}
+
 fn is_oauth_complete_url(url: &str, provider: &str) -> bool {
-    [false, true].into_iter().any(|is_experimental| {
-        let core = crate::utils::api_base::api_url(is_experimental, "core");
-        url.starts_with(&format!("{core}/oauth/{provider}/complete"))
-    })
+    [false, true]
+        .into_iter()
+        .any(|is_experimental| url.starts_with(&format!("{}/complete", oauth_url(is_experimental, provider))))
 }

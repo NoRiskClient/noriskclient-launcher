@@ -88,11 +88,10 @@ pub fn build_updater(
     app_handle: &AppHandle,
     is_beta_channel: bool,
 ) -> AppResult<tauri_plugin_updater::Updater> {
-    let base_repo_url = if is_beta_channel {
-        "https://api-staging.norisk.gg/api/v1/launcher/releases-v2"
-    } else {
-        "https://api.norisk.gg/api/v1/launcher/releases-v2"
-    };
+    let base_repo_url = format!(
+        "https://api.{}/api/v1/launcher/releases-v2",
+        crate::utils::api_base::hosted_domain(is_beta_channel, None)
+    );
 
     let platform_specific_target = update_target().ok_or_else(|| {
         AppError::Other("This installation is updated by its package manager".to_string())

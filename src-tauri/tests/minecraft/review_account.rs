@@ -100,3 +100,39 @@ fn review_errors_tell_the_user_what_went_wrong() {
     assert!(review_login_error(404).to_string().contains("not available"));
     assert!(review_login_error(429).to_string().contains("Too many tries"));
 }
+
+fn experimental_account(domain: Option<&str>) -> Credentials {
+    let mut account = review_account(jwt("Reviewer", 0));
+    account.norisk_credentials.experimental = Some(NoRiskToken {
+        value: jwt("Reviewer", (Utc::now() + Duration::hours(24)).timestamp()),
+        domain: domain.map(str::to_string),
+    });
+    account
+}
+
+#[test]
+fn a_token_is_only_handed_out_for_the_backend_that_issued_it() {
+    let staging = experimental_account(Some("noriskclient.dev"));
+    assert!(staging.norisk_credentials.get_token_for_mode(true).is_ok());
+    assert!(!MinecraftAuthStore::norisk_token_needs_refresh(&staging, true));
+
+    let dev = experimental_account(Some("feature.developer.noriskclient.dev"));
+    assert!(dev.norisk_credentials.get_token_for_mode(true).is_err());
+    assert!(MinecraftAuthStore::norisk_token_needs_refresh(&dev, true));
+}
+
+#[test]
+fn a_staging_token_saved_before_domains_existed_is_renewed_but_not_lost() {
+    let account = experimental_account(None);
+    assert!(MinecraftAuthStore::norisk_token_needs_refresh(&account, true));
+    assert!(account.norisk_credentials.get_token_for_mode(true).is_ok());
+    assert!(!account.norisk_credentials.experimental.unwrap().issued_by("feature.developer.noriskclient.dev"));
+}
+
+#[test]
+fn a_production_token_saved_before_domains_existed_still_works() {
+    let mut account = review_account(jwt("Reviewer", (Utc::now() + Duration::hours(24)).timestamp()));
+    account.norisk_credentials.production.as_mut().unwrap().domain = None;
+    assert!(account.norisk_credentials.get_token_for_mode(false).is_ok());
+    assert!(!MinecraftAuthStore::norisk_token_needs_refresh(&account, false));
+}

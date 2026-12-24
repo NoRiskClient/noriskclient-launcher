@@ -121,13 +121,7 @@ pub async fn report_referral_after_login(account_id: Uuid) -> Result<()> {
     };
 
     // Get the token from the refreshed credentials
-    let token = if is_experimental {
-        &credentials.norisk_credentials.experimental
-    } else {
-        &credentials.norisk_credentials.production
-    };
-
-    let norisk_token = match token {
+    let norisk_token = match credentials.norisk_credentials.current_token(is_experimental) {
         Some(t) => &t.value,
         None => {
             warn!("[Referral] Failed to get NoRisk token for referral report");

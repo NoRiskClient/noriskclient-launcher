@@ -126,6 +126,12 @@ impl LiveConnection {
         Ok(true)
     }
 
+    pub async fn reconnect(&self, events: impl LiveEvents, access: Arc<impl LiveAccess>) -> Result<bool> {
+        self.disconnect().await;
+        events.emit("live:disconnected", Value::Null);
+        self.connect(events, access).await
+    }
+
     pub async fn disconnect(&self) {
         if let Some(old) = self.session.lock().await.take() {
             self.set_binary(None);

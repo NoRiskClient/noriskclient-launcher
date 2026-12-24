@@ -3,6 +3,7 @@ use crate::error::{AppError, Result};
 use crate::state::post_init::PostInitializationHandler;
 #[cfg(desktop)]
 use crate::state::profile_state::MemorySettings;
+use crate::utils::api_base;
 use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
@@ -336,6 +337,8 @@ pub struct LauncherConfig {
     pub version: u32,
     #[serde(default)]
     pub is_experimental: bool,
+    #[serde(default)]
+    pub dev_server: Option<String>,
     // Add more configuration options as needed:
     #[serde(default)]
     pub auto_check_updates: bool,
@@ -559,6 +562,11 @@ fn default_pack_rollout_override() -> String {
 }
 
 impl LauncherConfig {
+    pub fn backend_domain(&self) -> String {
+        let dev_server = self.dev_server.as_deref().and_then(api_base::normalize_dev_server);
+        api_base::hosted_domain(self.is_experimental, dev_server.as_deref())
+    }
+
     #[allow(deprecated)]
     pub fn migrate_legacy_jvm_args(&mut self) {
         if let Some(args) = self.global_custom_jvm_args.take().filter(|args| !args.trim().is_empty()) {
@@ -590,6 +598,7 @@ impl Default for LauncherConfig {
         Self {
             version: CONFIG_CURRENT_VERSION,
             is_experimental: false,
+            dev_server: None,
             auto_check_updates: true,
             concurrent_downloads: default_concurrent_downloads(),
             enable_discord_presence: default_discord_presence(),
@@ -669,6 +678,7 @@ impl ConfigManager {
                 let mut config = self.config.write().await;
                 *config = loaded_config.clone();
                 CLOSE_TO_TRAY.store(loaded_config.close_to_tray, Ordering::Relaxed);
+                api_base::set_dev_server(loaded_config.dev_server.as_deref());
 
                 // Update cache
                 update_custom_game_dir(loaded_config.custom_game_directory);
@@ -779,6 +789,7 @@ impl ConfigManager {
                         let mut config = self.config.write().await;
                         *config = migrated_config.clone();
                         CLOSE_TO_TRAY.store(migrated_config.close_to_tray, Ordering::Relaxed);
+                        api_base::set_dev_server(migrated_config.dev_server.as_deref());
                         drop(config); // Release lock before save
 
                         // Save the migrated config
@@ -843,7 +854,8 @@ impl ConfigManager {
     }
 
     #[allow(deprecated)]
-    pub async fn set_config(&self, new_config: LauncherConfig) -> Result<()> {
+    pub async fn set_config(&self, mut new_config: LauncherConfig) -> Result<()> {
+        new_config.dev_server = new_config.dev_server.as_deref().and_then(api_base::normalize_dev_server);
         crate::utils::streaming_detect::set_watching(new_config.streamer_mode == StreamerMode::Auto);
         let should_save = {
             let mut config = self.config.write().await;
@@ -861,6 +873,11 @@ impl ConfigManager {
                         "Changing experimental mode: {} -> {}",
                         current.is_experimental, new_config.is_experimental
                     );
+                    crate::feature_flags::check_in_background();
+                }
+                if current.dev_server != new_config.dev_server {
+                    info!("Changing dev server: {:?} -> {:?}", current.dev_server, new_config.dev_server);
+                    api_base::set_dev_server(new_config.dev_server.as_deref());
                     crate::feature_flags::check_in_background();
                 }
                 if current.auto_check_updates != new_config.auto_check_updates {
@@ -981,6 +998,7 @@ impl ConfigManager {
                 *config = LauncherConfig {
                     version,
                     is_experimental: new_config.is_experimental,
+                    dev_server: new_config.dev_server.clone(),
                     auto_check_updates: new_config.auto_check_updates,
                     concurrent_downloads: new_config.concurrent_downloads,
                     enable_discord_presence: new_config.enable_discord_presence,

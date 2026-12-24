@@ -33,6 +33,7 @@ import { useLauncherAdsStore } from "../../store/launcher-ads-store";
 import { SettingsSection } from "../ui/settings/SettingsSection";
 import { SettingRow } from "../ui/settings/SettingRow";
 import { Select } from "../ui/Select";
+import { DevServerInput } from "./settings/DevServerInput";
 import { useSettingsConfig } from "./settings/settings-context";
 import { LOG_LEVELS, type LogLevel } from "../../types/launcherConfig";
 import { logError } from '../../utils/logging-utils';
@@ -225,6 +226,20 @@ export function DebugSection() {
           </div>
         </SettingRow>
       </SettingsSection>
+      {tempConfig?.is_experimental && (
+        <SettingsSection
+          id="settings-section-dev-server"
+          title={t("settings.dev_server")}
+          description={t("settings.dev_server.tooltip")}
+          icon="solar:server-bold"
+        >
+          <DevServerInput
+            value={tempConfig.dev_server}
+            onCommit={(dev_server) => setTempConfig({ ...tempConfig, dev_server })}
+            disabled={saving}
+          />
+        </SettingsSection>
+      )}
       <LogFileSection id="launcher" title={t("debug.tabs.launcher")} icon="solar:document-text-bold" loader={listLauncherLogs} />
       <LogFileSection id="minecraft" title={t("debug.tabs.minecraft")} icon="solar:document-text-bold" loader={listAllMcLogs} />
       <LogFileSection id="process" title={t("debug.tabs.process")} icon="solar:document-text-bold" loader={listProcessLogs} />
