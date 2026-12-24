@@ -132,9 +132,16 @@ export function useLiveConnection(accountId: string | null | undefined) {
       }
     );
 
-    void inOrder("connect_live");
+    const connectNow = () => void inOrder("connect_live");
+    connectNow();
+    const stopWatching = useFriendsStore.subscribe((now, before) => {
+      if (before.offline && !now.offline) connectNow();
+    });
+    window.addEventListener("online", connectNow);
 
     return () => {
+      window.removeEventListener("online", connectNow);
+      stopWatching();
       stop();
       stopFollowing();
       void inOrder("disconnect_live");

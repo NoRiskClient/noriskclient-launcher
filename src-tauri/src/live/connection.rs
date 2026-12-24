@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
@@ -16,6 +16,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
+const STABLE_AFTER: Duration = Duration::from_secs(10);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const LONGEST_SILENCE: Duration = Duration::from_secs(90);
 
 pub struct LiveTarget {
     pub url: String,
@@ -38,6 +41,7 @@ pub trait LiveEvents: Send + Sync + 'static {
 
 enum Command {
     Disconnect,
+    RetryNow,
     Typing(String),
     Binary(Vec<u8>),
 }
@@ -104,6 +108,9 @@ impl LiveConnection {
         let target = access.target(false).await?;
         if let (Some(running), Some(target)) = (session.as_ref(), target.as_ref()) {
             if running.url == target.url && !running.commands.is_closed() {
+                if !running.connected.load(Ordering::Relaxed) {
+                    let _ = running.commands.try_send(Command::RetryNow);
+                }
                 return Ok(true);
             }
         }
@@ -167,6 +174,7 @@ async fn run<E: LiveEvents>(
     let mut fresh_token = false;
     let mut retry = FIRST_RETRY;
     loop {
+        let started = Instant::now();
         let current = match target.take() {
             Some(current) => Ok(Some(current)),
             None => access.target(fresh_token).await,
@@ -184,6 +192,7 @@ async fn run<E: LiveEvents>(
                 retry = FIRST_RETRY;
                 continue;
             }
+            Ok(Ended::Dropped) if started.elapsed() >= STABLE_AFTER => retry = FIRST_RETRY,
             Ok(Ended::Dropped) => {}
             Err(e) => warn!("[Live] Connection failed: {e}"),
         }
@@ -210,18 +219,20 @@ async fn connect_once<E: LiveEvents>(
         .map_err(|e| AppError::Other(format!("Invalid token header: {e}")))?;
     request.headers_mut().insert(AUTHORIZATION, bearer);
 
-    let (stream, _) = tokio_tungstenite::connect_async(request)
+    let (stream, _) = tokio::time::timeout(HANDSHAKE_TIMEOUT, tokio_tungstenite::connect_async(request))
         .await
+        .map_err(|_| AppError::Other("Live handshake timed out".to_string()))?
         .map_err(|e| AppError::Other(format!("Live handshake failed: {e}")))?;
     info!("[Live] Connected");
     connected.store(true, Ordering::Relaxed);
     events.emit("live:connected", Value::Null);
     events.connected();
     let (mut write, mut read) = stream.split();
+    let mut last_heard = tokio::time::Instant::now();
 
     let ended = loop {
         tokio::select! {
-            message = read.next() => match message {
+            message = tokio::time::timeout_at(last_heard + LONGEST_SILENCE, read.next()) => match heard(message, &mut last_heard) {
                 Some(Ok(Message::Text(text))) => {
                     if let Some(body) = parse_gateway_text(&text) {
                         events.voice(body);
@@ -239,9 +250,10 @@ async fn connect_once<E: LiveEvents>(
                     break if refresh { Ended::NeedsFreshToken } else { Ended::Dropped };
                 }
                 Some(Err(_)) | None => break Ended::Dropped,
-                _ => {}
+                Some(Ok(_)) => {}
             },
             command = commands.recv() => match command {
+                Some(Command::RetryNow) => {}
                 Some(Command::Typing(chat_id)) => {
                     let _ = write.send(Message::Text(typing_frame(&chat_id))).await;
                 }
@@ -261,4 +273,9 @@ async fn connect_once<E: LiveEvents>(
     connected.store(false, Ordering::Relaxed);
     events.emit("live:disconnected", Value::Null);
     Ok(ended)
+}
+
+fn heard<T>(message: std::result::Result<Option<T>, tokio::time::error::Elapsed>, last_heard: &mut tokio::time::Instant) -> Option<T> {
+    *last_heard = tokio::time::Instant::now();
+    message.ok().flatten()
 }

@@ -334,3 +334,27 @@ async fn every_reconnect_tells_voice_so_it_can_rejoin() {
 
     eventually(|| *recorded.2.lock().unwrap() == 2).await;
 }
+
+#[tokio::test]
+async fn connecting_again_while_waiting_for_the_next_try_does_not_wait() {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let same = access(Some(format!("ws://127.0.0.1:{port}/launcher/ws")));
+    let live = LiveConnection::default();
+    let app = Recorded::default();
+    live.connect(app.clone(), same.clone()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(3_300)).await;
+    let _back = tokio::spawn(async move {
+        let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+        while socket.next().await.is_some() {}
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!live.is_connected().await);
+
+    live.connect(app.clone(), same).await.unwrap();
+
+    eventually(|| app.has("live:connected")).await;
+}
