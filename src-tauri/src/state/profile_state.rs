@@ -107,14 +107,16 @@ pub struct Mod {
 }
 
 impl Mod {
-    pub fn targets_game_version(&self, mc_version: &str) -> bool {
+    pub fn is_built_for(&self, mc_version: &str) -> bool {
         match &self.game_versions {
-            Some(versions) if !versions.is_empty() => {
-                versions.iter().any(|v| v == mc_version)
-                    || self.force_include_versions.iter().any(|v| v == mc_version)
-            }
+            Some(versions) if !versions.is_empty() => versions.iter().any(|v| v == mc_version),
             _ => true,
         }
+    }
+
+    pub fn targets_game_version(&self, mc_version: &str) -> bool {
+        self.is_built_for(mc_version)
+            || self.force_include_versions.iter().any(|v| v == mc_version)
     }
 
     #[allow(deprecated)]
