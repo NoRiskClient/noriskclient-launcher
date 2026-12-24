@@ -6,7 +6,6 @@ use tauri::{AppHandle, Manager};
 
 #[cfg(desktop)]
 static STARTING: AtomicBool = AtomicBool::new(true);
-#[cfg(desktop)]
 pub const TITLE: &str = "NoRisk Launcher - Startup Failed";
 
 pub fn message(error: &AppError) -> String {
