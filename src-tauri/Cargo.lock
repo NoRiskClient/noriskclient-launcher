@@ -4811,7 +4811,7 @@ dependencies = [
 
 [[package]]
 name = "noriskclient-launcher-v3"
-version = "0.6.33-beta.5"
+version = "0.6.33-beta.6"
 dependencies = [
  "anyhow",
  "ashpd 0.12.3",
