@@ -7,7 +7,14 @@ import { toast } from 'react-hot-toast';
 import { useAppDragDropStore, type DragHover } from '../store/appStore'; // Use the real store
 import { useProfileStore } from '../store/profile-store'; // Import useProfileStore
 import { useImportConfirmStore } from '../store/import-confirm-store';
-import { DROP_TARGET_LABELS, groupByTarget, isModpackFile, type DropTarget } from '../lib/dropped-content';
+import {
+  DROP_TARGET_LABELS,
+  fileNameOf,
+  groupByTarget,
+  isModpackFile,
+  worldNameOf,
+  type DropTarget,
+} from '../lib/dropped-content';
 import { parseErrorMessage } from '../utils/error-utils';
 import { logInfo } from '../utils/logging-utils';
 import i18n from '../i18n/i18n';
@@ -32,8 +39,6 @@ const CONTENT_TYPES: Partial<Record<DropTarget, BackendContentType>> = {
   ShaderPack: BackendContentType.ShaderPack,
   DataPack: BackendContentType.DataPack,
 };
-
-const fileNameOf = (path: string) => path.split(/[/\\]/).pop() || path;
 
 async function groupDrop(paths: string[]): Promise<Map<DropTarget, string[]>> {
   const kinds = await ContentService.detectDroppedContent(paths);
@@ -63,7 +68,7 @@ async function requestModpackImport(path: string) {
 async function importWorlds(profileId: string, paths: string[]) {
   const id = toast.loading(i18n.t('dragdrop.importing_worlds', { count: paths.length }));
   const results = await Promise.allSettled(
-    paths.map((path) => WorldService.importWorld(profileId, path, fileNameOf(path))),
+    paths.map((path) => WorldService.importWorld(profileId, path, worldNameOf(path))),
   );
   const failed = results.filter((result) => result.status === 'rejected');
   const imported = results.length - failed.length;

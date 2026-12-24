@@ -28,6 +28,14 @@ export function isModpackFile(path: string): boolean {
   return MODPACK_FILE.test(path);
 }
 
+export function fileNameOf(path: string): string {
+  return path.split(/[/\\]/).pop() || path;
+}
+
+export function worldNameOf(path: string): string {
+  return fileNameOf(path).replace(/\.zip$/i, "");
+}
+
 export function dropTarget(path: string, kind: DroppedKind, openTab: string | null): DropTarget {
   if (kind === "ResourceAndDataPack") {
     return openTab === "DataPack" ? "DataPack" : "ResourcePack";
