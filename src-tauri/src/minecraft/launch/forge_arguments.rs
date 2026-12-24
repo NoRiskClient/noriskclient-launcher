@@ -2,6 +2,9 @@ use crate::minecraft::dto::forge_meta::ForgeVersion;
 use log::info;
 use std::path::PathBuf;
 
+const MAIN_CLASS_WITHOUT_JVM_ARGUMENTS: &str = "net.minecraftforge.bootstrap.ForgeBootstrap";
+const LIBRARY_DIRECTORY_PROPERTY: &str = "-DlibraryDirectory=";
+
 pub struct ForgeArguments;
 
 impl ForgeArguments {
@@ -27,7 +30,8 @@ impl ForgeArguments {
             info!("Classpath Separator: {}", classpath_separator);
             info!("Version Name: {}", version_name);
 
-            args.jvm
+            let mut jvm_args: Vec<String> = args
+                .jvm
                 .iter()
                 .map(|arg| {
                     info!("Original argument: {}", arg);
@@ -38,7 +42,15 @@ impl ForgeArguments {
                     info!("Replaced argument: {}", replaced);
                     replaced
                 })
-                .collect()
+                .collect();
+            if forge_version.main_class == MAIN_CLASS_WITHOUT_JVM_ARGUMENTS
+                && !jvm_args
+                    .iter()
+                    .any(|arg| arg.starts_with(LIBRARY_DIRECTORY_PROPERTY))
+            {
+                jvm_args.push(format!("{LIBRARY_DIRECTORY_PROPERTY}{library_dir}"));
+            }
+            jvm_args
         } else {
             Vec::new()
         }
