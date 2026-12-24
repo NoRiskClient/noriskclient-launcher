@@ -19,6 +19,7 @@ export function CardBackgroundLayer({ profile, background, accent }: CardBackgro
     blockTexture ? () => firstFrameUrl(blockTexture).catch(() => blockTexture) : null,
     [blockTexture],
     null,
+    { cacheKey: blockTexture ? `block-first-frame:${blockTexture}` : undefined },
   );
   const photo = screenshot ?? image;
 

@@ -20,6 +20,7 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { usePinnedProfilesStore } from "../../store/usePinnedProfilesStore";
 import { setDiscordState } from "../../utils/discordRpc";
+import { isInGroup, isNrcGroup } from "../../lib/profile-groups";
 import { compareByLastPlayed } from "../../utils/profile-sort";
 
 // A vertical virtualizer row: a version-section divider header, or a row of up to N cards.
@@ -32,6 +33,8 @@ const LAYOUT_ICONS = {
   grid: "solar:widget-2-bold",
   compact: "solar:widget-4-bold",
 } as const;
+
+const FIRST_PAINT_ROWS = 6;
 
 const DEFAULT_GROUPS = ["all", "nrc", "server", "modpacks"];
 
@@ -103,13 +106,6 @@ export function ProfilesTabV2() {
     return Array.from(uniqueGroups).sort();
   };
 
-  // Helper function to check if a group belongs to NRC
-  const isNrcGroup = (groupName: string | null): boolean => {
-    if (!groupName) return false;
-    const normalized = groupName.toLowerCase();
-    return normalized === "nrc" || normalized === "noriskclient" || normalized === "norisk client";
-  };
-
   // Reduce a full game version to its major bucket, e.g. "1.21.10" -> "1.21", "26.1.2" -> "26.1"
   const toVersionMajor = (version?: string | null): string => {
     if (!version) return "?";
@@ -117,18 +113,15 @@ export function ProfilesTabV2() {
     return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : parts[0];
   };
 
-  // Whether a profile belongs to the currently active group tab.
-  const profileMatchesActiveGroup = (profile: Profile): boolean =>
-    activeGroup === "all" ||
-    (activeGroup === "nrc" && isNrcGroup(profile.group)) ||
-    (activeGroup === "server" && profile.group === "SERVER") ||
-    (activeGroup === "modpacks" && profile.group === "MODPACKS") ||
-    (!!profile.group && profile.group.toLowerCase() === activeGroup);
+  const groupProfiles = useMemo(
+    () => profiles.filter((profile) => isInGroup(profile.group, activeGroup)),
+    [profiles, activeGroup],
+  );
 
   // Major version buckets present in the active group, with counts, sorted newest-first.
   const getVersionFilterOptions = (): { value: string; count: number }[] => {
     const counts = new Map<string, number>();
-    profiles.filter(profileMatchesActiveGroup).forEach((p) => {
+    groupProfiles.forEach((p) => {
       const major = toVersionMajor(p.game_version);
       counts.set(major, (counts.get(major) ?? 0) + 1);
     });
@@ -137,39 +130,28 @@ export function ProfilesTabV2() {
       .map(([value, count]) => ({ value, count }));
   };
 
-  // Calculate group counts based on current search/filter
-  const getFilteredCountForGroup = (groupId: string) => {
-    if (groupId === "all") return profiles.length;
-    
-    // Handle default groups
-    if (groupId === "nrc") return profiles.filter(p => isNrcGroup(p.group)).length;
-    if (groupId === "server") return profiles.filter(p => p.group === "SERVER").length;
-    if (groupId === "modpacks") return profiles.filter(p => p.group === "MODPACKS").length;
-    
-    // Handle dynamic groups (groupId is normalized lowercase, compare with profile.group in lowercase)
-    return profiles.filter(p => p.group && p.group.toLowerCase() === groupId).length;
-  };
+  const countInGroup = (groupId: string) => profiles.filter((profile) => isInGroup(profile.group, groupId)).length;
 
   // Create groups array with default groups + dynamic groups
   const createGroups = (): GroupTab[] => {
     const defaultGroups: GroupTab[] = [
-      { id: "all", name: "All", icon: "solar:widget-bold", count: getFilteredCountForGroup("all") },
-      { id: "nrc", name: "NRC", icon: "solar:bolt-bold", count: getFilteredCountForGroup("nrc") },
-      { id: "server", name: "SERVER", icon: "solar:server-bold", count: getFilteredCountForGroup("server") },
-      { id: "modpacks", name: "MODPACKS", icon: "solar:box-bold", count: getFilteredCountForGroup("modpacks") },
+      { id: "all", name: "All", icon: "solar:widget-bold", count: countInGroup("all") },
+      { id: "nrc", name: "NRC", icon: "solar:bolt-bold", count: countInGroup("nrc") },
+      { id: "server", name: "SERVER", icon: "solar:server-bold", count: countInGroup("server") },
+      { id: "modpacks", name: "MODPACKS", icon: "solar:box-bold", count: countInGroup("modpacks") },
     ];
 
     // Get unique profile groups and convert to GroupTab format
     const uniqueGroups = getUniqueProfileGroups();
     const dynamicGroups: GroupTab[] = uniqueGroups
       .filter(group => 
-        !["server", "modpacks"].includes(group) && // Exclude SERVER and MODPACKS (already normalized)
-        !isNrcGroup(group) // Exclude all NRC variations
+        !["server", "modpacks"].includes(group) &&
+        !isNrcGroup(group)
       )
       .map(group => ({
-        id: group, // group is already lowercase from getUniqueProfileGroups
-        name: group, // group is already lowercase from getUniqueProfileGroups
-        count: getFilteredCountForGroup(group), // Use the updated function
+        id: group,
+        name: group,
+        count: countInGroup(group),
       }));
 
     return [...defaultGroups, ...dynamicGroups];
@@ -208,7 +190,7 @@ export function ProfilesTabV2() {
   // Filter -> sort (memoized; avoids re-running on unrelated re-renders like hover).
   const filteredProfiles = useMemo(
     () =>
-      profiles.filter((profile) => {
+      groupProfiles.filter((profile) => {
         const q = searchQuery.toLowerCase();
         const matchesSearch =
           searchQuery === "" ||
@@ -217,9 +199,9 @@ export function ProfilesTabV2() {
         const matchesVersion =
           selectedVersions.length === 0 ||
           selectedVersions.includes(toVersionMajor(profile.game_version));
-        return matchesSearch && profileMatchesActiveGroup(profile) && matchesVersion;
+        return matchesSearch && matchesVersion;
       }),
-    [profiles, searchQuery, activeGroup, selectedVersions],
+    [groupProfiles, searchQuery, selectedVersions],
   );
 
   const sortedProfiles = useMemo(
@@ -283,14 +265,6 @@ export function ProfilesTabV2() {
     });
     return out;
   }, [sortedProfiles, selectedVersions, columnCount]);
-
-  const hasFilter = activeGroup !== "all" || selectedVersions.length > 0;
-
-  const showAllProfiles = () => {
-    setProfilesTabActiveGroup("all");
-    setProfilesTabVersionFilters([]);
-    setSearchQuery("");
-  };
 
   const gridColsClass = columnCount === 5 ? "grid-cols-5" : columnCount === 2 ? "grid-cols-2" : "grid-cols-1";
 
@@ -398,15 +372,6 @@ export function ProfilesTabV2() {
         </div>
       </div>
 
-      {hasFilter && filteredProfiles.length < profiles.length && (
-        <div className="-mt-2 mb-4 flex items-center gap-3 font-minecraft text-sm text-white/60">
-          <span>{t('profiles.filter.shown', { shown: filteredProfiles.length, total: profiles.length })}</span>
-          <button onClick={showAllProfiles} className="text-white underline underline-offset-4 hover:text-white/70">
-            {t('profiles.filter.showAll')}
-          </button>
-        </div>
-      )}
-
       {/* Virtualized profile list. Version-divider headers appear only while a version filter is active. */}
       <div className="flex-1 min-h-0 h-full">
         {virtualRows.length === 0 ? (
@@ -414,6 +379,7 @@ export function ProfilesTabV2() {
         ) : (
           <Virtuoso
             data={virtualRows}
+            initialItemCount={Math.min(virtualRows.length, FIRST_PAINT_ROWS)}
             className="custom-scrollbar"
             style={{ height: "100%" }}
             itemContent={(_index, row) => {

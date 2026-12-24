@@ -792,8 +792,6 @@
   "profiles.filter.allVersions": "सभी संस्करण",
   "profiles.filter.versions": "संस्करण",
   "profiles.filter.clear": "साफ़ करें",
-  "profiles.filter.shown": "फ़िल्टर चालू: {{total}} में से {{shown}} प्रोफ़ाइल दिख रही हैं",
-  "profiles.filter.showAll": "सभी दिखाएँ",
   "profiles.filter.noVersions": "कोई संस्करण नहीं",
   "profiles.filter.title": "संस्करण फ़िल्टर करें",
   "profiles.layout.switchToGrid": "ग्रिड दृश्य पर स्विच करें",
