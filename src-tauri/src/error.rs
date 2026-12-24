@@ -19,6 +19,9 @@ pub enum AppError {
         source: io::Error,
     },
 
+    #[error("The main window could not be created: {0}")]
+    MainWindow(tauri::Error),
+
     #[error("Download error: {0}")]
     Download(String),
 
