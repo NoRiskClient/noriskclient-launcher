@@ -525,6 +525,9 @@ pub async fn install_minecraft_version(
     timed_step(&state, &summary, EventType::DownloadingClient, profile.id, "client", "Downloading client", || async {
         client_service.download_client(&piston_meta.downloads.client, &piston_meta.id).await
     }).await?;
+    if modloader_enum == ModLoader::Forge {
+        client_service.save_version_json(&piston_meta).await?;
+    }
 
     // Create and use Minecraft launcher
     let launcher = MinecraftLauncher::new(

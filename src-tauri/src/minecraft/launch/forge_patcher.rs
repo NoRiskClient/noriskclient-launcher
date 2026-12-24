@@ -11,6 +11,13 @@ use tokio::fs::File;
 use tokio::io::BufReader;
 use uuid::Uuid;
 
+pub fn unquoted(value: &str) -> &str {
+    value
+        .strip_prefix('\'')
+        .and_then(|value| value.strip_suffix('\''))
+        .unwrap_or(value)
+}
+
 pub struct ForgePatcher {
     library_path: PathBuf,
     java_path: PathBuf,
@@ -117,7 +124,7 @@ impl ForgePatcher {
                                 &value.server
                             };
                             info!("Replacing {} with: {}", key, replacement);
-                            result.push_str(replacement);
+                            result.push_str(unquoted(replacement));
                         } else {
                             match key.as_str() {
                                 "SIDE" => {
