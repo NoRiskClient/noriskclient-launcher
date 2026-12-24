@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
-const LEVEL_FILE: &str = "level.dat";
+pub const LEVEL_FILE: &str = "level.dat";
 const LOCK_FILE: &str = "session.lock";
 
 pub fn pack_world(world: &Path, archive: &Path) -> Result<()> {

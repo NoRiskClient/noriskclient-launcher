@@ -1,4 +1,5 @@
 use crate::error::{AppError, Result};
+use crate::utils::world_archive::LEVEL_FILE;
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::debug;
 use serde::{Deserialize, Serialize};
@@ -23,7 +24,7 @@ pub enum DroppedKind {
 }
 
 pub async fn detect(path: &Path) -> DroppedKind {
-    if path.join("level.dat").is_file() {
+    if path.join(LEVEL_FILE).is_file() {
         return DroppedKind::World;
     }
     let name = lowercase_name(path);
@@ -116,6 +117,9 @@ fn classify_archive(entries: &[String]) -> DroppedKind {
     }
     if has_file("modrinth.index.json") || has_file("manifest.json") {
         return DroppedKind::Modpack;
+    }
+    if entries.iter().any(|entry| Path::new(entry).ends_with(LEVEL_FILE)) {
+        return DroppedKind::World;
     }
     if entries.iter().any(|entry| is_in_shaders_folder(entry)) {
         return DroppedKind::ShaderPack;

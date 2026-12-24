@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dropTarget, groupByTarget } from "../../src/lib/dropped-content.ts";
+import { dropTarget, groupByTarget, worldNameOf } from "../../src/lib/dropped-content.ts";
 
 test("a recognized file goes to its own folder, whichever tab is open", () => {
   assert.equal(dropTarget("/a/Faithful.zip", "ResourcePack", "Mod"), "ResourcePack");
@@ -18,6 +18,11 @@ test("an unknown zip goes to the open tab, or to the modpack import without a ma
   assert.equal(dropTarget("/a/odd.zip", "Unknown", "Mod"), "Modpack");
   assert.equal(dropTarget("/a/odd.zip", "Unknown", null), "Modpack");
   assert.equal(dropTarget("/a/notes.txt", "Unknown", "ResourcePack"), "Unknown");
+});
+
+test("a world is named after its folder or its zip", () => {
+  assert.equal(worldNameOf("/a/Castle Map.ZIP"), "Castle Map");
+  assert.equal(worldNameOf("C:\\maps\\Castle v1.2"), "Castle v1.2");
 });
 
 test("a mixed drop is split by target", () => {

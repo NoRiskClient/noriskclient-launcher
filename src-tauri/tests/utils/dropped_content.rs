@@ -22,7 +22,7 @@ async fn detect_zip(entries: &[&str]) -> DroppedKind {
 #[tokio::test]
 async fn tells_archives_apart_by_their_content() {
     use DroppedKind::*;
-    let cases: [(&[&str], DroppedKind); 8] = [
+    let cases: [(&[&str], DroppedKind); 11] = [
         (&["pack.mcmeta", "assets/minecraft/a.png"], ResourcePack),
         (&["pack.mcmeta", "data/minecraft/a.json"], DataPack),
         (&["pack.mcmeta", "assets/a/b", "data/a/b"], ResourceAndDataPack),
@@ -30,6 +30,9 @@ async fn tells_archives_apart_by_their_content() {
         (&["Pack v1/shaders/final.fsh"], ShaderPack),
         (&["manifest.json", "overrides/shaders/a.fsh"], Modpack),
         (&["modrinth.index.json"], Modpack),
+        (&["Castle/level.dat", "Castle/region/r.0.0.mca"], World),
+        (&["level.dat", "shaders/final.fsh"], World),
+        (&["manifest.json", "overrides/saves/Castle/level.dat"], Modpack),
         (&["readme.txt", "docs/shaders"], Unknown),
     ];
     for (entries, expected) in cases {

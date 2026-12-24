@@ -1278,7 +1278,7 @@
   "dragdrop.content_import_success": "{{count}} {{itemType}} Import gestartet. Liste wird aktualisiert.",
   "dragdrop.content_import_failed": "{{itemType}} konnte nicht importiert werden: {{error}}",
   "dragdrop.drop_hint": "Lege Dateien auf einem aktiven Profil-Inhaltsbereich ab, um sie zu importieren, oder lege eine .noriskpack/.mrpack/.zip Datei irgendwo ab, um ein Profil zu importieren.",
-  "dragdrop.not_a_modpack": "Diese .zip ist kein Modpack. Um eine Mod, ein Ressourcenpaket oder einen Shader hinzuzufügen, öffne ein Profil, geh in den passenden Tab und lege die Datei dort ab.",
+  "dragdrop.not_a_modpack": "Diese .zip ist kein Modpack. Um eine Mod, ein Ressourcenpaket, einen Shader oder eine Welt hinzuzufügen, öffne ein Profil, geh in den passenden Tab und lege die Datei dort ab.",
   "dragdrop.listener_init_failed": "Drag & Drop Listener konnte nicht initialisiert werden.",
   "content_manager.errors.profile_missing_toggle": "Profil für Umschalten fehlt.",
   "content_manager.errors.profile_missing_delete": "Profildaten fehlen, Löschung kann nicht abgeschlossen werden.",
