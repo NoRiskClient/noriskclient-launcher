@@ -72,6 +72,7 @@ const NOTICES = {
     "",
     "They provide the video and audio encoding, decoding and MP4 muxing the clip",
     "system is built on.",
+    ...(process.platform === "linux" ? [] : ["", "Launcher releases add the code signature of the launcher to these DLLs."]),
     "",
     "This launcher is licensed under GPL-3.0. Distributing these binaries carries",
     "the obligation to make the corresponding source available; it is published at",
