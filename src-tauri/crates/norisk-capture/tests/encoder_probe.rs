@@ -19,12 +19,12 @@ fn every_codec_offers_hardware_before_software() {
 }
 
 #[test]
-fn only_an_nvenc_that_ffmpeg_calls_unimplemented_means_an_old_driver() {
+fn only_an_nvenc_that_ffmpeg_calls_unimplemented_may_mean_an_old_driver() {
     let nvenc = &candidates(ClipCodec::H264)[0];
     let amf = &candidates(ClipCodec::H264)[1];
     let unimplemented = av_error(ff::AVERROR(ff::ENOSYS));
 
-    assert!(driver_too_old(nvenc, &unimplemented), "FFmpeg said {unimplemented:?}");
-    assert!(!driver_too_old(nvenc, &av_error(ff::AVERROR(ff::EINVAL))));
-    assert!(!driver_too_old(amf, &unimplemented));
+    assert!(maybe_driver_too_old(nvenc, &unimplemented), "FFmpeg said {unimplemented:?}");
+    assert!(!maybe_driver_too_old(nvenc, &av_error(ff::AVERROR(ff::EINVAL))));
+    assert!(!maybe_driver_too_old(amf, &unimplemented));
 }
