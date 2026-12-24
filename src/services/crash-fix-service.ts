@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CrashAction } from "../types/crash-analysis";
+import type { CrashAction, SkippedTarget } from "../types/crash-analysis";
 
 /**
  * Thin wrappers over the Rust crash-fix commands. All logic (mod matching, version resolution,
@@ -10,7 +10,7 @@ export type AppliedFix = unknown; // opaque revert token from Rust
 
 export type ApplyOutcome =
   | { status: "applied"; fix: AppliedFix }
-  | { status: "skipped"; reason: string };
+  | { status: "skipped"; mods: SkippedTarget[] };
 
 export function applyCrashFix(profileId: string, action: CrashAction): Promise<ApplyOutcome> {
   return invoke<ApplyOutcome>("apply_crash_fix", { profileId, action });

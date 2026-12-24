@@ -12,7 +12,7 @@ import { applyCrashFix, revertCrashFix, type AppliedFix } from "../../services/c
 import { useAppDragDropStore } from "../../store/appStore";
 import { ContentType } from "../../types/content";
 import { logError } from "../../utils/logging-utils";
-import { actionColor, actionIcon, actionLabel, actionVariant, look, statusMessageText, summaryText } from "./crash-analysis-presenter";
+import { actionColor, actionIcon, actionInstead, actionLabel, actionVariant, look, skippedText, statusMessageText, summaryText } from "./crash-analysis-presenter";
 
 interface Props {
   result: CrashCheckResult;
@@ -27,6 +27,7 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
   // index -> revert token (null = local-only toggle). Presence = applied.
   const [applied, setApplied] = useState<Map<number, AppliedFix | null>>(new Map());
   const [busy, setBusy] = useState<Set<number>>(new Set());
+  const [actions, setActions] = useState<CrashAction[]>(result.actions);
   const l = look(result);
 
   const setBusyFlag = (i: number, on: boolean) =>
@@ -83,7 +84,9 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
     try {
       const outcome = await applyCrashFix(profileId, direction ? { ...a, direction } : a);
       if (outcome.status === "skipped") {
-        toast(t("crash_analysis.toast.not_found", { target: outcome.reason }), { icon: "⚠️" });
+        outcome.mods.forEach((skipped) => toast(skippedText(skipped, t), { icon: "⚠️", duration: 6000 }));
+        const instead = actionInstead(a, outcome.mods, actions);
+        if (instead) setActions((p) => p.map((action, index) => (index === i ? instead : action)));
       } else {
         setApplied((p) => new Map(p).set(i, outcome.fix));
         refreshMods();
@@ -108,7 +111,7 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
     onClose();
   };
 
-  const hasActions = result.actions.length > 0;
+  const hasActions = actions.length > 0;
   const summary = summaryText(result, t);
   const statusMsg = statusMessageText(result, t);
 
@@ -172,7 +175,7 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
           <div>
             <p className="px-1 pb-1.5 text-sm font-minecraft text-white/40">{t("crash_analysis.fixes_heading")}</p>
             <div className="rounded-lg border border-white/10 bg-black/20 divide-y divide-white/5 overflow-hidden">
-              {result.actions.map((a, i) => {
+              {actions.map((a, i) => {
                 const isApplied = applied.has(i);
                 const isBusy = busy.has(i);
                 const isConflict = a.type === "resolve_conflict";
