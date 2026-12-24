@@ -579,6 +579,12 @@ html.no-backdrop-blur [style*="backdrop-filter"] {
     isolation: isolate;
 }
 
+.flat-surface [class*="backdrop-blur"]:not(.glass-panel) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    isolation: isolate;
+}
+
 html.no-backdrop-blur .glass-panel {
     background-color: #101014 !important;
 }

@@ -2,6 +2,8 @@ import React from "react";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useWindowFocus } from "../../hooks/useWindowFocus";
 
+const CELL_HEIGHT = 20;
+
 interface RetroGridEffectProps {
   className?: string;
   style?: React.CSSProperties;
@@ -39,53 +41,36 @@ export function RetroGridEffect({
     effectiveGridBackgroundColor = `rgba(${r}, ${g}, ${b}, 0)`;
   }
 
-  const baseGridStyles: Omit<
-    React.CSSProperties,
-    "transform" | "top" | "bottom" | "animation"
-  > = {
+  const planeStyle: React.CSSProperties = {
     width: "150%",
     height: "60%",
+    position: "absolute",
+    left: "-25%",
+    overflow: "hidden",
+    pointerEvents: "none",
+  };
+
+  const linesStyle = (moveTo: "up" | "down"): React.CSSProperties => ({
+    position: "absolute",
+    inset: `0 0 -${CELL_HEIGHT}px 0`,
     backgroundImage: `
       linear-gradient(to right, ${gridLineColor} 1px, transparent 1px),
       linear-gradient(to bottom, ${gridLineColor} 1px, transparent 1px)
     `,
-    backgroundSize: "40px 20px",
-    position: "absolute",
-    left: "-25%",
-    pointerEvents: "none",
-  };
-
-  const bottomGridStyle: React.CSSProperties = {
-    ...baseGridStyles,
-    transform: "rotateX(140deg)",
-    bottom: "-10%",
-    animation: shouldAnimate ? "moveGrid 10s linear infinite" : "none",
-    WebkitMaskImage:
-      "linear-gradient(to top, rgba(0,0,0,1) 10%, rgba(0,0,0,0) 60%)",
-    maskImage: "linear-gradient(to top, rgba(0,0,0,1) 10%, rgba(0,0,0,0) 60%)",
-  };
-
-  const topGridStyle: React.CSSProperties = {
-    ...baseGridStyles,
-    transform: "rotateX(-140deg)",
-    top: "-10%",
+    backgroundSize: `40px ${CELL_HEIGHT}px`,
     animation: shouldAnimate
-      ? "moveGridReverse 10s linear infinite"
+      ? `retro-grid-move 1s linear infinite${moveTo === "down" ? " reverse" : ""}`
       : "none",
-    WebkitMaskImage:
-      "linear-gradient(to bottom, rgba(0,0,0,1) 10%, rgba(0,0,0,0) 60%)",
-    maskImage:
-      "linear-gradient(to bottom, rgba(0,0,0,1) 10%, rgba(0,0,0,0) 60%)",
+  });
+
+  const fade = (direction: "top" | "bottom"): React.CSSProperties => {
+    const image = `linear-gradient(to ${direction}, rgba(0,0,0,1) 10%, rgba(0,0,0,0) 60%)`;
+    return { WebkitMaskImage: image, maskImage: image };
   };
 
   const keyframes = `
-    @keyframes moveGrid {
-      0% { background-position-y: 0; }
-      100% { background-position-y: -200px; }
-    }
-    @keyframes moveGridReverse {
-      0% { background-position-y: -200px; }
-      100% { background-position-y: 0; }
+    @keyframes retro-grid-move {
+      to { transform: translateY(-${CELL_HEIGHT}px); }
     }
   `;
 
@@ -105,10 +90,14 @@ export function RetroGridEffect({
     >
       <style>{keyframes}</style>
       {(renderMode === "top" || renderMode === "both") && (
-        <div style={topGridStyle}></div>
+        <div style={{ ...planeStyle, ...fade("bottom"), transform: "rotateX(-140deg)", top: "-10%" }}>
+          <div style={linesStyle("down")} />
+        </div>
       )}
       {(renderMode === "bottom" || renderMode === "both") && (
-        <div style={bottomGridStyle}></div>
+        <div style={{ ...planeStyle, ...fade("top"), transform: "rotateX(140deg)", bottom: "-10%" }}>
+          <div style={linesStyle("up")} />
+        </div>
       )}
     </div>
   );
