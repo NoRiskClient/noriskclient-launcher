@@ -221,7 +221,11 @@ impl JavaDownloadService {
 
         DownloadUtils::download_file(&download_url, &archive_path, config)
             .await
-            .map_err(|e| AppError::JavaDownload(format!("Failed to download Java archive: {}", e)))?;
+            .map_err(|e| {
+                e.wrap_unless_unreachable(|e| {
+                    AppError::JavaDownload(format!("Failed to download Java archive: {}", e))
+                })
+            })?;
 
         let installed = self.install_archive(&archive_path, runtime_dirs).await;
         if let Err(e) = fs::remove_file(&archive_path).await {

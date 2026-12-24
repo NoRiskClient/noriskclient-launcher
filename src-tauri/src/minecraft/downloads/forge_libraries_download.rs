@@ -123,11 +123,12 @@ impl ForgeLibrariesDownload {
 
         if !errors.is_empty() {
             info!("⚠️ Some downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(AppError::Download(
-                "Some library downloads failed".to_string(),
+            return Err(AppError::unreachable_or(
+                errors,
+                AppError::Download("Some library downloads failed".to_string()),
             ));
         }
 
@@ -237,11 +238,12 @@ impl ForgeLibrariesDownload {
 
         if !errors.is_empty() {
             info!("⚠️ Some installer library downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(AppError::Download(
-                "Some installer library downloads failed".to_string(),
+            return Err(AppError::unreachable_or(
+                errors,
+                AppError::Download("Some installer library downloads failed".to_string()),
             ));
         }
 
@@ -344,11 +346,12 @@ impl ForgeLibrariesDownload {
 
         if !errors.is_empty() {
             info!("⚠️ Some legacy library downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(AppError::Download(
-                "Some legacy library downloads failed".to_string(),
+            return Err(AppError::unreachable_or(
+                errors,
+                AppError::Download("Some legacy library downloads failed".to_string()),
             ));
         }
 
