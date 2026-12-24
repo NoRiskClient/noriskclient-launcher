@@ -1248,6 +1248,7 @@
   "chat.conversation_start": "Este es el comienzo de tu conversación con {{name}}.",
   "chat.you_prefix": "Tú:",
   "chat.edited": "(editado)",
+  "chat.typing": "<name>{{name}}</name> está escribiendo …",
   "chat.message_deleted": "Mensaje eliminado",
   "chat.message_placeholder": "Mensaje para {{name}}",
   "chat.send": "Enviar",

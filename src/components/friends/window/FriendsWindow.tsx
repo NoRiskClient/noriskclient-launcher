@@ -16,6 +16,7 @@ import { BackgroundEffect } from "../../effects/BackgroundEffect";
 import { useBackgroundEffectStore } from "../../../store/background-effect-store";
 import { useQualitySettingsStore } from "../../../store/quality-settings-store";
 import { POPOUT_CHAT_UUID } from "./popout";
+import { followFriends } from "../../../lib/friend-events";
 import { IncomingCallPopup } from "../../voice/IncomingCallPopup";
 import { VoiceSounds } from "../../voice/VoiceSounds";
 import { useShareStore } from "../../../store/share-store";
@@ -52,6 +53,7 @@ export function FriendsWindow() {
 
   useEffect(() => useVoiceStore.getState().init({ announcing: !POPOUT_CHAT_UUID }), []);
   useEffect(() => useShareStore.getState().init(), []);
+  useEffect(followFriends, []);
 
   useEffect(() => {
     if (POPOUT_CHAT_UUID) return;

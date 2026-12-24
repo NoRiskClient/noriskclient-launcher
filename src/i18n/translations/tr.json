@@ -1245,6 +1245,7 @@
   "chat.conversation_start": "{{name}} ile sohbetinin başlangıcı burası.",
   "chat.you_prefix": "Sen:",
   "chat.edited": "(düzenlendi)",
+  "chat.typing": "<name>{{name}}</name> yazıyor …",
   "chat.message_deleted": "Mesaj silindi",
   "chat.message_placeholder": "{{name}} adlı oyuncuya mesaj",
   "chat.send": "Gönder",

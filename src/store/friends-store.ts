@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { translateApiError } from '../utils/nrc-error-translations';
+import { withPresence, type PresenceChange } from '../lib/friend-presence';
+import { sameUuid } from '../lib/uuid';
 
 export type OnlineState = 'ONLINE' | 'OFFLINE' | 'AFK' | 'BUSY' | 'INVISIBLE';
 
@@ -8,6 +10,8 @@ export interface FriendsFriendUser {
   uuid: string;
   username: string;
   state: OnlineState;
+  gameState: OnlineState;
+  clients: string[];
   server: string | null;
   pingEnabled: boolean | null;
   lastSeenAt?: number | null;
@@ -81,9 +85,7 @@ interface FriendsState {
   togglePing: (uuid: string) => Promise<boolean>;
 
 
-  updateFriendStatus: (uuid: string, state: OnlineState) => void;
-  updateFriendServer: (uuid: string, server: string | null) => void;
-  updateFriendState: (uuid: string, state: OnlineState, server?: string) => void;
+  updatePresence: (uuid: string, change: PresenceChange) => void;
   addFriend: (friend: FriendsFriendUser) => void;
   removeFriendFromList: (uuid: string) => void;
   removeFriendByUuid: (uuid: string) => void;
@@ -120,7 +122,8 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
 
     set({ isLoading: !state.hasLoadedFriends, error: null });
     try {
-      const friends = await invoke<FriendsFriendUser[]>('get_friends');
+      const loaded = await invoke<Omit<FriendsFriendUser, 'gameState'>[]>('get_friends');
+      const friends = loaded.map((friend) => withPresence(friend, { gameState: friend.state }));
       set((s) => ({
         friends,
         isLoading: false,
@@ -171,7 +174,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
       pendingRequests: withoutRequestsOf(state.pendingRequests, uuid),
       friends:
         user && !alreadyFriend
-          ? [...state.friends, { uuid, username: user.username, state: 'OFFLINE', server: null, pingEnabled: true }]
+          ? [...state.friends, { uuid, username: user.username, state: 'OFFLINE', gameState: 'OFFLINE', clients: [], server: null, pingEnabled: true }]
           : state.friends,
     }));
     try {
@@ -247,27 +250,11 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }
   },
 
-  updateFriendStatus: (uuid: string, state: OnlineState) => {
+  updatePresence: (uuid: string, change: PresenceChange) => {
+    const update = (friend: FriendsFriendUser) => (sameUuid(friend.uuid, uuid) ? withPresence(friend, change) : friend);
     set((s) => ({
-      friends: s.friends.map((f) =>
-        f.uuid === uuid ? { ...f, state } : f
-      ),
-    }));
-  },
-
-  updateFriendServer: (uuid: string, server: string | null) => {
-    set((s) => ({
-      friends: s.friends.map((f) =>
-        f.uuid === uuid ? { ...f, server } : f
-      ),
-    }));
-  },
-
-  updateFriendState: (uuid: string, state: OnlineState, server?: string) => {
-    set((s) => ({
-      friends: s.friends.map((f) =>
-        f.uuid === uuid ? { ...f, state, server: server ?? f.server } : f
-      ),
+      friends: s.friends.map(update),
+      activeChatFriend: s.activeChatFriend && update(s.activeChatFriend),
     }));
   },
 

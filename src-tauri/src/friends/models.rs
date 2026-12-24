@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,11 +129,16 @@ pub struct FriendsUser {
 }
 
 impl FriendsUser {
-    pub fn from_api(api: ApiFriendsUser, username: String) -> Self {
+    pub fn from_api(api: ApiFriendsUser, username: String, launcher_is_live: bool) -> Self {
+        let state = match (api.state, api.last_active_state) {
+            (OnlineState::Offline, OnlineState::Invisible) => OnlineState::Invisible,
+            (OnlineState::Offline, _) if launcher_is_live => OnlineState::Online,
+            (state, _) => state,
+        };
         Self {
             uuid: api.user_id,
             username,
-            state: api.state,
+            state,
             server: api.server,
             privacy: api.privacy,
         }
@@ -145,12 +151,37 @@ pub struct FriendsFriendUser {
     pub uuid: Uuid,
     pub username: String,
     pub state: OnlineState,
+    #[serde(default)]
+    pub clients: Vec<String>,
     pub server: Option<String>,
     pub ping_enabled: bool,
     pub last_seen_at: Option<i64>,
     pub rank: Option<String>,
     pub norisk_plus: bool,
     pub login_streak: Option<LoginStreak>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendClients {
+    pub user_id: Uuid,
+    #[serde(default)]
+    pub clients: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct FriendsPresence {
+    pub friends: Vec<FriendClients>,
+}
+
+impl FriendsPresence {
+    pub fn add_to(self, friends: &mut [FriendsFriendUser]) {
+        let mut clients: HashMap<Uuid, Vec<String>> =
+            self.friends.into_iter().map(|friend| (friend.user_id, friend.clients)).collect();
+        for friend in friends {
+            friend.clients = clients.remove(&friend.uuid).unwrap_or_default();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,6 +212,7 @@ impl From<ApiFriendsFriendUser> for FriendsFriendUser {
             uuid: api.norisk_user.uuid,
             username: api.norisk_user.ign,
             state: api.online_state,
+            clients: Vec::new(),
             server: api.server,
             ping_enabled: api.other_user.has_ping_notification,
             last_seen_at: api.norisk_user.last_seen.as_deref().and_then(parse_last_seen),

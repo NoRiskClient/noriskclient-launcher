@@ -1218,6 +1218,7 @@
   "chat.conversation_start": "This is the beginning of your conversation with {{name}}.",
   "chat.you_prefix": "You:",
   "chat.edited": "(edited)",
+  "chat.typing": "<name>{{name}}</name> is typing …",
   "chat.attach_image": "Attach image",
   "chat.remove_image": "Remove image",
   "chat.open_image": "Open image",

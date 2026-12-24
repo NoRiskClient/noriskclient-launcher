@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import { isMobile } from "../../../../lib/platform";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage } from "../../../../store/chat-store";
+import { cn } from "../../../../lib/utils";
 import { sameUuid } from "../../../../lib/uuid";
 import { useFriendsStore } from "../../../../store/friends-store";
 import { messageSummary } from "./last-message";
@@ -29,6 +30,7 @@ export function Composer({
   imagesEnabled,
   replying,
   editing,
+  onTyping,
   onSend,
   onSaveEdit,
   onEditLast,
@@ -40,6 +42,7 @@ export function Composer({
   imagesEnabled: boolean;
   replying: ChatMessage | null;
   editing: ChatMessage | null;
+  onTyping: (text: string) => void;
   onSend: (content: string, images: File[]) => Promise<boolean>;
   onSaveEdit: (message: ChatMessage, content: string) => Promise<void>;
   onEditLast: () => boolean;
@@ -112,6 +115,12 @@ export function Composer({
     }
   };
 
+  const change = (text: string) => {
+    if (editing) return setEditText(text);
+    setDraft(text);
+    onTyping(text);
+  };
+
   const submit = async () => {
     const content = value.trim();
     if (!canSend) return;
@@ -171,7 +180,7 @@ export function Composer({
   };
 
   return (
-    <div className="shrink-0 px-5 pb-2" onDragOver={onDragOver} onDrop={onDrop}>
+    <div className={cn("shrink-0 px-5", isMobile && "pb-2")} onDragOver={onDragOver} onDrop={onDrop}>
       {context && (
         <div className="fw-composer-context">
           <Icon icon={context.icon} className="fw-accent h-4 w-4 shrink-0" />
@@ -234,7 +243,7 @@ export function Composer({
           ref={ref}
           rows={1}
           value={value}
-          onChange={(e) => (editing ? setEditText : setDraft)(e.target.value)}
+          onChange={(e) => change(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           placeholder={t("chat.message_placeholder", { name: friendName })}

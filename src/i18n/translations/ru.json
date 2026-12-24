@@ -1457,6 +1457,7 @@
   "chat.conversation_start": "Это начало вашей переписки с {{name}}.",
   "chat.you_prefix": "Вы:",
   "chat.edited": "(изменено)",
+  "chat.typing": "<name>{{name}}</name> печатает …",
   "chat.message_deleted": "Сообщение удалено",
   "chat.message_placeholder": "Сообщение для {{name}}",
   "chat.send": "Отправить",

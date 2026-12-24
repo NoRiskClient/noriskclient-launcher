@@ -1251,6 +1251,7 @@
   "chat.conversation_start": "{{name}} के साथ आपकी बातचीत यहीं से शुरू होती है।",
   "chat.you_prefix": "आप:",
   "chat.edited": "(संपादित)",
+  "chat.typing": "<name>{{name}}</name> लिख रहे हैं …",
   "chat.message_deleted": "संदेश हटाया गया",
   "chat.message_placeholder": "{{name}} को संदेश",
   "chat.send": "भेजें",

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsFriendUser } from "../../../../store/friends-store";
 import { ChatHeader } from "./ChatHeader";
 import { Composer } from "./Composer";
+import { TypingLine } from "./TypingLine";
 import { ConversationStart, MessageRow, MessagesSkeleton } from "./MessageRow";
 import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { buildMessageRows } from "./message-rows";
@@ -11,6 +12,8 @@ import { useChatMessages } from "./useChatMessages";
 import { useMessageActions } from "./useMessageActions";
 import { isMobile } from "../../../../lib/platform";
 import { cn } from "../../../../lib/utils";
+import { createTypingPulse } from "../../../../lib/typing";
+import { sendTyping } from "../../../../services/chat-service";
 import { prefetchPlayerProfile } from "../profile/profile-prefetch";
 import { FriendProfileOverlay } from "../profile/FriendProfileOverlay";
 import { FriendProfilePage } from "../profile/FriendProfilePage";
@@ -127,9 +130,16 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
 
   const actions = useMessageActions(friend, chatMessages, findRow);
 
+  const typingChat = capabilities.actions ? chat?.id : undefined;
+  const typingPulse = useMemo(
+    () => createTypingPulse(() => typingChat && void sendTyping(typingChat).catch(() => {})),
+    [typingChat],
+  );
+
   const onSend = async (content: string, images: File[]): Promise<boolean> => {
     const replyTo = actions.replying?.id;
     const sent = await actions.attempt(() => send(content, images, replyTo ?? null), "chat.send_failed");
+    typingPulse.reset();
     if (sent) actions.finishReply(replyTo);
     return sent;
   };
@@ -144,6 +154,8 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
     [messages, currentUserUuid, capabilities.actions],
   );
   const targetId = (actions.editing ?? actions.replying)?.id;
+
+  const typingLine = <TypingLine chatId={chat?.id} friendUuid={friend.uuid} friendName={friend.username} />;
 
   const conversation = (
     <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -209,18 +221,21 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
           )}
         </div>
 
+        {isMobile && typingLine}
         <Composer
           friendName={friend.username}
           disabled={!chat}
           imagesEnabled={capabilities.images}
           replying={actions.replying}
           editing={actions.editing}
+          onTyping={typingPulse.typed}
           onSend={onSend}
           onSaveEdit={actions.saveEdit}
           onEditLast={actions.editLast}
           onCancelReply={actions.cancelReply}
           onCancelEdit={actions.cancelEdit}
         />
+        {!isMobile && typingLine}
       </div>
       {profileOpen && !isMobile && <FriendProfileOverlay friend={friend} onClose={closeProfile} />}
       {actions.overlays}

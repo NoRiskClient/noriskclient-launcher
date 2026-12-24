@@ -3,6 +3,7 @@ use crate::friends::api::FriendsApi;
 use crate::friends::chat::{ChatAuth, ChatBackend, ChatCapabilities, ChatMessage, ChatSummary, ImageUpload, MessagePage, SyncedMessages};
 use crate::friends::models::{FriendRequestWithUsers, FriendsFriendUser, FriendsUser, OnlineState};
 use crate::state::State;
+use log::warn;
 use uuid::Uuid;
 
 const PAGE: u32 = 25;
@@ -34,11 +35,17 @@ async fn get_auth_info() -> Result<(String, Uuid, String, bool), CommandError> {
 pub async fn get_friends() -> Result<Vec<FriendsFriendUser>, CommandError> {
     let (token, uuid, _, is_experimental) = get_auth_info().await?;
 
-    let info = FriendsApi::get_friends(&token, &uuid, is_experimental)
-        .await
-        .map_err(|e| CommandError::from(e))?;
+    let (info, presence) = tokio::join!(
+        FriendsApi::get_friends(&token, &uuid, is_experimental),
+        FriendsApi::get_presence(&token, is_experimental),
+    );
+    let mut friends = info.map_err(CommandError::from)?.friends;
+    presence
+        .inspect_err(|e| warn!("[Friends] Presence of the friends is unknown: {}", e))
+        .unwrap_or_default()
+        .add_to(&mut friends);
 
-    Ok(info.friends)
+    Ok(friends)
 }
 
 #[tauri::command]
@@ -56,7 +63,8 @@ pub async fn get_pending_requests() -> Result<Vec<FriendRequestWithUsers>, Comma
 pub async fn get_friends_user() -> Result<FriendsUser, CommandError> {
     let (token, _, username, is_experimental) = get_auth_info().await?;
 
-    let user = FriendsApi::get_current_user(&token, &username, is_experimental)
+    let launcher_is_live = State::get().await?.live.is_connected().await;
+    let user = FriendsApi::get_current_user(&token, &username, is_experimental, launcher_is_live)
         .await
         .map_err(|e| CommandError::from(e))?;
 

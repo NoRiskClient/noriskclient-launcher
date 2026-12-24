@@ -1218,6 +1218,7 @@
   "chat.conversation_start": "Hier beginnt deine Unterhaltung mit {{name}}.",
   "chat.you_prefix": "Du:",
   "chat.edited": "(bearbeitet)",
+  "chat.typing": "<name>{{name}}</name> schreibt …",
   "chat.attach_image": "Bild anhängen",
   "chat.remove_image": "Bild entfernen",
   "chat.open_image": "Bild öffnen",

@@ -1,4 +1,5 @@
 mod history;
+mod presence;
 
 use base64::Engine;
 use noriskclient_launcher_v3_lib::feature_flags::{FeatureFlags, FlagState};

@@ -40,5 +40,7 @@ export const deleteChatMessage = (messageId: string): Promise<void> => invoke("d
 export const setMessageReaction = (messageId: string, emoji: string, add: boolean): Promise<void> =>
   invoke(add ? "add_message_reaction" : "remove_message_reaction", { messageId, emoji });
 
+export const sendTyping = (chatId: string): Promise<void> => invoke("send_typing_indicator", { chatId });
+
 export const markChatRead = (chatId: string, messageId: string): Promise<void> =>
   invoke("mark_chat_read", { chatId, messageId });
