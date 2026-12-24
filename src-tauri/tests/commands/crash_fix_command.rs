@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::commands::crash_fix_command::pick_update_target;
+use noriskclient_launcher_v3_lib::commands::crash_fix_command::{pick_conflict_target, pick_update_target, SkipReason};
 use noriskclient_launcher_v3_lib::integrations::unified_mod::{ModPlatform, UnifiedVersion, UnifiedVersionType};
 
 fn version(number: &str, mc: &str, date: &str) -> UnifiedVersion {
@@ -37,4 +37,15 @@ fn update_only_installs_builds_for_the_profiles_minecraft() {
     assert_eq!(picked(&versions, Some("2.0"), "26.3").as_deref(), Some("2.0@26.3"));
     assert_eq!(picked(&versions, Some("9.9"), "26.3").as_deref(), Some("1.12.3+26.3-fabric@26.3"));
     assert_eq!(picked(&versions, None, "26.2"), None);
+}
+
+#[test]
+fn conflict_without_a_change_names_the_reason() {
+    let versions = [version("1.0", "26.3", "2026-12-01"), version("2.0", "26.3", "2026-12-02")];
+    let id = |number: &str| format!("{number}@26.3");
+    assert_eq!(pick_conflict_target(&versions, &id("1.0"), false).unwrap().id, id("2.0"));
+    assert_eq!(pick_conflict_target(&versions, &id("2.0"), true).unwrap().id, id("1.0"));
+    assert_eq!(pick_conflict_target(&versions, &id("2.0"), false).unwrap_err(), SkipReason::UpToDate);
+    assert_eq!(pick_conflict_target(&versions, &id("1.0"), true).unwrap_err(), SkipReason::NoVersion);
+    assert_eq!(pick_conflict_target(&[], &id("1.0"), false).unwrap_err(), SkipReason::NoVersion);
 }

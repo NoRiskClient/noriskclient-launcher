@@ -16,6 +16,13 @@ export interface CrashAction {
   direction?: "upgrade" | "downgrade"; // resolve_conflict: set by the modal at apply time
 }
 
+export type SkipReason = "not_found" | "no_version" | "manual_update" | "up_to_date" | "already_enabled" | "already_disabled" | "unsupported";
+
+export interface SkippedTarget {
+  target: string;
+  reason: SkipReason;
+}
+
 export interface CrashCheckResult {
   logId: string;
   classification: string; // clean | nrc-own | third-party | general | unknown

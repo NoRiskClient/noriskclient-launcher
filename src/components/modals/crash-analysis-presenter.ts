@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { CrashAction, CrashCheckResult } from "../../types/crash-analysis";
+import type { CrashAction, CrashCheckResult, SkippedTarget } from "../../types/crash-analysis";
 
 // Single source of truth for how a crash verdict + its actions are presented.
 // Keeps the modal dumb: it only renders what these helpers return.
@@ -61,6 +61,15 @@ export function actionLabel(a: CrashAction, t: TFunction): string {
   if (a.type === "switch_pack") return t("crash_analysis.action.switch_pack", { pack: a.target });
   if (a.type === "repair_profile") return t("crash_analysis.action.repair_profile");
   return a.label ?? a.type;
+}
+
+export const skippedText = (skipped: SkippedTarget, t: TFunction): string =>
+  t(`crash_analysis.toast.${skipped.reason}`, { target: skipped.target });
+
+export function actionInstead(action: CrashAction, skipped: SkippedTarget[], actions: CrashAction[]): CrashAction | null {
+  if (action.type !== "update_mod" || !skipped.some((s) => s.reason === "no_version")) return null;
+  if (actions.some((a) => a.type === "disable_mod" && a.target === action.target)) return null;
+  return { ...action, type: "disable_mod", label: null, currentVersion: null, targetVersion: null };
 }
 
 // info-only status line (no actions): localized, derived from status + classification.
