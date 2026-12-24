@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useProcessStore, ProcessMetrics } from "../store/useProcessStore";
 import i18n from '../i18n/i18n';
+import { translateApiError } from "../utils/nrc-error-translations";
 import { EventType, ProcessMetricsPayload, MinecraftProcessExitedPayload } from "../types/events";
 import { ProcessState } from "../types/processState";
 
@@ -122,7 +123,7 @@ export function useProcessEvents(options: {
 
             // Handle error events
             if (payload.event_type === EventType.Error && payload.target_id) {
-              addLauncherLog(payload.target_id, i18n.t('launch.error', { error: payload.message || i18n.t('common.unknown_error') }));
+              addLauncherLog(payload.target_id, i18n.t('launch.error', { error: payload.message ? translateApiError(payload.message) : i18n.t('common.unknown_error') }));
               // Reset launch tracking on error
               launchStartedForProfile.current.delete(payload.target_id);
             }

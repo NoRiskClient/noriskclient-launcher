@@ -392,13 +392,14 @@ pub async fn launch_profile(
                         "Error installing/launching Minecraft for profile {}: {}",
                         profile_id, error_message
                     );
+                    let event_message = CommandError::from(e).event_message();
 
                     // Emit an error event to the frontend
                     let event_payload = EventPayload {
                         event_id: uuid::Uuid::new_v4(), // A new UUID for this specific error event
                         event_type: EventType::Error,   // Use the existing Error type
                         target_id: Some(profile_id),
-                        message: error_message.clone(), // The error message for the 'message' field
+                        message: event_message,
                         progress: None, // Progress is not relevant for a final error
                         error: Some(error_message), // The error message for the 'error' field
                     };

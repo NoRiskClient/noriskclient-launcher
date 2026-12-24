@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
 use noriskclient_launcher_v3_lib::config::download_client;
-use noriskclient_launcher_v3_lib::error::AppError;
+use noriskclient_launcher_v3_lib::error::{AppError, CommandError};
 use noriskclient_launcher_v3_lib::utils::download_utils::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -301,4 +301,47 @@ async fn a_slow_download_that_keeps_receiving_data_finishes() {
     let url = serve_in_pieces(10, 10).await;
     let response = download_client(STALL_TIMEOUT).get(url).send().await.unwrap();
     assert_eq!(response.bytes().await.unwrap().len(), 10);
+}
+
+#[tokio::test]
+async fn unreachable_server_is_named_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let error = DownloadUtils::download_file(UNREACHABLE_URL, dir.path().join("artifact.jar"), offline_config())
+        .await
+        .unwrap_err();
+
+    let AppError::ServerUnreachable { host, reason } = &error else {
+        panic!("expected an unreachable server, got {error:?}");
+    };
+    assert_eq!(host, "127.0.0.1");
+    assert!(reason.to_lowercase().contains("refused"), "the reason must survive: {reason}");
+
+    let message = CommandError::from(error).event_message();
+    let message: serde_json::Value = serde_json::from_str(&message).unwrap();
+    assert_eq!(message["translatableKey"], "errors.server_unreachable");
+    assert_eq!(message["args"][0], "127.0.0.1");
+}
+
+#[test]
+fn an_unreachable_server_wins_over_the_general_error() {
+    let unreachable = || AppError::ServerUnreachable {
+        host: "maven.example".to_string(),
+        reason: "refused".to_string(),
+    };
+    let broken = || AppError::Download("broken".to_string());
+    let general = || AppError::FabricError("general".to_string());
+
+    assert!(matches!(
+        AppError::unreachable_or(vec![broken(), unreachable()], general()),
+        AppError::ServerUnreachable { .. }
+    ));
+    assert!(matches!(
+        AppError::unreachable_or(vec![broken()], general()),
+        AppError::FabricError(_)
+    ));
+    assert!(matches!(
+        unreachable().wrap_unless_unreachable(|_| general()),
+        AppError::ServerUnreachable { .. }
+    ));
 }
