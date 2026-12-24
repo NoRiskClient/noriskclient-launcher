@@ -28,3 +28,12 @@ fn a_broken_database_still_offers_the_reset() {
         assert!(message(&error).contains(RESET));
     }
 }
+
+#[test]
+fn a_window_that_cannot_be_created_is_named_and_offers_no_database_reset() {
+    let error = AppError::MainWindow(tauri::Error::WindowNotFound);
+    let shown = message(&error);
+
+    assert!(shown.contains("The main window could not be created"), "{shown}");
+    assert!(!shown.contains(RESET), "{shown}");
+}
