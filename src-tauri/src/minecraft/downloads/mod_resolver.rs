@@ -1,11 +1,12 @@
 use crate::error::Result;
 use crate::integrations::norisk_packs::{self, NoriskModSourceDefinition, NoriskModpacksConfig};
+use crate::minecraft::downloads::duplicate_mods::find_shadowed;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
 };
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::{debug, info, trace, warn};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
@@ -151,6 +152,24 @@ impl ModResolutionReport {
                 outcome.status = ModResolutionStatus::Overridden;
                 outcome.overridden_by = Some(winner.filename.clone());
                 outcome.version = None;
+            }
+        }
+    }
+
+    fn included_keys<'a>(&self, mods: impl IntoIterator<Item = &'a Mod>) -> HashSet<String> {
+        mods.into_iter()
+            .filter_map(|entry| self.profile.get(&entry.id))
+            .filter(|outcome| outcome.status == ModResolutionStatus::Included)
+            .filter_map(|outcome| outcome.canonical_key.clone())
+            .collect()
+    }
+
+    fn mark_shadowed(&mut self, winner_by_key: &HashMap<String, String>) {
+        for outcome in self.outcomes_mut() {
+            let winner = outcome.canonical_key.as_ref().and_then(|key| winner_by_key.get(key));
+            if let Some(winner) = winner {
+                outcome.status = ModResolutionStatus::Overridden;
+                outcome.overridden_by = Some(winner.clone());
             }
         }
     }
@@ -607,6 +626,33 @@ async fn accepted_loaders(
     vec![profile_loader]
 }
 
+async fn drop_shadowed_sync_pack_mods(
+    profile: &Profile,
+    sync_pack_mods: &[Mod],
+    final_mods: &mut HashMap<String, TargetMod>,
+    report: &mut ModResolutionReport,
+) -> Result<()> {
+    if !matches!(profile.loader, ModLoader::Forge | ModLoader::NeoForge) {
+        return Ok(());
+    }
+    let shared_keys = report.included_keys(sync_pack_mods);
+    if shared_keys.is_empty() {
+        return Ok(());
+    }
+    let mut own_keys = report.included_keys(&profile.mods);
+    own_keys.extend(final_mods.keys().filter(|key| key.starts_with("local:")).cloned());
+
+    let mods = final_mods.clone();
+    let shadowed =
+        tokio::task::spawn_blocking(move || find_shadowed(&mods, &shared_keys, &own_keys)).await?;
+    for (key, winner) in &shadowed {
+        info!("Leaving out sync pack mod '{}': '{}' already has the same mod", key, winner);
+        final_mods.remove(key);
+    }
+    report.mark_shadowed(&shadowed);
+    Ok(())
+}
+
 // --- Helper function to resolve the final list of mods (Focus on Modrinth) ---
 // Renamed loader parameter to loader_str for clarity
 pub async fn resolve_target_mods(
@@ -739,6 +785,7 @@ pub async fn resolve_target_mods(
     }
 
     report.resolve_overrides(&final_mods);
+    drop_shadowed_sync_pack_mods(profile, extra_mods, &mut final_mods, &mut report).await?;
 
     let final_target_list: Vec<TargetMod> = final_mods.into_values().collect();
     info!(

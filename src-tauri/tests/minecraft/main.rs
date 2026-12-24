@@ -2,6 +2,7 @@ mod account_skins;
 mod cape_browse;
 mod client_backend;
 mod cosmetic_pack_api;
+mod duplicate_mods;
 mod forge_patched_jar;
 mod game_arguments;
 mod java_runtime;
