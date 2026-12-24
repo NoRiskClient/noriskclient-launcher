@@ -60,9 +60,12 @@ export function Composer({
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    const field = el?.parentElement;
+    if (!el || !field) return;
+    field.style.height = `${field.offsetHeight}px`;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_PX)}px`;
+    field.style.height = "";
   }, [value]);
 
   useEffect(() => {
