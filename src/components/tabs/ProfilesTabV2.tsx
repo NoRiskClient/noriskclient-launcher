@@ -34,6 +34,8 @@ const LAYOUT_ICONS = {
   compact: "solar:widget-4-bold",
 } as const;
 
+const FIRST_PAINT_ROWS = 6;
+
 const DEFAULT_GROUPS = ["all", "nrc", "server", "modpacks"];
 
 export function ProfilesTabV2() {
@@ -377,6 +379,7 @@ export function ProfilesTabV2() {
         ) : (
           <Virtuoso
             data={virtualRows}
+            initialItemCount={Math.min(virtualRows.length, FIRST_PAINT_ROWS)}
             className="custom-scrollbar"
             style={{ height: "100%" }}
             itemContent={(_index, row) => {
