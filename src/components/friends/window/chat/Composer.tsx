@@ -43,7 +43,7 @@ export function Composer({
   replying: ChatMessage | null;
   editing: ChatMessage | null;
   onTyping: (text: string) => void;
-  onSend: (content: string, images: File[]) => Promise<boolean>;
+  onSend: (content: string, images: File[]) => void;
   onSaveEdit: (message: ChatMessage, content: string) => Promise<void>;
   onEditLast: () => boolean;
   onCancelReply: () => void;
@@ -55,7 +55,7 @@ export function Composer({
   const [editText, setEditText] = useState<string | null>(null);
   const value = editing ? (editText ?? editing.content) : draft;
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [sending, setSending] = useState(false);
+  const [saving, setSaving] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const attachmentsRef = useRef(attachments);
@@ -89,8 +89,8 @@ export function Composer({
 
   const canUseImages = imagesEnabled && !editing;
   const filled = !!value.trim() || (editing ? editing.images : attachments).length > 0;
-  const canSend = filled && !disabled && !sending;
-  const canAttach = canUseImages && !disabled && !sending && attachments.length < MAX_CHAT_IMAGES;
+  const canSend = filled && !disabled && !saving;
+  const canAttach = canUseImages && !disabled && !saving && attachments.length < MAX_CHAT_IMAGES;
 
   const addFiles = (files: File[]) => {
     if (!canUseImages || files.length === 0) return;
@@ -103,16 +103,11 @@ export function Composer({
     setAttachments((current) => current.filter((a) => a !== attachment));
   };
 
-  const sendDraft = async (content: string) => {
-    const sent = attachments;
+  const sendDraft = (content: string) => {
+    onSend(content, attachments.map((a) => a.file));
+    release(attachments);
     setDraft("");
     setAttachments([]);
-    if (await onSend(content, sent.map((a) => a.file))) {
-      release(sent);
-    } else {
-      setDraft(content);
-      setAttachments(sent);
-    }
   };
 
   const change = (text: string) => {
@@ -124,10 +119,13 @@ export function Composer({
   const submit = async () => {
     const content = value.trim();
     if (!canSend) return;
-    setSending(true);
-    if (editing) await onSaveEdit(editing, content);
-    else await sendDraft(content);
-    setSending(false);
+    if (editing) {
+      setSaving(true);
+      await onSaveEdit(editing, content);
+      setSaving(false);
+    } else {
+      sendDraft(content);
+    }
     requestAnimationFrame(() => ref.current?.focus());
   };
 
@@ -205,7 +203,7 @@ export function Composer({
               <button
                 type="button"
                 onClick={() => remove(attachment)}
-                disabled={sending}
+                disabled={saving}
                 aria-label={t("chat.remove_image")}
               >
                 <Icon icon="solar:close-circle-bold" className="h-3 w-3" />
@@ -260,7 +258,7 @@ export function Composer({
           disabled={!canSend}
           aria-label={submitLabel}
         >
-          {sending ? (
+          {saving ? (
             <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" />
           ) : (
             <Icon icon={editing ? "solar:check-circle-bold" : "solar:plain-bold"} className="h-4 w-4" />

@@ -13,6 +13,8 @@ import { useLongPress } from "../../../../hooks/useLongPress";
 import { isCallCard } from "../../../../lib/voice-call";
 import { CallCardLine } from "../../../voice/CallCardLine";
 import { messageActions, type MessageActionId } from "../../../../lib/chat-messages";
+import type { Delivery } from "../../../../lib/outbox";
+import { DeliveryNote } from "./DeliveryNote";
 import { MessageActionBar, MessageQuote, MessageReactions } from "./MessageExtras";
 
 export function ConversationStart({ friend }: { friend: FriendsFriendUser }) {
@@ -26,6 +28,8 @@ export function ConversationStart({ friend }: { friend: FriendsFriendUser }) {
 
 interface MessageRowProps {
   message: ChatMessage;
+  delivery?: Delivery;
+  reason?: string;
   original: ChatMessage | undefined;
   ts: number;
   newDay: boolean;
@@ -46,6 +50,8 @@ interface MessageRowProps {
 
 export const MessageRow = memo(function MessageRow({
   message,
+  delivery,
+  reason = "",
   original,
   ts,
   newDay,
@@ -66,7 +72,7 @@ export const MessageRow = memo(function MessageRow({
   const { t } = useTranslation();
   const clock = formatClock(ts);
   const deleted = message.deleted;
-  const actions = messageActions(message, own, backendActions);
+  const actions = delivery ? [] : messageActions(message, own, backendActions);
   const menu = actions.length > 0 ? (event?: MouseEvent) => onMenu(message, event) : undefined;
   const longPress = useLongPress(isMobile && menu ? () => menu() : undefined);
   const menuTriggers = { onContextMenu: isMobile ? undefined : menu, ...longPress };
@@ -125,6 +131,7 @@ export const MessageRow = memo(function MessageRow({
             data-first={first}
             data-last={last}
             data-deleted={deleted}
+            data-delivery={delivery}
             title={clock}
             {...menuTriggers}
           >
@@ -152,7 +159,8 @@ export const MessageRow = memo(function MessageRow({
           </button>
         )}
       </div>
-      {last && clock && (
+      {delivery === "failed" && <DeliveryNote id={message.id} reason={reason} />}
+      {last && clock && delivery !== "failed" && (
         <p className="fw-bubble-time fw-meta fw-faint fw-num" data-own={own}>
           {clock}
         </p>

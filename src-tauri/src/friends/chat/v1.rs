@@ -1,5 +1,5 @@
 use super::live::map;
-use super::{ChatAuth, ChatCard, ChatMessage, ChatSummary, LastMessage, MessagePage, MessageRemoved, Reaction, ReplyPreview, TypingEvent};
+use super::{ChatAuth, ChatCard, ChatMessage, ChatSummary, LastMessage, MessagePage, MessageRemoved, OutgoingMessage, Reaction, ReplyPreview, TypingEvent};
 use crate::error::{AppError, Result};
 use crate::utils::api_base::api_url;
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put};
@@ -109,6 +109,7 @@ impl From<Message> for ChatMessage {
             reactions: group_reactions(message.reactions),
             images: Vec::new(),
             card: message.card,
+            nonce: None,
         }
     }
 }
@@ -189,10 +190,10 @@ pub async fn messages(auth: &ChatAuth, chat_id: &str, cursor: Option<&str>, limi
     Ok(page(messages, number))
 }
 
-pub async fn send(auth: &ChatAuth, chat_id: &str, content: &str, reply_to: Option<String>) -> Result<ChatMessage> {
+pub async fn send(auth: &ChatAuth, chat_id: &str, message: &OutgoingMessage) -> Result<ChatMessage> {
     nrc_post(url(auth, &format!("chat/{}/messages", urlencoding::encode(chat_id))))
         .bearer(&auth.token)
-        .json_body(&SendBody { content, relates_to: reply_to })
+        .json_body(&SendBody { content: &message.content, relates_to: message.reply_to.clone() })
         .json::<Message>("Chat send message")
         .await
         .map(Into::into)

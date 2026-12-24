@@ -1,5 +1,5 @@
 use super::live::map;
-use super::{ChatAuth, ChatCard, ChatImage, ChatMessage, ChatSummary, LastMessage, MessagePage, MessageRemoved, Reaction, ReplyPreview, TypingEvent};
+use super::{ChatAuth, ChatCard, ChatImage, ChatMessage, ChatSummary, LastMessage, MessagePage, MessageRemoved, OutgoingMessage, Reaction, ReplyPreview, TypingEvent};
 use crate::error::Result;
 use crate::utils::api_base::api_url;
 use crate::utils::api_utils::parse_response_with_logging;
@@ -61,6 +61,8 @@ pub struct MessageView {
     pub images: Vec<ImageView>,
     #[serde(default)]
     pub card: Option<Value>,
+    #[serde(default)]
+    pub nonce: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -142,9 +144,8 @@ fn yes() -> bool {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SendBody<'a> {
-    content: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reply_to: Option<String>,
+    #[serde(flatten)]
+    message: &'a OutgoingMessage,
     images: Vec<String>,
 }
 
@@ -167,6 +168,7 @@ impl From<MessageView> for ChatMessage {
             reactions: message.reactions.into_iter().map(|r| Reaction { emoji: r.emoji, users: r.users }).collect(),
             images: if message.deleted { Vec::new() } else { message.images.into_iter().map(ChatImage::from).collect() },
             card: message.card.and_then(|card| serde_json::from_value::<ChatCard>(card).ok()),
+            nonce: message.nonce,
         }
     }
 }
@@ -275,10 +277,10 @@ pub async fn changes(auth: &ChatAuth, chat_id: &str, since: i64) -> Result<Optio
     parse_response_with_logging::<Changes>(response, context).await.map(Changes::since_last_time)
 }
 
-pub async fn send(auth: &ChatAuth, chat_id: &str, content: &str, reply_to: Option<String>, images: Vec<String>) -> Result<ChatMessage> {
+pub async fn send(auth: &ChatAuth, chat_id: &str, message: &OutgoingMessage, images: Vec<String>) -> Result<ChatMessage> {
     nrc_post(chat_url(auth, chat_id, "messages"))
         .bearer(&auth.token)
-        .json_body(&SendBody { content, reply_to, images })
+        .json_body(&SendBody { message, images })
         .json::<MessageView>("Chat v2 send")
         .await
         .map(Into::into)

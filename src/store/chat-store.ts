@@ -33,6 +33,7 @@ export interface ChatMessage {
   reactions: ChatReaction[];
   images: ChatImage[];
   card: CallCard | { type: string } | null;
+  nonce?: string;
 }
 
 export interface LastMessage {
@@ -114,6 +115,7 @@ interface ChatState {
   readUpTo: ReadUpTo;
 
   loadChats: () => Promise<void>;
+  showStored: (chats: ComputedChat[], replace: boolean) => void;
   markChatRead: (chatId: string, upTo: number) => void;
   setLatestMessage: (chatId: string, message: ChatMessage) => void;
 }
@@ -130,6 +132,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } catch (e) {
       set({ error: String(e) });
     }
+  },
+
+  showStored: (chats, replace) => {
+    if (replace || get().chats.length === 0) set({ chats });
   },
 
   markChatRead: (chatId: string, upTo: number) => {

@@ -79,19 +79,19 @@ impl ChatBackend {
         }
     }
 
-    pub async fn send(self, auth: &ChatAuth, chat_id: &str, content: &str, reply_to: Option<String>) -> Result<ChatMessage> {
+    pub async fn send(self, auth: &ChatAuth, chat_id: &str, message: &OutgoingMessage) -> Result<ChatMessage> {
         match self {
-            Self::V1 => v1::send(auth, chat_id, content, reply_to).await,
-            Self::V2 => v2::send(auth, chat_id, content, reply_to, Vec::new()).await,
+            Self::V1 => v1::send(auth, chat_id, message).await,
+            Self::V2 => v2::send(auth, chat_id, message, Vec::new()).await,
         }
     }
 
-    pub async fn send_images(self, auth: &ChatAuth, chat_id: &str, content: &str, reply_to: Option<String>, images: &[ImageUpload]) -> Result<ChatMessage> {
+    pub async fn send_images(self, auth: &ChatAuth, chat_id: &str, message: &OutgoingMessage, images: &[ImageUpload]) -> Result<ChatMessage> {
         match self {
             Self::V1 => Err(AppError::InvalidOperation("Images are not supported by this chat".into())),
             Self::V2 => {
                 let ids = media::upload_images(auth, images).await?;
-                v2::send(auth, chat_id, content, reply_to, ids).await
+                v2::send(auth, chat_id, message, ids).await
             }
         }
     }

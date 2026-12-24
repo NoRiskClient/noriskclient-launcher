@@ -4,7 +4,7 @@ use noriskclient_launcher_v3_lib::friends::models::{
 use serde_json::json;
 use uuid::Uuid;
 
-fn friend(id: u128) -> FriendsFriendUser {
+pub fn friend(id: u128) -> FriendsFriendUser {
     let uuid = Uuid::from_u128(id);
     let api: ApiFriendsFriendUser = serde_json::from_value(json!({
         "noriskUser": { "uuid": uuid, "ign": "Dev" }, "otherUser": { "uuid": uuid }, "onlineState": "OFFLINE", "server": null

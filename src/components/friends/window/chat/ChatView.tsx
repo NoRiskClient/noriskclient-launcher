@@ -57,7 +57,7 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
       stickToBottom.current = true;
     },
   });
-  const { messages, chat, loading, loadError, reload, loadingMore, hasMore, olderFailed, loadMore, retryOlder, send, capabilities } =
+  const { shownMessages, waiting, offline, chat, loading, loadError, reload, loadingMore, hasMore, olderFailed, loadMore, retryOlder, send, capabilities } =
     chatMessages;
 
   const showSkeleton = useDelayedTrue(loading, SKELETON_DELAY_MS, SKELETON_DELAY_MS);
@@ -76,7 +76,7 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
       return;
     }
     if (stickToBottom.current) scrollToBottom();
-  }, [messages, loading, hasMore, loadingMore, olderFailed, scrollToBottom]);
+  }, [shownMessages, loading, hasMore, loadingMore, olderFailed, scrollToBottom]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -136,12 +136,10 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
     [typingChat],
   );
 
-  const onSend = async (content: string, images: File[]): Promise<boolean> => {
-    const replyTo = actions.replying?.id;
-    const sent = await actions.attempt(() => send(content, images, replyTo ?? null), "chat.send_failed");
+  const onSend = (content: string, images: File[]) => {
+    send(content, images, actions.replying);
     typingPulse.reset();
-    if (sent) actions.finishReply(replyTo);
-    return sent;
+    actions.cancelReply();
   };
 
   const onRetryLoad = () => {
@@ -150,9 +148,10 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
   };
 
   const rows = useMemo(
-    () => buildMessageRows(messages, currentUserUuid, capabilities.actions),
-    [messages, currentUserUuid, capabilities.actions],
+    () => buildMessageRows(shownMessages, currentUserUuid, capabilities.actions),
+    [shownMessages, currentUserUuid, capabilities.actions],
   );
+  const deliveries = useMemo(() => new Map(waiting.map((m) => [m.id, m])), [waiting]);
   const targetId = (actions.editing ?? actions.replying)?.id;
 
   const typingLine = <TypingLine chatId={chat?.id} friendUuid={friend.uuid} friendName={friend.username} />;
@@ -172,8 +171,8 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
               <span className="fw-icon-tile mb-3">
                 <Icon icon="solar:cloud-cross-bold" className="h-6 w-6" />
               </span>
-              <p className="fw-name fw-muted">{t("chat.load_failed")}</p>
-              <p className="fw-meta fw-faint mt-1 break-words">{loadError}</p>
+              <p className="fw-name fw-muted">{t(offline ? "chat.not_stored" : "chat.load_failed")}</p>
+              {!offline && <p className="fw-meta fw-faint mt-1 break-words">{loadError}</p>}
               <button type="button" className="fw-btn fw-btn-ghost mt-4" onClick={onRetryLoad}>
                 {t("common.try_again")}
               </button>
@@ -199,6 +198,8 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
                 <MessageRow
                   key={row.message.id}
                   message={row.message}
+                  delivery={deliveries.get(row.message.id)?.delivery}
+                  reason={deliveries.get(row.message.id)?.reason}
                   original={row.original}
                   ts={row.ts}
                   newDay={row.newDay}

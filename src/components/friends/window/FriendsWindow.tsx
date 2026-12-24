@@ -8,6 +8,7 @@ import { useFontStore } from "../../../store/font-store";
 import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
 import { FriendsTitlebar } from "./FriendsTitlebar";
 import { ChatView } from "./chat/ChatView";
+import { ConnectionLine } from "./ConnectionLine";
 import { FriendsUnavailable } from "./FriendsUnavailable";
 import { FriendsPanel, useFriendsRefresh, useFriendsUnavailableReason } from "./FriendsPanel";
 import { useRailFits } from "./rail/useRailFits";
@@ -102,6 +103,7 @@ export function FriendsWindow() {
         </>
       )}
       <FriendsTitlebar onRefresh={() => void refreshAll({ manual: true })} refreshing={refreshing} />
+      {!unavailableReason && <ConnectionLine />}
 
       {POPOUT_CHAT_UUID && unavailableReason ? (
         <FriendsUnavailable message={unavailableReason} onRetry={() => void refreshAll({ manual: true })} />

@@ -286,6 +286,47 @@
   background-color: transparent;
   box-shadow: inset 0 0 0 1px var(--fw-line);
 }
+.fw-bubble { transition: opacity 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out; }
+.fw-bubble[data-delivery="sending"] { opacity: 0.55; }
+.fw-bubble[data-delivery="failed"] {
+  color: var(--fw-danger);
+  background-color: var(--fw-danger-soft);
+}
+.fw-undelivered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  padding: 3px 20px 4px;
+  color: var(--fw-danger);
+}
+.fw-undelivered button {
+  padding: 2px 0;
+  background: transparent;
+  color: var(--fw-ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fw-undelivered button:hover { color: var(--fw-ink); }
+.fw-connection {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  height: 0;
+  overflow: hidden;
+  background-color: rgba(var(--fw-a), 0.16);
+  transition: height 180ms ease-out;
+}
+.fw-connection[data-shown="true"] { height: 26px; }
+.fw-connection p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 26px;
+  color: var(--fw-ink-muted);
+}
 .fw-link { color: var(--fw-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .fw-link:hover { color: var(--fw-ink); }
 .fw-bubble[data-own="true"] .fw-link { color: inherit; }

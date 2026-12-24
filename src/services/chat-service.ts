@@ -22,15 +22,20 @@ export const getStoredMessages = (chatId: string): Promise<MessagePage | null> =
 
 export const syncChatMessages = (chatId: string): Promise<SyncedMessages> => invoke("sync_chat_messages", { chatId });
 
-export const sendChatMessage = (chatId: string, content: string, replyTo: string | null): Promise<ChatMessage> =>
-  invoke("send_chat_message", { chatId, content, replyTo });
+export interface OutgoingChatMessage {
+  content: string;
+  replyTo: string | null;
+  nonce: string;
+}
+
+export const sendChatMessage = (chatId: string, message: OutgoingChatMessage): Promise<ChatMessage> =>
+  invoke("send_chat_message", { chatId, message });
 
 export const sendChatImages = (
   chatId: string,
-  content: string,
-  replyTo: string | null,
+  message: OutgoingChatMessage,
   images: ImageUpload[],
-): Promise<ChatMessage> => invoke("send_chat_images", { chatId, content, replyTo, images });
+): Promise<ChatMessage> => invoke("send_chat_images", { chatId, message, images });
 
 export const editChatMessage = (messageId: string, content: string): Promise<ChatMessage> =>
   invoke("edit_chat_message", { messageId, content });

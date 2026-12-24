@@ -97,12 +97,10 @@ export function useMessageActions(
   latest.current = { run, react, openMenu };
 
   return {
-    attempt,
     replying: existing(replyId),
     editing: existing(editId),
     cancelReply: () => setReplyId(null),
     cancelEdit: () => setEditId(null),
-    finishReply: (id: string | undefined) => setReplyId((current) => (current === id ? null : current)),
     editLast: () => {
       const message = capabilities.actions ? lastEditable(messages, me) : undefined;
       if (message) setEditId(message.id);

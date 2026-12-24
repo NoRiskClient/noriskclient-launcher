@@ -1,3 +1,4 @@
+use crate::friends::chat::ChatSummary;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -129,6 +130,10 @@ pub struct FriendsUser {
 }
 
 impl FriendsUser {
+    pub fn as_offline(&self) -> Self {
+        Self { state: OnlineState::Offline, server: None, ..self.clone() }
+    }
+
     pub fn from_api(api: ApiFriendsUser, username: String, launcher_is_live: bool) -> Self {
         let state = match (api.state, api.last_active_state) {
             (OnlineState::Offline, OnlineState::Invisible) => OnlineState::Invisible,
@@ -161,6 +166,15 @@ pub struct FriendsFriendUser {
     pub login_streak: Option<LoginStreak>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredFriends {
+    pub account: Uuid,
+    pub user: Option<FriendsUser>,
+    pub friends: Vec<FriendsFriendUser>,
+    pub chats: Vec<ChatSummary>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FriendClients {
@@ -172,6 +186,12 @@ pub struct FriendClients {
 #[derive(Debug, Default, Deserialize)]
 pub struct FriendsPresence {
     pub friends: Vec<FriendClients>,
+}
+
+impl FriendsFriendUser {
+    pub fn as_offline(&self) -> Self {
+        Self { state: OnlineState::Offline, clients: Vec::new(), server: None, ..self.clone() }
+    }
 }
 
 impl FriendsPresence {

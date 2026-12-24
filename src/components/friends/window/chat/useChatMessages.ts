@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useFriendsStore } from "../../../../store/friends-store";
 import { findPrivateChat, messageTime, useChatStore, type ChatMessage, type ComputedChat, type SyncedMessages } from "../../../../store/chat-store";
@@ -11,14 +11,14 @@ import {
   getOrCreateChat,
   getStoredMessages,
   markChatRead as markReadOnServer,
-  sendChatImages,
-  sendChatMessage,
   setMessageReaction,
   syncChatMessages,
   type ChatCapabilities,
 } from "../../../../services/chat-service";
 import { applyDelete, applySync, applyUpdate, hasReacted, mergeMessages, sortByTime, withReaction } from "../../../../lib/chat-messages";
-import { toUpload } from "../../../../lib/chat-images";
+import { hasArrived, toChatMessage } from "../../../../lib/outbox";
+import { sameUuid } from "../../../../lib/uuid";
+import { useOutboxStore } from "../../../../store/outbox-store";
 
 const POLL_MS = 5000;
 const HOVER_INTENT_MS = 120;
@@ -63,6 +63,9 @@ export type ChatMessages = ReturnType<typeof useChatMessages>;
 
 export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const liveConnected = useFriendsStore((s) => s.liveConnected);
+  const offline = useFriendsStore((s) => s.offline);
+  const me = useFriendsStore((s) => s.currentUser?.uuid);
+  const outbox = useOutboxStore((s) => s.outgoing);
   const markChatRead = useChatStore((s) => s.markChatRead);
   const setLatestMessage = useChatStore((s) => s.setLatestMessage);
 
@@ -247,16 +250,35 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const retryOlder = useCallback(() => setOlderFailed(false), []);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    const isBack = wasOffline.current && !offline;
+    wasOffline.current = offline;
+    if (!isBack) return;
+    retryOlder();
+    if (loadError) reload();
+  }, [offline, loadError, retryOlder, reload]);
+
   const send = useCallback(
-    async (content: string, images: File[], replyTo: string | null) => {
-      if (!chat) throw new Error("The chat is not open yet");
-      const sent = images.length
-        ? await sendChatImages(chat.id, content, replyTo, await Promise.all(images.map(toUpload)))
-        : await sendChatMessage(chat.id, content, replyTo);
+    (content: string, files: File[], replyTo: ChatMessage | null) => {
+      if (!chat || !me) return;
       scrollRef.current.afterSend();
-      setMessages((prev) => mergeMessages(prev, [sent]));
+      void useOutboxStore.getState().send(chat.id, me, content, files, replyTo);
     },
-    [chat],
+    [chat, me],
+  );
+
+  const outgoing = useMemo(() => outbox.filter((m) => m.chatId === chat?.id && sameUuid(m.senderId, me)), [outbox, chat, me]);
+  useEffect(() => {
+    const sent = outgoing.flatMap((m) => m.sent ?? []);
+    if (sent.length) setMessages((prev) => mergeMessages(prev, sent));
+    outgoing.filter((m) => hasArrived(m, messages)).forEach((m) => useOutboxStore.getState().discard(m.id));
+  }, [outgoing, messages]);
+
+  const waiting = useMemo(() => outgoing.filter((m) => !hasArrived(m, messages)), [outgoing, messages]);
+  const shownMessages = useMemo(
+    () => (waiting.length ? [...messages, ...waiting.map(toChatMessage)] : messages),
+    [messages, waiting],
   );
 
   const edit = useCallback(
@@ -300,6 +322,9 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   return {
     chat,
     messages,
+    shownMessages,
+    waiting,
+    offline,
     loading,
     loadError,
     reload,

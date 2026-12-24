@@ -1,4 +1,5 @@
 mod history;
+mod offline;
 mod presence;
 
 use base64::Engine;
