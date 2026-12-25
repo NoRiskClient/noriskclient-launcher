@@ -2,13 +2,13 @@ use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::Result;
 use crate::integrations::fabric_manifest::{find_conflicts, FabricManifest, ModConflict};
 use crate::minecraft::downloads::mod_resolver::{collect_instance_root_mods, resolve_target_mods};
-use crate::minecraft::downloads::ModDownloadService;
+use crate::minecraft::downloads::{switched_off_mods, ModDownloadService};
 use crate::minecraft::modloader::ModloaderFactory;
 use crate::state::profile_state::{Mod, ModLoader, Profile};
 use crate::state::state_manager::State;
 use futures::future::join_all;
 use log::warn;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const CONCURRENT_DOWNLOADS: usize = 4;
 
@@ -57,9 +57,16 @@ async fn launch_jars(state: &State, profile: &Profile) -> Result<Vec<PathBuf>> {
     }
 
     let pack_config = state.norisk_pack_manager.get_config().await;
-    let custom_mods = state.profile_manager.list_custom_mods(profile).await?;
+    let switched_off = switched_off_mods::jar_names(&profile.mods);
+    let is_switched_off = |jar: &Path| {
+        jar.file_name()
+            .is_some_and(|name| switched_off.contains(name.to_string_lossy().as_ref()))
+    };
+    let mut custom_mods = state.profile_manager.list_custom_mods(profile).await?;
+    custom_mods.retain(|jar| !is_switched_off(&jar.path));
     let instance = state.profile_manager.calculate_instance_path_for_profile(profile)?;
-    let root_mods = collect_instance_root_mods(&instance).await;
+    let mut root_mods = collect_instance_root_mods(&instance).await;
+    root_mods.retain(|jar| !is_switched_off(jar));
     let (targets, _) = resolve_target_mods(
         profile,
         Some(&pack_config),

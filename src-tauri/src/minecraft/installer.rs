@@ -5,7 +5,7 @@ use crate::error::{AppError, Result};
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
-use crate::minecraft::downloads::copied_mods;
+use crate::minecraft::downloads::{copied_mods, switched_off_mods};
 use crate::minecraft::downloads::forge_libraries_download::ForgeLibrariesDownload;
 use crate::minecraft::downloads::java_download::JavaDownloadService;
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
@@ -825,6 +825,14 @@ pub async fn install_minecraft_version(
 
     let mod_cache_dir = LAUNCHER_DIRECTORY.meta_dir().join("mod_cache");
 
+    let instance_path = state
+        .profile_manager
+        .calculate_instance_path_for_profile(profile)?;
+    let instance_mods_dir = instance_path.join("mods");
+    copied_mods::remove(&instance_mods_dir).await;
+    let mod_dirs = state.profile_manager.mod_scan_dirs(profile)?;
+    switched_off_mods::put_aside(&profile.mods, &mod_dirs).await;
+
     // ---> NEW: Get custom mods for this profile <---
     info!("Listing custom mods for profile '{}'...", profile.name);
     #[allow(deprecated)]
@@ -876,11 +884,6 @@ pub async fn install_minecraft_version(
 
     // Call the resolver function using the already loaded config (or None)
     let resolve_start = Instant::now();
-    let instance_path = state
-        .profile_manager
-        .calculate_instance_path_for_profile(profile)?;
-    let instance_mods_dir = instance_path.join("mods");
-    copied_mods::remove(&instance_mods_dir).await;
     let root_mods =
         crate::minecraft::downloads::mod_resolver::collect_instance_root_mods(&instance_path).await;
     let (target_mods, mut mod_resolution) = summary_phase!(summary, "resolve", {

@@ -29,6 +29,7 @@ mod quick_play;
 mod quilt_versions;
 mod pre_launch_hook;
 mod share_details;
+mod switched_off_mods;
 mod temp_profile;
 mod twitch_auth;
 mod username_setup;
