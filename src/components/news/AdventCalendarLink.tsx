@@ -43,7 +43,7 @@ export function AdventCalendarLink() {
           onClick={open ?? undefined}
           disabled={!open}
           tabIndex={open ? undefined : -1}
-          className="group relative mb-3 flex w-full items-center gap-2.5 rounded-md border border-[#e9c46a]/60 bg-[#0e2a1d]/85 px-3 pb-3 pt-3 text-left shadow-[0_6px_20px_-8px_rgba(0,0,0,0.7)] outline-none backdrop-blur-sm transition-[border-color,box-shadow,transform] duration-300 ease-out hover:border-[#e9c46a] hover:shadow-[0_0_18px_-4px_rgba(233,196,106,0.55)] motion-safe:hover:-translate-y-px"
+          className="group relative mb-3 flex w-full items-center gap-2.5 rounded-md border border-[#e9c46a]/60 bg-[#0e2a1d]/85 px-3 pb-3 pt-3 text-left shadow-[0_6px_20px_-8px_rgba(0,0,0,0.7)] outline-none transition-[border-color,box-shadow,transform] duration-300 ease-out hover:border-[#e9c46a] hover:shadow-[0_0_18px_-4px_rgba(233,196,106,0.55)] motion-safe:hover:-translate-y-px"
         >
           <img src="/winter-cabin/snow-cap.png" alt="" draggable={false} className="pointer-events-none absolute inset-x-0 -top-px h-2 w-full [image-rendering:pixelated]" />
           <img src="/winter-cabin/pine-tree.png" alt="" draggable={false} className={`[image-rendering:pixelated] h-9 w-auto shrink-0 origin-bottom drop-shadow-[0_0_6px_rgba(255,216,77,0.35)] transition-[transform,filter] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:drop-shadow-[0_0_10px_rgba(255,216,77,0.7)] motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-110`} />

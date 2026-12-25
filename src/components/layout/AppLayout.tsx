@@ -148,7 +148,7 @@ export function AppLayout({
   return (
     <div
       ref={launcherRef}
-      className="h-screen w-full bg-black/50 backdrop-blur-lg border-2 overflow-hidden relative flex shadow-[0_0_25px_rgba(0,0,0,0.4)]"
+      className="h-screen w-full bg-black/50 border-2 overflow-hidden relative isolate flex shadow-[0_0_25px_rgba(0,0,0,0.4)]"
       style={{
         ...surfaceStyle,
         borderColor: `${themeAccentColor.value}30`,
@@ -299,7 +299,7 @@ function HeaderBar() {
 
   return (
     <div
-      className="h-20 flex-shrink-0 border-b-2 backdrop-blur-lg flex items-center justify-between px-8 z-10"
+      className="flat-surface h-20 flex-shrink-0 border-b-2 flex items-center justify-between px-8 z-10"
       style={{
         borderColor: `${accentColor.value}40`,
         backgroundColor: `rgba(${Number.parseInt(accentColor.value.slice(1, 3), 16)}, ${Number.parseInt(
