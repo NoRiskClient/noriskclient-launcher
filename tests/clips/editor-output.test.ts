@@ -12,6 +12,7 @@ const untouched = {
   blanked: [],
   hushed: [],
   videoStart: null,
+  song: null,
   output: DEFAULT_OUTPUT,
 };
 
@@ -28,6 +29,7 @@ test("everything that changes the picture or the file has to be rendered", () =>
     { blanked: [span] },
     { hushed: [span] },
     { videoStart: 1 },
+    { song: { file: "a.mp3" } },
     { output: { ...DEFAULT_OUTPUT, format: "gif" as const } },
     { output: { ...DEFAULT_OUTPUT, quality: "size" as const } },
     { output: { ...DEFAULT_OUTPUT, quality: "bitrate" as const } },

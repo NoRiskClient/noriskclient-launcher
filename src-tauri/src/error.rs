@@ -88,6 +88,9 @@ pub enum AppError {
     #[error("The clip engine is not running")]
     ClipEngineOff,
 
+    #[error("This file cannot be used in a clip ({key})")]
+    ClipMedia { key: &'static str, limit: Option<u32> },
+
     #[error("Database error: {0}")]
     Database(#[from] sqlx::Error),
 
@@ -306,6 +309,13 @@ impl From<AppError> for CommandError {
                 kind: "InvalidSkinImage".to_string(),
                 translatable_key: Some("skins.invalidImage".to_string()),
                 args: None,
+                status: None,
+            },
+            AppError::ClipMedia { key, limit } => CommandError {
+                message: error.to_string(),
+                kind: "ClipMedia".to_string(),
+                translatable_key: Some(key.to_string()),
+                args: limit.map(|limit| vec![limit.to_string()]),
                 status: None,
             },
             _ => CommandError {

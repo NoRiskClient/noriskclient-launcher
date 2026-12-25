@@ -20,13 +20,17 @@ export interface CaptureError {
   destination?: string | null;
 }
 
-export function clipFailure(error: unknown, t: (key: string) => string, fallback?: string): string {
+export function clipFailure(error: unknown, t: (key: string, options?: Record<string, unknown>) => string, fallback?: string): string {
   if ((error as { kind?: unknown } | null)?.kind === "ClipEngineOff") return t("clips.engine_off");
+  const refused = error as { kind?: unknown; translatable_key?: string; args?: string[] } | null;
+  if (refused?.kind === "ClipMedia" && refused.translatable_key) {
+    return t(refused.translatable_key, { limit: refused.args?.[0] });
+  }
   return fallback ?? parseErrorMessage(error);
 }
 
 export function writeFailed(error: CaptureError, path: string): boolean {
-  if (!["clip_write", "clip_too_large", "protocol"].includes(error.code)) return false;
+  if (!["clip_write", "clip_too_large", "media_unreadable", "protocol"].includes(error.code)) return false;
   return error.source == null || samePath(error.source, path);
 }
 

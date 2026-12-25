@@ -15,6 +15,7 @@ import {
 } from "../../services/clip-service";
 import { logError } from "../../utils/logging-utils";
 import { canCopy, outputLimits, type ClipOutput } from "./editor/output";
+import type { Song } from "./editor/music";
 import type { Translate } from "./editor/shared";
 import { clipFailure, useClipEngineEvents, writeFailed } from "./useClipEngineEvents";
 
@@ -34,6 +35,7 @@ export interface ClipEdit extends ClipFraming {
   blanked: Span[];
   hushed: TrackCut[];
   output: ClipOutput;
+  song: Song | null;
 }
 
 interface Job {
@@ -48,6 +50,11 @@ export interface MadeClip {
   durationSeconds: number;
   sizeBytes: number;
 }
+
+const FAILURES: Record<string, string> = {
+  clip_too_large: "clips.editor.export.did_not_fit",
+  media_unreadable: "clips.editor.media.unusable",
+};
 
 interface Options {
   path: string;
@@ -77,6 +84,12 @@ function renderOf(edit: ClipEdit): ClipRender {
     removed: edit.removed,
     blanked: edit.blanked,
     muted: edit.hushed,
+    music: edit.song && {
+      file: edit.song.file,
+      fromSeconds: edit.song.fromSeconds,
+      volume: edit.song.volume,
+      fadeSeconds: edit.song.fadeSeconds,
+    },
     ...outputLimits(edit.output),
   };
 }
@@ -136,7 +149,7 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
     clip_error: (error) => {
       if (!job.current || !writeFailed(error, path)) return;
       if (error.destination && !mine(path, error.destination)) return;
-      fail(t(error.code === "clip_too_large" ? "clips.editor.export.did_not_fit" : "clips.trim.failed"));
+      fail(t(FAILURES[error.code] ?? "clips.trim.failed"));
     },
   });
 

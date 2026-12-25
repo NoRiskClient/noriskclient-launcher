@@ -46,6 +46,7 @@ interface Edited extends ClipFraming {
   blanked: unknown[];
   hushed: unknown[];
   videoStart: number | null;
+  song: unknown;
   output: ClipOutput;
 }
 
@@ -58,6 +59,7 @@ export function canCopy(edit: Edited): boolean {
     edit.removed.length === 0 &&
     edit.blanked.length === 0 &&
     edit.hushed.length === 0 &&
-    edit.videoStart === null
+    edit.videoStart === null &&
+    edit.song === null
   );
 }

@@ -247,7 +247,10 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     let temp = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: temp) }
     var mixed: AVAsset?
     defer { withExtendedLifetime(mixed) {} }
-    if !audio.isEmpty {
+    if render, let music = message["music"] as? [String: Any] {
+        mixed = try await score(music, under: audio, levels: trackLevels(message["levels"]), muted: message["muted"],
+                                timeline: timeline, into: composition, temp: temp)
+    } else if !audio.isEmpty {
         mixed = try await soundtrack(audio, levels: trackLevels(message["levels"]), muted: render ? message["muted"] : nil,
                                      timeline: timeline, into: composition, temp: temp)
     }
@@ -503,6 +506,92 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
 }
 
 @available(macOS 15.0, *)
+func score(_ music: [String: Any], under audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline: Timeline,
+           into composition: AVMutableComposition, temp: URL) async throws -> AVAsset? {
+    let scene = AVMutableComposition()
+    let below: AVAsset? = audio.isEmpty ? nil : try await soundtrack(audio, levels: levels, muted: muted, timeline: timeline, into: scene, temp: temp)
+    defer { withExtendedLifetime(below) {} }
+    let clipTracks: [AVMutableCompositionTrack] = scene.tracks(withMediaType: .audio)
+
+    guard let path = music["path"] as? String else { throw failure("The music has no path.") }
+    let song = AVURLAsset(url: URL(fileURLWithPath: path))
+    defer { withExtendedLifetime(song) {} }
+    let songTracks: [AVAssetTrack]
+    do { songTracks = try await song.loadTracks(withMediaType: .audio) } catch {
+        throw CaptureFailure(code: "media_unreadable", message: "The music could not be opened: \(error.localizedDescription)")
+    }
+    guard let source: AVAssetTrack = songTracks.first else {
+        throw CaptureFailure(code: "media_unreadable", message: "The music file has no sound.")
+    }
+    guard let track = scene.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+        throw failure("Could not create a media track.")
+    }
+    let length: Double = timeline.out(timeline.end)
+    let from: Double = max(0, music.number("fromSeconds") ?? 0)
+    try await place(source, into: track, from: from, to: from + length, at: 0)
+    let gain: Float = Float(min(100, max(0, music.number("volume") ?? 100))) / 100
+    let fade: Double = min(10, max(0, music.number("fadeSeconds") ?? 0))
+    if track.segments.isEmpty { scene.removeTrack(track) }
+    guard !scene.tracks(withMediaType: .audio).isEmpty else { return nil }
+
+    let balanced = { (headroom: Float) -> AVMutableAudioMix in
+        var parameters: [AVMutableAudioMixInputParameters] = clipTracks.map { clipTrack in
+            let input = AVMutableAudioMixInputParameters(track: clipTrack)
+            input.setVolume(headroom, at: .zero)
+            return input
+        }
+        if !track.segments.isEmpty {
+            let input = AVMutableAudioMixInputParameters(track: track)
+            let end: Double = track.timeRange.end.seconds
+            let fadeFrom: Double = max(0, end - fade)
+            input.setVolume(gain * headroom, at: .zero)
+            if end > fadeFrom {
+                input.setVolumeRamp(fromStartVolume: gain * headroom, toEndVolume: 0,
+                                    timeRange: CMTimeRange(start: seconds(fadeFrom), end: seconds(end)))
+            }
+            parameters.append(input)
+        }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = parameters
+        return mix
+    }
+    let ceiling: Float = 0.89
+    let peak: Float = try loudest(scene, mix: balanced(1))
+    try Task.checkCancellation()
+    let url = temp.appendingPathComponent("score.m4a")
+    try await export(scene, to: url, preset: AVAssetExportPresetAppleM4A, mix: balanced(peak > ceiling ? ceiling / peak : 1))
+    let scored = AVURLAsset(url: url)
+    guard let result = try await scored.loadTracks(withMediaType: .audio).first,
+          let target = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+    else { throw failure("The mix with the music has no audio.") }
+    let range = try await result.load(.timeRange)
+    try target.insertTimeRange(range, of: result, at: range.start)
+    return scored
+}
+
+func loudest(_ scene: AVMutableComposition, mix: AVAudioMix) throws -> Float {
+    let reader = try AVAssetReader(asset: scene)
+    let output = AVAssetReaderAudioMixOutput(audioTracks: scene.tracks(withMediaType: .audio), audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMIsFloatKey: true, AVLinearPCMBitDepthKey: 32,
+        AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2])
+    output.audioMix = mix
+    guard reader.canAdd(output) else { throw failure("The mix with the music cannot be measured.") }
+    reader.add(output)
+    guard reader.startReading() else { throw reader.error ?? failure("The mix with the music cannot be measured.") }
+    var peak: Float = 0
+    while let sample = output.copyNextSampleBuffer() {
+        guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
+        var bytes = [UInt8](repeating: 0, count: CMBlockBufferGetDataLength(data))
+        CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: &bytes)
+        bytes.withUnsafeBytes { raw in
+            for value in raw.bindMemory(to: Float.self) where value.isFinite { peak = max(peak, abs(value)) }
+        }
+    }
+    guard reader.status == .completed else { throw reader.error ?? failure("The mix with the music cannot be measured.") }
+    return peak
+}
+
+@available(macOS 15.0, *)
 func exportGif(_ message: [String: Any]) async throws {
     guard let source = message["source"] as? String, let path = message["destination"] as? String else {
         throw failure("The GIF source or destination is missing.")
@@ -511,7 +600,7 @@ func exportGif(_ message: [String: Any]) async throws {
     var picture = URL(fileURLWithPath: source)
     if var edit = message["edit"] as? [String: Any] {
         picture = temp.appendingPathComponent("edited.mp4")
-        edit["type"] = "export_vertical"; edit["source"] = source; edit["destination"] = picture.path; edit["max_bytes"] = nil
+        edit["type"] = "export_vertical"; edit["source"] = source; edit["destination"] = picture.path; edit["max_bytes"] = nil; edit["music"] = nil
         try await editMedia(edit, announce: false)
     }
     let asset = AVURLAsset(url: picture)

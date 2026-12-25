@@ -118,7 +118,11 @@ pub fn start_on_launch(app: tauri::AppHandle) {
 
         let clip_dir = clips.resolved_output_dir();
         let _ = tokio::task::spawn_blocking(move || {
-            crate::utils::clip_library::tidy_clip_folder(&clip_dir)
+            crate::utils::clip_library::tidy_clip_folder(&clip_dir);
+            crate::utils::clip_media::tidy(
+                &crate::utils::clip_media::media_dir(),
+                &crate::utils::clip_library::meta_dir(),
+            );
         })
         .await;
 
@@ -411,6 +415,34 @@ pub struct ClipEdit {
     muted: Vec<norisk_ipc::TrackCut>,
     bitrate_kbps: Option<u32>,
     max_bytes: Option<u64>,
+    music: Option<ClipSong>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClipSong {
+    file: String,
+    from_seconds: f64,
+    volume: u32,
+    fade_seconds: f64,
+}
+
+impl ClipSong {
+    fn track(self) -> crate::error::Result<Option<norisk_ipc::MusicTrack>> {
+        use crate::utils::clip_media::{media_dir, stored, MediaKind};
+
+        if self.volume == 0 {
+            return Ok(None);
+        }
+        let mut track = norisk_ipc::MusicTrack {
+            path: stored(&media_dir(), &self.file, MediaKind::Song)?,
+            from_seconds: self.from_seconds,
+            volume: self.volume.min(norisk_ipc::MusicTrack::MAX_VOLUME),
+            fade_seconds: self.fade_seconds,
+        };
+        (track.from_seconds, track.fade_seconds) = (track.starts_at(), track.fade());
+        Ok(Some(track))
+    }
 }
 
 impl ClipEdit {
@@ -419,9 +451,9 @@ impl ClipEdit {
         source: std::path::PathBuf,
         destination: std::path::PathBuf,
         duration: Option<f64>,
-    ) -> norisk_ipc::ExportVerticalRequest {
+    ) -> crate::error::Result<norisk_ipc::ExportVerticalRequest> {
         let within = |seconds: Option<f64>| seconds.map(|s| within_clip(s, duration));
-        norisk_ipc::ExportVerticalRequest {
+        Ok(norisk_ipc::ExportVerticalRequest {
             source,
             destination,
             shape: self.shape,
@@ -443,8 +475,9 @@ impl ClipEdit {
             muted: self.muted,
             bitrate_kbps: self.bitrate_kbps,
             max_bytes: self.max_bytes,
+            music: self.music.map(ClipSong::track).transpose()?.flatten(),
             ..Default::default()
-        }
+        })
     }
 }
 
@@ -460,7 +493,9 @@ pub async fn clip_export_vertical(
 
     let state = State::get().await?;
     let destination = crate::utils::clip_library::shaped_destination(&dir, &source, edit.shape)?;
-    let request = edit.request(source, destination.clone(), duration);
+    let request = edit.request(source, destination.clone(), duration).inspect_err(|_| {
+        crate::utils::clip_library::release_destination(&destination);
+    })?;
     dispatch(&state, &destination, LauncherToCapture::ExportVertical(request)).await?;
 
     Ok(destination)
@@ -568,7 +603,11 @@ pub async fn clip_export_gif(
         None => None,
     };
     let destination = crate::utils::clip_library::gif_destination(&dir, &source)?;
-    let edit = edit.map(|edit| Box::new(edit.request(source.clone(), destination.clone(), duration)));
+    let edit = edit
+        .map(|edit| ClipEdit { music: None, ..edit }.request(source.clone(), destination.clone(), duration))
+        .transpose()
+        .inspect_err(|_| crate::utils::clip_library::release_destination(&destination))?
+        .map(Box::new);
     dispatch(
         &state,
         &destination,
@@ -713,6 +752,48 @@ pub async fn clip_draft_save(path: std::path::PathBuf, draft: serde_json::Value)
 #[tauri::command]
 pub async fn clip_draft_forget(path: std::path::PathBuf) -> Result<(), CommandError> {
     with_draft(path, crate::utils::clip_library::forget_draft).await
+}
+
+#[tauri::command]
+pub async fn clip_media_pick(
+    window: tauri::WebviewWindow,
+    kind: crate::utils::clip_media::MediaKind,
+    filter: String,
+) -> Result<Option<crate::utils::clip_media::MediaFile>, CommandError> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let (answer, picked) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter(filter, kind.extensions())
+        .pick_file(move |path| {
+            let _ = answer.send(path);
+        });
+    let Some(picked) = picked.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let source = picked
+        .into_path()
+        .map_err(|e| crate::error::AppError::Other(format!("that is not a file on this computer: {e}")))?;
+
+    Ok(Some(
+        tokio::task::spawn_blocking(move || {
+            crate::utils::clip_media::import(&crate::utils::clip_media::media_dir(), &source, kind)
+        })
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("copying the file failed: {e}")))??,
+    ))
+}
+
+#[tauri::command]
+pub async fn clip_media_find(
+    kind: crate::utils::clip_media::MediaKind,
+    file: String,
+) -> Option<std::path::PathBuf> {
+    use crate::utils::clip_media::{media_dir, stored};
+    stored(&media_dir(), &file, kind).ok()
 }
 
 #[tauri::command]

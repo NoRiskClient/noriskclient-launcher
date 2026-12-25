@@ -171,3 +171,23 @@ fn a_gif_carries_the_cut_and_the_shape() {
     assert!(!gif.truncated);
     assert_eq!(gif.source, PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap()));
 }
+
+#[test]
+#[ignore = "needs a real clip in NRC_TEST_CLIP"]
+fn a_song_that_cannot_be_read_is_named_and_leaves_nothing_behind() {
+    let (emit, events) = listening();
+    let mut request = request("nrc-edit-songless.mp4");
+    let destination = request.destination.clone();
+    request.music = Some(norisk_ipc::MusicTrack {
+        path: "/nowhere/at/all.mp3".into(),
+        from_seconds: 0.0,
+        volume: 100,
+        fade_seconds: 0.0,
+    });
+    export_vertical(emit, request);
+    let CaptureToLauncher::Error(error) = result_of(&events) else {
+        panic!("a clip was saved without its song");
+    };
+    assert_eq!(error.code, ErrorCode::MediaUnreadable);
+    assert_eq!(leftovers(&destination), Vec::<PathBuf>::new());
+}

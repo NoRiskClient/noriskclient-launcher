@@ -231,3 +231,38 @@ fn a_gif_without_an_edit_looks_as_it_always_did() {
     };
     assert_eq!(serde_json::to_string(&request).unwrap(), r#"{"source":"a.mp4","destination":"b.gif"}"#);
 }
+
+#[test]
+fn a_song_survives_the_wire_and_an_export_without_one_looks_as_before() {
+    let plain: norisk_ipc::ExportVerticalRequest =
+        serde_json::from_str(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert!(plain.music.is_none());
+    assert!(!norisk_ipc::encode_line(&plain).unwrap().contains("music"));
+
+    let scored = norisk_ipc::ExportVerticalRequest {
+        music: Some(norisk_ipc::MusicTrack {
+            path: "song.mp3".into(),
+            from_seconds: 12.5,
+            volume: 60,
+            fade_seconds: 2.0,
+        }),
+        ..plain
+    };
+    let line = norisk_ipc::encode_line(&scored).unwrap();
+    assert!(line.contains(r#""music":{"path":"song.mp3","fromSeconds":12.5,"volume":60,"fadeSeconds":2.0}"#), "{line}");
+    assert_eq!(norisk_ipc::decode_line::<norisk_ipc::ExportVerticalRequest>(&line).unwrap(), scored);
+}
+
+#[test]
+fn senseless_song_settings_are_tamed() {
+    let song = |from_seconds, volume, fade_seconds| norisk_ipc::MusicTrack {
+        path: "song.mp3".into(),
+        from_seconds,
+        volume,
+        fade_seconds,
+    };
+    let wild = song(f64::NAN, 900, f64::INFINITY);
+    assert_eq!((wild.starts_at(), wild.gain(), wild.fade()), (0.0, 1.0, 0.0));
+    let wild = song(-4.0, 0, 90.0);
+    assert_eq!((wild.starts_at(), wild.gain(), wild.fade()), (0.0, 0.0, 10.0));
+}
