@@ -15,7 +15,8 @@ import {
   syncChatMessages,
   type ChatCapabilities,
 } from "../../../../services/chat-service";
-import { applyDelete, applySync, applyUpdate, hasReacted, mergeMessages, sortByTime, withReaction } from "../../../../lib/chat-messages";
+import { onFeatureFlagsUpdated } from "../../../../services/feature-flags-service";
+import { applyDelete, applySync, applyUpdate, hasReacted, leavesGap, mergeMessages, sortByTime, withReaction } from "../../../../lib/chat-messages";
 import { hasArrived, toChatMessage } from "../../../../lib/outbox";
 import { sameUuid } from "../../../../lib/uuid";
 import { useOutboxStore } from "../../../../store/outbox-store";
@@ -32,8 +33,9 @@ function syncMessages(chatId: string): Promise<SyncedMessages> {
   if (pending) return pending;
   const request = syncChatMessages(chatId)
     .then((synced) => {
+      const reset = synced.reset || leavesGap(loadedMessages.get(chatId) ?? [], synced);
       loadedMessages.set(chatId, sortByTime(synced.messages));
-      return synced;
+      return { ...synced, reset };
     })
     .finally(() => syncs.delete(chatId));
   syncs.set(chatId, request);
@@ -80,11 +82,11 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [isBehind, setIsBehind] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [olderCursor, setOlderCursor] = useState<string | null>();
+  const hasMore = olderCursor !== null;
   const [olderFailed, setOlderFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [capabilities, setCapabilities] = useState(NO_CAPABILITIES);
-  const cursorRef = useRef<string | null>(null);
   const scrollRef = useRef(scroll);
   scrollRef.current = scroll;
   const reacting = useRef(new Set<string>());
@@ -94,20 +96,15 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     setMessages(next);
   }, []);
 
-  const showOlderFrom = useCallback((next: string | null) => {
-    cursorRef.current = next;
-    setHasMore(next !== null);
-  }, []);
-
   const catchUp = useCallback(
     async (chatId: string, isCurrent: () => boolean) => {
       const synced = await syncMessages(chatId);
       if (!isCurrent()) return;
       setIsBehind(false);
       change((prev) => applySync(prev, synced));
-      if (synced.reset) showOlderFrom(synced.next);
+      if (synced.reset) setOlderCursor(synced.next);
     },
-    [change, showOlderFrom],
+    [change],
   );
 
   useEffect(() => {
@@ -120,9 +117,8 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     setMessages(cached ?? []);
     setLoading(!cached);
     setLoadError(null);
-    setHasMore(true);
+    setOlderCursor(undefined);
     setOlderFailed(false);
-    cursorRef.current = null;
 
     (async () => {
       try {
@@ -133,7 +129,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
         if (stored) {
           setChat(info);
           setMessages(sortByTime(stored.messages));
-          showOlderFrom(stored.next);
+          setOlderCursor(stored.next);
           setLoading(false);
           shown = true;
         }
@@ -141,7 +137,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
         if (cancelled) return;
         setChat(info);
         setMessages((prev) => applySync(prev, synced));
-        showOlderFrom(synced.next);
+        setOlderCursor(synced.next);
       } catch (e) {
         if (cancelled) return;
         if (shown) setIsBehind(true);
@@ -154,17 +150,31 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     return () => {
       cancelled = true;
     };
-  }, [friendUuid, reloadKey, showOlderFrom]);
+  }, [friendUuid, reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
-    let cancelled = false;
-    getChatCapabilities()
-      .then((current) => !cancelled && setCapabilities(current))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
+    let stopped = false;
+    let known: ChatCapabilities | undefined;
+    const check = async () => {
+      const current = await getChatCapabilities();
+      if (stopped) return;
+      const isOtherBackend = known !== undefined && known.actions !== current.actions;
+      known = current;
+      setCapabilities(current);
+      if (!isOtherBackend) return;
+      await useChatStore.getState().loadChats();
+      if (!stopped) reload();
     };
-  }, [friendUuid]);
+    const checkQuietly = () => void check().catch(() => {});
+    checkQuietly();
+    const unlisten = onFeatureFlagsUpdated(checkQuietly);
+    return () => {
+      stopped = true;
+      void unlisten.then((off) => off());
+    };
+  }, [friendUuid, reload]);
 
   useEffect(() => {
     if (!chat) return;
@@ -229,15 +239,13 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
   }, [chat, newestId]);
 
   const loadMore = useCallback(async () => {
-    const cursor = cursorRef.current;
-    if (!chat || loadingMore || !hasMore || olderFailed || cursor === null) return;
+    if (!chat || loadingMore || olderFailed || !olderCursor) return;
     scrollRef.current.beforeOlder();
     setLoadingMore(true);
     try {
-      const older = await getChatMessages(chat.id, cursor);
+      const older = await getChatMessages(chat.id, olderCursor);
       scrollRef.current.beforeOlder();
-      cursorRef.current = older.next;
-      setHasMore(older.next !== null);
+      setOlderCursor(older.next);
       setMessages((prev) => mergeMessages(prev, older.messages));
     } catch {
       scrollRef.current.beforeOlder();
@@ -245,10 +253,9 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     } finally {
       setLoadingMore(false);
     }
-  }, [chat, loadingMore, hasMore, olderFailed]);
+  }, [chat, loadingMore, olderCursor, olderFailed]);
 
   const retryOlder = useCallback(() => setOlderFailed(false), []);
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const wasOffline = useRef(offline);
   useEffect(() => {

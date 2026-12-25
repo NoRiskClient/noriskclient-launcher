@@ -58,6 +58,12 @@ export function applyDelete(messages: ChatMessage[], id: string): ChatMessage[] 
   return requote(emptied, id, "", true);
 }
 
+export function leavesGap(known: ChatMessage[], synced: SyncedMessages): boolean {
+  if (!known.length || synced.next === null) return false;
+  const ids = new Set(known.map((m) => m.id));
+  return !synced.messages.some((m) => ids.has(m.id));
+}
+
 export function applySync(current: ChatMessage[], synced: SyncedMessages): ChatMessage[] {
   if (synced.reset) {
     const newest = Math.max(0, ...synced.messages.map((m) => m.createdAt));
