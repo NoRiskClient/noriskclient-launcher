@@ -998,6 +998,15 @@ pub async fn get_profile_directory_level(
     Ok(path_utils::get_directory_level(&path, false).await?)
 }
 
+#[tauri::command]
+pub async fn get_profile_directory_size(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+) -> Result<u64, CommandError> {
+    let path = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
+    Ok(path_utils::calculate_dir_size_recursively(&path).await?)
+}
+
 fn join_sub_path(root: PathBuf, sub_path: Option<String>) -> Result<PathBuf, CommandError> {
     match sub_path.filter(|p| !p.is_empty()) {
         Some(sub_path) => Ok(root.join(crate::utils::import_safety::safe_relative_path(&sub_path)?)),

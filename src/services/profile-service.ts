@@ -116,6 +116,13 @@ export async function getProfileDirectoryLevel(
   return invoke<FileNode>("get_profile_directory_level", { profileId, subPath });
 }
 
+export async function getProfileDirectorySize(
+  profileId: string,
+  subPath?: string,
+): Promise<number> {
+  return invoke<number>("get_profile_directory_size", { profileId, subPath });
+}
+
 export async function listModConfigFiles(profileId: string, modPath: string): Promise<string[]> {
   return invoke<string[]>("list_mod_config_files", { profileId, modPath });
 }

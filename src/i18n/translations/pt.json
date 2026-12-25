@@ -811,6 +811,7 @@
   "profiles.v3.files.skipped": "Já existem, não substituídos: {{names}}",
   "profiles.v3.files.addFailed": "Não foi possível adicionar os arquivos: {{error}}",
   "profiles.v3.files.empty": "Esta pasta está vazia",
+  "profiles.v3.files.size": "Tamanho desta pasta com todo o conteúdo. Os mods do launcher são guardados uma única vez para todos os perfis e não contam aqui.",
   "profiles.tabs.logs": "Logs",
   "profiles.content.mods": "Mods",
   "profiles.content.mod": "Mod",

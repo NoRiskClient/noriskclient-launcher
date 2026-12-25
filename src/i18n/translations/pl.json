@@ -810,6 +810,7 @@
   "profiles.v3.files.skipped": "Już istnieją, nie zastąpiono: {{names}}",
   "profiles.v3.files.addFailed": "Nie udało się dodać plików: {{error}}",
   "profiles.v3.files.empty": "Ten folder jest pusty",
+  "profiles.v3.files.size": "Rozmiar tego folderu z całą zawartością. Mody z launchera są zapisane raz dla wszystkich profili i nie są tu liczone.",
   "profiles.tabs.logs": "Logi",
   "profiles.content.mods": "Mody",
   "profiles.content.mod": "Mod",

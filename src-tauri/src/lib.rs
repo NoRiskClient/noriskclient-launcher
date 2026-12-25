@@ -128,7 +128,7 @@ use commands::profile_command::{
     create_profile, delete_profile, delete_world,
     export_profile, get_all_profiles_and_last_played, get_local_content,
     get_log_file_content,
-    get_norisk_packs_resolved, get_profile, get_profile_directory_level, add_profile_files,
+    get_norisk_packs_resolved, get_profile, get_profile_directory_level, get_profile_directory_size, add_profile_files,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
@@ -798,6 +798,8 @@ pub fn run() {
             get_profile_directory_structure,
             #[cfg(desktop)]
             get_profile_directory_level,
+            #[cfg(desktop)]
+            get_profile_directory_size,
             #[cfg(desktop)]
             commands::mod_config_command::list_mod_config_files,
             #[cfg(desktop)]
