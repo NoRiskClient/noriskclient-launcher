@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(not(any(test, feature = "test-api")))]
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::utils::clip_markers::ClipMarker;
 use crate::utils::file_names::{plain, rename_beside};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +48,8 @@ pub struct ClipDetails {
     pub server: Option<String>,
     #[serde(default)]
     pub favourite: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<ClipMarker>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,6 +72,7 @@ impl From<&norisk_ipc::ClipManifest> for ClipDetails {
             game: None,
             server: None,
             favourite: false,
+            markers: Vec::new(),
             audio_tracks: manifest
                 .audio_tracks
                 .iter()
@@ -116,6 +120,15 @@ impl ClipDetails {
             game: self.game.clone(),
             server: self.server.clone(),
             favourite: self.favourite,
+            markers: self
+                .markers
+                .iter()
+                .filter(|marker| marker.at_seconds >= start_seconds && marker.at_seconds <= end_seconds)
+                .map(|marker| ClipMarker {
+                    at_seconds: marker.at_seconds - start_seconds,
+                    ..marker.clone()
+                })
+                .collect(),
             audio_tracks: if merged.is_empty() {
                 Vec::new()
             } else {
@@ -723,6 +736,7 @@ pub fn describe_export(exported: &norisk_ipc::ExportedClip) -> ClipDetails {
         game: source.as_ref().and_then(|details| details.game.clone()),
         server: source.and_then(|details| details.server),
         favourite: false,
+        markers: Vec::new(),
     }
 }
 

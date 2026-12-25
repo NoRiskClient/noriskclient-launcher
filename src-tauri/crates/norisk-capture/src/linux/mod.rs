@@ -377,14 +377,16 @@ impl Engine {
             if !post.is_zero() {
                 std::thread::sleep(post);
             }
-            let clip = {
+            let (clip, ended_at_ms) = {
                 let ring = ring.lock().unwrap_or_else(|e| e.into_inner());
                 let post_ticks = (post.as_secs_f64() * TIME_BASE_DEN as f64) as i64;
-                ring.extract_around(
+                let clip = ring.extract_around(
                     ring.newest_pts().saturating_sub(post_ticks),
                     request.pre_roll_seconds as f32,
                     request.post_roll_seconds as f32,
-                )
+                );
+                let ended_at_ms = clip.as_ref().and_then(|clip| ring.recorded_until_ms(clip));
+                (clip, ended_at_ms)
             };
             let fail = |code: ErrorCode, message: String, source: Option<PathBuf>| {
                 log::error!("{code:?}: {message}");
@@ -426,6 +428,7 @@ impl Engine {
                         size_bytes: written.size_bytes,
                         reason: request.reason,
                         created_at: created,
+                        ended_at_ms,
                         audio_tracks: described_audio,
                     }));
                 }

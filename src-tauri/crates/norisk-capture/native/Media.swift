@@ -135,7 +135,7 @@ func clipDestination(config: Settings, reason: [String: Any]) -> (url: URL, stam
 
 @available(macOS 15.0, *)
 func saveMedia(_ samples: Samples, config: Settings, width: Int, height: Int, reason: [String: Any],
-               to named: (url: URL, stamp: String)) async throws {
+               endedAt: Int64, to named: (url: URL, stamp: String)) async throws {
     let temp = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: temp) }
     let raw = temp.appendingPathComponent("capture.mov")
     let labels = try await writeSamples(samples, to: raw)
@@ -180,7 +180,7 @@ func saveMedia(_ samples: Samples, config: Settings, width: Int, height: Int, re
     }
     emit("clip_saved", ["path": destination.path, "duration_seconds": range.duration.seconds, "width": width, "height": height,
         "fps": config.fps, "bitrate_kbps": config.bitrate_kbps, "size_bytes": fileSize(destination), "reason": reason,
-        "created_at": stamp, "audio_tracks": tracks])
+        "created_at": stamp, "ended_at_ms": endedAt, "audio_tracks": tracks])
 }
 
 func audioPeaks(_ track: AVAssetTrack) -> [UInt8] {

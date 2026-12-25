@@ -1,0 +1,132 @@
+{1} blew up
+{1} burned to death
+{1} didn't want to live in the same world as {2}
+{1} died
+{1} died because not just the floor is lava
+{1} died because of {2}
+{1} died from dehydration
+{1} died from dehydration while trying to escape {2}
+{1} died from dehydration whilst trying to escape {2}
+{1} discovered floor was lava
+{1} discovered the floor was lava
+{1} drowned
+{1} drowned while trying to escape {2}
+{1} drowned whilst trying to escape {2}
+{1} experienced kinetic energy
+{1} experienced kinetic energy while trying to escape {2}
+{1} experienced kinetic energy whilst trying to escape {2}
+{1} fell from a high place
+{1} fell off a ladder
+{1} fell off scaffolding
+{1} fell off some twisting vines
+{1} fell off some vines
+{1} fell off some weeping vines
+{1} fell out of the water
+{1} fell out of the world
+{1} fell too far and was finished by {2}
+{1} fell too far and was finished by {2} using {3}
+{1} fell while climbing
+{1} froze to death
+{1} hit the ground too hard
+{1} hit the ground too hard while trying to escape {2}
+{1} hit the ground too hard whilst trying to escape {2}
+{1} left the confines of this world
+{1} left the confines of this world while fighting {2}
+{1} left the confines of this world whilst fighting {2}
+{1} starved to death
+{1} starved to death while fighting {2}
+{1} starved to death whilst fighting {2}
+{1} suffocated in a wall
+{1} suffocated in a wall while fighting {2}
+{1} suffocated in a wall whilst fighting {2}
+{1} tried to swim in lava
+{1} tried to swim in lava to escape {2}
+{1} walked into a cactus while trying to escape {2}
+{1} walked into a cactus whilst trying to escape {2}
+{1} walked into danger zone due to {2}
+{1} walked into fire while fighting {2}
+{1} walked into fire whilst fighting {2}
+{1} walked into the danger zone due to {2}
+{1} was blown up by {2}
+{1} was blown up by {2} using {3}
+{1} was burned to a crisp while fighting {2}
+{1} was burned to a crisp while fighting {2} wielding {3}
+{1} was burnt to a crisp whilst fighting {2}
+{1} was burnt to a crisp whilst fighting {2} wielding {3}
+{1} was doomed to fall
+{1} was doomed to fall by {2}
+{1} was doomed to fall by {2} using {3}
+{1} was fireballed by {2}
+{1} was fireballed by {2} using {3}
+{1} was frozen to death by {2}
+{1} was impaled by {2}
+{1} was impaled by {2} with {3}
+{1} was impaled on a stalagmite
+{1} was impaled on a stalagmite while fighting {2}
+{1} was impaled on a stalagmite whilst fighting {2}
+{1} was killed
+{1} was killed by even more magic
+{1} was killed by magic
+{1} was killed by magic while trying to escape {2}
+{1} was killed by magic whilst trying to escape {2}
+{1} was killed by {2}
+{1} was killed by {2} using magic
+{1} was killed by {2} using {3}
+{1} was killed by {3} trying to hurt {2}
+{1} was killed by {3} while trying to hurt {2}
+{1} was killed trying to hurt {2}
+{1} was killed while fighting {2}
+{1} was killed while trying to hurt {2}
+{1} was killed whilst fighting {2}
+{1} was obliterated by a sonically-charged shriek
+{1} was obliterated by a sonically-charged shriek while trying to escape {2}
+{1} was obliterated by a sonically-charged shriek while trying to escape {2} wielding {3}
+{1} was obliterated by a sonically-charged shriek whilst trying to escape {2}
+{1} was obliterated by a sonically-charged shriek whilst trying to escape {2} wielding {3}
+{1} was poked to death by a sweet berry bush
+{1} was poked to death by a sweet berry bush while trying to escape {2}
+{1} was poked to death by a sweet berry bush whilst trying to escape {2}
+{1} was pricked to death
+{1} was pummeled by {2}
+{1} was pummeled by {2} using {3}
+{1} was roasted in dragon breath
+{1} was roasted in dragon breath by {2}
+{1} was roasted in dragon's breath
+{1} was roasted in dragon's breath by {2}
+{1} was shot by a skull from {2}
+{1} was shot by a skull from {2} using {3}
+{1} was shot by {2}
+{1} was shot by {2} using {3}
+{1} was skewered by a falling stalactite
+{1} was skewered by a falling stalactite while fighting {2}
+{1} was skewered by a falling stalactite whilst fighting {2}
+{1} was slain by {2}
+{1} was slain by {2} using {3}
+{1} was smashed by {2}
+{1} was smashed by {2} with {3}
+{1} was speared by {2}
+{1} was speared by {2} using {3}
+{1} was squashed by a falling anvil
+{1} was squashed by a falling anvil while fighting {2}
+{1} was squashed by a falling anvil whilst fighting {2}
+{1} was squashed by a falling block
+{1} was squashed by a falling block while fighting {2}
+{1} was squashed by a falling block whilst fighting {2}
+{1} was squashed by {2}
+{1} was squished too much
+{1} was struck by lightning
+{1} was struck by lightning while fighting {2}
+{1} was struck by lightning whilst fighting {2}
+{1} was stung to death
+{1} was stung to death by {2}
+{1} was stung to death by {2} using {3}
+{1} went off with a bang
+{1} went off with a bang due to a firework fired from {3} by {2}
+{1} went off with a bang while fighting {2}
+{1} went off with a bang whilst fighting {2}
+{1} went up in flames
+{1} withered away
+{1} withered away while fighting {2}
+{1} withered away whilst fighting {2}
+{2} showed {1} that not just the floor is lava
+{2} showed {1} that not just the floor is lava using {3}

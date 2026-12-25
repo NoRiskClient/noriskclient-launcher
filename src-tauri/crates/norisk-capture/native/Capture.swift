@@ -618,9 +618,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
             self.saveRetention[id] = nil
             do {
                 let snapshot = try ring.snapshot(from: start, through: end)
+                let newest: Double = snapshot.video.last.map { time($0) } ?? hostSeconds()
+                let endedAt: Int64 = Int64((Date().timeIntervalSince1970 - (hostSeconds() - newest)) * 1000)
                 Task {
                     let size = snapshot.video.first.flatMap(CMSampleBufferGetFormatDescription).map(CMVideoFormatDescriptionGetDimensions)
-                    do { try await saveMedia(snapshot, config: config, width: Int(size?.width ?? 0), height: Int(size?.height ?? 0), reason: reason, to: named) }
+                    do { try await saveMedia(snapshot, config: config, width: Int(size?.width ?? 0), height: Int(size?.height ?? 0), reason: reason, endedAt: endedAt, to: named) }
                     catch { report(error, code: "clip_write", source: named.url.path) }
                     self.queue.async { self.pendingSaves -= 1; self.pendingMedia.leave() }
                 }

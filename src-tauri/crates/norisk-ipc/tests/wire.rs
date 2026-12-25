@@ -231,3 +231,18 @@ fn a_gif_without_an_edit_looks_as_it_always_did() {
     };
     assert_eq!(serde_json::to_string(&request).unwrap(), r#"{"source":"a.mp4","destination":"b.gif"}"#);
 }
+
+#[test]
+fn a_saved_clip_may_say_when_its_last_frame_was_recorded() {
+    let older = r#"{"type":"clip_saved","path":"/a.mp4","thumbnail":null,"duration_seconds":5.0,"width":1920,"height":1080,"fps":60,"bitrate_kbps":1000,"size_bytes":10,"reason":{"type":"manual"},"created_at":"1788803479"}"#;
+    let CaptureToLauncher::ClipSaved(manifest) = decode_line(older).expect("parses") else {
+        panic!("not a saved clip");
+    };
+    assert_eq!(manifest.ended_at_ms, None);
+
+    let newer = older.replace(r#""created_at""#, r#""ended_at_ms":1788803479250,"created_at""#);
+    let CaptureToLauncher::ClipSaved(manifest) = decode_line(&newer).expect("parses") else {
+        panic!("not a saved clip");
+    };
+    assert_eq!(manifest.ended_at_ms, Some(1_788_803_479_250));
+}

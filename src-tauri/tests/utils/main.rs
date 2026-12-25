@@ -7,6 +7,7 @@ mod backup_utils;
 #[cfg(target_os = "linux")]
 mod capture_runtime;
 mod clip_library;
+mod clip_markers;
 mod content_copy;
 mod mod_config;
 mod mod_icon;

@@ -15,6 +15,7 @@ interface Transport {
   onEnd: () => void;
   onSetEdge: (which: "start" | "end") => void;
   onDuplicate: () => void;
+  onMoment: (by: 1 | -1) => void;
 }
 
 export function useTransportKeys(transport: Transport) {
@@ -39,6 +40,12 @@ export function useTransportKeys(transport: Transport) {
         if (event.shiftKey || event.repeat || now.busy) return;
         event.preventDefault();
         now.onSetEdge(letter === "i" ? "start" : "end");
+        return;
+      }
+
+      if (letter === "m") {
+        event.preventDefault();
+        if (!event.repeat) now.onMoment(event.shiftKey ? -1 : 1);
         return;
       }
 

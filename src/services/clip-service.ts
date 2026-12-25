@@ -286,6 +286,14 @@ export interface ClipAudioTrack {
   peaks: number[];
 }
 
+export type ClipMarkerKind = "death" | "kill" | "advancement";
+
+export interface ClipMarker {
+  kind: ClipMarkerKind;
+  atSeconds: number;
+  label?: string | null;
+}
+
 export interface ClipDetails {
   durationSeconds: number;
   width: number;
@@ -294,6 +302,7 @@ export interface ClipDetails {
   peakStepMs: number;
   audioTracks: ClipAudioTrack[];
   server?: string | null;
+  markers?: ClipMarker[];
 }
 
 const PEAK_STEP_MS = 20;

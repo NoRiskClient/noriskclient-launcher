@@ -222,3 +222,26 @@ fn a_shorter_gop_cuts_more_precisely() {
         "a 1 s GOP ({fine:.2}s) should land closer to 10 s than a 4 s GOP ({coarse:.2}s)"
     );
 }
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+}
+
+#[test]
+fn the_end_of_a_clip_is_dated_by_its_last_frame_and_not_by_the_moment_of_saving() {
+    let mut buffer = RingBuffer::new(60.0, TB);
+    fill(&mut buffer, 60 * 20, FPS * 2, 100);
+    let filled = now_ms();
+    std::thread::sleep(std::time::Duration::from_millis(400));
+
+    let whole = buffer.extract_around(buffer.newest_pts(), 10.0, 0.0).unwrap();
+    let dated = buffer.recorded_until_ms(&whole).unwrap();
+    assert!((dated - filled).abs() < 150, "off by {} ms", dated - filled);
+
+    let earlier = buffer.extract_around(buffer.newest_pts() - 3 * TB, 5.0, 0.0).unwrap();
+    let dated = buffer.recorded_until_ms(&earlier).unwrap();
+    assert!((dated - (filled - 3_000)).abs() < 150, "off by {} ms", dated - filled + 3_000);
+}

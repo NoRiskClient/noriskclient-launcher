@@ -867,6 +867,7 @@ impl CaptureSupervisor {
                     details.game = self.attached_game();
                     let pid = self.attached();
                     let path = manifest.path.clone();
+                    details.markers = crate::utils::clip_markers::of_clip(pid, &manifest).await;
                     if let Err(e) = tokio::task::spawn_blocking(move || {
                         details.server = pid.and_then(crate::utils::game_sessions::server_of);
                         crate::utils::clip_library::write_details(&path, &details)

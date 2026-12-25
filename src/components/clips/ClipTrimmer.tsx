@@ -30,6 +30,7 @@ import {
   MIN_LENGTH,
   SNAP_PIXELS,
   TOOLS,
+  HUD_BLUR,
   OVERLAY_NAME,
   type Panel,
   PANELS,
@@ -60,6 +61,10 @@ import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/fram
 import { OutputPanel } from "./editor/OutputPanel";
 import { DEFAULT_OUTPUT, type ClipOutput } from "./editor/output";
 import { OverlayBox } from "./editor/OverlayPreview";
+import { momentsOf, nextMoment, shownMoments } from "./editor/markers";
+import { MarkerLane } from "./editor/MarkerLane";
+import { hudBox, type HudSpot } from "./editor/hudSpots";
+import { BlurTemplates } from "./editor/BlurTemplates";
 import { EditorHelpModal, EditorMenuBar, shortcutText, type MenuDef } from "./editor/EditorMenuBar";
 import {
   Ruler,
@@ -136,6 +141,10 @@ interface Props {
 }
 
 const CLICK_SLACK = 3;
+
+const BACK_WHILE_PAUSED = 0.05;
+
+const BACK_WHILE_PLAYING = 1;
 
 const CONTROLS = "button, input, select, a[href], [role=button], [role=slider], [role=separator], [role=menuitem]";
 
@@ -223,9 +232,20 @@ export function ClipTrimmer({
 
   const view = useMemo(() => timeView(removed, duration), [duration, removed]);
   const fps = frameRate(details?.fps);
+  const moments = useMemo(
+    () => shownMoments(momentsOf(details?.markers, duration), view),
+    [details?.markers, duration, view],
+  );
   const cutEdges = useMemo(
-    () => [0, duration, ...edgesOf(removed), ...edgesOf(blanked), ...edgesOf(silenced(muted))],
-    [blanked, duration, muted, removed],
+    () => [
+      0,
+      duration,
+      ...edgesOf(removed),
+      ...edgesOf(blanked),
+      ...edgesOf(silenced(muted)),
+      ...moments.map((moment) => moment.atSeconds),
+    ],
+    [blanked, duration, moments, muted, removed],
   );
   const laneEdges = useMemo(
     () =>
@@ -673,6 +693,32 @@ export function ClipTrimmer({
     [duration, fps, live, moveTo, playing, preview, seek, view],
   );
 
+  const goTo = useCallback(
+    (seconds: number) => {
+      seek(seconds);
+      moveTo(seconds);
+    },
+    [moveTo, seek],
+  );
+
+  const goToMoment = useCallback(
+    (by: 1 | -1) => {
+      const moment = nextMoment(moments, live.get(), by, playing ? BACK_WHILE_PLAYING : BACK_WHILE_PAUSED);
+      if (moment) goTo(moment.atSeconds);
+    },
+    [goTo, live, moments, playing],
+  );
+
+  const blurSpot = useCallback(
+    (spot: HudSpot, scale: number | null) =>
+      addOverlay(HUD_BLUR, {
+        ...hudBox(spot, scale, ratio, videoRef.current?.videoHeight ?? 0),
+        startSeconds: 0,
+        endSeconds: duration,
+      }),
+    [addOverlay, duration, ratio],
+  );
+
   const spreadOverlay = useCallback(
     (index: number) => editOverlay(index, { startSeconds: start, endSeconds: end }),
     [editOverlay, end, start],
@@ -689,6 +735,7 @@ export function ClipTrimmer({
     onDuplicate: () => {
       if (chosen !== null) copyOverlay(chosen);
     },
+    onMoment: goToMoment,
   });
 
   const canSave = !busy && kept >= MIN_LENGTH;
@@ -902,6 +949,24 @@ export function ClipTrimmer({
             shortcut: shortcutText("0", t),
             disabled: !timelineZoom.canZoomOut,
             onSelect: timelineZoom.fit,
+          },
+        ],
+        [
+          {
+            id: "moment_next",
+            label: t("clips.editor.marker.next"),
+            icon: "solar:flag-bold",
+            shortcut: "M",
+            disabled: moments.length === 0,
+            onSelect: () => goToMoment(1),
+          },
+          {
+            id: "moment_previous",
+            label: t("clips.editor.marker.previous"),
+            icon: "solar:flag-bold",
+            shortcut: t("clips.editor.marker.shift", { key: "M" }),
+            disabled: moments.length === 0,
+            onSelect: () => goToMoment(-1),
           },
         ],
         [
@@ -1190,6 +1255,8 @@ export function ClipTrimmer({
                           ))}
                         </div>
                       )}
+
+                      {panel === "tools" && <BlurTemplates disabled={busy} onPick={blurSpot} t={t} />}
 
                       {panel === "audio" && (
                         <>
@@ -1593,6 +1660,22 @@ export function ClipTrimmer({
                         }}
                       />
                     </div>
+
+                    {moments.length > 0 && (
+                      <MarkerLane
+                        moments={moments}
+                        view={view}
+                        from={shot.from}
+                        to={shot.to}
+                        color={accentColor.value}
+                        onScrub={(clientX) => {
+                          scrubTo(clientX);
+                          setScrubbing(true);
+                        }}
+                        onJump={goTo}
+                        t={t}
+                      />
+                    )}
 
                     <Lane
                       icon="solar:videocamera-bold"

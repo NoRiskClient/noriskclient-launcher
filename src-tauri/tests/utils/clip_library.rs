@@ -1,4 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::clip_library::*;
+use noriskclient_launcher_v3_lib::utils::clip_markers::{ClipMarker, MarkerKind};
 use noriskclient_launcher_v3_lib::utils::file_names::plain;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -64,6 +65,7 @@ fn details_with(tracks: Vec<ClipAudioTrack>) -> ClipDetails {
         game: None,
         server: None,
         favourite: false,
+        markers: Vec::new(),
     }
 }
 
@@ -923,4 +925,50 @@ fn an_unfinished_edit_shelters_its_clip_from_the_storage_limit_for_a_month() {
     managed_clip(&dir, "newer.mp4", 100, 0);
     enforce_bytes(&dir, 150, &[], 0).unwrap();
     assert!(!edited.exists(), "a forgotten draft must not keep its clip forever");
+}
+
+fn marker(at_seconds: f64) -> ClipMarker {
+    ClipMarker { kind: MarkerKind::Kill, at_seconds, label: Some("Alex".into()) }
+}
+
+#[test]
+fn cutting_a_clip_moves_its_markers_and_drops_those_outside() {
+    let details = ClipDetails {
+        markers: vec![marker(1.0), marker(2.5), marker(6.0), marker(9.0)],
+        ..details_with(Vec::new())
+    };
+    assert_eq!(details.sliced(2.5, 7.0).markers, vec![marker(0.0), marker(3.5)]);
+    assert!(details.sliced(9.5, 10.0).markers.is_empty());
+}
+
+#[test]
+fn details_from_before_there_were_markers_still_open() {
+    let old = r#"{"durationSeconds":10.0,"width":1920,"height":1080,"fps":60,"peakStepMs":20,"audioTracks":[],"favourite":true}"#;
+    let details: ClipDetails = serde_json::from_str(old).unwrap();
+    assert!(details.markers.is_empty());
+    assert!(details.favourite);
+
+    let marked = ClipDetails { markers: vec![marker(1.5)], ..details };
+    let json = serde_json::to_value(&marked).unwrap();
+    assert_eq!(json["markers"], serde_json::json!([{ "kind": "kill", "atSeconds": 1.5, "label": "Alex" }]));
+    let back: ClipDetails = serde_json::from_value(json).unwrap();
+    assert_eq!(back.markers, marked.markers);
+}
+
+#[test]
+fn a_rendered_export_carries_no_markers() {
+    let dir = temp_dir("export-markers");
+    let clip = write_clip(&dir, "a.mp4", 10);
+    let details = ClipDetails { markers: vec![marker(1.0)], ..details_with(Vec::new()) };
+    write_details(&clip, &details).unwrap();
+    let described = describe_export(&norisk_ipc::ExportedClip {
+        path: dir.join("b.mp4"),
+        source: clip,
+        width: 1080,
+        height: 1920,
+        duration_seconds: 5.0,
+        size_bytes: 1,
+    });
+    assert!(described.markers.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
 }
