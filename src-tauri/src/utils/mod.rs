@@ -43,6 +43,8 @@ pub mod mp4_probe;
 pub mod clip_overlay;
 #[cfg(windows)]
 pub mod hotkey_hook;
+#[cfg(windows)]
+pub mod window_borders;
 #[cfg(desktop)]
 pub mod window_finder;
 #[cfg(desktop)]

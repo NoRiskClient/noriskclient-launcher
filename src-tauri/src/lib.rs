@@ -317,6 +317,8 @@ pub fn run() {
         })
         .plugin(tauri_plugin_deep_link::init())
         .plugin(ads::plugin());
+    #[cfg(windows)]
+    let builder = builder.plugin(utils::window_borders::plugin());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_haptics::init());
     builder
