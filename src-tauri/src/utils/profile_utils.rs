@@ -10,7 +10,7 @@ use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
 use crate::utils::export_utils::{
     clearly_over_limit, is_text_file, relative_zip_path, select_export_files_sized,
-    write_export_archive, ExportEntry, ExportMode, TOO_LARGE,
+    write_export_archive, ExportEntry, ExportMode, DISABLED_SUFFIX, TOO_LARGE,
 };
 use crate::utils::security_utils::mask_sensitive_data;
 use crate::utils::{datapack_utils, hash_utils, resourcepack_utils, shaderpack_utils};
@@ -2167,14 +2167,11 @@ impl LocalContentLoader {
                 };
 
                 // Try to find the mod in any of the content directories
-                let mut found_path = None;
-                for dir in &content_dirs {
-                    let path_buf = dir.join(&actual_filename);
-                    if path_buf.exists() {
-                        found_path = Some(path_buf);
-                        break;
-                    }
-                }
+                let parked_filename = format!("{}{}", actual_filename, DISABLED_SUFFIX);
+                let found_path = content_dirs
+                    .iter()
+                    .flat_map(|dir| [dir.join(&actual_filename), dir.join(&parked_filename)])
+                    .find(|path| path.exists());
 
                 // Use the first directory as fallback if file not found
                 let path_buf = if let Some(found) = found_path { found } else {
