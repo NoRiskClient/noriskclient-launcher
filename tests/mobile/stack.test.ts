@@ -1,10 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closesOnRelease, startsEdgeSwipe } from "../../src/mobile/stack-gesture.ts";
+import { closesOnRelease, isSwipe, startsEdgeSwipe } from "../../src/mobile/stack-gesture.ts";
 
 test("a swipe only starts at the left edge of the screen", () => {
   assert.equal(startsEdgeSwipe(12), true);
   assert.equal(startsEdgeSwipe(120), false);
+});
+
+test("a tap at the edge stays a tap, so the back button works", () => {
+  assert.equal(isSwipe(20, 24), false);
+  assert.equal(isSwipe(20, 40), true);
 });
 
 test("pulling the chat more than a third of the way across closes it", () => {

@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::utils::api_base::{api_url, media_url};
 use crate::utils::http_client::{nrc_get, nrc_post, nrc_put};
 
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
@@ -16,6 +17,8 @@ pub struct MediaLimits {
     pub max_video_bytes: u64,
     #[serde(default)]
     pub max_text_bytes: Option<u64>,
+    #[serde(default)]
+    pub max_image_bytes: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -110,16 +113,12 @@ impl Share {
 pub struct ShareApi;
 
 impl ShareApi {
-    fn media_base(is_experimental: bool) -> String {
-        format!("{}/media", crate::utils::api_base::service_base(is_experimental, "ugc"))
-    }
-
     fn shares_url(is_experimental: bool) -> String {
-        crate::utils::api_base::api_url(is_experimental, "payback/shares")
+        api_url(is_experimental, "payback/shares")
     }
 
     pub async fn limits(is_experimental: bool) -> Result<MediaLimits> {
-        nrc_get(format!("{}/limits", Self::media_base(is_experimental)))
+        nrc_get(format!("{}/limits", media_url(is_experimental)))
             .timeout(LIMITS_TIMEOUT)
             .json::<MediaLimits>("Media limits")
             .await
@@ -130,7 +129,7 @@ impl ShareApi {
         is_experimental: bool,
         request: &UploadRequest<'_>,
     ) -> Result<UploadTicket> {
-        nrc_post(format!("{}/uploads", Self::media_base(is_experimental)))
+        nrc_post(format!("{}/uploads", media_url(is_experimental)))
             .bearer(token)
             .json_body(request)
             .json::<UploadTicket>("Media upload ticket")
@@ -156,7 +155,7 @@ impl ShareApi {
     pub async fn complete_upload(token: &str, is_experimental: bool, id: &str) -> Result<Medium> {
         let url = format!(
             "{}/uploads/{}/complete",
-            Self::media_base(is_experimental),
+            media_url(is_experimental),
             urlencoding::encode(id)
         );
         nrc_post(url)

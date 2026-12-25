@@ -7,11 +7,15 @@ on:
       - '.github/workflows/game-voice.yml'
       - 'src-tauri/crates/norisk-voice/**'
       - 'src-tauri/crates/norisk-voice-jni/**'
+      - 'src-tauri/crates/norisk-share/**'
+      - 'src-tauri/crates/norisk-wgc/**'
   pull_request:
     paths:
       - '.github/workflows/game-voice.yml'
       - 'src-tauri/crates/norisk-voice/**'
       - 'src-tauri/crates/norisk-voice-jni/**'
+      - 'src-tauri/crates/norisk-share/**'
+      - 'src-tauri/crates/norisk-wgc/**'
   workflow_dispatch: {}
 
 permissions:
@@ -188,7 +192,7 @@ jobs:
       - name: Derive the version from the last voice change, as the game client does
         run: |
           set -euo pipefail
-          changed=$(git log -1 --first-parent --format=%ct -- .github/workflows/game-voice.yml src-tauri/crates/norisk-voice src-tauri/crates/norisk-voice-jni)
+          changed=$(git log -1 --first-parent --format=%ct -- .github/workflows/game-voice.yml src-tauri/crates/norisk-voice src-tauri/crates/norisk-voice-jni src-tauri/crates/norisk-share src-tauri/crates/norisk-wgc)
           read -r year month <<< "$(date -u -d "@$changed" '+%Y %-m')"
           quarter=$(( (month - 1) / 3 + 1 ))
           quarter_start=$(date -u -d "$year-$(( quarter * 3 - 2 ))-01" +%s)

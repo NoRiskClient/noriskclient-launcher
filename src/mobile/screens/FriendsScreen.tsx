@@ -1,4 +1,5 @@
 import { useFriendRequests, useFriendsUnavailableReason } from "../../components/friends/window/FriendsPanel";
+import { ConnectionLine } from "../../components/friends/window/ConnectionLine";
 import { FriendsUnavailable } from "../../components/friends/window/FriendsUnavailable";
 import { MessengerHome } from "./friends/MessengerHome";
 import { FriendsStack } from "./friends/FriendsStack";
@@ -19,7 +20,12 @@ export function FriendsScreen({ refreshing, onRetry }: FriendsScreenProps) {
       {unavailableReason ? (
         <FriendsUnavailable message={unavailableReason} onRetry={onRetry} />
       ) : (
-        <FriendsStack home={<MessengerHome incomingRequests={incoming.length} />} />
+        <>
+          <ConnectionLine />
+          <div className="relative min-h-0 flex-1">
+            <FriendsStack home={<MessengerHome incomingRequests={incoming.length} />} />
+          </div>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { translateApiError } from '../utils/nrc-error-translations';
+import { withPresence, type PresenceChange } from '../lib/friend-presence';
+import { sameUuid } from '../lib/uuid';
+import { isConnectionProblem, whenSlow } from '../lib/connection';
+import { useChatStore, type ComputedChat } from './chat-store';
 
 export type OnlineState = 'ONLINE' | 'OFFLINE' | 'AFK' | 'BUSY' | 'INVISIBLE';
 
@@ -8,6 +12,8 @@ export interface FriendsFriendUser {
   uuid: string;
   username: string;
   state: OnlineState;
+  gameState: OnlineState;
+  clients: string[];
   server: string | null;
   pingEnabled: boolean | null;
   lastSeenAt?: number | null;
@@ -50,6 +56,18 @@ export interface FriendRequestWithUsers {
   users: FriendRequestUser[];
 }
 
+type LoadedFriend = Omit<FriendsFriendUser, 'gameState'>;
+
+interface StoredFriends {
+  account: string;
+  user: FriendsUser | null;
+  friends: LoadedFriend[];
+  chats: ComputedChat[];
+}
+
+const SLOW_MS = 5_000;
+const toFriend = (friend: LoadedFriend) => withPresence(friend, { gameState: friend.state });
+
 const involves = (request: FriendRequestWithUsers, uuid: string) => request.users.some((u) => u.uuid === uuid);
 const requestsOf = (requests: FriendRequestWithUsers[], uuid: string) => requests.filter((r) => involves(r, uuid));
 const withoutRequestsOf = (requests: FriendRequestWithUsers[], uuid: string) =>
@@ -64,10 +82,12 @@ interface FriendsState {
   hasLoadedFriends: boolean;
   activeView: FriendsView;
   liveConnected: boolean;
+  offline: boolean;
   error: string | null;
   activeChatFriend: FriendsFriendUser | null;
   lastFetchedAt: number | null;
 
+  showStored: () => Promise<void>;
   loadFriends: (force?: boolean) => Promise<void>;
   loadPendingRequests: () => Promise<void>;
   loadCurrentUser: () => Promise<void>;
@@ -81,9 +101,7 @@ interface FriendsState {
   togglePing: (uuid: string) => Promise<boolean>;
 
 
-  updateFriendStatus: (uuid: string, state: OnlineState) => void;
-  updateFriendServer: (uuid: string, server: string | null) => void;
-  updateFriendState: (uuid: string, state: OnlineState, server?: string) => void;
+  updatePresence: (uuid: string, change: PresenceChange) => void;
   addFriend: (friend: FriendsFriendUser) => void;
   removeFriendFromList: (uuid: string) => void;
   removeFriendByUuid: (uuid: string) => void;
@@ -104,9 +122,20 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   hasLoadedFriends: false,
   activeView: null,
   liveConnected: false,
+  offline: false,
   error: null,
   activeChatFriend: null,
   lastFetchedAt: null,
+
+  showStored: async () => {
+    const stored = await invoke<StoredFriends | null>('get_stored_friends').catch(() => null);
+    if (!stored?.user) return;
+    const { currentUser, friends } = get();
+    const isShown = sameUuid(currentUser?.uuid, stored.account);
+    if (isShown && friends.length > 0) return;
+    set({ currentUser: stored.user, friends: stored.friends.map(toFriend) });
+    useChatStore.getState().showStored(stored.chats, !isShown);
+  },
 
   loadFriends: async (force = false) => {
     const state = get();
@@ -118,11 +147,13 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
       return;
     }
 
-    set({ isLoading: !state.hasLoadedFriends, error: null });
+    set({ isLoading: !state.hasLoadedFriends && state.friends.length === 0, error: null });
     try {
-      const friends = await invoke<FriendsFriendUser[]>('get_friends');
+      const loaded = await whenSlow(invoke<LoadedFriend[]>('get_friends'), SLOW_MS, () => set({ offline: true }));
+      const friends = loaded.map(toFriend);
       set((s) => ({
         friends,
+        offline: false,
         isLoading: false,
         hasLoadedFriends: true,
         lastFetchedAt: now,
@@ -131,7 +162,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
           : null,
       }));
     } catch (e) {
-      set({ error: translateApiError(e), isLoading: false });
+      set({ error: translateApiError(e), isLoading: false, offline: isConnectionProblem(e) });
     }
   },
 
@@ -146,11 +177,11 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
 
   loadCurrentUser: async () => {
     try {
-      const currentUser = await invoke<FriendsUser>('get_friends_user');
+      const currentUser = await whenSlow(invoke<FriendsUser>('get_friends_user'), SLOW_MS, () => set({ offline: true }));
       set({ currentUser, currentUserError: null });
     } catch (e) {
       const message = translateApiError(e);
-      set({ error: message, currentUserError: message });
+      set({ error: message, currentUserError: message, offline: isConnectionProblem(e) });
     }
   },
 
@@ -171,7 +202,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
       pendingRequests: withoutRequestsOf(state.pendingRequests, uuid),
       friends:
         user && !alreadyFriend
-          ? [...state.friends, { uuid, username: user.username, state: 'OFFLINE', server: null, pingEnabled: true }]
+          ? [...state.friends, { uuid, username: user.username, state: 'OFFLINE', gameState: 'OFFLINE', clients: [], server: null, pingEnabled: true }]
           : state.friends,
     }));
     try {
@@ -247,27 +278,11 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     }
   },
 
-  updateFriendStatus: (uuid: string, state: OnlineState) => {
+  updatePresence: (uuid: string, change: PresenceChange) => {
+    const update = (friend: FriendsFriendUser) => (sameUuid(friend.uuid, uuid) ? withPresence(friend, change) : friend);
     set((s) => ({
-      friends: s.friends.map((f) =>
-        f.uuid === uuid ? { ...f, state } : f
-      ),
-    }));
-  },
-
-  updateFriendServer: (uuid: string, server: string | null) => {
-    set((s) => ({
-      friends: s.friends.map((f) =>
-        f.uuid === uuid ? { ...f, server } : f
-      ),
-    }));
-  },
-
-  updateFriendState: (uuid: string, state: OnlineState, server?: string) => {
-    set((s) => ({
-      friends: s.friends.map((f) =>
-        f.uuid === uuid ? { ...f, state, server: server ?? f.server } : f
-      ),
+      friends: s.friends.map(update),
+      activeChatFriend: s.activeChatFriend && update(s.activeChatFriend),
     }));
   },
 

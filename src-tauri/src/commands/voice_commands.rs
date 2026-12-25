@@ -1,8 +1,9 @@
 use crate::error::CommandError;
 use crate::state::config_state::{PeerVoice, VoiceTuning};
 use std::collections::HashMap;
+use crate::voice::features::VoiceState;
 use crate::voice::service::voice;
-use norisk_voice::view::{VoiceDevices, VoiceView};
+use norisk_voice::view::VoiceDevices;
 use tauri::AppHandle;
 use uuid::Uuid;
 
@@ -52,7 +53,7 @@ pub async fn voice_set_deafened(app: AppHandle, deafened: bool) -> Result<(), Co
 }
 
 #[tauri::command]
-pub async fn voice_state() -> VoiceView {
+pub async fn voice_state() -> VoiceState {
     voice().view().await
 }
 

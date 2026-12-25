@@ -1,49 +1,81 @@
 import { create } from 'zustand';
-import { invoke } from '@tauri-apps/api/core';
+import { getPrivateChats } from '../services/chat-service';
 import type { CallCard } from '../lib/voice-call';
 
-export interface ChatParticipant {
-  userId: string;
-  joinedAt: number;
-  role?: string;
+export interface ChatReaction {
+  emoji: string;
+  users: string[];
 }
 
-export interface ChatMessageReaction {
-  emoji: string;
-  reactor: string;
+export interface ChatImage {
+  url: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface ChatReply {
+  id: string;
+  senderId: string | null;
+  content: string;
+  deleted: boolean;
 }
 
 export interface ChatMessage {
-  _id: string;
+  id: string;
   chatId: string;
   senderId: string;
   content: string;
-  relatesTo?: string;
-  createdAt?: number;
-  sentAt?: number;
-  receivedAt?: number;
-  readAt?: number;
-  editedAt?: number;
-  deletedAt?: number;
-  reactions: ChatMessageReaction[];
-  timestamp?: number;
-  card?: CallCard | { type: string };
+  createdAt: number;
+  editedAt: number | null;
+  deleted: boolean;
+  replyTo: ChatReply | null;
+  reactions: ChatReaction[];
+  images: ChatImage[];
+  card: CallCard | { type: string } | null;
+  nonce?: string;
+}
+
+export interface LastMessage {
+  senderId: string;
+  content: string;
+  createdAt: number;
+  deleted: boolean;
+  imageCount: number;
+  card: ChatMessage["card"];
 }
 
 export interface ComputedChat {
-  _id: string;
-  participants: ChatParticipant[];
-  type?: string;
-  name?: string;
-  timestamp?: number;
-  groupAvatarUrl?: string;
-  unreadMessages: number;
-  latestMessage?: ChatMessage;
+  id: string;
+  members: string[];
+  name: string | null;
+  unread: number;
+  lastMessage: LastMessage | null;
 }
 
-export function messageTime(message: Pick<ChatMessage, 'createdAt' | 'sentAt' | 'timestamp'> | undefined): number {
-  if (!message) return 0;
-  return message.createdAt || message.sentAt || message.timestamp || 0;
+export interface MessagePage {
+  messages: ChatMessage[];
+  next: string | null;
+}
+
+export interface SyncedMessages extends MessagePage {
+  older: ChatMessage[];
+  reset: boolean;
+}
+
+export function messageTime(message: { createdAt: number } | null | undefined): number {
+  return message?.createdAt ?? 0;
+}
+
+export function toLastMessage(message: ChatMessage): LastMessage {
+  return {
+    senderId: message.senderId,
+    content: message.content,
+    createdAt: message.createdAt,
+    deleted: message.deleted,
+    imageCount: message.images.length,
+    card: message.card,
+  };
 }
 
 export type ReadUpTo = Record<string, number>;
@@ -67,12 +99,12 @@ function saveReadUpTo(readUpTo: ReadUpTo) {
 }
 
 export function visibleUnread(chat: ComputedChat, me: string | undefined, readUpTo: ReadUpTo): number {
-  const count = chat.unreadMessages || 0;
+  const count = chat.unread || 0;
   if (count <= 0) return 0;
-  const latest = chat.latestMessage;
-  if (!latest || latest.deletedAt) return 0;
+  const latest = chat.lastMessage;
+  if (!latest || latest.deleted) return 0;
   if (me && latest.senderId?.toLowerCase() === me.toLowerCase()) return 0;
-  const seen = readUpTo[chat._id];
+  const seen = readUpTo[chat.id];
   if (seen !== undefined && messageTime(latest) <= seen) return 0;
   return count;
 }
@@ -83,6 +115,7 @@ interface ChatState {
   readUpTo: ReadUpTo;
 
   loadChats: () => Promise<void>;
+  showStored: (chats: ComputedChat[], replace: boolean) => void;
   markChatRead: (chatId: string, upTo: number) => void;
   setLatestMessage: (chatId: string, message: ChatMessage) => void;
 }
@@ -94,11 +127,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   loadChats: async () => {
     try {
-      const chats = await invoke<ComputedChat[]>('get_private_chats');
+      const chats = await getPrivateChats();
       set({ chats });
     } catch (e) {
       set({ error: String(e) });
     }
+  },
+
+  showStored: (chats, replace) => {
+    if (replace || get().chats.length === 0) set({ chats });
   },
 
   markChatRead: (chatId: string, upTo: number) => {
@@ -112,8 +149,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   setLatestMessage: (chatId: string, message: ChatMessage) => {
     set((s) => ({
       chats: s.chats.map((c) =>
-        c._id === chatId && messageTime(message) >= messageTime(c.latestMessage)
-          ? { ...c, latestMessage: message }
+        c.id === chatId && messageTime(message) >= messageTime(c.lastMessage)
+          ? { ...c, lastMessage: toLastMessage(message) }
           : c,
       ),
     }));
@@ -127,6 +164,6 @@ window.addEventListener('storage', (event) => {
 export const findPrivateChat = (chats: ComputedChat[], friendUuid: string) => {
   const friend = friendUuid.toLowerCase();
   return chats.find(
-    (chat) => chat.participants.length === 2 && chat.participants.some((p) => p.userId.toLowerCase() === friend),
+    (chat) => chat.members.length === 2 && chat.members.some((member) => member.toLowerCase() === friend),
   );
 };

@@ -1,23 +1,16 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
 import { useFriendsStore, type OnlineState } from "../store/friends-store";
+import { useChatStore } from "../store/chat-store";
 import { toast } from "../components/ui/GlobalToaster";
 import i18n from "../i18n/i18n";
+import { followFriends, listenAll } from "../lib/friend-events";
 
 interface FriendOnlinePayload {
   uuid: string;
   username: string;
   state: OnlineState;
   server?: string;
-}
-
-interface FriendStateChangedPayload {
-  newState: OnlineState;
-  user: {
-    uuid: string;
-    ign: string;
-  };
 }
 
 interface ChatMessagePayload {
@@ -52,10 +45,8 @@ const inOrder = (command: "connect_live" | "disconnect_live") =>
 export function useLiveConnection(accountId: string | null | undefined) {
   useEffect(() => {
     if (!accountId) return;
-    let stopped = false;
-    const unlisteners: UnlistenFn[] = [];
-    const on = <T,>(event: string, handler: EventCallback<T>) =>
-      void listen<T>(event, handler).then((unlisten) => (stopped ? unlisten() : unlisteners.push(unlisten)));
+    const { on, stop } = listenAll();
+    const stopFollowing = followFriends();
 
     on("live:connected", () => useFriendsStore.getState().setLiveConnected(true));
     on("live:disconnected", () => useFriendsStore.getState().setLiveConnected(false));
@@ -65,7 +56,6 @@ export function useLiveConnection(accountId: string | null | undefined) {
         const store = useFriendsStore.getState();
         const friend = store.friends.find(f => f.uuid === event.payload.uuid);
         const username = event.payload.username || friend?.username || "Friend";
-        store.updateFriendState(event.payload.uuid, "ONLINE", event.payload.server);
         toast.player(i18n.t('friends.notifications.online', { username }), event.payload.uuid);
       }
     );
@@ -76,15 +66,7 @@ export function useLiveConnection(accountId: string | null | undefined) {
         const store = useFriendsStore.getState();
         const friend = store.friends.find(f => f.uuid === event.payload.uuid);
         const username = event.payload.username || friend?.username || "Friend";
-        store.updateFriendState(event.payload.uuid, "OFFLINE", undefined);
         toast.player(i18n.t('friends.notifications.offline', { username }), event.payload.uuid);
-      }
-    );
-
-    on<FriendStateChangedPayload>(
-      "friends:status_changed",
-      (event) => {
-        useFriendsStore.getState().updateFriendState(event.payload.user.uuid, event.payload.newState, undefined);
       }
     );
 
@@ -99,10 +81,6 @@ export function useLiveConnection(accountId: string | null | undefined) {
 
         const store = useFriendsStore.getState();
         const friend = store.friends.find(f => f.uuid === uuid);
-
-        if (friend) {
-          store.updateFriendState(uuid, friend.state, server ?? undefined);
-        }
 
         if (server) {
           const displayName = username || friend?.username || "Friend";
@@ -135,7 +113,10 @@ export function useLiveConnection(accountId: string | null | undefined) {
 
     on<ChatMessagePayload>(
       "chat:message_received",
-      (event) => {
+      async (event) => {
+        await useChatStore.getState().loadChats();
+        if (!useChatStore.getState().chats.some((chat) => chat.id === event.payload.chatId)) return;
+
         const store = useFriendsStore.getState();
         const senderId = event.payload.senderId;
         const content = event.payload.content || "New message";
@@ -151,11 +132,18 @@ export function useLiveConnection(accountId: string | null | undefined) {
       }
     );
 
-    void inOrder("connect_live");
+    const connectNow = () => void inOrder("connect_live");
+    connectNow();
+    const stopWatching = useFriendsStore.subscribe((now, before) => {
+      if (before.offline && !now.offline) connectNow();
+    });
+    window.addEventListener("online", connectNow);
 
     return () => {
-      stopped = true;
-      unlisteners.forEach((unlisten) => unlisten());
+      window.removeEventListener("online", connectNow);
+      stopWatching();
+      stop();
+      stopFollowing();
       void inOrder("disconnect_live");
       useFriendsStore.getState().setLiveConnected(false);
     };
