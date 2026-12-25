@@ -394,7 +394,7 @@ export function ProfileWizardV2Step2({
 
   return (
     <Modal
-      title={t('profiles.wizard.step2Title')}
+      title={t('profiles.wizard.loaderVersionTitle')}
       onClose={onClose}
       width="lg"
       footer={renderFooter()}

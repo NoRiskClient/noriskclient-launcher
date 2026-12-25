@@ -14,6 +14,7 @@ interface ProfileLaunchState {
   error: string | null;
   logHistory: string[];
   isButtonLaunching: boolean;
+  launchStartedAt: number;
   buttonStatusMessage: string | null;
 }
 
@@ -35,6 +36,7 @@ export const DEFAULT_PROFILE_STATE: ProfileLaunchState = {
   error: null,
   logHistory: [],
   isButtonLaunching: false,
+  launchStartedAt: 0,
   buttonStatusMessage: null,
 };
 
@@ -135,6 +137,7 @@ export const useLaunchStateStore = create<LaunchStateStore>((set, get) => ({
           [profileId]: {
             ...currentProfile,
             isButtonLaunching: true,
+            launchStartedAt: Date.now(),
             buttonStatusMessage: "Starting profile...",
             error: null,
             launchState: LaunchState.LAUNCHING,

@@ -31,9 +31,15 @@ impl SandboxApiLauncher for Sessions {
 }
 
 static SESSIONS: LazyLock<Arc<Sessions>> = LazyLock::new(Default::default);
-static SERVICE: LazyLock<SandboxApiService> =
-    LazyLock::new(|| SandboxApiService::new(SANDBOX_API_PORT, SESSIONS.clone()));
+static SERVICE: LazyLock<SandboxApiService> = LazyLock::new(|| {
+    rustls::crypto::ring::default_provider().install_default().ok();
+    SandboxApiService::new(SANDBOX_API_PORT, SESSIONS.clone())
+});
 static ENV: tokio::sync::Mutex<Option<SandboxEnv>> = tokio::sync::Mutex::const_new(None);
+
+pub fn api_service() -> SandboxApiService {
+    SERVICE.clone()
+}
 
 pub fn handle_helper_invocation() -> bool {
     match modrinth_sandbox::helper::run_default() {
@@ -90,7 +96,7 @@ pub async fn prepare(input: SandboxInput<'_>) -> Result<SandboxLaunch> {
         if let Ok(mut sessions) = SESSIONS.0.lock() {
             sessions.insert(uuid, access_token.into());
         }
-        let child = SERVICE.clone().start(uuid);
+        let child = api_service().start(uuid);
         swap_access_token(&mut split.game_args, &child.get_dummy_access_token());
         child
     });

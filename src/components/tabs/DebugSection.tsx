@@ -37,6 +37,7 @@ import { DevServerInput } from "./settings/DevServerInput";
 import { useSettingsConfig } from "./settings/settings-context";
 import { LOG_LEVELS, type LogLevel } from "../../types/launcherConfig";
 import { logError } from '../../utils/logging-utils';
+import { translateApiError } from "../../utils/nrc-error-translations";
 
 export type DebugTab = "launcher" | "minecraft" | "process" | "crashes" | "permissions" | "removed-profiles" | "testing";
 
@@ -388,7 +389,7 @@ function TestingPanel() {
       setBackups(result);
     } catch (e) {
       logError(`Failed to list profile backups: ${e}`);
-      toast.error(t("settings.backups.load_failed", { error: String(e) }));
+      toast.error(t("settings.backups.load_failed", { error: translateApiError(e) }));
     }
     setLoadingBackups(false);
   }
@@ -415,7 +416,7 @@ function TestingPanel() {
       toast.success(t("settings.backups.restored", { count: backup.profile_count, date }));
     } catch (e) {
       logError(`Failed to restore profile backup: ${e}`);
-      toast.error(t("settings.backups.restore_failed", { error: String(e) }));
+      toast.error(t("settings.backups.restore_failed", { error: translateApiError(e) }));
     }
     setRestoringPath(null);
   }

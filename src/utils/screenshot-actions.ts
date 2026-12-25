@@ -4,13 +4,14 @@ import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
 
 import { revealItemInDir } from "./opener-utils";
 import { logError } from "./logging-utils";
+import { translateApiError } from "./nrc-error-translations";
 
 export async function copyScreenshotImage(path: string, t: TFunction): Promise<void> {
   await toast
     .promise(writeImage(path), {
       loading: t("screenshots.copying"),
       success: t("screenshots.copy_success"),
-      error: (err) => t("screenshots.copy_failed", { error: String(err) }),
+      error: (err) => t("screenshots.copy_failed", { error: translateApiError(err) }),
     })
     .catch((err) => logError(`Failed to copy screenshot image: ${err}`));
 }

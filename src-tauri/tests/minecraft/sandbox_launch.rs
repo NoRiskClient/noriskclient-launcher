@@ -5,6 +5,7 @@ use noriskclient_launcher_v3_lib::minecraft::launch::sandbox::{
     add_mods_lists, granted_paths, is_known_source, should_sandbox, split_command,
     swap_access_token, GrantedPaths, SandboxMode, SandboxOverrides, SandboxSettings,
 };
+use noriskclient_launcher_v3_lib::minecraft::launch::sandbox_runtime;
 use noriskclient_launcher_v3_lib::state::profile_state::ModSource;
 
 fn args(list: &[&str]) -> Vec<OsString> {
@@ -192,4 +193,9 @@ fn mod_lists_passed_by_file_are_found() {
             PathBuf::from("/meta/runtime/forge-mods.txt"),
         ]
     );
+}
+
+#[test]
+fn sandbox_api_starts_before_anything_set_up_tls() {
+    assert!(std::panic::catch_unwind(sandbox_runtime::api_service).is_ok());
 }

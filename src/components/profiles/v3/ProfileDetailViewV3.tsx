@@ -129,6 +129,8 @@ export function ProfileDetailViewV3({
   const { showModal, hideModal } = useGlobalModal();
   const { openContextMenuId, setOpenContextMenuId } = useThemeStore();
   const { fetchProfiles } = useProfileStore();
+  const storedProfile = useProfileStore((s) => s.profiles.find((p) => p.id === profile.id));
+  const { last_played: lastPlayed, playtime_seconds: playtimeSeconds } = storedProfile ?? currentProfile;
   const setOpenProfileId = useAppDragDropStore((state) => state.setOpenProfileId);
   const { openModal: openDuplicateModal } = useProfileDuplicateStore();
 
@@ -429,9 +431,9 @@ export function ProfileDetailViewV3({
                 </span>
               ) : (
                 <span className="flex items-center gap-3 shrink-0 text-sm font-minecraft text-white/45 whitespace-nowrap">
-                  <Stat icon="solar:clock-circle-bold" label={t('profiles.sort.lastPlayed')} value={formatRelativeTime(currentProfile.last_played)} />
-                  {!!currentProfile.playtime_seconds && (
-                    <Stat icon="solar:hourglass-bold" label={t("profiles.v3.stats.playtime")} value={formatPlaytime(currentProfile.playtime_seconds)} />
+                  <Stat icon="solar:clock-circle-bold" label={t('profiles.sort.lastPlayed')} value={formatRelativeTime(lastPlayed)} />
+                  {!!playtimeSeconds && (
+                    <Stat icon="solar:hourglass-bold" label={t("profiles.v3.stats.playtime")} value={formatPlaytime(playtimeSeconds)} />
                   )}
                 </span>
               )}
