@@ -13,6 +13,7 @@ mod legacy_nrc_assets;
 mod loader_installer;
 mod loader_overwrite;
 mod logging_config_download;
+mod mc_natives_download;
 mod minecraft_auth;
 mod mod_resolver;
 mod named_assets;

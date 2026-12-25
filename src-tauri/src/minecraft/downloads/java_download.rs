@@ -6,6 +6,7 @@ use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE, OS};
 use flate2::read::GzDecoder;
 use log::{debug, error, info, warn};
+use reqwest::StatusCode;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -181,28 +182,7 @@ impl JavaDownloadService {
 
         // For Zulu, we need to make an extra API call to get the actual download URL
         let download_url = if distribution.requires_api_response() {
-            info!("Fetching actual download URL from Zulu API...");
-            let response = HTTP_CLIENT
-                .get(&initial_url)
-                .header("Accept", "application/json")
-                .send()
-                .await
-                .map_err(|e| AppError::JavaDownload(format!("Failed to fetch Zulu API: {}", e)))?;
-
-            if !response.status().is_success() {
-                return Err(AppError::JavaDownload(format!(
-                    "Zulu API returned error status: {}",
-                    response.status()
-                )));
-            }
-
-            // Parse the JSON response
-            let zulu_response: ZuluApiResponse = response.json().await.map_err(|e| {
-                AppError::JavaDownload(format!("Failed to parse Zulu API response: {}", e))
-            })?;
-
-            info!("Actual download URL: {}", zulu_response.url);
-            zulu_response.url
+            resolve_zulu_url(&initial_url).await?
         } else {
             initial_url
         };
@@ -381,6 +361,46 @@ impl JavaDownloadService {
             "Failed to find Java binary".to_string(),
         ))
     }
+}
+
+pub async fn resolve_zulu_url(api_url: &str) -> Result<String> {
+    info!("Fetching actual download URL from Zulu API...");
+    let with_javafx = format!("{api_url}&javafx=true");
+    let url = match fetch_zulu_url(&with_javafx).await? {
+        Some(url) => url,
+        None => {
+            info!("Zulu has no Java with JavaFX for this system, using one without it");
+            fetch_zulu_url(api_url).await?.ok_or_else(|| {
+                AppError::JavaDownload("Zulu has no Java for this system".to_string())
+            })?
+        }
+    };
+    info!("Actual download URL: {}", url);
+    Ok(url)
+}
+
+async fn fetch_zulu_url(api_url: &str) -> Result<Option<String>> {
+    let response = HTTP_CLIENT
+        .get(api_url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| AppError::JavaDownload(format!("Failed to fetch Zulu API: {}", e)))?;
+
+    if response.status() == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(AppError::JavaDownload(format!(
+            "Zulu API returned error status: {}",
+            response.status()
+        )));
+    }
+
+    let zulu_response: ZuluApiResponse = response.json().await.map_err(|e| {
+        AppError::JavaDownload(format!("Failed to parse Zulu API response: {}", e))
+    })?;
+    Ok(Some(zulu_response.url))
 }
 
 async fn fetch_checksum(
