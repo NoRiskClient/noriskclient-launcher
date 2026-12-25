@@ -123,6 +123,19 @@ export async function getProfileDirectorySize(
   return invoke<number>("get_profile_directory_size", { profileId, subPath });
 }
 
+export async function renameProfileEntry(
+  profileId: string,
+  subPath: string,
+  name: string,
+  newName: string,
+): Promise<void> {
+  return invoke("rename_profile_entry", { profileId, subPath, name, newName });
+}
+
+export async function deleteProfileEntry(profileId: string, subPath: string, name: string): Promise<void> {
+  return invoke("delete_profile_entry", { profileId, subPath, name });
+}
+
 export async function listModConfigFiles(profileId: string, modPath: string): Promise<string[]> {
   return invoke<string[]>("list_mod_config_files", { profileId, modPath });
 }

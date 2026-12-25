@@ -108,19 +108,18 @@ pub async fn move_path_to_trash<P: AsRef<Path>>(source_path: P, category: Option
     Ok(wrapper_dir)
 }
 
-#[cfg(windows)]
 async fn path_in_use(root: &Path) -> Result<Option<PathBuf>> {
     let root = root.to_path_buf();
     Ok(tokio::task::spawn_blocking(move || first_path_in_use(&root)).await?)
 }
 
 #[cfg(not(windows))]
-async fn path_in_use(_root: &Path) -> Result<Option<PathBuf>> {
-    Ok(None)
+pub(crate) fn first_path_in_use(_path: &Path) -> Option<PathBuf> {
+    None
 }
 
 #[cfg(windows)]
-fn first_path_in_use(path: &Path) -> Option<PathBuf> {
+pub(crate) fn first_path_in_use(path: &Path) -> Option<PathBuf> {
     let is_dir = std::fs::symlink_metadata(path).ok()?.is_dir();
     let inside = is_dir.then(|| std::fs::read_dir(path).ok()).flatten().and_then(|entries| {
         entries

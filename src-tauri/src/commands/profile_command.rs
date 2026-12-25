@@ -1024,6 +1024,40 @@ pub async fn add_profile_files(
     Ok(path_utils::copy_new_files(&sources, &target).await?)
 }
 
+#[tauri::command]
+pub async fn rename_profile_entry(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    name: String,
+    new_name: String,
+) -> Result<(), CommandError> {
+    let entry = profile_entry(profile_id, sub_path, &name).await?;
+    tokio::task::spawn_blocking(move || crate::utils::file_names::rename_entry(&entry, &new_name))
+        .await
+        .map_err(AppError::from)??;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_profile_entry(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    name: String,
+) -> Result<(), CommandError> {
+    let entry = profile_entry(profile_id, sub_path, &name).await?;
+    crate::utils::trash_utils::move_path_to_trash(&entry, Some("profile_files")).await?;
+    Ok(())
+}
+
+async fn profile_entry(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    name: &str,
+) -> Result<PathBuf, CommandError> {
+    let folder = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
+    Ok(folder.join(crate::utils::import_safety::safe_relative_path(name)?))
+}
+
 /// Kopiert ein bestehendes Profil und erstellt ein neues mit den gleichen Eigenschaften,
 /// aber kopiert nur die angegebenen Dateien wenn include_files angegeben ist.
 #[tauri::command]

@@ -1,4 +1,5 @@
-use noriskclient_launcher_v3_lib::utils::file_names::{rename_beside, sanitise_name, MAX_NAME};
+use noriskclient_launcher_v3_lib::error::AppError;
+use noriskclient_launcher_v3_lib::utils::file_names::{rename_beside, rename_entry, sanitise_name, MAX_NAME};
 use std::fs;
 use std::path::PathBuf;
 
@@ -113,4 +114,45 @@ fn a_name_longer_than_the_limit_is_refused() {
 #[test]
 fn a_trailing_dot_is_dropped_because_windows_drops_it_anyway() {
     assert_eq!(sanitise_name("clip.").unwrap(), "clip");
+}
+
+#[test]
+fn a_folder_keeps_its_content_when_it_is_renamed() {
+    let root = sandbox("entry-folder");
+    fs::write(root.join("mcreal").join("a.txt"), b"a").unwrap();
+    let renamed = rename_entry(&root.join("mcreal"), "pictures").unwrap();
+    assert_eq!(renamed, root.join("pictures"));
+    assert_eq!(fs::read(renamed.join("a.txt")).unwrap(), b"a");
+}
+
+#[test]
+fn an_entry_can_get_another_extension() {
+    let root = sandbox("entry-extension");
+    fs::write(root.join("mod.jar"), b"jar").unwrap();
+    assert!(rename_entry(&root.join("mod.jar"), "mod.jar.disabled").is_ok());
+    assert!(root.join("mod.jar.disabled").is_file());
+}
+
+#[test]
+fn an_entry_never_replaces_another_one_or_leaves_its_folder() {
+    let root = sandbox("entry-refused");
+    fs::write(root.join("a.txt"), b"a").unwrap();
+    fs::write(root.join("b.txt"), b"b").unwrap();
+    for name in ["b.txt", "mcreal", "../a.txt", "mcreal/a.txt", ""] {
+        assert!(rename_entry(&root.join("a.txt"), name).is_err(), "{name:?} should be refused");
+    }
+    assert_eq!(fs::read(root.join("b.txt")).unwrap(), b"b");
+}
+
+#[cfg(windows)]
+#[test]
+fn renaming_a_folder_names_the_file_another_program_holds_open() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let root = sandbox("entry-in-use");
+    let held = root.join("mcreal").join("log.txt");
+    fs::write(&held, b"a").unwrap();
+    let _open = fs::OpenOptions::new().read(true).share_mode(1).open(&held).unwrap();
+    let error = rename_entry(&root.join("mcreal"), "pictures").unwrap_err();
+    assert!(matches!(error, AppError::FileInUse(path) if path == held));
 }
