@@ -64,6 +64,10 @@ export function leavesGap(known: ChatMessage[], synced: SyncedMessages): boolean
   return !synced.messages.some((m) => ids.has(m.id));
 }
 
+export function olderCursorAfter(current: string | null | undefined, synced: SyncedMessages): string | null {
+  return synced.reset || current === undefined ? synced.next : current;
+}
+
 export function applySync(current: ChatMessage[], synced: SyncedMessages): ChatMessage[] {
   if (synced.reset) {
     const newest = Math.max(0, ...synced.messages.map((m) => m.createdAt));

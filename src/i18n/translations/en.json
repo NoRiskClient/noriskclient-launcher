@@ -1232,6 +1232,7 @@
   "chat.message_placeholder": "Message {{name}}",
   "chat.send": "Send",
   "chat.not_sent": "Not sent",
+  "chat.not_sent_to": "Your message to {{name}} was not sent",
   "chat.not_stored": "Without a connection you can only read chats you have opened before.",
   "chat.load_failed": "This chat could not be loaded",
   "chat.load_older_failed": "Older messages could not be loaded.",

@@ -1260,6 +1260,7 @@
   "chat.message_placeholder": "{{name}} को संदेश",
   "chat.send": "भेजें",
   "chat.not_sent": "नहीं भेजा गया",
+  "chat.not_sent_to": "{{name}} को आपका संदेश नहीं भेजा गया",
   "chat.not_stored": "बिना कनेक्शन के आप केवल पहले खोली गई चैट पढ़ सकते हैं।",
   "chat.load_failed": "यह चैट लोड नहीं हो सकी",
   "chat.load_older_failed": "पुराने संदेश लोड नहीं हो सके।",

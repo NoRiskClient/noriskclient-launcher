@@ -8,9 +8,11 @@ use crate::friends::models::{
     FriendRequestWithUsers, FriendsFriendUser, FriendsPresence, FriendsUser, OnlineState,
 };
 use log::{debug, error, trace};
+use std::time::Duration;
 use uuid::Uuid;
 
 const MOJANG_API_URL: &str = "https://api.mojang.com";
+const PRESENCE_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct FriendsInformationDto {
     pub friends: Vec<FriendsFriendUser>,
@@ -201,6 +203,7 @@ impl FriendsApi {
     pub async fn get_presence(norisk_token: &str, is_experimental: bool) -> Result<FriendsPresence> {
         nrc_get(&api_url(is_experimental, "chat/presence"))
             .bearer(norisk_token)
+            .timeout(PRESENCE_TIMEOUT)
             .json::<FriendsPresence>("Friends presence")
             .await
     }

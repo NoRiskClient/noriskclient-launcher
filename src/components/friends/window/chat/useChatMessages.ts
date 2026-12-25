@@ -16,7 +16,7 @@ import {
   type ChatCapabilities,
 } from "../../../../services/chat-service";
 import { onFeatureFlagsUpdated } from "../../../../services/feature-flags-service";
-import { applyDelete, applySync, applyUpdate, hasReacted, leavesGap, mergeMessages, sortByTime, withReaction } from "../../../../lib/chat-messages";
+import { applyDelete, applySync, applyUpdate, hasReacted, leavesGap, mergeMessages, olderCursorAfter, sortByTime, withReaction } from "../../../../lib/chat-messages";
 import { hasArrived, toChatMessage } from "../../../../lib/outbox";
 import { sameUuid } from "../../../../lib/uuid";
 import { useOutboxStore } from "../../../../store/outbox-store";
@@ -102,7 +102,7 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
       if (!isCurrent()) return;
       setIsBehind(false);
       change((prev) => applySync(prev, synced));
-      if (synced.reset) setOlderCursor(synced.next);
+      setOlderCursor((current) => olderCursorAfter(current, synced));
     },
     [change],
   );
@@ -270,17 +270,28 @@ export function useChatMessages(friendUuid: string, scroll: ChatScrollHooks) {
     (content: string, files: File[], replyTo: ChatMessage | null) => {
       if (!chat || !me) return;
       scrollRef.current.afterSend();
-      void useOutboxStore.getState().send(chat.id, me, content, files, replyTo);
+      void useOutboxStore
+        .getState()
+        .send({ chatId: chat.id, friendUuid, senderId: me, content, files, replyTo, sentAfter: messageTime(newest) });
     },
-    [chat, me],
+    [chat, me, friendUuid, newest],
   );
+
+  const chatId = chat?.id;
+  useEffect(() => {
+    if (!chatId) return;
+    const { setOpenChat } = useOutboxStore.getState();
+    setOpenChat(chatId);
+    return () => setOpenChat(null);
+  }, [chatId]);
 
   const outgoing = useMemo(() => outbox.filter((m) => m.chatId === chat?.id && sameUuid(m.senderId, me)), [outbox, chat, me]);
   useEffect(() => {
     const sent = outgoing.flatMap((m) => m.sent ?? []);
     if (sent.length) setMessages((prev) => mergeMessages(prev, sent));
+    if (chatId) useOutboxStore.getState().recognize(chatId, messages);
     outgoing.filter((m) => hasArrived(m, messages)).forEach((m) => useOutboxStore.getState().discard(m.id));
-  }, [outgoing, messages]);
+  }, [chatId, outgoing, messages]);
 
   const waiting = useMemo(() => outgoing.filter((m) => !hasArrived(m, messages)), [outgoing, messages]);
   const shownMessages = useMemo(

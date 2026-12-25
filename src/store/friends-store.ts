@@ -73,6 +73,16 @@ const requestsOf = (requests: FriendRequestWithUsers[], uuid: string) => request
 const withoutRequestsOf = (requests: FriendRequestWithUsers[], uuid: string) =>
   requests.filter((r) => !involves(r, uuid));
 
+const NO_ACCOUNT = {
+  friends: [],
+  pendingRequests: [],
+  currentUser: null,
+  hasLoadedFriends: false,
+  activeView: null,
+  activeChatFriend: null,
+  lastFetchedAt: null,
+} satisfies Partial<FriendsState>;
+
 interface FriendsState {
   friends: FriendsFriendUser[];
   pendingRequests: FriendRequestWithUsers[];
@@ -113,6 +123,13 @@ interface FriendsState {
   updatePrivacySetting: (setting: string, value: boolean) => Promise<void>;
 }
 
+function leaveOtherAccount(account: string) {
+  const { currentUser } = useFriendsStore.getState();
+  if (!currentUser || sameUuid(currentUser.uuid, account)) return;
+  useFriendsStore.setState(NO_ACCOUNT);
+  useChatStore.getState().showStored([], true);
+}
+
 export const useFriendsStore = create<FriendsState>((set, get) => ({
   friends: [],
   pendingRequests: [],
@@ -129,10 +146,12 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
 
   showStored: async () => {
     const stored = await invoke<StoredFriends | null>('get_stored_friends').catch(() => null);
-    if (!stored?.user) return;
-    const { currentUser, friends } = get();
+    if (!stored) return;
+    leaveOtherAccount(stored.account);
+    if (!stored.user) return;
+    const { currentUser, friends, hasLoadedFriends } = get();
     const isShown = sameUuid(currentUser?.uuid, stored.account);
-    if (isShown && friends.length > 0) return;
+    if (isShown && (hasLoadedFriends || friends.length > 0)) return;
     set({ currentUser: stored.user, friends: stored.friends.map(toFriend) });
     useChatStore.getState().showStored(stored.chats, !isShown);
   },
@@ -178,6 +197,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
   loadCurrentUser: async () => {
     try {
       const currentUser = await whenSlow(invoke<FriendsUser>('get_friends_user'), SLOW_MS, () => set({ offline: true }));
+      leaveOtherAccount(currentUser.uuid);
       set({ currentUser, currentUserError: null });
     } catch (e) {
       const message = translateApiError(e);

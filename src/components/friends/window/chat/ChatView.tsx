@@ -225,7 +225,7 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
         {isMobile && typingLine}
         <Composer
           friendName={friend.username}
-          disabled={!chat}
+          disabled={!chat || !currentUserUuid}
           imagesEnabled={capabilities.images}
           replying={actions.replying}
           editing={actions.editing}

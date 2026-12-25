@@ -1257,6 +1257,7 @@
   "chat.message_placeholder": "Message à {{name}}",
   "chat.send": "Envoyer",
   "chat.not_sent": "Non envoyé",
+  "chat.not_sent_to": "Ton message à {{name}} n’a pas été envoyé",
   "chat.not_stored": "Sans connexion, tu ne peux lire que les discussions déjà ouvertes.",
   "chat.load_failed": "Impossible de charger cette discussion",
   "chat.load_older_failed": "Impossible de charger les messages plus anciens.",

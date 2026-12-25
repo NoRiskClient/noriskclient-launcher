@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyDelete, applySync, applyUpdate, hasReacted, lastEditable, leavesGap, messageActions, withReaction } from "../../src/lib/chat-messages.ts";
+import { applyDelete, applySync, applyUpdate, hasReacted, lastEditable, leavesGap, messageActions, olderCursorAfter, withReaction } from "../../src/lib/chat-messages.ts";
 import type { ChatMessage } from "../../src/store/chat-store";
 
 const ME = "00000000-0000-4000-8000-000000000001";
@@ -89,4 +89,12 @@ test("only a sync that shares no message with the known ones leaves a gap", () =
   assert.ok(!leavesGap(known, synced([at("b", 2), at("c", 3)], { next: "2" })));
   assert.ok(!leavesGap(known, synced([at("d", 4)])));
   assert.ok(!leavesGap([], synced([at("d", 4)], { next: "2" })));
+});
+
+test("the first sync that works says where older messages start, later ones only after a reset", () => {
+  assert.equal(olderCursorAfter(undefined, synced([], { next: "2" })), "2");
+  assert.equal(olderCursorAfter(undefined, synced([])), null);
+  assert.equal(olderCursorAfter("5", synced([], { next: "2" })), "5");
+  assert.equal(olderCursorAfter(null, synced([], { next: "2" })), null);
+  assert.equal(olderCursorAfter("5", synced([], { next: "2", reset: true })), "2");
 });

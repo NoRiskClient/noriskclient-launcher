@@ -1260,6 +1260,7 @@
   "chat.message_placeholder": "Wiadomość do {{name}}",
   "chat.send": "Wyślij",
   "chat.not_sent": "Nie wysłano",
+  "chat.not_sent_to": "Twoja wiadomość do {{name}} nie została wysłana",
   "chat.not_stored": "Bez połączenia możesz czytać tylko czaty, które były już otwarte.",
   "chat.load_failed": "Nie udało się wczytać czatu",
   "chat.load_older_failed": "Nie udało się wczytać starszych wiadomości.",

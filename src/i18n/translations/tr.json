@@ -1254,6 +1254,7 @@
   "chat.message_placeholder": "{{name}} adlı oyuncuya mesaj",
   "chat.send": "Gönder",
   "chat.not_sent": "Gönderilmedi",
+  "chat.not_sent_to": "{{name}} adlı kişiye mesajın gönderilmedi",
   "chat.not_stored": "Bağlantı olmadan yalnızca daha önce açtığın sohbetleri okuyabilirsin.",
   "chat.load_failed": "Bu sohbet yüklenemedi",
   "chat.load_older_failed": "Eski mesajlar yüklenemedi.",
