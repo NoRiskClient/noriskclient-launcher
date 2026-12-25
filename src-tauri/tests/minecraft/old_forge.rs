@@ -8,7 +8,9 @@ use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download
 use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
 use noriskclient_launcher_v3_lib::minecraft::launch::forge_arguments::ForgeArguments;
-use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::predates_java_8;
+use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::{
+    predates_java_8, replace_modlauncher_for_old_java_8,
+};
 use std::path::{Path, PathBuf};
 
 fn forge_with(launchwrapper: &str) -> ForgeVersion {
@@ -129,4 +131,41 @@ fn forge_1_20_3_learns_where_the_libraries_are() {
         ["-DlibraryDirectory=/launcher/libraries"],
     );
     assert!(forge_jvm_arguments("cpw.mods.modlauncher.Launcher", &[]).is_empty());
+}
+
+fn modlauncher_used_for(declared: &str) -> (String, String) {
+    let path = format!("cpw/mods/modlauncher/{declared}/modlauncher-{declared}.jar");
+    let mut version: ForgeVersion = serde_json::from_value(serde_json::json!({
+        "id": "Forge", "time": "", "releaseTime": "", "type": "release",
+        "mainClass": "cpw.mods.modlauncher.Launcher",
+        "libraries": [
+            {"name": "cpw.mods:grossjava9hacks:1.3.3"},
+            {
+                "name": format!("cpw.mods:modlauncher:{declared}"),
+                "downloads": {"artifact": {"path": path, "url": path, "sha1": "declared", "size": 1}},
+            },
+        ],
+    }))
+    .unwrap();
+    replace_modlauncher_for_old_java_8(&mut version);
+    assert_eq!(version.libraries.len(), 2);
+    assert_eq!(version.libraries[0].name, "cpw.mods:grossjava9hacks:1.3.3");
+    let library = version.libraries.remove(1);
+    (library.name, library.downloads.unwrap().artifact.unwrap().path)
+}
+
+#[test]
+fn only_a_modlauncher_that_breaks_on_a_current_java_8_is_replaced() {
+    let used = |version: &str| {
+        (
+            format!("cpw.mods:modlauncher:{version}"),
+            format!("cpw/mods/modlauncher/{version}/modlauncher-{version}.jar"),
+        )
+    };
+    for broken in ["8.0.4", "8.0.6", "8.0.9"] {
+        assert_eq!(modlauncher_used_for(broken), used("8.1.3"));
+    }
+    for working in ["4.1.0", "5.1.2", "7.0.1", "8.1.3", "9.0.7", "10.0.9"] {
+        assert_eq!(modlauncher_used_for(working), used(working));
+    }
 }
