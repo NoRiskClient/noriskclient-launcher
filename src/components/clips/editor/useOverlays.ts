@@ -95,11 +95,7 @@ export function useOverlays({ start, end, view, edges, at, frameRef, scaleRef }:
   );
 
   const addOverlay = useCallback(
-    (
-      seed: NewOverlay,
-      placed: Partial<Pick<ClipOverlay, "left" | "top" | "width" | "height" | "startSeconds" | "endSeconds">> = {},
-    ) => {
-      const { width = 0.5, height = 0.5 } = placed;
+    (seed: NewOverlay, { width, height }: { width: number; height: number } = { width: 0.5, height: 0.5 }) => {
       const next = [
         ...latest.current,
         {
@@ -109,7 +105,6 @@ export function useOverlays({ start, end, view, edges, at, frameRef, scaleRef }:
           width,
           height,
           ...overlaySpan(view, at(), start, end),
-          ...placed,
         },
       ];
       commit(next);
