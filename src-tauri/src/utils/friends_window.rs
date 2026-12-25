@@ -25,6 +25,7 @@ pub async fn open(app: &AppHandle) -> Result<()> {
         .inner_size(1240.0, 720.0)
         .min_inner_size(360.0, 480.0)
         .decorations(false)
+        .disable_drag_drop_handler()
         .center()
         .visible(false)
         .on_page_load(|webview, payload| {

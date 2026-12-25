@@ -1,6 +1,6 @@
 use noriskclient_launcher_v3_lib::utils::api_base::{
     baked_override, hosted_domain, is_conventional_dev_server, normalize_dev_server,
-    resolve_api_base, resolve_api_url, resolve_ws_base, service_env_var, service_of,
+    resolve_api_base, resolve_api_url, resolve_media_url, resolve_ws_base, service_env_var, service_of,
 };
 
 const LOCAL: &str = "http://127.0.0.1:47180/api/v1";
@@ -136,6 +136,14 @@ fn overrides_baked_into_a_mobile_build_are_found_by_name() {
     assert_eq!(baked_override(spec, "NRC_API_BASE_MCREAL"), None);
     assert_eq!(baked_override(None, "NRC_API_BASE_LAUNCHER"), None);
     assert_eq!(baked_override(Some("NRC_API_BASE_LAUNCHER= "), "NRC_API_BASE_LAUNCHER"), None);
+}
+
+#[test]
+fn media_has_its_own_host_but_follows_the_overrides() {
+    assert_eq!(resolve_media_url(false, None, None), "https://ugc.norisk.gg/api/v1/media");
+    assert_eq!(resolve_media_url(true, Some(" "), None), "https://ugc.noriskclient.dev/api/v1/media");
+    assert_eq!(resolve_media_url(true, Some(LOCAL), None), "http://127.0.0.1:47180/api/v1/media");
+    assert_eq!(resolve_media_url(true, Some(LOCAL), Some(LOCAL_SERVICE)), "http://127.0.0.1:8083/api/v1/media");
 }
 
 #[test]

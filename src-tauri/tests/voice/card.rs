@@ -1,9 +1,10 @@
-use noriskclient_launcher_v3_lib::friends::models::{ChatCard, ChatMessage};
+use noriskclient_launcher_v3_lib::friends::chat::{v2::MessageView, ChatMessage, ChatCard};
 use serde_json::json;
 use uuid::Uuid;
 
 fn message(card: serde_json::Value) -> ChatMessage {
-    serde_json::from_value(json!({ "_id": "m1", "chatId": "c1", "senderId": Uuid::from_u128(1), "content": "", "card": card })).unwrap()
+    let view: MessageView = serde_json::from_value(json!({ "id": "m1", "chatId": "c1", "senderId": Uuid::from_u128(1), "content": "", "createdAt": 1, "card": card })).unwrap();
+    view.into()
 }
 
 #[test]

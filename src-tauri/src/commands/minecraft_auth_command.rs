@@ -1,8 +1,11 @@
 use crate::commands::oauth_error_html::ERROR_HTML;
 use crate::commands::oauth_success_html::SUCCESS_HTML;
 use crate::error::{AppError, CommandError};
+use crate::friends::chat::history;
 use crate::minecraft::minecraft_auth::{Credentials, UsernameAvailability};
+use crate::state::db::launcher_pool;
 use crate::state::event_state::{EventPayload, EventType};
+use crate::state::offline_snapshot;
 use crate::state::state_manager::State;
 use crate::utils::referral_utils;
 #[cfg(desktop)]
@@ -338,6 +341,9 @@ pub async fn remove_account(account_id: Uuid) -> Result<(), CommandError> {
         .content_cache
         .forget_player(&account_id)
         .await;
+    let pool = launcher_pool().await?;
+    history::forget_account(&pool, &account_id).await?;
+    offline_snapshot::forget_account(&pool, &account_id).await?;
     Ok(())
 }
 

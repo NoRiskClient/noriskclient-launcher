@@ -50,8 +50,8 @@ export function buildPeopleSections({
 
   const chatFor = new Map<string, ComputedChat>();
   for (const chat of chats) {
-    const other = chat.participants.find((p) => p.userId.toLowerCase() !== self);
-    if (other) chatFor.set(other.userId.toLowerCase(), chat);
+    const other = chat.members.find((member) => member.toLowerCase() !== self);
+    if (other) chatFor.set(other.toLowerCase(), chat);
   }
   const row = (friend: FriendsFriendUser): SectionRow => {
     const chat = chatFor.get(friend.uuid.toLowerCase());
@@ -59,11 +59,11 @@ export function buildPeopleSections({
   };
 
   const recentRows = [...chatFor.entries()]
-    .filter(([, chat]) => chat.latestMessage)
+    .filter(([, chat]) => chat.lastMessage)
     .map(([uuid]) => byUuid.get(uuid))
     .filter((f): f is FriendsFriendUser => !!f && matches(f))
     .map(row)
-    .sort((a, b) => messageTime(b.chat?.latestMessage) - messageTime(a.chat?.latestMessage))
+    .sort((a, b) => messageTime(b.chat?.lastMessage) - messageTime(a.chat?.lastMessage))
     .slice(0, q ? undefined : recentLimit);
   recentRows.forEach((r) => placed.add(r.friend.uuid.toLowerCase()));
 
