@@ -246,3 +246,30 @@ fn a_saved_clip_may_say_when_its_last_frame_was_recorded() {
     };
     assert_eq!(manifest.ended_at_ms, Some(1_788_803_479_250));
 }
+
+#[test]
+fn the_editor_reads_these_names_from_a_finished_file() {
+    let clip = norisk_ipc::ExportedClip {
+        path: "b.mp4".into(),
+        source: "a.mp4".into(),
+        width: 1920,
+        height: 1080,
+        duration_seconds: 8.5,
+        size_bytes: 18_400_000,
+    };
+    let clip = serde_json::to_value(&clip).unwrap();
+    assert_eq!((clip["duration_seconds"].as_f64(), clip["size_bytes"].as_u64()), (Some(8.5), Some(18_400_000)));
+
+    let gif = norisk_ipc::ExportedGif {
+        path: "b.gif".into(),
+        source: "a.mp4".into(),
+        width: 400,
+        height: 225,
+        frames: 38,
+        duration_seconds: 3.0,
+        size_bytes: 850_000,
+        truncated: false,
+    };
+    let gif = serde_json::to_value(&gif).unwrap();
+    assert_eq!((gif["durationSeconds"].as_f64(), gif["sizeBytes"].as_u64()), (Some(3.0), Some(850_000)));
+}

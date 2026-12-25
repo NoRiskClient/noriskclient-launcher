@@ -144,8 +144,8 @@ export interface ExportedClip {
   source: string;
   width: number;
   height: number;
-  durationSeconds: number;
-  sizeBytes: number;
+  duration_seconds: number;
+  size_bytes: number;
 }
 
 export type ClipShape = "original" | "vertical" | "square" | "wide";
@@ -273,10 +273,10 @@ export async function renameClip(path: string, name: string): Promise<string> {
 export interface TrimmedClip {
   path: string;
   source: string;
-  durationSeconds: number;
-  sizeBytes: number;
-  startSeconds: number;
-  endSeconds: number;
+  duration_seconds: number;
+  size_bytes: number;
+  start_seconds: number;
+  end_seconds: number;
 }
 
 export interface ClipAudioTrack {

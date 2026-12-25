@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_OUTPUT, canCopy, outputLimits, outputWarning } from "../../src/components/clips/editor/output.ts";
+import { DEFAULT_OUTPUT, canCopy, madeClip, madeGif, outputLimits, outputWarning } from "../../src/components/clips/editor/output.ts";
 
 const untouched = {
   shape: "original" as const,
@@ -50,4 +50,16 @@ test("a clip too long for its size limit is announced before saving", () => {
   assert.equal(outputWarning(discord, 300), "too_long");
   assert.equal(outputWarning({ ...DEFAULT_OUTPUT, format: "gif" }, 12), "gif_cut");
   assert.equal(outputWarning({ ...DEFAULT_OUTPUT, format: "gif" }, 9), null);
+});
+
+test("a finished file is read the way the engine names its fields", () => {
+  const clip = JSON.parse(
+    '{"path":"b.mp4","source":"a.mp4","width":1920,"height":1080,"duration_seconds":8.5,"size_bytes":18400000}',
+  );
+  assert.deepEqual(madeClip(clip), { path: "b.mp4", gif: false, durationSeconds: 8.5, sizeBytes: 18_400_000 });
+
+  const gif = JSON.parse(
+    '{"path":"b.gif","source":"a.mp4","width":400,"height":225,"frames":38,"durationSeconds":3,"sizeBytes":850000,"truncated":false}',
+  );
+  assert.deepEqual(madeGif(gif), { path: "b.gif", gif: true, durationSeconds: 3, sizeBytes: 850_000 });
 });

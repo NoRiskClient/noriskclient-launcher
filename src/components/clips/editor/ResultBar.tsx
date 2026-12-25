@@ -6,7 +6,7 @@ import { getClipDetails, openClipEditor, revealClip } from "../../../services/cl
 import { parseErrorMessage } from "../../../utils/error-utils";
 import { logWarn } from "../../../utils/logging-utils";
 import { Button } from "../../ui/buttons/Button";
-import type { MadeClip } from "../useClipRender";
+import type { MadeClip } from "./output";
 import { NoticeBar } from "./NoticeBar";
 import type { Translate } from "./shared";
 
