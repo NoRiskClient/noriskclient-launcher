@@ -62,7 +62,7 @@ import { Tooltip } from "../../ui/Tooltip";
 import { ProfileLeftRailV3, type NavKey, contentTabOf } from "./ProfileLeftRailV3";
 import { RailHeader, RailPanel } from "../../ads/AdRail";
 import { EditableChipV3 } from "./chips/EditableChipV3";
-import { VersionChangeModal } from "../../modals/VersionChangeModal";
+import { useVersionChangeDialog } from "./chips/useVersionChangeDialog";
 import { GameVersionPickerV3 } from "./chips/GameVersionPickerV3";
 import { LoaderBadgeV3 } from "./chips/LoaderBadgeV3";
 import { LoaderVersionPickerV3 } from "./chips/LoaderVersionPickerV3";
@@ -223,25 +223,18 @@ export function ProfileDetailViewV3({
     ));
   }, [currentProfile, showModal, hideModal, modpackVersions, fetchProfiles]);
 
+  const { isChecking: isCheckingVersion, openVersionChange } = useVersionChangeDialog({
+    profile: currentProfile,
+    saveGameVersion: chipEditors.saveGameVersion,
+    onModsChanged: () => {
+      useContentCacheStore.getState().invalidate(contentCacheKey(currentProfile.id, "Mod"));
+      setContentRevision((revision) => revision + 1);
+    },
+  });
+
   const changeGameVersion = (version: string) => {
     if (version === currentProfile.game_version) return;
-    if (isVanillaLoader) {
-      void chipEditors.saveGameVersion(version);
-      return;
-    }
-    const id = `version-change-${currentProfile.id}`;
-    showModal(id, (
-      <VersionChangeModal
-        profile={currentProfile}
-        gameVersion={version}
-        saveGameVersion={chipEditors.saveGameVersion}
-        onModsChanged={() => {
-          useContentCacheStore.getState().invalidate(contentCacheKey(currentProfile.id, "Mod"));
-          setContentRevision((revision) => revision + 1);
-        }}
-        onClose={() => hideModal(id)}
-      />
-    ));
+    void (isVanillaLoader ? chipEditors.saveGameVersion(version) : openVersionChange(version));
   };
 
   // ── Context menu items ────────────────────────────────────────────────────
@@ -443,6 +436,7 @@ export function ProfileDetailViewV3({
                 width="w-64"
                 disabled={chipEditors.isLocked}
                 disabledReason={chipEditors.lockReason}
+                busyReason={isCheckingVersion ? t("profiles.versionChange.checking") : undefined}
                 onOpen={() => { void chipEditors.loadMinecraftVersions(); }}
                 renderEditor={({ close }) => (
                   <GameVersionPickerV3
@@ -639,7 +633,8 @@ export function ProfileDetailViewV3({
         <main className="flex-1 min-w-0 flex flex-col min-h-0">
           {contentTab && (
             <LocalContentTabV3<LocalContentItem>
-              key={`${contentTab.key}-${contentRevision}`}
+              key={contentTab.key}
+              revision={contentRevision}
               profile={currentProfile}
               contentType={contentTab.contentType}
               getDisplayFileName={getGenericDisplayFileName}

@@ -77,6 +77,7 @@ type FilterKey =
 
 interface LocalContentTabV3Props<T extends LocalContentItem> {
   profile: Profile;
+  revision: number;
   contentType: LocalContentType;
   getDisplayFileName: (item: T) => string;
   itemTypeName: string;
@@ -117,6 +118,7 @@ const FILTER_OPTIONS: FilterOption[] = [
 
 export function LocalContentTabV3<T extends LocalContentItem>({
   profile,
+  revision,
   contentType,
   getDisplayFileName,
   itemTypeName,
@@ -223,6 +225,20 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     contentType: "NoRiskMod",
     getDisplayFileName,
   });
+
+  const reloadInPlaceRef = useRef(() => {});
+  reloadInPlaceRef.current = () => {
+    void manager.fetchData(true, "stale_while_revalidate");
+    if (hasNrcPack) void nrcManager.fetchData(true, "stale_while_revalidate");
+    void sync.reload();
+  };
+  const shownRevision = useRef(revision);
+  useEffect(() => {
+    if (shownRevision.current === revision) return;
+    shownRevision.current = revision;
+    reloadInPlaceRef.current();
+  }, [revision]);
+
   const runBatch = useCallback(async (enabled: boolean) => {
     const syncChanged = await sync.setHere(sync.selectedMods, enabled);
     sync.clearSelection();
@@ -644,7 +660,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
       <NoriskPackBar
         iconUrls={nrcPreviewIcons}
         packSelected={hasNrcPack}
-        loading={hasNrcPack && nrcManager.isLoading}
+        loading={hasNrcPack && nrcManager.isLoading && nrcItems.length === 0}
         count={nrcItems.length}
         onToggle={() => toggleGroup(NRC_GROUP_ID)}
         collapsed={isNrcGroupCollapsed}

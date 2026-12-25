@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { modName, type VersionChangePlan } from "../../lib/version-change-plan";
 import { copyProfile } from "../../services/profile-service";
-import { disableMods, loadVersionChangePlan, updateMods } from "../../services/version-change-service";
+import { disableMods, updateMods } from "../../services/version-change-service";
 import { useProfileStore } from "../../store/profile-store";
 import type { LocalContentItem, Profile } from "../../types/profile";
 import { parseErrorMessage } from "../../utils/error-utils";
@@ -13,9 +13,15 @@ import { CheckboxV2 } from "../ui/CheckboxV2";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/buttons/Button";
 
+export interface ModCheck {
+  plan: VersionChangePlan | null;
+  error: string | null;
+}
+
 interface VersionChangeModalProps {
   profile: Profile;
   gameVersion: string;
+  check: ModCheck;
   saveGameVersion: (version: string) => Promise<void>;
   onModsChanged: () => void;
   onClose: () => void;
@@ -49,26 +55,13 @@ function Option({ label, hint, checked, disabled, onChange }: OptionProps) {
   );
 }
 
-export function VersionChangeModal({ profile, gameVersion, saveGameVersion, onModsChanged, onClose }: VersionChangeModalProps) {
+export function VersionChangeModal({ profile, gameVersion, check, saveGameVersion, onModsChanged, onClose }: VersionChangeModalProps) {
   const { t } = useTranslation();
-  const [plan, setPlan] = useState<VersionChangePlan | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
+  const { plan, error } = check;
   const [shouldUpdate, setShouldUpdate] = useState(true);
   const [shouldDisable, setShouldDisable] = useState(true);
   const [shouldCopy, setShouldCopy] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    loadVersionChangePlan(profile, gameVersion)
-      .then((loaded) => alive && setPlan(loaded))
-      .catch((err) => alive && setCheckError(parseErrorMessage(err)));
-    return () => {
-      alive = false;
-    };
-  }, [profile, gameVersion]);
-
-  const isChecking = !plan && !checkError;
 
   const apply = async () => {
     setIsApplying(true);
@@ -107,21 +100,15 @@ export function VersionChangeModal({ profile, gameVersion, saveGameVersion, onMo
           <Button variant="secondary" size="md" className="text-base" onClick={onClose} disabled={isApplying}>
             {t("common.cancel")}
           </Button>
-          <Button variant="default" size="md" className="text-base" onClick={apply} disabled={isChecking || isApplying}>
+          <Button variant="default" size="md" className="text-base" onClick={apply} disabled={isApplying}>
             {isApplying ? <Icon icon="svg-spinners:ring-resize" className="h-6 w-6" /> : t("profiles.versionChange.apply")}
           </Button>
         </div>
       }
     >
       <div className="space-y-3 p-6">
-        {isChecking && (
-          <p className="flex items-center gap-2 font-minecraft text-sm text-white/60">
-            <Icon icon="svg-spinners:ring-resize" className="h-4 w-4" />
-            {t("profiles.versionChange.checking")}
-          </p>
-        )}
-        {checkError && (
-          <p className="font-minecraft text-sm text-red-400">{t("profiles.versionChange.checkFailed", { error: checkError })}</p>
+        {error && (
+          <p className="font-minecraft text-sm text-red-400">{t("profiles.versionChange.checkFailed", { error })}</p>
         )}
         {plan && plan.updates.length > 0 && (
           <Option
@@ -141,15 +128,13 @@ export function VersionChangeModal({ profile, gameVersion, saveGameVersion, onMo
             onChange={setShouldDisable}
           />
         )}
-        {!isChecking && (
-          <Option
-            label={t("profiles.versionChange.copy", { version: profile.game_version })}
-            hint={t("profiles.versionChange.copyHint", { name: `${profile.name} (${profile.game_version})` })}
-            checked={shouldCopy}
-            disabled={isApplying}
-            onChange={setShouldCopy}
-          />
-        )}
+        <Option
+          label={t("profiles.versionChange.copy", { version: profile.game_version })}
+          hint={t("profiles.versionChange.copyHint", { name: `${profile.name} (${profile.game_version})` })}
+          checked={shouldCopy}
+          disabled={isApplying}
+          onChange={setShouldCopy}
+        />
         {plan && plan.unknown.length > 0 && (
           <p className="font-minecraft text-xs text-white/50">
             {t("profiles.versionChange.unknown", { names: namesOf(plan.unknown) })}
