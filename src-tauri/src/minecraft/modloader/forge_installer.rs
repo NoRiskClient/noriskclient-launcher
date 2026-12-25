@@ -4,7 +4,7 @@ use crate::minecraft::api::forge_api::ForgeApi;
 use crate::minecraft::downloads::{ForgeLibrariesDownload, LoaderInstallerDownloadService, FORGE_INSTALLER};
 use crate::minecraft::dto::forge_install_profile::ForgeInstallProfile;
 use crate::minecraft::downloads::mod_resolver::TargetMod;
-use crate::minecraft::dto::forge_meta::ForgeVersion;
+use crate::minecraft::dto::forge_meta::{ForgeDownloadInfo, ForgeLibraryDownloads, ForgeVersion};
 use crate::minecraft::launch::version::compare_versions;
 use crate::minecraft::launch::forge_arguments::ForgeArguments;
 use crate::minecraft::ForgePatcher;
@@ -26,6 +26,35 @@ pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
         .iter()
         .filter_map(|library| library.name.strip_prefix("net.minecraft:launchwrapper:"))
         .any(|version| compare_versions(version, FIRST_LAUNCHWRAPPER_FOR_JAVA_8).is_lt())
+}
+
+const MODLAUNCHER_FOR_OLD_JAVA_8: &str = "cpw.mods:modlauncher:8.0.";
+const MODLAUNCHER_FOR_ANY_JAVA_8: &str = "8.1.3";
+const MODLAUNCHER_FOR_ANY_JAVA_8_SHA1: &str = "6d0bfd78e025a87d43985e30907aa9ecbc51b2d6";
+const MODLAUNCHER_FOR_ANY_JAVA_8_SIZE: i64 = 126747;
+
+pub fn replace_modlauncher_for_old_java_8(forge_version: &mut ForgeVersion) {
+    let outdated = forge_version
+        .libraries
+        .iter_mut()
+        .find(|library| library.name.starts_with(MODLAUNCHER_FOR_OLD_JAVA_8));
+    let Some(library) = outdated else {
+        return;
+    };
+
+    let version = MODLAUNCHER_FOR_ANY_JAVA_8;
+    info!("{} does not start on a current Java 8, using {}", library.name, version);
+    let path = format!("cpw/mods/modlauncher/{version}/modlauncher-{version}.jar");
+    library.name = format!("cpw.mods:modlauncher:{version}");
+    library.downloads = Some(ForgeLibraryDownloads {
+        artifact: Some(ForgeDownloadInfo {
+            url: format!("https://maven.minecraftforge.net/{path}"),
+            path,
+            sha1: Some(MODLAUNCHER_FOR_ANY_JAVA_8_SHA1.to_string()),
+            size: MODLAUNCHER_FOR_ANY_JAVA_8_SIZE,
+        }),
+        classifiers: Default::default(),
+    });
 }
 
 pub struct ForgeInstaller {
@@ -157,9 +186,10 @@ impl ForgeInstaller {
             })
             .await?;
 
-        let (forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
+        let (mut forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
             .extract_installer(&target_forge_version)
             .await?;
+        replace_modlauncher_for_old_java_8(&mut forge_version);
 
         state
             .emit_event(EventPayload {
