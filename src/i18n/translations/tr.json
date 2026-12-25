@@ -807,6 +807,7 @@
   "profiles.v3.files.skipped": "Zaten var, değiştirilmedi: {{names}}",
   "profiles.v3.files.addFailed": "Dosyalar eklenemedi: {{error}}",
   "profiles.v3.files.empty": "Bu klasör boş",
+  "profiles.v3.files.size": "Bu klasörün tüm içeriğiyle birlikte boyutu. Launcher'daki modlar tüm profiller için bir kez saklanır ve burada sayılmaz.",
   "profiles.tabs.logs": "Günlükler",
   "profiles.content.mods": "Modlar",
   "profiles.content.mod": "Mod",

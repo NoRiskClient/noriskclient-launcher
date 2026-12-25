@@ -813,6 +813,7 @@
   "profiles.v3.files.skipped": "पहले से मौजूद, बदली नहीं गईं: {{names}}",
   "profiles.v3.files.addFailed": "फ़ाइलें जोड़ी नहीं जा सकीं: {{error}}",
   "profiles.v3.files.empty": "यह फ़ोल्डर खाली है",
+  "profiles.v3.files.size": "इस फ़ोल्डर और इसकी सारी सामग्री का आकार। लॉन्चर के मॉड सभी प्रोफ़ाइल के लिए एक ही बार सहेजे जाते हैं और यहाँ नहीं गिने जाते।",
   "profiles.tabs.logs": "लॉग",
   "profiles.content.mods": "Mods",
   "profiles.content.mod": "Mod",

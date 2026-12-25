@@ -780,6 +780,7 @@
   "profiles.v3.files.skipped": "Already there, not replaced: {{names}}",
   "profiles.v3.files.addFailed": "Could not add the files: {{error}}",
   "profiles.v3.files.empty": "This folder is empty",
+  "profiles.v3.files.size": "Size of this folder with everything in it. Mods from the launcher are stored once for all profiles and are not counted here.",
   "profiles.tabs.logs": "Logs",
   "profiles.content.mods": "Mods",
   "profiles.content.mod": "Mod",

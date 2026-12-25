@@ -809,6 +809,7 @@
   "profiles.v3.files.skipped": "Уже есть, не заменены: {{names}}",
   "profiles.v3.files.addFailed": "Не удалось добавить файлы: {{error}}",
   "profiles.v3.files.empty": "Эта папка пуста",
+  "profiles.v3.files.size": "Размер этой папки со всем содержимым. Моды из лаунчера хранятся один раз для всех профилей и здесь не учитываются.",
   "profiles.tabs.logs": "Логи",
   "profiles.content.mods": "Моды",
   "profiles.content.mod": "Мод",

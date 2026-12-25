@@ -780,6 +780,7 @@
   "profiles.v3.files.skipped": "Schon vorhanden, nicht ersetzt: {{names}}",
   "profiles.v3.files.addFailed": "Die Dateien konnten nicht hinzugefügt werden: {{error}}",
   "profiles.v3.files.empty": "Dieser Ordner ist leer",
+  "profiles.v3.files.size": "Größe dieses Ordners mit allem darin. Mods aus dem Launcher liegen einmal für alle Profile bereit und zählen hier nicht mit.",
   "profiles.tabs.logs": "Logs",
   "profiles.content.mods": "Mods",
   "profiles.content.mod": "Mod",
