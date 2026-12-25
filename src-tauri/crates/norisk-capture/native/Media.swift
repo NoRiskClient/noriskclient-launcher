@@ -286,7 +286,7 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     }
     try await export(composition, to: destination, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
         video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
-        progress: render && announce ? (source, path) : nil)
+        progress: render && announce ? (source: source, destination: path) : nil)
     guard announce else { return }
     var result: [String: Any] = ["path": path, "source": source, "duration_seconds": composition.duration.seconds, "size_bytes": fileSize(destination)]
     if render { result["width"] = width; result["height"] = height } else { result["start_seconds"] = start; result["end_seconds"] = end }
