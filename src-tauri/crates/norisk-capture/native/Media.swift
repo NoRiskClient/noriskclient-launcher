@@ -65,19 +65,32 @@ func writeSamples(_ samples: Samples, to url: URL) async throws -> [String] {
 }
 
 func export(_ asset: AVAsset, to url: URL, preset: String = AVAssetExportPresetPassthrough,
-            mix: AVAudioMix? = nil, video: AVVideoComposition? = nil, progress: String? = nil) async throws {
+            mix: AVAudioMix? = nil, video: AVVideoComposition? = nil, limit: Int64? = nil,
+            progress: (source: String, destination: String)? = nil) async throws {
+    try Task.checkCancellation()
     guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw failure("The clip cannot be exported in this format.") }
     session.outputURL = url; session.outputFileType = url.pathExtension == "m4a" ? .m4a : .mp4
     session.audioMix = mix; session.videoComposition = video; session.shouldOptimizeForNetworkUse = url.pathExtension != "m4a"
+    if let limit { session.fileLengthLimit = limit / 100 * 95 }
     let poll = Task {
         while !Task.isCancelled {
-            if let source = progress { emit("export_progress", ["source": source, "done": Int((session.progress.isFinite ? min(1, max(0, session.progress)) : 0) * 1000), "total": 1000]) }
+            if let progress { emit("export_progress", ["source": progress.source, "destination": progress.destination, "done": Int((session.progress.isFinite ? min(1, max(0, session.progress)) : 0) * 1000), "total": 1000]) }
             try? await Task.sleep(nanoseconds: 150_000_000)
         }
     }
-    await session.export(); poll.cancel()
+    await withTaskCancellationHandler { await session.export() } onCancel: { session.cancelExport() }
+    poll.cancel()
+    if Task.isCancelled { try? FileManager.default.removeItem(at: url); throw CancellationError() }
     guard session.status == .completed else { try? FileManager.default.removeItem(at: url); throw session.error ?? failure("The export did not finish.") }
-    if let source = progress { emit("export_progress", ["source": source, "done": 1000, "total": 1000]) }
+    if let limit {
+        let written = try await AVURLAsset(url: url).load(.duration).seconds
+        let wanted = try await asset.load(.duration).seconds
+        if fileSize(url) > UInt64(limit) || written < wanted - 0.5 {
+            try? FileManager.default.removeItem(at: url)
+            throw CaptureFailure(code: "clip_too_large", message: "The clip does not fit into \(limit) bytes.")
+        }
+    }
+    if let progress { emit("export_progress", ["source": progress.source, "destination": progress.destination, "done": 1000, "total": 1000]) }
 }
 
 @available(macOS 15.0, *)
@@ -192,7 +205,7 @@ func audioPeaks(_ track: AVAssetTrack) -> [UInt8] {
 }
 
 @available(macOS 15.0, *)
-func editMedia(_ message: [String: Any]) async throws {
+func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     guard let source = message["source"] as? String else { throw failure("The clip source is missing.") }
     let asset = AVURLAsset(url: URL(fileURLWithPath: source))
     defer { withExtendedLifetime(asset) {} }
@@ -272,7 +285,9 @@ func editMedia(_ message: [String: Any]) async throws {
         videoComposition = vc
     }
     try await export(composition, to: destination, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
-        video: videoComposition, progress: render ? source : nil)
+        video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
+        progress: render && announce ? (source, path) : nil)
+    guard announce else { return }
     var result: [String: Any] = ["path": path, "source": source, "duration_seconds": composition.duration.seconds, "size_bytes": fileSize(destination)]
     if render { result["width"] = width; result["height"] = height } else { result["start_seconds"] = start; result["end_seconds"] = end }
     emit(render ? "clip_exported" : "clip_trimmed", result)
@@ -492,7 +507,15 @@ func exportGif(_ message: [String: Any]) async throws {
     guard let source = message["source"] as? String, let path = message["destination"] as? String else {
         throw failure("The GIF source or destination is missing.")
     }
-    let asset = AVURLAsset(url: URL(fileURLWithPath: source))
+    let temp = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: temp) }
+    var picture = URL(fileURLWithPath: source)
+    if var edit = message["edit"] as? [String: Any] {
+        picture = temp.appendingPathComponent("edited.mp4")
+        edit["type"] = "export_vertical"; edit["source"] = source; edit["destination"] = picture.path; edit["max_bytes"] = nil
+        try await editMedia(edit, announce: false)
+    }
+    let asset = AVURLAsset(url: picture)
+    defer { withExtendedLifetime(asset) {} }
     let duration = try await asset.load(.duration).seconds
     guard duration.isFinite, duration > 0, let video = try await asset.loadTracks(withMediaType: .video).first else {
         throw failure("The clip has no readable video.")
@@ -519,10 +542,11 @@ func exportGif(_ message: [String: Any]) async throws {
     let times = (0..<count).map { CMTime(seconds: min(Double($0) * interval, duration - 0.001), preferredTimescale: 600) }
     var written = 0
     for await result in generator.images(for: times) {
+        if Task.isCancelled { try? FileManager.default.removeItem(at: part); throw CancellationError() }
         guard let image = try? result.image else { continue }
         CGImageDestinationAddImage(gif, image, frame)
         written += 1
-        emit("export_progress", ["source": source, "done": written, "total": count])
+        emit("export_progress", ["source": source, "destination": path, "done": written, "total": count])
     }
     guard written > 0 else { throw failure("The clip produced no frames to turn into a GIF.") }
     guard CGImageDestinationFinalize(gif) else { try? FileManager.default.removeItem(at: part); throw failure("Could not finish the GIF.") }

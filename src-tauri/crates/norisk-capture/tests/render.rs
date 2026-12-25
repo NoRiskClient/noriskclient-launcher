@@ -502,7 +502,7 @@ fn a_real_clip_takes_a_blur_an_arrow_and_some_text() {
         overlays,
         ..Default::default()
     };
-    let result = render(&request, |_, _| {}).unwrap();
+    let result = render(&request, |_, _| Ok(())).unwrap();
 
     assert_eq!(result.width, result.height, "a square export was not square");
     println!(
@@ -536,7 +536,7 @@ fn a_cut_render_runs_exactly_as_long_as_the_cut() {
         end_seconds: Some(end),
         ..Default::default()
     };
-    render(&request, |_, _| {}).unwrap();
+    render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     let first = written.video.iter().map(|p| p.pts).min().unwrap();
@@ -590,7 +590,7 @@ fn a_stretch_cut_out_of_the_middle_shortens_picture_and_sound_alike() {
         removed: vec![norisk_ipc::Span { start_seconds: gone_from, end_seconds: gone_to }],
         ..Default::default()
     };
-    render(&request, |_, _| {}).unwrap();
+    render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     let seconds = |ticks: i64| ticks as f64 / TIME_BASE_DEN as f64;
@@ -636,7 +636,7 @@ fn a_share_copy_is_h264_at_the_same_size_with_only_the_mix_and_the_index_first()
         faststart: true,
         ..Default::default()
     };
-    let result = render(&request, |_, _| {}).unwrap();
+    let result = render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     println!(
@@ -688,7 +688,7 @@ fn a_clip_with_every_track_turned_down_is_written_without_sound() {
             .collect(),
         ..Default::default()
     };
-    render(&request, |_, _| {}).unwrap();
+    render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     assert!(!written.video.is_empty());
@@ -717,7 +717,7 @@ fn a_backdrop_render_keeps_the_whole_picture_in_a_full_size_frame() {
             ..Default::default()
         };
         let started = std::time::Instant::now();
-        let result = render(&request, |_, _| {}).unwrap();
+        let result = render(&request, |_, _| Ok(())).unwrap();
         println!("{shape:?} {}x{} in {:?} -> {}", result.width, result.height, started.elapsed(), destination.display());
 
         let plan = norisk_capture::backdrop::layout(original.width, original.height, shape.ratio().unwrap()).unwrap();
@@ -725,4 +725,13 @@ fn a_backdrop_render_keeps_the_whole_picture_in_a_full_size_frame() {
         assert_eq!((written.track.width, written.track.height), (plan.width, plan.height));
         assert_eq!(result.width.min(result.height), original.width.min(original.height));
     }
+}
+
+#[test]
+fn the_picture_gets_what_a_size_limit_leaves_over() {
+    assert!(fitted_kbps(20_000_000, 60.0) < 2_667);
+    assert!(fitted_kbps(20_000_000, 60.0) > 2_000);
+    assert_eq!(fitted_kbps(20_000_000, 1.0), 20_000);
+    assert_eq!(fitted_kbps(20_000_000, 3_600.0), 500);
+    assert_eq!(fitted_kbps(20_000_000, 0.0), 500);
 }

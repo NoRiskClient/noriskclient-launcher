@@ -211,3 +211,23 @@ fn an_export_without_framing_means_a_centred_cut_and_framing_survives_the_wire()
     let line = norisk_ipc::encode_line(&framed).unwrap();
     assert_eq!(norisk_ipc::decode_line::<norisk_ipc::ExportVerticalRequest>(&line).unwrap(), framed);
 }
+
+#[test]
+fn cancelling_names_the_file_that_was_being_written() {
+    let line = norisk_ipc::encode_line(&LauncherToCapture::CancelExport { destination: "b.mp4".into() }).unwrap();
+    assert_eq!(line.trim_end(), r#"{"type":"cancel_export","destination":"b.mp4"}"#);
+
+    let answer: CaptureToLauncher =
+        serde_json::from_str(r#"{"type":"export_cancelled","source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert!(matches!(answer, CaptureToLauncher::ExportCancelled(_)));
+}
+
+#[test]
+fn a_gif_without_an_edit_looks_as_it_always_did() {
+    let request = norisk_ipc::ExportGifRequest {
+        source: "a.mp4".into(),
+        destination: "b.gif".into(),
+        edit: None,
+    };
+    assert_eq!(serde_json::to_string(&request).unwrap(), r#"{"source":"a.mp4","destination":"b.gif"}"#);
+}

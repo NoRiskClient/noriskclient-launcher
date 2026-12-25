@@ -5,6 +5,7 @@ import { parseErrorMessage } from "../../utils/error-utils";
 import {
   samePath,
   type AudioPreview,
+  type CancelledExport,
   type ExportProgress,
   type ExportedClip,
   type ExportedGif,
@@ -16,6 +17,7 @@ export interface CaptureError {
   message?: string;
   recoverable?: boolean;
   source?: string | null;
+  destination?: string | null;
 }
 
 export function clipFailure(error: unknown, t: (key: string) => string, fallback?: string): string {
@@ -24,7 +26,7 @@ export function clipFailure(error: unknown, t: (key: string) => string, fallback
 }
 
 export function writeFailed(error: CaptureError, path: string): boolean {
-  if (error.code !== "clip_write" && error.code !== "protocol") return false;
+  if (!["clip_write", "clip_too_large", "protocol"].includes(error.code)) return false;
   return error.source == null || samePath(error.source, path);
 }
 
@@ -34,6 +36,7 @@ export interface ClipEngineHandlers {
   clip_export_progress?: (progress: ExportProgress) => void;
   clip_exported?: (clip: ExportedClip) => void;
   clip_gif_exported?: (gif: ExportedGif) => void;
+  clip_export_cancelled?: (cancelled: CancelledExport) => void;
   clip_error?: (error: CaptureError) => void;
   clip_engine_stopped?: () => void;
   clip_audio_preview?: (preview: AudioPreview) => void;
@@ -45,6 +48,7 @@ const EVENTS: (keyof ClipEngineHandlers)[] = [
   "clip_export_progress",
   "clip_exported",
   "clip_gif_exported",
+  "clip_export_cancelled",
   "clip_error",
   "clip_engine_stopped",
   "clip_audio_preview",

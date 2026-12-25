@@ -245,6 +245,7 @@ impl Engine {
             LauncherToCapture::TrimClip(request) => crate::edits::trim_clip(self.emitter(), request),
             LauncherToCapture::ExportVertical(request) => crate::edits::export_vertical(self.emitter(), request),
             LauncherToCapture::ExportGif(request) => crate::edits::export_gif(self.emitter(), request),
+            LauncherToCapture::CancelExport { destination } => crate::edits::cancel(&destination),
             LauncherToCapture::PrepareAudioPreview(request) => {
                 crate::edits::prepare_preview(self.emitter(), request)
             }

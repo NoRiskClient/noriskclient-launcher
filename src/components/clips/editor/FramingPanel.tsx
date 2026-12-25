@@ -1,8 +1,8 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import type { ClipFraming } from "../../../services/clip-service";
-import { cn } from "../../../lib/utils";
 import { RangeSlider } from "../../ui/RangeSlider";
+import { Choice } from "./Choice";
 import { guideFor, shapeRatio } from "./framing";
 import type { LiveTime } from "./Playhead";
 import { SHAPES, type Translate } from "./shared";
@@ -97,36 +97,6 @@ function BackdropPreview({
         className="self-center rounded border border-white/10 bg-black"
       />
     </div>
-  );
-}
-
-function Choice({
-  on,
-  disabled,
-  onPick,
-  children,
-}: {
-  on: boolean;
-  disabled: boolean;
-  onPick: () => void;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      disabled={disabled}
-      aria-pressed={on}
-      className={cn(
-        "rounded border px-2 py-2.5 font-minecraft text-xs leading-tight transition-colors",
-        on ? "border-white/20 bg-white/10 text-white" : "border-white/10 bg-black/30 text-white/60",
-        disabled
-          ? "cursor-not-allowed opacity-40"
-          : !on && "hover:border-white/20 hover:bg-white/5 hover:text-white",
-      )}
-    >
-      {children}
-    </button>
   );
 }
 

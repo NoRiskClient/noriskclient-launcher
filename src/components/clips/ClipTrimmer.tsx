@@ -54,6 +54,8 @@ import { useOverlays } from "./editor/useOverlays";
 import { useTransportKeys } from "./editor/useTransportKeys";
 import { FramingPanel } from "./editor/FramingPanel";
 import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
+import { OutputPanel } from "./editor/OutputPanel";
+import { DEFAULT_OUTPUT, type ClipOutput } from "./editor/output";
 import { OverlayBox } from "./editor/OverlayPreview";
 import { EditorHelpModal, EditorMenuBar, shortcutText, type MenuDef } from "./editor/EditorMenuBar";
 import {
@@ -119,7 +121,7 @@ interface Props {
     levels: TrackLevel[],
     videoStartSeconds: number | null,
     videoEndSeconds: number | null,
-  ) => Promise<boolean>;
+  ) => Promise<string | null>;
   t: Translate;
 }
 
@@ -156,6 +158,7 @@ export function ClipTrimmer({
 
   const [ratio, setRatio] = useState(16 / 9);
   const [framing, setFraming] = useState<ClipFraming>(DEFAULT_FRAMING);
+  const [output, setOutput] = useState<ClipOutput>(DEFAULT_OUTPUT);
   const [focusDrag, setFocusDrag] = useState<FocusDrag | null>(null);
   const focusMoved = useRef(false);
   const [panel, setPanel] = useState<Panel>(PANELS[0].id);
@@ -255,10 +258,11 @@ export function ClipTrimmer({
       windows,
       volumes,
       framing,
+      output,
       separate,
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, framing, overlays, picture, separate, start, volumes, windows],
+    [cuts.snapshot, end, framing, output, overlays, picture, separate, start, volumes, windows],
   );
   const restore = useCallback((saved: typeof doc) => {
     overlayEdit.restore(saved.overlays);
@@ -269,6 +273,7 @@ export function ClipTrimmer({
     setWindows(saved.windows);
     setVolumes(saved.volumes);
     setFraming(saved.framing);
+    setOutput(saved.output);
     setSeparate(saved.separate);
   }, [cuts.restore, overlayEdit.restore]);
   const held = paused || helpOpen;
@@ -534,8 +539,9 @@ export function ClipTrimmer({
       removed: withMark.removed,
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
+      output,
     });
-  }, [end, framing, levels, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
+  }, [end, framing, levels, output, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
 
   const keyboardFocus = useRef(false);
 
@@ -1179,6 +1185,16 @@ export function ClipTrimmer({
                           t={t}
                         />
                       )}
+
+                      {panel === "export" && (
+                        <OutputPanel
+                          output={output}
+                          seconds={kept}
+                          disabled={busy}
+                          onChange={(patch) => setOutput((current) => ({ ...current, ...patch }))}
+                          t={t}
+                        />
+                      )}
                     </div>
                   </aside>
                 </LayoutPanel>
@@ -1414,10 +1430,22 @@ export function ClipTrimmer({
                   />
                   <Readout label={t("clips.trim.to")} value={formatTime(view.toView(shot.to))} />
                 </div>
+                {render.rendering && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    className="ml-auto shrink-0"
+                    onClick={render.cancel}
+                    disabled={render.cancelling}
+                    icon={<Icon icon="solar:close-circle-bold" className="h-4 w-4" />}
+                  >
+                    {render.cancelling ? t("clips.editor.export.cancelling") : t("common.cancel")}
+                  </Button>
+                )}
                 <Button
                   variant="success"
                   size="xs"
-                  className="ml-auto shrink-0"
+                  className={cn("shrink-0", !render.rendering && "ml-auto")}
                   onClick={() => void save()}
                   disabled={!canSave}
                   icon={
@@ -1427,7 +1455,7 @@ export function ClipTrimmer({
                     />
                   }
                 >
-                  {t("clips.trim.save")}
+                  {render.rendering && exportPercent !== null ? `${exportPercent} %` : t("clips.trim.save")}
                 </Button>
                 <EdgeGrip
                   panel={timelinePanel}

@@ -1269,6 +1269,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::clip_commands::clip_export_gif,
             #[cfg(desktop)]
+            commands::clip_commands::clip_cancel_export,
+            #[cfg(desktop)]
             commands::clip_commands::clip_prepare_preview,
             #[cfg(desktop)]
             commands::clip_commands::clip_rename,

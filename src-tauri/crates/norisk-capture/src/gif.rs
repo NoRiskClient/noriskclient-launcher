@@ -30,10 +30,73 @@ pub fn fit(width: u32, height: u32) -> (u32, u32) {
     (MAX_WIDTH, scaled.max(1))
 }
 
+const EDIT_KBPS: u32 = 20_000;
+const RENDER_SHARE: u32 = 7;
+const SHARES: u32 = 10;
+
+struct Rendered(PathBuf);
+
+impl Rendered {
+    fn reserve() -> Self {
+        static NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let number = NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self(std::env::temp_dir().join(format!("nrc-gif-{}-{number}.mp4", std::process::id())))
+    }
+}
+
+impl Drop for Rendered {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+pub fn to_edited_gif(
+    mut edit: norisk_ipc::ExportVerticalRequest,
+    destination: &Path,
+    progress: impl Fn(u32, u32) -> Result<()>,
+) -> Result<GifResult> {
+    let rendered = Rendered::reserve();
+    let reach = reach(
+        &edit.removed,
+        edit.start_seconds.unwrap_or(0.0),
+        f64::from(MAX_SECONDS) + 1.0,
+    );
+    edit.end_seconds = Some(edit.end_seconds.map_or(reach, |end| end.min(reach)));
+    edit.destination = rendered.0.clone();
+    edit.bitrate_kbps = Some(EDIT_KBPS);
+    edit.max_bytes = None;
+
+    crate::render::render(&edit, |done, total| {
+        progress(done * RENDER_SHARE, total * SHARES)
+    })?;
+    to_gif(&rendered.0, destination, |done, total| {
+        progress(total * RENDER_SHARE + done * (SHARES - RENDER_SHARE), total * SHARES)
+    })
+}
+
+pub fn reach(removed: &[norisk_ipc::Span], start: f64, seconds: f64) -> f64 {
+    let mut gaps: Vec<_> = removed
+        .iter()
+        .filter(|gap| gap.end_seconds > gap.start_seconds && gap.end_seconds > start)
+        .collect();
+    gaps.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+    let mut end = start + seconds;
+    let mut counted = start;
+    for gap in gaps {
+        if gap.start_seconds >= end {
+            break;
+        }
+        let from = gap.start_seconds.max(counted);
+        end += (gap.end_seconds - from).max(0.0);
+        counted = counted.max(gap.end_seconds);
+    }
+    end
+}
+
 pub fn to_gif(
     source: &Path,
     destination: &Path,
-    progress: impl Fn(u32, u32),
+    progress: impl Fn(u32, u32) -> Result<()>,
 ) -> Result<GifResult> {
     let clip = crate::trim::read(source)?;
 
@@ -84,7 +147,7 @@ fn encode(
     destination: &Path,
     (width, height): (u32, u32),
     delay: u16,
-    progress: &impl Fn(u32, u32),
+    progress: &impl Fn(u32, u32) -> Result<()>,
 ) -> Result<(u32, u32, bool)> {
     let budget = MAX_SECONDS * 100 / delay as u32;
     let mut pacer = Pacer::new(delay);
@@ -134,7 +197,7 @@ fn encode(
                 break 'outer;
             }
         }
-        progress(index as u32 + 1, total);
+        progress(index as u32 + 1, total)?;
     }
 
     if !truncated {
@@ -148,7 +211,7 @@ fn encode(
     if !truncated && !take(None)? {
         truncated = true;
     }
-    progress(total, total);
+    progress(total, total)?;
 
     if written == 0 {
         bail!("the clip produced no frames to turn into a GIF");

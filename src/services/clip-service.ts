@@ -134,6 +134,7 @@ export async function prepareClipPreview(path: string, waveformOnly = false): Pr
 
 export interface ExportProgress {
   source: string;
+  destination: string | null;
   done: number;
   total: number;
 }
@@ -213,6 +214,8 @@ export interface ClipFraming {
 
 export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   overlays?: ClipOverlay[];
+  bitrateKbps?: number | null;
+  maxBytes?: number | null;
 }
 
 export async function exportVertical(path: string, edit?: ClipRender): Promise<string> {
@@ -230,8 +233,17 @@ export interface ExportedGif {
   truncated: boolean;
 }
 
-export async function exportGif(path: string): Promise<string> {
-  return invoke<string>("clip_export_gif", { path });
+export async function exportGif(path: string, edit?: ClipRender): Promise<string> {
+  return invoke<string>("clip_export_gif", { path, edit: edit ?? null });
+}
+
+export interface CancelledExport {
+  source: string;
+  destination: string;
+}
+
+export async function cancelExport(destination: string): Promise<void> {
+  return invoke("clip_cancel_export", { destination });
 }
 
 export async function listOpenApps(): Promise<OpenApp[]> {

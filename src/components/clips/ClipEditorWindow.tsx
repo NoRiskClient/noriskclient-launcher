@@ -83,6 +83,11 @@ export function ClipEditorWindow() {
 
     leave.current = async () => {
       if (asking.current) return;
+      if (saving || editor.current.busy) {
+        toast.error(t("clips.editor.switch.busy"));
+        reportClipEditorStayed();
+        return;
+      }
       if (editor.current.dirty) {
         asking.current = true;
         const sure = await confirm({
@@ -187,15 +192,14 @@ export function ClipEditorWindow() {
       videoStartSeconds: number | null,
       videoEndSeconds: number | null,
     ) => {
-      if (!path) return false;
+      if (!path) return null;
       setSaving(true);
       try {
-        await trimClip(path, startSeconds, endSeconds, levels, videoStartSeconds, videoEndSeconds);
-        return true;
+        return await trimClip(path, startSeconds, endSeconds, levels, videoStartSeconds, videoEndSeconds);
       } catch (e) {
         console.error("Could not trim the clip", e);
         toast.error(clipFailure(e, t, t("clips.trim.failed")));
-        return false;
+        return null;
       } finally {
         setSaving(false);
       }

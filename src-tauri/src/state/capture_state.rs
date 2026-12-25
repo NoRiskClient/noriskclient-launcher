@@ -188,6 +188,12 @@ impl CaptureSupervisor {
                     return None;
                 }
             }
+            CaptureToLauncher::ExportCancelled(cancelled) => {
+                if let Some(watcher) = watched.remove(&cancelled.destination) {
+                    let _ = watcher.done.send(Err("the export was cancelled".into()));
+                    return None;
+                }
+            }
             CaptureToLauncher::Error(error) => {
                 if let Some(watcher) = error.destination.as_ref().and_then(|d| watched.remove(d)) {
                     log::warn!("A watched export failed: {}", error.message);
@@ -937,6 +943,16 @@ impl CaptureSupervisor {
                     let _ = app.emit("clip_export_progress", &progress);
                 }
             }
+            CaptureToLauncher::ExportCancelled(cancelled) => {
+                log::info!("Cancelled writing {}", cancelled.destination.display());
+                crate::utils::clip_library::release_destination(&cancelled.destination);
+                if let Some(app) = self.app.read().await.as_ref() {
+                    use tauri::Emitter;
+                    if let Err(e) = app.emit("clip_export_cancelled", &cancelled) {
+                        log::warn!("Could not tell the UI about the cancelled export: {e}");
+                    }
+                }
+            }
             CaptureToLauncher::ClipExported(exported) => {
                 log::info!(
                     "Vertical clip written: {} ({}x{}, {:.1} MB)",
@@ -1042,7 +1058,10 @@ impl CaptureSupervisor {
                 }
             }
             CaptureToLauncher::Error(error) => {
-                if error.code != norisk_ipc::ErrorCode::AudioDevice {
+                if !matches!(
+                    error.code,
+                    norisk_ipc::ErrorCode::AudioDevice | norisk_ipc::ErrorCode::ClipTooLarge
+                ) {
                     *self.last_error.write().await = Some(error.clone());
                 }
                 log::error!(

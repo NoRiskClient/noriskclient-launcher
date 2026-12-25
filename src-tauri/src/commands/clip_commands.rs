@@ -409,6 +409,8 @@ pub struct ClipEdit {
     removed: Vec<norisk_ipc::Span>,
     blanked: Vec<norisk_ipc::Span>,
     muted: Vec<norisk_ipc::TrackCut>,
+    bitrate_kbps: Option<u32>,
+    max_bytes: Option<u64>,
 }
 
 impl ClipEdit {
@@ -439,6 +441,8 @@ impl ClipEdit {
             removed: self.removed,
             blanked: self.blanked,
             muted: self.muted,
+            bitrate_kbps: self.bitrate_kbps,
+            max_bytes: self.max_bytes,
             ..Default::default()
         }
     }
@@ -553,23 +557,40 @@ fn tidy_overlay(
 #[tauri::command]
 pub async fn clip_export_gif(
     path: std::path::PathBuf,
+    edit: Option<ClipEdit>,
 ) -> Result<std::path::PathBuf, CommandError> {
     let dir = clip_dir().await?;
     let source = crate::utils::clip_library::resolve_clip(&dir, &path)?;
 
     let state = State::get().await?;
+    let duration = match edit {
+        Some(_) => clip_duration(&source).await,
+        None => None,
+    };
     let destination = crate::utils::clip_library::gif_destination(&dir, &source)?;
+    let edit = edit.map(|edit| Box::new(edit.request(source.clone(), destination.clone(), duration)));
     dispatch(
         &state,
         &destination,
         LauncherToCapture::ExportGif(norisk_ipc::ExportGifRequest {
             source,
             destination: destination.clone(),
+            edit,
         }),
     )
     .await?;
 
     Ok(destination)
+}
+
+#[tauri::command]
+pub async fn clip_cancel_export(destination: std::path::PathBuf) -> Result<(), CommandError> {
+    let state = State::get().await?;
+    engine_running(&state).await?;
+    state
+        .capture_supervisor
+        .send(LauncherToCapture::CancelExport { destination })?;
+    Ok(())
 }
 
 #[tauri::command]

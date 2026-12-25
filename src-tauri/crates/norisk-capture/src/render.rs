@@ -212,10 +212,31 @@ impl Framing {
 
 pub fn render(
     request: &norisk_ipc::ExportVerticalRequest,
-    progress: impl Fn(u32, u32),
+    progress: impl Fn(u32, u32) -> Result<()>,
+) -> Result<VerticalResult> {
+    let mut share = 1.0;
+    for _ in 1..FIT_ATTEMPTS {
+        match render_once(request, &progress, share) {
+            Err(e) => match e.downcast_ref::<TooLarge>() {
+                Some(&TooLarge { bytes, limit, floor: false }) => {
+                    log::info!("{bytes} bytes do not fit into {limit}; rendering again with fewer");
+                    share *= limit as f64 / bytes as f64 * FIT_SLACK;
+                }
+                _ => return Err(e),
+            },
+            done => return done,
+        }
+    }
+    render_once(request, &progress, share)
+}
+
+fn render_once(
+    request: &norisk_ipc::ExportVerticalRequest,
+    progress: &impl Fn(u32, u32) -> Result<()>,
+    share: f64,
 ) -> Result<VerticalResult> {
     let mut used = None;
-    match render_with(request, &progress, &RENDER_ENCODERS, &mut used) {
+    match render_with(request, progress, share, &RENDER_ENCODERS, &mut used) {
         Err(e)
             if e.downcast_ref::<EncoderFault>().is_some()
                 && used.is_some_and(|name| HARDWARE_ENCODERS.contains(&name)) =>
@@ -224,7 +245,7 @@ pub fn render(
                 "Rendering with {} failed ({e:#}); rendering again on the processor",
                 used.map(|name| name.to_string_lossy()).unwrap_or_default()
             );
-            render_with(request, &progress, &[CPU_ENCODER], &mut used)
+            render_with(request, progress, share, &[CPU_ENCODER], &mut used)
         }
         done => done,
     }
@@ -232,7 +253,8 @@ pub fn render(
 
 fn render_with(
     request: &norisk_ipc::ExportVerticalRequest,
-    progress: &impl Fn(u32, u32),
+    progress: &impl Fn(u32, u32) -> Result<()>,
+    share: f64,
     encoders: &[&'static std::ffi::CStr],
     used: &mut Option<&'static std::ffi::CStr>,
 ) -> Result<VerticalResult> {
@@ -267,13 +289,17 @@ fn render_with(
 
     let feed = to_decode(&clip.video, picture_start, picture_end);
     let mut decoder = Decoder::open(&clip.track)?;
-    let bitrate = request
-        .bitrate_kbps
-        .map_or(DEFAULT_BITRATE, |kbps| i64::from(kbps.clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)) * 1000);
+    let gaps = Gaps::new(&request.removed, clip.first_pts, want_start, want_end);
+    let seconds = (gaps.squeeze(want_end) - want_start) as f64 / TIME_BASE_DEN as f64;
+    let kbps = match request.max_bytes {
+        Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
+        None => request.bitrate_kbps.unwrap_or(DEFAULT_BITRATE_KBPS),
+    }
+    .clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS);
+    let bitrate = i64::from(kbps) * 1000;
     let (mut encoder, name) = Encoder::open(width, height, clip.track.fps, bitrate, encoders)?;
     *used = Some(name);
 
-    let gaps = Gaps::new(&request.removed, clip.first_pts, want_start, want_end);
     let overlays: Vec<norisk_ipc::ClipOverlay> = request
         .blanked
         .iter()
@@ -315,13 +341,13 @@ fn render_with(
         for frame in decoder.push(packet)? {
             take(frame)?;
         }
-        progress(index as u32 + 1, total);
+        progress(index as u32 + 1, total)?;
     }
     for frame in decoder.finish()? {
         take(frame)?;
     }
     packets.extend(encoder.finish().context(EncoderFault)?);
-    progress(total, total);
+    progress(total, total)?;
 
     if sent == 0 {
         bail!("no frames fall inside {start_seconds:.1}s to {end_seconds:.1}s");
@@ -349,6 +375,11 @@ fn render_with(
     .collect();
     let audio = crate::trim::build_audio(&audio, &request.levels)?;
     let bytes = crate::trim::total_bytes(&packets, &audio);
+    let samples = packets.len() + audio.iter().map(|track| track.packets.len()).sum::<usize>();
+    let expected = bytes + samples as u64 * INDEX_BYTES_PER_SAMPLE + HEADER_BYTES;
+    if let Some(limit) = request.max_bytes.filter(|limit| expected > *limit) {
+        return Err(TooLarge { bytes: expected, limit, floor: kbps == MIN_BITRATE_KBPS }.into());
+    }
     let end_pts = crate::trim::furthest_pts(&packets, &audio, want_end);
 
     let cut = Clip {
@@ -475,13 +506,42 @@ struct Encoder {
     packet: *mut ff::AVPacket,
 }
 
-const DEFAULT_BITRATE: i64 = 8_000_000;
+const DEFAULT_BITRATE_KBPS: u32 = 8_000;
+const FITTED_CEILING_KBPS: f64 = 20_000.0;
+const SOUND_KBPS: f64 = 200.0;
+const FIT_ATTEMPTS: u32 = 4;
+const FIT_SLACK: f64 = 0.95;
+const INDEX_BYTES_PER_SAMPLE: u64 = 32;
+const HEADER_BYTES: u64 = 64 * 1024;
 const MIN_BITRATE_KBPS: u32 = 500;
 const MAX_BITRATE_KBPS: u32 = 200_000;
 const CPU_ENCODER: &std::ffi::CStr = c"libx264";
 const HARDWARE_ENCODERS: [&std::ffi::CStr; 2] = [c"h264_nvenc", c"h264_amf"];
 const RENDER_ENCODERS: [&std::ffi::CStr; 3] =
     [HARDWARE_ENCODERS[0], HARDWARE_ENCODERS[1], CPU_ENCODER];
+
+#[derive(Debug)]
+pub struct TooLarge {
+    bytes: u64,
+    limit: u64,
+    floor: bool,
+}
+
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the clip needs {} bytes and only {} are allowed", self.bytes, self.limit)
+    }
+}
+
+impl std::error::Error for TooLarge {}
+
+pub fn fitted_kbps(limit: u64, seconds: f64) -> u32 {
+    if seconds <= 0.0 {
+        return MIN_BITRATE_KBPS;
+    }
+    let room = limit as f64 * 8.0 * FIT_SLACK / seconds / 1000.0 - SOUND_KBPS;
+    room.clamp(f64::from(MIN_BITRATE_KBPS), FITTED_CEILING_KBPS) as u32
+}
 
 #[derive(Debug)]
 struct EncoderFault;

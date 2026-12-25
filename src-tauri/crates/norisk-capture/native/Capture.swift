@@ -189,6 +189,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     let pendingMedia = DispatchGroup()
     var scheduledSaves: [UUID: DispatchWorkItem] = [:]
     var framesInFlight = 0
+    @MainActor var exports: [String: Task<Void, Never>] = [:]
     @MainActor var attachment: Task<Void, Never>?
     @MainActor var exclusionWatch: Task<Void, Never>?
     @MainActor var retry: Task<Void, Never>?
@@ -258,26 +259,34 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
                 startAttachment()
             case "save_clip": queue.async { self.save(message) }
             case "trim_clip", "export_vertical", "prepare_audio_preview":
-                pendingMedia.enter()
-                Task {
-                    defer { pendingMedia.leave() }
-                    do { try await editMedia(message) } catch {
-                        report(error, code: "clip_write", source: message["source"] as? String, destination: message["destination"] as? String)
-                    }
-                }
+                runMedia(message) { try await editMedia(message) }
             case "export_gif":
-                pendingMedia.enter()
-                Task {
-                    defer { pendingMedia.leave() }
-                    do { try await exportGif(message) } catch {
-                        report(error, code: "clip_write", source: message["source"] as? String, destination: message["destination"] as? String)
-                    }
-                }
+                runMedia(message) { try await exportGif(message) }
+            case "cancel_export":
+                if let destination = message["destination"] as? String { exports[destination]?.cancel() }
             default: break
             }
         } catch {
             report(error)
         }
+    }
+
+    @MainActor func runMedia(_ message: [String: Any], _ work: @escaping () async throws -> Void) {
+        let source = message["source"] as? String, destination = message["destination"] as? String
+        pendingMedia.enter()
+        let task = Task { @MainActor in
+            defer {
+                if let destination { exports[destination] = nil }
+                pendingMedia.leave()
+            }
+            do { try await work() } catch {
+                if Task.isCancelled, let source, let destination {
+                    return emit("export_cancelled", ["source": source, "destination": destination])
+                }
+                report(error, code: (error as? CaptureFailure)?.code ?? "clip_write", source: source, destination: destination)
+            }
+        }
+        if let destination { exports[destination] = task }
     }
 
     @MainActor func startAttachment(keepingBuffer: Bool = false) {

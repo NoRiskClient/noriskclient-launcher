@@ -1,0 +1,63 @@
+import type { ClipFraming } from "../../../services/clip-service";
+
+export type OutputFormat = "mp4" | "gif";
+
+export type OutputQuality = "standard" | "bitrate" | "size";
+
+export interface ClipOutput {
+  format: OutputFormat;
+  quality: OutputQuality;
+  mbits: number;
+  megabytes: number;
+}
+
+export const DEFAULT_OUTPUT: ClipOutput = { format: "mp4", quality: "standard", mbits: 16, megabytes: 20 };
+
+export const MBITS = { min: 1, max: 60 };
+
+export const DISCORD_LIMITS = [10, 20, 50];
+
+export const GIF_SECONDS = 10;
+
+const BYTES_PER_MEGABYTE = 1_000_000;
+const SOUND_KBPS = 200;
+const FEWEST_KBPS = 500;
+const POOR_KBPS = 1_500;
+
+export function outputLimits(output: ClipOutput): { bitrateKbps: number | null; maxBytes: number | null } {
+  if (output.format === "gif" || output.quality === "standard") return { bitrateKbps: null, maxBytes: null };
+  if (output.quality === "bitrate") return { bitrateKbps: Math.round(output.mbits * 1000), maxBytes: null };
+  return { bitrateKbps: null, maxBytes: output.megabytes * BYTES_PER_MEGABYTE };
+}
+
+export type OutputWarning = "too_long" | "poor" | "gif_cut" | null;
+
+export function outputWarning(output: ClipOutput, seconds: number): OutputWarning {
+  if (output.format === "gif") return seconds > GIF_SECONDS ? "gif_cut" : null;
+  if (output.quality !== "size" || seconds <= 0) return null;
+  const kbps = (output.megabytes * BYTES_PER_MEGABYTE * 8) / seconds / 1000 - SOUND_KBPS;
+  if (kbps < FEWEST_KBPS) return "too_long";
+  return kbps < POOR_KBPS ? "poor" : null;
+}
+
+interface Edited extends ClipFraming {
+  overlays: unknown[];
+  removed: unknown[];
+  blanked: unknown[];
+  hushed: unknown[];
+  videoStart: number | null;
+  output: ClipOutput;
+}
+
+export function canCopy(edit: Edited): boolean {
+  return (
+    edit.output.format === "mp4" &&
+    edit.output.quality === "standard" &&
+    edit.overlays.length === 0 &&
+    edit.shape === "original" &&
+    edit.removed.length === 0 &&
+    edit.blanked.length === 0 &&
+    edit.hushed.length === 0 &&
+    edit.videoStart === null
+  );
+}

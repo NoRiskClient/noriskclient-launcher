@@ -31,6 +31,7 @@ pub enum LauncherToCapture {
     TrimClip(TrimClipRequest),
     ExportVertical(ExportVerticalRequest),
     ExportGif(ExportGifRequest),
+    CancelExport { destination: PathBuf },
     PrepareAudioPreview(AudioPreviewRequest),
     SetBufferEnabled { enabled: bool },
     Ping { seq: u64 },
@@ -262,6 +263,7 @@ pub enum CaptureToLauncher {
     ClipExported(ExportedClip),
     GifExported(ExportedGif),
     ExportProgress(ExportProgress),
+    ExportCancelled(CancelledExport),
     AudioPreviewReady(AudioPreview),
     Error(CaptureError),
     Pong { seq: u64 },
@@ -383,6 +385,7 @@ pub enum ErrorCode {
     GraphicsDevice,
     AudioDevice,
     ClipWrite,
+    ClipTooLarge,
     BufferEmpty,
     NotRecording,
     Paused,
@@ -607,6 +610,8 @@ pub struct ExportVerticalRequest {
     #[serde(default)]
     pub bitrate_kbps: Option<u32>,
     #[serde(default)]
+    pub max_bytes: Option<u64>,
+    #[serde(default)]
     pub faststart: bool,
 }
 
@@ -645,6 +650,12 @@ impl ExportProgress {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CancelledExport {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ExportedClip {
     pub path: PathBuf,
     pub source: PathBuf,
@@ -658,6 +669,8 @@ pub struct ExportedClip {
 pub struct ExportGifRequest {
     pub source: PathBuf,
     pub destination: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Box<ExportVerticalRequest>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

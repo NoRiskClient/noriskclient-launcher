@@ -181,7 +181,7 @@ fn a_real_clip_turns_into_a_gif_that_starts_with_the_gif_header() {
     let destination = std::env::temp_dir().join("nrc-gif-test.gif");
     let _ = std::fs::remove_file(&destination);
 
-    let result = to_gif(&source, &destination, |_, _| {}).unwrap();
+    let result = to_gif(&source, &destination, |_, _| Ok(())).unwrap();
 
     assert!(result.frames > 0, "no frames were written");
     assert!(result.width <= MAX_WIDTH);
@@ -216,4 +216,15 @@ fn red_stays_red_and_blue_stays_blue() {
 
     let (r, g, b) = (planes.rgb[3], planes.rgb[4], planes.rgb[5]);
     assert!(b > 200 && r < 60 && g < 60, "expected blue, got {r},{g},{b}");
+}
+
+#[test]
+fn rendering_for_a_gif_reaches_past_the_stretches_cut_out() {
+    let gap = |start_seconds, end_seconds| norisk_ipc::Span { start_seconds, end_seconds };
+    assert_eq!(reach(&[], 2.0, 10.0), 12.0);
+    assert_eq!(reach(&[gap(4.0, 7.0)], 2.0, 10.0), 15.0);
+    assert_eq!(reach(&[gap(4.0, 7.0), gap(6.0, 8.0)], 2.0, 10.0), 16.0);
+    assert_eq!(reach(&[gap(0.0, 3.0)], 2.0, 10.0), 13.0);
+    assert_eq!(reach(&[gap(20.0, 30.0)], 2.0, 10.0), 12.0);
+    assert_eq!(reach(&[gap(13.0, 14.0), gap(4.0, 7.0)], 2.0, 10.0), 16.0);
 }

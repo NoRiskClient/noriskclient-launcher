@@ -102,12 +102,13 @@ export const SHAPES: { choice: ClipShape; ratio: number | null; label: string }[
   { choice: "wide", ratio: 21 / 9, label: "clips.editor.shape.wide" },
 ];
 
-export type Panel = "tools" | "audio" | "format";
+export type Panel = "tools" | "audio" | "format" | "export";
 
 export const PANELS: { id: Panel; icon: string; label: string; hint: string }[] = [
   { id: "tools", icon: "solar:widget-bold", label: "clips.editor.tools", hint: "clips.editor.tools.hint" },
   { id: "audio", icon: "solar:soundwave-bold", label: "clips.editor.audio", hint: "clips.editor.audio.hint" },
   { id: "format", icon: "solar:smartphone-bold", label: "clips.editor.shape.label", hint: "clips.editor.shape.hint" },
+  { id: "export", icon: "solar:export-bold", label: "clips.editor.export.label", hint: "clips.editor.export.hint" },
 ];
 
 export interface LaneWindow {

@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 use norisk_ipc::{CaptureError, CaptureToLauncher, ErrorCode};
@@ -7,7 +10,77 @@ pub type Emit = Arc<dyn Fn(CaptureToLauncher) + Send + Sync>;
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(150);
 
+const TURN_CHECK: Duration = Duration::from_millis(50);
+
 static ONE_EDIT_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+static JOBS: Mutex<Option<HashMap<PathBuf, Arc<AtomicBool>>>> = Mutex::new(None);
+
+#[derive(Debug)]
+pub struct Cancelled;
+
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the export was cancelled")
+    }
+}
+
+impl std::error::Error for Cancelled {}
+
+struct Job {
+    destination: PathBuf,
+    stopped: Arc<AtomicBool>,
+}
+
+impl Job {
+    fn enlist(destination: PathBuf) -> Self {
+        let stopped = Arc::new(AtomicBool::new(false));
+        jobs()
+            .get_or_insert_default()
+            .insert(destination.clone(), stopped.clone());
+        Self { destination, stopped }
+    }
+
+    fn check(&self) -> anyhow::Result<()> {
+        if self.stopped.load(Ordering::Relaxed) {
+            return Err(Cancelled.into());
+        }
+        Ok(())
+    }
+
+    fn turn(&self) -> anyhow::Result<MutexGuard<'static, ()>> {
+        loop {
+            self.check()?;
+            match ONE_EDIT_AT_A_TIME.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
+                Err(TryLockError::WouldBlock) => std::thread::sleep(TURN_CHECK),
+            }
+        }
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        if let Some(jobs) = jobs().as_mut() {
+            jobs.remove(&self.destination);
+        }
+    }
+}
+
+fn jobs() -> MutexGuard<'static, Option<HashMap<PathBuf, Arc<AtomicBool>>>> {
+    JOBS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn cancel(destination: &Path) {
+    match jobs().as_ref().and_then(|jobs| jobs.get(destination)) {
+        Some(stopped) => {
+            log::info!("Cancelling the export to {}", destination.display());
+            stopped.store(true, Ordering::Relaxed);
+        }
+        None => log::debug!("No export to {} is running any more", destination.display()),
+    }
+}
 
 pub fn prepare_preview(emit: Emit, request: norisk_ipc::AudioPreviewRequest) {
     let events = emit;
@@ -81,7 +154,10 @@ pub fn export_gif(emit: Emit, request: norisk_ipc::ExportGifRequest) {
         request.destination.clone(),
         move |report| {
             let started = Instant::now();
-            let result = crate::gif::to_gif(&request.source, &request.destination, report)?;
+            let result = match request.edit {
+                Some(edit) => crate::gif::to_edited_gif(*edit, &request.destination, report)?,
+                None => crate::gif::to_gif(&request.source, &request.destination, report)?,
+            };
             log::info!(
                 "Turned {} into a GIF in {} ms",
                 request.source.display(),
@@ -106,25 +182,28 @@ fn spawn_export<F>(
     thread: &str,
     failed: &'static str,
     unstarted: &str,
-    source: std::path::PathBuf,
-    destination: std::path::PathBuf,
+    source: PathBuf,
+    destination: PathBuf,
     work: F,
 ) where
-    F: FnOnce(&dyn Fn(u32, u32)) -> anyhow::Result<CaptureToLauncher> + Send + 'static,
+    F: FnOnce(&dyn Fn(u32, u32) -> anyhow::Result<()>) -> anyhow::Result<CaptureToLauncher>
+        + Send
+        + 'static,
 {
     let events = emit.clone();
     let about = (source.clone(), destination.clone());
     let target = destination.clone();
+    let job = Job::enlist(destination.clone());
 
     let spawned = std::thread::Builder::new()
         .name(thread.into())
         .spawn(move || {
-            let _turn = ONE_EDIT_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
             let last = std::cell::Cell::new(None::<Instant>);
             let report = |done: u32, total: u32| {
+                job.check()?;
                 let finished = done >= total;
                 if !finished && last.get().is_some_and(|at| at.elapsed() < PROGRESS_EVERY) {
-                    return;
+                    return Ok(());
                 }
                 last.set(Some(Instant::now()));
                 events(CaptureToLauncher::ExportProgress(
@@ -135,22 +214,35 @@ fn spawn_export<F>(
                         total,
                     },
                 ));
+                Ok(())
             };
 
-            match work(&report) {
+            match job.turn().and_then(|_turn| work(&report)) {
                 Ok(exported) => {
                     events(exported);
                 }
+                Err(e) if e.is::<Cancelled>() => {
+                    log::info!("Stopped writing {}", destination.display());
+                    events(CaptureToLauncher::ExportCancelled(norisk_ipc::CancelledExport {
+                        source: source.clone(),
+                        destination,
+                    }));
+                }
                 Err(e) => {
                     log::error!("{failed}: {e:#}");
-                    events(edit_failed(format!("{e:#}"), source.clone(), destination));
+                    let code = if e.is::<crate::render::TooLarge>() {
+                        ErrorCode::ClipTooLarge
+                    } else {
+                        ErrorCode::ClipWrite
+                    };
+                    events(edit_failed(code, format!("{e:#}"), source.clone(), destination));
                 }
             }
         });
 
     if let Err(e) = spawned {
         log::warn!("{unstarted}: {e}");
-        emit(edit_failed(format!("{unstarted}: {e}"), about.0, about.1));
+        emit(edit_failed(ErrorCode::ClipWrite, format!("{unstarted}: {e}"), about.0, about.1));
     }
 }
 
@@ -192,12 +284,13 @@ pub fn trim_clip(emit: Emit, request: norisk_ipc::TrimClipRequest) {
 }
 
 fn edit_failed(
+    code: ErrorCode,
     message: String,
-    source: std::path::PathBuf,
-    destination: std::path::PathBuf,
+    source: PathBuf,
+    destination: PathBuf,
 ) -> CaptureToLauncher {
     CaptureToLauncher::Error(CaptureError {
-        code: ErrorCode::ClipWrite,
+        code,
         message,
         recoverable: true,
         source: Some(source),
