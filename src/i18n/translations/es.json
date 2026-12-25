@@ -2258,6 +2258,7 @@
   "crash_analysis.summary.install": "Instala {{mod}} {{target}}, un mod lo necesita.",
   "crash_analysis.summary.disable_mod": "Desactiva \"{{mod}}\", es el mod que falla.",
   "crash_analysis.summary.disable_one": "Estos mods no funcionan juntos: desactiva uno: {{mods}}.",
+  "crash_analysis.summary.disable_all": "Desactiva todos estos mods para solucionar el crash: {{mods}}.",
   "crash_analysis.summary.enable_norisk_mod": "Activa {{mod}}: el cierre necesita esta función de NoRisk.",
   "crash_analysis.summary.enable_mod": "Activa \"{{mod}}\", el cierre lo necesita.",
   "crash_analysis.summary.multi": "{{count}} soluciones pueden resolver esto. Aplícalas abajo.",

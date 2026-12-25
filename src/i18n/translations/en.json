@@ -2354,6 +2354,7 @@
   "crash_analysis.summary.install": "Install {{mod}} {{target}}, a mod needs it.",
   "crash_analysis.summary.disable_mod": "Disable \"{{mod}}\", it's the failing mod.",
   "crash_analysis.summary.disable_one": "These mods can't run together — disable one: {{mods}}.",
+  "crash_analysis.summary.disable_all": "Disable all of these mods to fix the crash: {{mods}}.",
   "crash_analysis.summary.enable_norisk_mod": "Enable {{mod}} — the crash needs this NoRisk feature.",
   "crash_analysis.summary.enable_mod": "Enable \"{{mod}}\", the crash needs it.",
   "crash_analysis.summary.multi": "{{count}} fixes can resolve this. Apply them below.",

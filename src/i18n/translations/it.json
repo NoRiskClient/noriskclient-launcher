@@ -2256,6 +2256,7 @@
   "crash_analysis.summary.install": "Installa {{mod}} {{target}}, una mod ne ha bisogno.",
   "crash_analysis.summary.disable_mod": "Disabilita \"{{mod}}\", è la mod che causa l'errore.",
   "crash_analysis.summary.disable_one": "Queste mod non funzionano insieme — disabilitane una: {{mods}}.",
+  "crash_analysis.summary.disable_all": "Disabilita tutte queste mod per risolvere il crash: {{mods}}.",
   "crash_analysis.summary.enable_norisk_mod": "Abilita {{mod}} — il crash richiede questa funzione NoRisk.",
   "crash_analysis.summary.enable_mod": "Abilita \"{{mod}}\", il crash ne ha bisogno.",
   "crash_analysis.summary.multi": "{{count}} soluzioni possono risolvere il problema. Applicale qui sotto.",
