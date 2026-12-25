@@ -1,4 +1,4 @@
-import type { ClipFraming } from "../../../services/clip-service";
+import type { ClipFraming, ExportedClip, ExportedGif, TrimmedClip } from "../../../services/clip-service";
 
 export type OutputFormat = "mp4" | "gif";
 
@@ -38,6 +38,21 @@ export function outputWarning(output: ClipOutput, seconds: number): OutputWarnin
   const kbps = (output.megabytes * BYTES_PER_MEGABYTE * 8) / seconds / 1000 - SOUND_KBPS;
   if (kbps < FEWEST_KBPS) return "too_long";
   return kbps < POOR_KBPS ? "poor" : null;
+}
+
+export interface MadeClip {
+  path: string;
+  gif: boolean;
+  durationSeconds: number;
+  sizeBytes: number;
+}
+
+export function madeClip(clip: ExportedClip | TrimmedClip): MadeClip {
+  return { path: clip.path, gif: false, durationSeconds: clip.duration_seconds, sizeBytes: clip.size_bytes };
+}
+
+export function madeGif(gif: ExportedGif): MadeClip {
+  return { path: gif.path, gif: true, durationSeconds: gif.durationSeconds, sizeBytes: gif.sizeBytes };
 }
 
 interface Edited extends ClipFraming {

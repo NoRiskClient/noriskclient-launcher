@@ -14,7 +14,7 @@ import {
   type TrackLevel,
 } from "../../services/clip-service";
 import { logError } from "../../utils/logging-utils";
-import { canCopy, outputLimits, type ClipOutput } from "./editor/output";
+import { canCopy, madeClip, madeGif, outputLimits, type ClipOutput, type MadeClip } from "./editor/output";
 import type { Translate } from "./editor/shared";
 import { clipFailure, useClipEngineEvents, writeFailed } from "./useClipEngineEvents";
 
@@ -40,13 +40,6 @@ interface Job {
   kind: "trim" | "export" | "gif";
   destination: string | null;
   cancelled: boolean;
-}
-
-export interface MadeClip {
-  path: string;
-  gif: boolean;
-  durationSeconds: number;
-  sizeBytes: number;
 }
 
 interface Options {
@@ -99,10 +92,10 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
     return samePath(source, path);
   };
 
-  const succeed = (clip: Omit<MadeClip, "gif">, message: string, gif = false) => {
+  const succeed = (made: MadeClip, message: string) => {
     finish();
     toast.success(message);
-    onDone({ path: clip.path, gif, durationSeconds: clip.durationSeconds, sizeBytes: clip.sizeBytes });
+    onDone(made);
   };
 
   const fail = (message: string) => {
@@ -116,14 +109,14 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
       setRendering({ done: progress.done, total: progress.total });
     },
     clip_exported: (clip) => {
-      if (mine(clip.source, clip.path, "export")) succeed(clip, t("clips.trim.saved"));
+      if (mine(clip.source, clip.path, "export")) succeed(madeClip(clip), t("clips.trim.saved"));
     },
     clip_trimmed: (clip) => {
-      if (mine(clip.source, clip.path, "trim")) succeed(clip, t("clips.trim.saved"));
+      if (mine(clip.source, clip.path, "trim")) succeed(madeClip(clip), t("clips.trim.saved"));
     },
     clip_gif_exported: (gif) => {
       if (!mine(gif.source, gif.path, "gif")) return;
-      succeed(gif, gif.truncated ? t("clips.gallery.gif_done_shortened") : t("clips.gallery.gif_done"), true);
+      succeed(madeGif(gif), gif.truncated ? t("clips.gallery.gif_done_shortened") : t("clips.gallery.gif_done"));
     },
     clip_export_cancelled: (cancelled) => {
       if (!mine(cancelled.source, cancelled.destination)) return;
