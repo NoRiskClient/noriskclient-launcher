@@ -5,9 +5,38 @@ import { PlayTab } from "../components/tabs/PlayTab";
 // DISABLED: Advent Calendar (seasonal feature)
 // import { AdventCalendarTab } from "../components/advent-calendar/AdventCalendarTab";
 
-const profileDetail = async () => ({
-  Component: (await import("../components/profiles/ProfileDetailViewV2Wrapper")).ProfileDetailViewV2Wrapper,
-});
+const pages = {
+  profiles: async () => ({
+    Component: (await import("../components/tabs/ProfilesTabV2")).ProfilesTabV2,
+  }),
+  profileDetail: async () => ({
+    Component: (await import("../components/profiles/ProfileDetailViewV2Wrapper")).ProfileDetailViewV2Wrapper,
+  }),
+  syncPacks: async () => ({
+    Component: (await import("../components/sync-packs/SyncPacksPage")).SyncPacksPage,
+  }),
+  mods: async () => ({
+    Component: (await import("../components/tabs/ModrinthTabV2")).ModrinthTabV2,
+  }),
+  modDetail: async () => ({
+    Component: (await import("../components/mods/ModDetailPage")).ModDetailPage,
+  }),
+  skins: async () => ({
+    Component: (await import("../components/tabs/SkinsTab")).SkinsTab,
+  }),
+  capes: async () => ({
+    Component: (await import("../components/tabs/StoreTab")).StoreTab,
+  }),
+  clips: async () => ({
+    Component: (await import("../components/tabs/ClipsPage")).ClipsPage,
+  }),
+};
+
+export async function preloadPages() {
+  for (const load of Object.values(pages)) {
+    await load().catch((error) => console.warn("[Router] Could not preload a page:", error));
+  }
+}
 
 export const router = createHashRouter([
   {
@@ -25,53 +54,39 @@ export const router = createHashRouter([
       },
       {
         path: "profiles",
-        lazy: async () => ({
-          Component: (await import("../components/tabs/ProfilesTabV2")).ProfilesTabV2,
-        }),
+        lazy: pages.profiles,
       },
       {
         path: "profilesv2/:profileId",
-        lazy: profileDetail,
+        lazy: pages.profileDetail,
       },
       {
         path: "profiles/:profileId",
-        lazy: profileDetail,
+        lazy: pages.profileDetail,
       },
       {
         path: "sync-packs",
-        lazy: async () => ({
-          Component: (await import("../components/sync-packs/SyncPacksPage")).SyncPacksPage,
-        }),
+        lazy: pages.syncPacks,
       },
       {
         path: "mods",
-        lazy: async () => ({
-          Component: (await import("../components/tabs/ModrinthTabV2")).ModrinthTabV2,
-        }),
+        lazy: pages.mods,
       },
       {
         path: "mods/:source/:projectId",
-        lazy: async () => ({
-          Component: (await import("../components/mods/ModDetailPage")).ModDetailPage,
-        }),
+        lazy: pages.modDetail,
       },
       {
         path: "skins",
-        lazy: async () => ({
-          Component: (await import("../components/tabs/SkinsTab")).SkinsTab,
-        }),
+        lazy: pages.skins,
       },
       {
         path: "capes",
-        lazy: async () => ({
-          Component: (await import("../components/tabs/StoreTab")).StoreTab,
-        }),
+        lazy: pages.capes,
       },
       {
         path: "clips",
-        lazy: async () => ({
-          Component: (await import("../components/tabs/ClipsPage")).ClipsPage,
-        }),
+        lazy: pages.clips,
       },
       // DISABLED: Advent Calendar (seasonal feature)
       // {
