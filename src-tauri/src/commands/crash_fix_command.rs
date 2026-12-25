@@ -8,6 +8,8 @@ use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
 use log::info;
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
+use std::collections::HashSet;
 use uuid::Uuid;
 
 // Apply / revert a crash-analysis fix on a profile. Returns an opaque AppliedFix token for undo.
@@ -217,9 +219,41 @@ fn find_version<'a, T>(versions: &[&'a T], want: &str, number: impl Fn(&'a T) ->
     versions.iter().find(|v| number(v) == want).or_else(|| versions.iter().find(is_build_of)).copied()
 }
 
+const LOADER_NAMES: [&str; 4] = ["fabric", "forge", "neoforge", "quilt"];
+
+fn version_words(text: &str, mc: &str) -> HashSet<String> {
+    let after = |word: &str, prefix: &str| {
+        word.strip_prefix(prefix).filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit())).map(str::to_string)
+    };
+    text.to_lowercase()
+        .trim_end_matches(".jar")
+        .split(|c: char| !c.is_alphanumeric() && c != '.')
+        .map(|word| word.trim_matches('.'))
+        .filter(|word| !word.is_empty() && *word != mc && after(word, "mc").is_none() && !LOADER_NAMES.contains(word))
+        .map(|word| after(word, "v").unwrap_or_else(|| word.to_string()))
+        .collect()
+}
+
+fn find_curseforge_version<'a>(versions: &[&'a UnifiedVersion], want: &str, mc: &str) -> Option<&'a UnifiedVersion> {
+    let wanted = version_words(want, mc);
+    if wanted.is_empty() {
+        return None;
+    }
+    let fewest_words = |v: &UnifiedVersion| {
+        let names = v.files.iter().map(|f| &f.filename).chain([&v.name]);
+        names.map(|name| version_words(name, mc)).filter(|words| wanted.is_subset(words)).map(|words| words.len()).min()
+    };
+    versions
+        .iter()
+        .filter(|v| v.source == ModPlatform::CurseForge)
+        .filter_map(|v| Some((*v, fewest_words(v)?)))
+        .min_by_key(|(v, words)| (*words, Reverse(v.date_published.as_str())))
+        .map(|(v, _)| v)
+}
+
 pub fn pick_update_target<'a>(versions: &'a [UnifiedVersion], want: Option<&str>, mc: &str) -> Option<&'a UnifiedVersion> {
     let playable: Vec<&UnifiedVersion> = versions.iter().filter(|v| v.game_versions.iter().any(|g| g == mc)).collect();
-    want.and_then(|w| find_version(&playable, w, |v| &v.version_number))
+    want.and_then(|w| find_curseforge_version(&playable, w, mc).or_else(|| find_version(&playable, w, |v| &v.version_number)))
         .or_else(|| playable.iter().copied().max_by(|a, b| a.date_published.cmp(&b.date_published)))
 }
 
