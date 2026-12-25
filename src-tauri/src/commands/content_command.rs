@@ -1,6 +1,7 @@
 use crate::commands::file_command; // Added import for file_command
 use crate::error::{AppError, CommandError};
 use crate::integrations::fabric_manifest::ModConflict;
+use crate::integrations::modrinth::{ModrinthFile, ModrinthVersion};
 use crate::minecraft::downloads::mod_conflicts;
 use crate::integrations::unified_mod::UnifiedVersion; // Added for unified version support
 use crate::state::profile_state::{ModLoader, ModSource, Profile};
@@ -39,6 +40,24 @@ pub struct InstallContentPayload {
 }
 
 impl InstallContentPayload {
+    pub fn for_modrinth_mod(profile_id: Uuid, version: &ModrinthVersion, file: &ModrinthFile) -> Self {
+        Self {
+            profile_id,
+            project_id: version.project_id.clone(),
+            version_id: version.id.clone(),
+            file_name: file.filename.clone(),
+            download_url: file.url.clone(),
+            file_hash_sha1: file.hashes.sha1.clone(),
+            file_fingerprint: None,
+            content_name: Some(version.name.clone()),
+            version_number: Some(version.version_number.clone()),
+            content_type: ContentType::Mod,
+            loaders: Some(version.loaders.clone()),
+            game_versions: Some(version.game_versions.clone()),
+            source: ModPlatform::Modrinth,
+        }
+    }
+
     pub fn target_content_type(&self) -> ContentType {
         let is_mod_or_datapack = matches!(self.content_type, ContentType::Mod | ContentType::DataPack);
         if is_mod_or_datapack && self.has_extension("zip") && self.has_loader(is_datapack_loader) {
