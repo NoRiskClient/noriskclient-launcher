@@ -1,9 +1,9 @@
 [
     {
         "type": "file",
-        "url": "https://nexus.norisk.gg/repository/npm/@noriskclient/nrc-skin-renderer/-/nrc-skin-renderer-0.12.4.tgz#f8b401cc653fea48a1b0b4c909181dda3542bb76",
-        "sha512": "5021b187231be0de98561dfb7ee7eb40eab50ec8414219650a97f1d8db0ab0f9e87f725ecafa3b639c4251450197c30dacca35e9210a86c553b064dd5eee4a39",
-        "dest-filename": "@noriskclient-nrc-skin-renderer-0.12.4.tgz",
+        "url": "https://nexus.norisk.gg/repository/npm/@noriskclient/nrc-skin-renderer/-/nrc-skin-renderer-0.12.5.tgz#ceb95d911f4fa948f1ac91554026c0f19afe0c06",
+        "sha512": "375efb34ca5b4a3fcd9fea0b6cdc5485f9fa4c8c6a3f9de771a79ee29b35a1d47af87ed92466dc4998ac652d2b2b129ec9936029d7b9f69c9808c04cf94b1139",
+        "dest-filename": "@noriskclient-nrc-skin-renderer-0.12.5.tgz",
         "dest": "flatpak-node/yarn-mirror"
     },
     {
