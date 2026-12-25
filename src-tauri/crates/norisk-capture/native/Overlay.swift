@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import CoreText
+import ImageIO
 
 private var overlayFont: CTFont?
 
@@ -59,6 +60,12 @@ struct Painter {
                 else { return nil }
                 let stamp = CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: area.minX, y: area.minY))
                 return Layer(from: from, to: to) { stamp.composited(over: $0) }
+            case "sticker":
+                guard let path = overlay["image"] as? String, let picture = sticker(at: path),
+                      let image = contained(picture, width: rect.width, height: rect.height)
+                else { return nil }
+                let stamp = CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: area.minX, y: area.minY))
+                return Layer(from: from, to: to) { stamp.composited(over: $0) }
             default:
                 return nil
             }
@@ -82,6 +89,27 @@ func pixelRect(left: Double, top: Double, width: Double, height: Double, frameWi
     let bottom = min(frameHeight, Int(((unit(top) + unit(height)) * Double(frameHeight)).rounded(.up)))
     guard right > x, bottom > y else { return nil }
     return PixelRect(left: x, top: y, width: right - x, height: bottom - y)
+}
+
+func sticker(at path: String) -> CGImage? {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+          let picture = CGImageSourceCreateImageAtIndex(source, 0, nil), picture.width > 0, picture.height > 0
+    else { return nil }
+    return picture
+}
+
+func contained(_ picture: CGImage, width: Int, height: Int) -> CGImage? {
+    guard width > 0, height > 0 else { return nil }
+    let scale: Double = min(Double(width) / Double(picture.width), Double(height) / Double(picture.height))
+    let innerWidth: Int = min(width, max(1, Int((Double(picture.width) * scale).rounded())))
+    let innerHeight: Int = min(height, max(1, Int((Double(picture.height) * scale).rounded())))
+    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: sRGB,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    let left: Int = (width - innerWidth) / 2
+    let top: Int = (height - innerHeight) / 2
+    context.interpolationQuality = .high
+    context.draw(picture, in: CGRect(x: left, y: height - top - innerHeight, width: innerWidth, height: innerHeight))
+    return context.makeImage()
 }
 
 func ciColour(_ colour: UInt32) -> CIColor {

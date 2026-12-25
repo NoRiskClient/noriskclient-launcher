@@ -266,3 +266,11 @@ fn senseless_song_settings_are_tamed() {
     let wild = song(-4.0, 0, 90.0);
     assert_eq!((wild.starts_at(), wild.gain(), wild.fade()), (0.0, 0.0, 10.0));
 }
+
+#[test]
+fn a_sticker_reads_like_every_other_overlay() {
+    let text = r#"{"kind":"sticker","image":"a.png","left":0.1,"top":0.2,"width":0.3,"height":0.4,"startSeconds":1.0,"endSeconds":2.0}"#;
+    let overlay: norisk_ipc::ClipOverlay = serde_json::from_str(text).unwrap();
+    assert_eq!(overlay.kind, norisk_ipc::OverlayKind::Sticker { image: "a.png".into() });
+    assert!(serde_json::to_string(&overlay).unwrap().contains(r#""kind":"sticker""#));
+}

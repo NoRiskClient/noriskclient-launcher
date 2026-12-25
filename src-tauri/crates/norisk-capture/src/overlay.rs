@@ -32,17 +32,35 @@ impl Channel {
     }
 }
 
+enum Shade {
+    Flat(u8),
+    Each(Vec<u8>),
+}
+
 struct Stamp {
     alpha: Vec<u8>,
-    value: u8,
+    shade: Shade,
 }
 
 #[derive(Default)]
 pub struct Stamps {
     made: std::collections::HashMap<(usize, Channel, usize, usize), Option<Stamp>>,
+    pictures: std::collections::HashMap<std::path::PathBuf, crate::sticker::Picture>,
 }
 
 impl Stamps {
+    pub fn with_pictures(overlays: &[ClipOverlay]) -> anyhow::Result<Self> {
+        let mut stamps = Self::default();
+        for overlay in overlays {
+            if let OverlayKind::Sticker { image } = &overlay.kind {
+                if !stamps.pictures.contains_key(image) {
+                    stamps.pictures.insert(image.clone(), crate::sticker::load(image)?);
+                }
+            }
+        }
+        Ok(stamps)
+    }
+
     pub fn apply(&mut self, index: usize, plane: &mut Plane, rect: Rect, kind: &OverlayKind) {
         let Some(rect) = clamp(rect, plane.width, plane.height) else {
             return;
@@ -54,7 +72,13 @@ impl Stamps {
         let stamp = self
             .made
             .entry((index, plane.channel, rect.width, rect.height))
-            .or_insert_with(|| stamp_of(kind, rect.width, rect.height, plane.channel));
+            .or_insert_with(|| match kind {
+                OverlayKind::Sticker { image } => self.pictures.get(image).map(|picture| {
+                    let (alpha, values) = picture.pressed(rect.width, rect.height, plane.channel);
+                    Stamp { alpha, shade: Shade::Each(values) }
+                }),
+                _ => stamp_of(kind, rect.width, rect.height, plane.channel),
+            });
         if let Some(stamp) = stamp {
             press(plane, rect, stamp);
         }
@@ -126,7 +150,7 @@ pub fn rect_in(overlay: &ClipOverlay, width: usize, height: usize) -> Option<Rec
 fn stamp_of(kind: &OverlayKind, width: usize, height: usize, channel: Channel) -> Option<Stamp> {
     let mut alpha = vec![0u8; width * height];
     let colour = match kind {
-        OverlayKind::Blur { .. } => return None,
+        OverlayKind::Blur { .. } | OverlayKind::Sticker { .. } => return None,
         OverlayKind::Box { colour } => {
             alpha.fill(u8::MAX);
             *colour
@@ -154,22 +178,30 @@ fn stamp_of(kind: &OverlayKind, width: usize, height: usize, channel: Channel) -
     };
     Some(Stamp {
         alpha,
-        value: channel.value_of(colour),
+        shade: Shade::Flat(channel.value_of(colour)),
     })
 }
 
 fn press(plane: &mut Plane, rect: Rect, stamp: &Stamp) {
-    let value = stamp.value as u32;
+    match &stamp.shade {
+        Shade::Flat(value) => blend(plane, rect, &stamp.alpha, |_| *value),
+        Shade::Each(values) => blend(plane, rect, &stamp.alpha, |at| values[at]),
+    }
+}
+
+fn blend(plane: &mut Plane, rect: Rect, alpha: &[u8], value_at: impl Fn(usize) -> u8) {
     for y in 0..rect.height {
         let start = (rect.top + y) * plane.stride + rect.left;
         let row = &mut plane.data[start..start + rect.width];
-        let cover = &stamp.alpha[y * rect.width..(y + 1) * rect.width];
-        for (slot, &alpha) in row.iter_mut().zip(cover) {
+        let first = y * rect.width;
+        let cover = &alpha[first..first + rect.width];
+        for (x, (slot, &alpha)) in row.iter_mut().zip(cover).enumerate() {
             match alpha {
                 0 => {}
-                u8::MAX => *slot = stamp.value,
+                u8::MAX => *slot = value_at(first + x),
                 alpha => {
                     let alpha = alpha as u32;
+                    let value = value_at(first + x) as u32;
                     *slot = ((*slot as u32 * (255 - alpha) + value * alpha + 127) / 255) as u8;
                 }
             }

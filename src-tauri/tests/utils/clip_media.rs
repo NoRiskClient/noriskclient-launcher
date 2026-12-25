@@ -214,6 +214,24 @@ fn a_big_picture_is_shrunk_and_an_absurd_one_refused() {
 }
 
 #[test]
+fn every_built_in_sticker_can_be_used_and_others_do_not_exist() {
+    let library = temp_dir("stickers").join("library");
+    let shown = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/stickers");
+    let mut names = 0;
+    for entry in std::fs::read_dir(shown).unwrap() {
+        let name = entry.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned();
+        let made = sticker(&library, &name).unwrap();
+        assert_eq!(made.size, Some((512, 512)), "{name}");
+        assert!(stored(&library, &made.file, MediaKind::Picture).is_ok());
+        names += 1;
+    }
+    assert_eq!(names, 12);
+    for unknown in ["", "../heart", "HEART"] {
+        assert!(sticker(&library, unknown).is_err());
+    }
+}
+
+#[test]
 fn tidying_removes_only_old_files_no_draft_mentions() {
     let dir = temp_dir("tidy");
     let (library, drafts) = (dir.join("library"), dir.join("drafts"));

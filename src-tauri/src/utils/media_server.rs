@@ -14,7 +14,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 
-const MEDIA_EXTENSIONS: &[&str] = &["mp4", "m4a", "mov", "webm", "gif", "wav", "aac", "opus", "ogg", "mp3", "flac", "png"];
+const MEDIA_EXTENSIONS: &[&str] = &["mp4", "m4a", "mov", "webm", "gif", "wav", "aac", "opus", "ogg", "mp3", "flac"];
 
 static BASE_URL: OnceCell<Option<String>> = OnceCell::const_new();
 
@@ -110,7 +110,6 @@ fn content_type(path: &Path) -> &'static str {
         Some("aac") => "audio/aac",
         Some("mp3") => "audio/mpeg",
         Some("flac") => "audio/flac",
-        Some("png") => "image/png",
         Some("wav") => "audio/wav",
         Some("opus") | Some("ogg") => "audio/ogg",
         _ => "application/octet-stream",

@@ -1281,6 +1281,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::clip_commands::clip_media_find,
             #[cfg(desktop)]
+            commands::clip_commands::clip_media_sticker,
+            #[cfg(desktop)]
             commands::clip_commands::clip_prepare_preview,
             #[cfg(desktop)]
             commands::clip_commands::clip_rename,

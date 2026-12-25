@@ -463,8 +463,8 @@ impl ClipEdit {
             overlays: self
                 .overlays
                 .into_iter()
-                .map(|overlay| tidy_overlay(overlay, duration))
-                .collect(),
+                .map(|overlay| with_picture(tidy_overlay(overlay, duration)))
+                .collect::<crate::error::Result<_>>()?,
             start_seconds: within(self.start_seconds),
             end_seconds: within(self.end_seconds),
             video_start_seconds: within(self.video_start_seconds),
@@ -550,6 +550,15 @@ fn unit(value: f32) -> f32 {
 const BLUR_STRENGTH: (u32, u32) = (1, 64);
 const ARROW_THICKNESS: (u32, u32) = (1, 32);
 const TEXT_SIZE: (u32, u32) = (8, 240);
+
+fn with_picture(mut overlay: norisk_ipc::ClipOverlay) -> crate::error::Result<norisk_ipc::ClipOverlay> {
+    use crate::utils::clip_media::{media_dir, stored, MediaKind};
+
+    if let norisk_ipc::OverlayKind::Sticker { image } = &mut overlay.kind {
+        *image = stored(&media_dir(), &image.to_string_lossy(), MediaKind::Picture)?;
+    }
+    Ok(overlay)
+}
 
 fn tidy_overlay(
     overlay: norisk_ipc::ClipOverlay,
@@ -785,6 +794,14 @@ pub async fn clip_media_pick(
         .await
         .map_err(|e| crate::error::AppError::Other(format!("copying the file failed: {e}")))??,
     ))
+}
+
+#[tauri::command]
+pub async fn clip_media_sticker(name: String) -> Result<crate::utils::clip_media::MediaFile, CommandError> {
+    use crate::utils::clip_media::{media_dir, sticker};
+    Ok(tokio::task::spawn_blocking(move || sticker(&media_dir(), &name))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("adding the sticker failed: {e}")))??)
 }
 
 #[tauri::command]

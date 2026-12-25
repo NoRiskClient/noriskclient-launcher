@@ -24,6 +24,8 @@ pub mod backdrop;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod music;
 #[cfg(any(windows, target_os = "linux"))]
+pub mod sticker;
+#[cfg(any(windows, target_os = "linux"))]
 pub mod trim;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod preview;

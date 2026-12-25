@@ -95,15 +95,14 @@ export function useOverlays({ start, end, view, edges, at, frameRef, scaleRef }:
   );
 
   const addOverlay = useCallback(
-    (seed: NewOverlay) => {
+    (seed: NewOverlay, box: { width: number; height: number } = { width: 0.5, height: 0.5 }) => {
       const next = [
         ...latest.current,
         {
           ...seed,
-          left: 0.25,
-          top: 0.25,
-          width: 0.5,
-          height: 0.5,
+          left: (1 - box.width) / 2,
+          top: (1 - box.height) / 2,
+          ...box,
           ...overlaySpan(view, at(), start, end),
         },
       ];

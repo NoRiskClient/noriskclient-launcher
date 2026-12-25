@@ -56,6 +56,35 @@ pub struct MediaFile {
     pub file: String,
     pub label: String,
     pub path: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<(u32, u32)>,
+}
+
+const STICKERS: [(&str, &[u8]); 12] = [
+    ("heart", include_bytes!("../../stickers/heart.png")),
+    ("star", include_bytes!("../../stickers/star.png")),
+    ("crown", include_bytes!("../../stickers/crown.png")),
+    ("trophy", include_bytes!("../../stickers/trophy.png")),
+    ("fire", include_bytes!("../../stickers/fire.png")),
+    ("bolt", include_bytes!("../../stickers/bolt.png")),
+    ("boom", include_bytes!("../../stickers/boom.png")),
+    ("skull", include_bytes!("../../stickers/skull.png")),
+    ("eyes", include_bytes!("../../stickers/eyes.png")),
+    ("laugh", include_bytes!("../../stickers/laugh.png")),
+    ("shock", include_bytes!("../../stickers/shock.png")),
+    ("cool", include_bytes!("../../stickers/cool.png")),
+];
+
+pub fn sticker(dir: &Path, name: &str) -> Result<MediaFile> {
+    let (_, bytes) = STICKERS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .ok_or_else(|| AppError::Other(format!("there is no sticker called {name:?}")))?;
+    let size = image::load_from_memory(bytes)
+        .map(|picture| (picture.width(), picture.height()))
+        .map_err(|e| AppError::Other(format!("the sticker {name} is damaged: {e}")))?;
+    let file = keep(dir, bytes, "png")?;
+    Ok(MediaFile { path: plain(dir.join(&file)), file, label: name.to_string(), size: Some(size) })
 }
 
 fn problem(key: &'static str) -> AppError {
@@ -75,14 +104,17 @@ pub fn media_dir() -> PathBuf {
 pub fn import(dir: &Path, source: &Path, kind: MediaKind) -> Result<MediaFile> {
     let label = label_of(source);
     let bytes = read_limited(source, kind.limit())?;
-    let file = match kind {
+    let (file, size) = match kind {
         MediaKind::Song => {
             let extension = song_type(&bytes).ok_or_else(|| problem("clips.editor.media.not_a_song"))?;
-            keep(dir, &bytes, extension)?
+            (keep(dir, &bytes, extension)?, None)
         }
-        MediaKind::Picture => keep(dir, &as_png(&bytes)?, "png")?,
+        MediaKind::Picture => {
+            let (png, size) = as_png(&bytes)?;
+            (keep(dir, &png, "png")?, Some(size))
+        }
     };
-    Ok(MediaFile { path: plain(dir.join(&file)), file, label })
+    Ok(MediaFile { path: plain(dir.join(&file)), file, label, size })
 }
 
 pub fn stored(dir: &Path, file: &str, kind: MediaKind) -> Result<PathBuf> {
@@ -211,7 +243,7 @@ fn tag_length(bytes: &[u8]) -> usize {
     size + 10
 }
 
-fn as_png(bytes: &[u8]) -> Result<Vec<u8>> {
+fn as_png(bytes: &[u8]) -> Result<(Vec<u8>, (u32, u32))> {
     use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 
     let unusable = |e: image::ImageError| {
@@ -242,11 +274,12 @@ fn as_png(bytes: &[u8]) -> Result<Vec<u8>> {
         picture = shrunk(picture);
     }
 
+    let size = (picture.width(), picture.height());
     let mut png = Vec::new();
     DynamicImage::ImageRgba8(picture.into_rgba8())
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .map_err(unusable)?;
-    Ok(png)
+    Ok((png, size))
 }
 
 fn shrunk(picture: image::DynamicImage) -> image::DynamicImage {

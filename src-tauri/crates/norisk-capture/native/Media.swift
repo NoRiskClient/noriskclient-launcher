@@ -270,6 +270,11 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         guard crop.width > 0, crop.height > 0 else { throw failure("The video is too small for a \(ratio.0):\(ratio.1) crop.") }
         width = backdrop?.width ?? crop.width; height = backdrop?.height ?? crop.height
         let fps = try await sourceVideo.load(.nominalFrameRate)
+        for overlay in message["overlays"] as? [[String: Any]] ?? [] where overlay["kind"] as? String == "sticker" {
+            guard let path = overlay["image"] as? String, sticker(at: path) != nil else {
+                throw CaptureFailure(code: "media_unreadable", message: "A sticker could not be opened.")
+            }
+        }
         let painter = Painter(overlays: message["overlays"], blanked: spans(message["blanked"]),
                               width: Int(sourceBounds.width), height: Int(sourceBounds.height))
         let frame = CGRect(x: crop.left, y: Int(sourceBounds.height) - crop.top - crop.height, width: crop.width, height: crop.height)

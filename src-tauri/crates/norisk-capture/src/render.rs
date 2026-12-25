@@ -10,6 +10,7 @@ use crate::buffer::{Clip, Packet};
 use crate::codec::{planar_420, shown_at, Decoder, Frame};
 use crate::av::av_error;
 use crate::av::TIME_BASE_DEN;
+use crate::music::MediaFault;
 use crate::writer::{write_mp4_with, TrackInfo};
 
 pub type Ratio = (i64, i64);
@@ -323,7 +324,7 @@ fn render_with(
     let mut packets: Vec<Packet> = Vec::with_capacity(feed.len());
     let mut last = None;
     let mut sent = 0usize;
-    let mut stamps = crate::overlay::Stamps::default();
+    let mut stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
     let mut take = |frame: Frame| -> Result<()> {
         let Some(pts) = place(shown_at(&frame), picture_start, picture_end, last) else {
             return Ok(());

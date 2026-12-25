@@ -510,6 +510,7 @@ pub enum OverlayKind {
         #[serde(default)]
         vertical: TextVertical,
     },
+    Sticker { image: PathBuf },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
