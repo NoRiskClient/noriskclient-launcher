@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQualitySettingsStore } from "../../store/quality-settings-store";
 import { useWindowFocus } from "../../hooks/useWindowFocus";
+import { createBackgroundFrameGate } from "../../lib/frame-gate";
 import { useThemeStore } from "../../store/useThemeStore";
 
 interface LightningProps {
@@ -42,8 +43,10 @@ export function Lightning({
       qualityLevel === "low" ? 6 : qualityLevel === "high" ? 12 : 10;
 
     const resizeCanvas = () => {
-      canvas.width = canvas.clientWidth;
-      canvas.height = canvas.clientHeight;
+      const { clientWidth, clientHeight } = canvas;
+      if (canvas.width === clientWidth && canvas.height === clientHeight) return;
+      canvas.width = clientWidth;
+      canvas.height = clientHeight;
     };
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
@@ -203,7 +206,14 @@ export function Lightning({
 
     const startTime = performance.now();
 
-    const render = () => {
+    const isFrameDue = createBackgroundFrameGate(qualityLevel);
+
+    const render = (now: number) => {
+      if (shouldAnimate) {
+        animationFrameRef.current = requestAnimationFrame(render);
+      }
+      if (!isFrameDue(now)) return;
+
       resizeCanvas();
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(iResolutionLocation, canvas.width, canvas.height);
@@ -215,11 +225,6 @@ export function Lightning({
       gl.uniform1f(uIntensityLocation, adjustedIntensity);
       gl.uniform1f(uSizeLocation, size);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
-      
-      // Only continue animation if window is focused AND background animations are enabled
-      if (shouldAnimate) {
-        animationFrameRef.current = requestAnimationFrame(render);
-      }
     };
 
     // Start animation only if window is focused AND background animations are enabled

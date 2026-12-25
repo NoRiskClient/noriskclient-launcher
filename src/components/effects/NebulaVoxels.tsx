@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useQualitySettingsStore } from "../../store/quality-settings-store";
 import { useWindowFocus } from "../../hooks/useWindowFocus";
+import { createBackgroundFrameGate } from "../../lib/frame-gate";
 
 interface Cube {
   x: number;
@@ -23,6 +24,9 @@ interface NebulaVoxelsProps {
   speed?: number;
   className?: string;
 }
+
+const STEPS_PER_MS = 0.06;
+const MAX_STEPS = 6;
 
 export function NebulaVoxels({
   cubeCount = 30,
@@ -71,6 +75,7 @@ export function NebulaVoxels({
       qualityLevel === "low" ? 0.3 : qualityLevel === "high" ? 0.8 : 0.5;
     const adjustedCubeCount = Math.floor(cubeCount * qualityMultiplier);
     const adjustedSpeed = speed * qualityMultiplier;
+    const isFrameDue = createBackgroundFrameGate(qualityLevel);
 
     const hexToRgb = (hex: string) => {
       const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -195,11 +200,11 @@ export function NebulaVoxels({
       });
     };
 
-    const updateCubes = () => {
+    const updateCubes = (steps: number) => {
       cubesRef.current.forEach((cube) => {
-        cube.rotationX += cube.speedX;
-        cube.rotationY += cube.speedY;
-        cube.rotationZ += cube.speedZ;
+        cube.rotationX += cube.speedX * steps;
+        cube.rotationY += cube.speedY * steps;
+        cube.rotationZ += cube.speedZ * steps;
 
         cube.rotationX %= Math.PI * 2;
         cube.rotationY %= Math.PI * 2;
@@ -304,18 +309,15 @@ export function NebulaVoxels({
         }
       }
 
-      // Calculate effective animation time (excluding paused periods)
-      const effectiveTimestamp = timestamp - totalPausedDurationRef.current;
-      
-      // Temporarily remove frameInterval check to debug
-      // if (elapsed < frameInterval) return;
+      if (!isFrameDue(timestamp)) return;
 
-      lastFrameTimeRef.current = effectiveTimestamp;
+      const steps = Math.min((timestamp - lastFrameTimeRef.current) * STEPS_PER_MS, MAX_STEPS);
+      lastFrameTimeRef.current = timestamp;
 
       const { width, height } = canvas.getBoundingClientRect();
       ctx.clearRect(0, 0, width, height);
 
-      updateCubes();
+      updateCubes(steps);
 
       const sortedCubes = [...cubesRef.current].sort((a, b) => a.z - b.z);
 
