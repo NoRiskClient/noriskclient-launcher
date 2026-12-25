@@ -1,3 +1,5 @@
+use noriskclient_launcher_v3_lib::commands::content_command::InstallContentPayload;
+use noriskclient_launcher_v3_lib::integrations::unified_mod::ModPlatform;
 use noriskclient_launcher_v3_lib::state::profile_state::*;
 use noriskclient_launcher_v3_lib::utils::profile_utils::{
     ContentType, GenericModrinthInfo, LocalContentItem,
@@ -201,14 +203,8 @@ fn different_projects_stay_separate() {
     assert!(find_mod_by_project(&mods, &incoming).is_none());
 }
 
-#[test]
-fn replacing_keeps_the_entry_identity_and_user_choices() {
-    let mut existing = modrinth_mod("7P86n6Vg", "vFc9U3Fy", "WalksyLib-1.0.11+26.1.jar", false);
-    existing.updates_enabled = false;
-    existing.modpack_origin = Some("modrinth:abc".to_string());
-    let original_id = existing.id;
-
-    let payload = noriskclient_launcher_v3_lib::commands::content_command::InstallContentPayload {
+fn walksy_payload() -> InstallContentPayload {
+    InstallContentPayload {
         profile_id: Uuid::new_v4(),
         project_id: "7P86n6Vg".to_string(),
         version_id: "MtfON55Y".to_string(),
@@ -221,9 +217,33 @@ fn replacing_keeps_the_entry_identity_and_user_choices() {
         content_type: ContentType::Mod,
         loaders: Some(vec!["fabric".to_string()]),
         game_versions: Some(vec!["26.1".to_string()]),
-        source: noriskclient_launcher_v3_lib::integrations::unified_mod::ModPlatform::Modrinth,
-    };
+        source: ModPlatform::Modrinth,
+    }
+}
 
+#[test]
+fn another_version_for_another_minecraft_still_loads_after_replacing() {
+    let mut existing = modrinth_mod("7P86n6Vg", "vFc9U3Fy", "WalksyLib-1.0.11+26.2.jar", true);
+    existing.game_versions = Some(vec!["26.2".to_string()]);
+
+    let upsert = upsert_mod_from_payload(&[existing.clone()], &walksy_payload(), vec!["26.2".to_string()]);
+
+    let ModUpsert::Replaced(entry) = upsert else {
+        panic!("the installed version was not replaced");
+    };
+    assert_eq!(entry.id, existing.id);
+    assert_eq!(entry.version.as_deref(), Some("1.0.10+26.1"));
+    assert!(entry.targets_game_version("26.2"));
+}
+
+#[test]
+fn replacing_keeps_the_entry_identity_and_user_choices() {
+    let mut existing = modrinth_mod("7P86n6Vg", "vFc9U3Fy", "WalksyLib-1.0.11+26.1.jar", false);
+    existing.updates_enabled = false;
+    existing.modpack_origin = Some("modrinth:abc".to_string());
+    let original_id = existing.id;
+
+    let payload = walksy_payload();
     let new_source = ModSource::Modrinth {
         project_id: "7P86n6Vg".to_string(),
         version_id: "MtfON55Y".to_string(),
