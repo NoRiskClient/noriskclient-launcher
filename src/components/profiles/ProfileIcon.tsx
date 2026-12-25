@@ -6,13 +6,15 @@ import type {
 } from "../../types/profile";
 import { cn } from "../../lib/utils";
 import * as ProfileService from "../../services/profile-service";
+import { getIconThumbnail } from "../../services/tauri-service";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useGlobalModal } from "../../hooks/useGlobalModal";
 import { IconPicker, type ChosenIcon } from "./IconPicker";
 import { handleIconImgLoad } from "../../lib/texture-image";
 
-// Global cache for resolved image URLs to prevent flickering on tab switches
+const ICON_PIXELS = 256;
+
 const imageUrlCache = new Map<string, { url: string; timestamp: number }>();
 
 function getCacheKey(profileId: string, banner: ProfileBanner | null | undefined): string {
@@ -108,7 +110,9 @@ export function ProfileIcon({
             banner.source.type === "relativeProfile"
           ) {
             if (resolvedPathOrUrl) {
-              const assetUrl = await convertFileSrc(resolvedPathOrUrl);
+              const assetUrl = convertFileSrc(
+                await getIconThumbnail(resolvedPathOrUrl, ICON_PIXELS).catch(() => resolvedPathOrUrl),
+              );
               // Use cache version for cache busting only when image actually changes
               const finalUrl = assetUrl + '?v=' + cacheVersion.current;
               setImageUrl(finalUrl);

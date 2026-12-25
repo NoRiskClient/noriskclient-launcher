@@ -25,6 +25,9 @@ export const openExternalUrl = (url: string): Promise<void> => {
 export const getImageThumbnail = (path: string, size: number): Promise<string> =>
   invoke<string>('get_image_thumbnail', { path, size });
 
+export const getIconThumbnail = (path: string, size: number): Promise<string> =>
+  invoke<string>('get_icon_thumbnail', { path, size });
+
 export const listProfileScreenshots = (profileId: string): Promise<ScreenshotInfo[]> =>
   invoke<ScreenshotInfo[]>('list_profile_screenshots', { profileId });
 
