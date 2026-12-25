@@ -35,3 +35,21 @@ fn zooms_that_make_no_sense_are_left_out() {
     let tidy = tidy_zooms(vec![odd], None);
     assert_eq!((tidy[0].focus_x, tidy[0].focus_y), (0.5, 1.0));
 }
+
+#[test]
+fn speeds_stay_within_what_can_be_rendered() {
+    let speed = |start_seconds, end_seconds, rate| norisk_ipc::SpeedSpan { start_seconds, end_seconds, rate };
+    let speeds = vec![
+        speed(6.0, 20.0, 9.0),
+        speed(1.0, 3.0, 0.01),
+        speed(2.0, 4.0, 0.5),
+        speed(4.0, 5.0, 1.0),
+        speed(4.0, 5.0, 0.0),
+        speed(4.0, 5.0, f64::NAN),
+        speed(4.0, f64::NAN, 0.5),
+    ];
+    assert_eq!(
+        tidy_speeds(speeds, Some(10.0)),
+        [speed(1.0, 3.0, 0.25), speed(3.0, 4.0, 0.5), speed(6.0, 10.0, 2.0)]
+    );
+}

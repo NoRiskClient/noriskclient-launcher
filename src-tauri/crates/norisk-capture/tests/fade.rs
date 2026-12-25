@@ -66,9 +66,18 @@ fn a_piece_of_sound_is_laid_where_it_belongs_and_nowhere_else() {
 
     let mut mixed = vec![0.0; 1_000];
     lay(&mut mixed, 100, 400, 2.0, |step| voice.frame(step as i64));
-    assert!(mixed[..200].iter().chain(&mixed[800..]).all(|value| *value == 0.0));
+    assert!(mixed[..200].iter().chain(&mixed[992..]).all(|value| *value == 0.0));
     assert_eq!(mixed[500], 1.0);
     assert!(mixed[200] > 0.0 && mixed[200] < 0.1, "the seam clicks");
+    assert!(mixed[991] < 0.1, "the end clicks");
+}
+
+#[test]
+fn two_pieces_side_by_side_leave_no_dip_between_them() {
+    let mut mixed = vec![0.0; 2_000];
+    lay(&mut mixed, 0, 500, 1.0, |_| [0.5; 2]);
+    lay(&mut mixed, 500, 900, 1.0, |_| [0.5; 2]);
+    assert!(mixed[200..1_800].iter().all(|value| (value - 0.5).abs() < 1e-6));
 }
 
 #[test]

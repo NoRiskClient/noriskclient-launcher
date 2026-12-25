@@ -1,6 +1,6 @@
 import { Icon } from "@iconify/react";
 
-import { ZOOM_ICON } from "./EffectInspector";
+import { SPEED_ICON, ZOOM_ICON } from "./EffectInspector";
 import { EffectSlider } from "./EffectSlider";
 import { LONGEST_FADE, type ClipFades } from "./fades";
 import type { Translate } from "./shared";
@@ -39,12 +39,14 @@ export function EffectsPanel({
   fades,
   disabled,
   onZoom,
+  onSpeed,
   onFades,
   t,
 }: {
   fades: ClipFades;
   disabled: boolean;
   onZoom: () => void;
+  onSpeed: () => void;
   onFades: (patch: Partial<ClipFades>) => void;
   t: Translate;
 }) {
@@ -52,6 +54,7 @@ export function EffectsPanel({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <AddButton icon={ZOOM_ICON} label={t("clips.editor.zoom.add")} disabled={disabled} onClick={onZoom} />
+        <AddButton icon={SPEED_ICON} label={t("clips.editor.speed.add")} disabled={disabled} onClick={onSpeed} />
       </div>
       {FADES.map(({ side, label }) => (
         <EffectSlider

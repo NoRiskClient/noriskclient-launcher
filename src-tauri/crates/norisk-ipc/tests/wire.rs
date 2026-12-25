@@ -238,11 +238,16 @@ fn an_export_without_effects_has_none() {
         serde_json::from_str(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
     assert_eq!((plain.fade_in_seconds, plain.fade_out_seconds), (0.0, 0.0));
     assert!(plain.zooms.is_empty());
+    assert!(plain.speeds.is_empty());
 }
 
 #[test]
-fn a_zoom_is_spelled_the_way_the_mac_engine_reads_it() {
+fn effects_are_spelled_the_way_the_mac_engine_reads_them() {
     let zoom = norisk_ipc::ZoomSpan { start_seconds: 1.0, end_seconds: 2.5, factor: 2.0, focus_x: 0.25, focus_y: 1.0 };
     let line = serde_json::to_string(&zoom).unwrap();
     assert_eq!(line, r#"{"startSeconds":1.0,"endSeconds":2.5,"factor":2.0,"focusX":0.25,"focusY":1.0}"#);
+
+    let speed = norisk_ipc::SpeedSpan { start_seconds: 1.0, end_seconds: 2.5, rate: 0.5 };
+    let line = serde_json::to_string(&speed).unwrap();
+    assert_eq!(line, r#"{"startSeconds":1.0,"endSeconds":2.5,"rate":0.5}"#);
 }

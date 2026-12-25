@@ -12,6 +12,7 @@ interface StretchDrag {
   width: number;
   origin: Span;
   view: TimeView;
+  shown: TimeView;
 }
 
 interface Stage {
@@ -21,9 +22,20 @@ interface Stage {
   edges: number[];
   at: () => number;
   scaleRef: RefObject<HTMLDivElement | null>;
+  shown?: () => TimeView;
+  pull?: (origin: Span, edge: BarEdge, by: number, shown: TimeView) => number;
 }
 
-export function useStretches<T extends Span>({ start, end, view, edges, at, scaleRef }: Stage) {
+export function useStretches<T extends Span>({
+  start,
+  end,
+  view,
+  edges,
+  at,
+  scaleRef,
+  shown = () => view,
+  pull = (_, __, by) => by,
+}: Stage) {
   const [list, setList] = useState<T[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [drag, setDrag] = useState<StretchDrag | null>(null);
@@ -74,15 +86,15 @@ export function useStretches<T extends Span>({ start, end, view, edges, at, scal
     const width = scaleRef.current?.getBoundingClientRect().width ?? 0;
     if (!entry || width <= 0) return;
     setChosen(index);
-    setDrag({ index, edge, fromX: event.clientX, width, origin: entry, view });
+    setDrag({ index, edge, fromX: event.clientX, width, origin: entry, view, shown: shown() });
   };
 
   useWindowDrag(
     drag,
-    (event, { index, edge, fromX, width, origin, view }) => {
-      const by = ((event.clientX - fromX) / width) * view.length;
+    (event, { index, edge, fromX, width, origin, view, shown }) => {
+      const by = pull(origin, edge, ((event.clientX - fromX) / width) * shown.length, shown);
       const targets = event.shiftKey ? [] : edges.map(view.toView);
-      const reach = (SNAP_PIXELS / width) * view.length;
+      const reach = (SNAP_PIXELS / width) * shown.length;
       const moved = movedStretch(latest.current, index, origin, edge, by, view, (moving) =>
         snapOffset(moving, targets, reach),
       );

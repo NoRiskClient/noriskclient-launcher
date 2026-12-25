@@ -10,6 +10,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import {
   type ClipDetails,
   type ClipFraming,
+  type ClipSpeed,
   type ClipZoom,
   type Span,
   type TrackLevel,
@@ -60,9 +61,10 @@ import { FramingPanel } from "./editor/FramingPanel";
 import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
 import { EffectsPanel } from "./editor/EffectsPanel";
 import { FadeCover, FadeMarks } from "./editor/FadePreview";
-import { ZOOM_ICON, ZoomInspector } from "./editor/EffectInspector";
+import { SPEED_ICON, SpeedInspector, ZOOM_ICON, ZoomInspector } from "./editor/EffectInspector";
 import { ZoomGuide, ZoomLayer } from "./editor/ZoomPreview";
 import { NEW_ZOOM } from "./editor/zooms";
+import { NEW_SPEED, draggedBy, rateAt } from "./editor/speeds";
 import { useStretches } from "./editor/useStretches";
 import { NO_FADES, fadeLevel, fadeSteps, type ClipFades } from "./editor/fades";
 import { OutputPanel } from "./editor/OutputPanel";
@@ -232,7 +234,6 @@ export function ClipTrimmer({
     unmute,
   } = cuts;
 
-  const view = useMemo(() => timeView(removed, duration), [duration, removed]);
   const fps = frameRate(details?.fps);
   const cutEdges = useMemo(
     () => [0, duration, ...edgesOf(removed), ...edgesOf(blanked), ...edgesOf(silenced(muted))],
@@ -253,6 +254,21 @@ export function ClipTrimmer({
     () => [...cutEdges, shot.from, shot.to, playhead],
     [cutEdges, playhead, shot.from, shot.to],
   );
+  const uncut = useMemo(() => timeView(removed, duration), [duration, removed]);
+  const speedView = useRef(uncut);
+  const speedEdit = useStretches<ClipSpeed>({
+    start,
+    end,
+    view: uncut,
+    edges: overlayEdges,
+    at: overlayStart,
+    scaleRef,
+    shown: () => speedView.current,
+    pull: (origin, edge, by, shown) => draggedBy(origin as ClipSpeed, edge, by, shown),
+  });
+  const view = useMemo(() => timeView(removed, duration, speedEdit.list), [duration, removed, speedEdit.list]);
+  speedView.current = view;
+  const shownSeconds = view.toView(shot.to) - view.toView(shot.from);
   const overlayEdit = useOverlays({
     start,
     end,
@@ -278,16 +294,27 @@ export function ClipTrimmer({
   } = overlayEdit;
 
   const { setChosen: setZoom, chosen: zoomed, drop: dropZoom } = zoomEdit;
+  const { setChosen: setSpeed, chosen: slowed, drop: dropSpeed } = speedEdit;
   const deselect = useCallback(() => {
     setChosen(null);
     setZoom(null);
-  }, [setChosen, setZoom]);
+    setSpeed(null);
+  }, [setChosen, setSpeed, setZoom]);
   useEffect(() => {
-    if (chosen !== null) setZoom(null);
-  }, [chosen, setZoom]);
+    if (chosen === null) return;
+    setZoom(null);
+    setSpeed(null);
+  }, [chosen, setSpeed, setZoom]);
   useEffect(() => {
-    if (zoomed !== null) setChosen(null);
-  }, [setChosen, zoomed]);
+    if (zoomed === null) return;
+    setChosen(null);
+    setSpeed(null);
+  }, [setChosen, setSpeed, zoomed]);
+  useEffect(() => {
+    if (slowed === null) return;
+    setChosen(null);
+    setZoom(null);
+  }, [setChosen, setZoom, slowed]);
 
   const doc = useMemo(
     () => ({
@@ -300,11 +327,12 @@ export function ClipTrimmer({
       framing,
       output,
       zooms: zoomEdit.list,
+      speeds: speedEdit.list,
       fades,
       separate,
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, fades, framing, output, overlays, picture, separate, start, volumes, windows, zoomEdit.list],
+    [cuts.snapshot, end, fades, framing, output, overlays, picture, separate, speedEdit.list, start, volumes, windows, zoomEdit.list],
   );
   const pristine = useRef(doc);
   if (pristine.current.end === 0) pristine.current = doc;
@@ -319,9 +347,10 @@ export function ClipTrimmer({
     setFraming(saved.framing);
     setOutput(saved.output);
     zoomEdit.restore(saved.zooms);
+    speedEdit.restore(saved.speeds);
     setFades(saved.fades);
     setSeparate(saved.separate);
-  }, [cuts.restore, overlayEdit.restore, zoomEdit.restore]);
+  }, [cuts.restore, overlayEdit.restore, speedEdit.restore, zoomEdit.restore]);
   const held = paused || helpOpen;
   const history = useEditHistory(doc, restore, !busy, held);
   const { rebase } = history;
@@ -387,6 +416,8 @@ export function ClipTrimmer({
     [fades, inResult, result.seconds],
   );
 
+  const rate = useCallback((seconds: number) => rateAt(speedEdit.list, seconds), [speedEdit.list]);
+
   const previewState = useTrimPreview({
     path,
     video: videoRef,
@@ -394,6 +425,7 @@ export function ClipTrimmer({
     levels,
     muted,
     swell,
+    speeds: speedEdit.list,
     active: adjustable.length > 0,
   });
 
@@ -406,6 +438,7 @@ export function ClipTrimmer({
     quiet: hushed,
     ownsSound: previewState !== "live",
     loudness,
+    rate,
     onTime: follow,
   });
 
@@ -619,10 +652,11 @@ export function ClipTrimmer({
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
       zooms: zoomEdit.list,
+      speeds: speedEdit.list,
       fades,
       output,
     });
-  }, [fades, framing, levels, output, overlays, render.save, result, shot.from, shot.to, t, withMark, zoomEdit.list]);
+  }, [fades, framing, levels, output, overlays, render.save, result, shot.from, shot.to, speedEdit.list, t, withMark, zoomEdit.list]);
 
   const keyboardFocus = useRef(false);
 
@@ -672,6 +706,9 @@ export function ClipTrimmer({
         } else if (zoomed !== null) {
           event.preventDefault();
           dropZoom(zoomed);
+        } else if (slowed !== null) {
+          event.preventDefault();
+          dropSpeed(slowed);
         }
         return;
       }
@@ -679,7 +716,7 @@ export function ClipTrimmer({
         if (mark) {
           event.preventDefault();
           cancelMark();
-        } else if (chosen !== null || zoomed !== null) {
+        } else if (chosen !== null || zoomed !== null || slowed !== null) {
           event.preventDefault();
           deselect();
         }
@@ -691,7 +728,7 @@ export function ClipTrimmer({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [busy, cancelMark, chosen, deselect, dropOverlay, dropZoom, held, mark, removeMark, toggleMark, zoomed]);
+  }, [busy, cancelMark, chosen, deselect, dropOverlay, dropSpeed, dropZoom, held, mark, removeMark, slowed, toggleMark, zoomed]);
 
   const setEdge = useCallback(
     (which: "start" | "end") => {
@@ -744,7 +781,7 @@ export function ClipTrimmer({
     },
   });
 
-  const canSave = !busy && kept >= MIN_LENGTH;
+  const canSave = !busy && kept >= MIN_LENGTH && shownSeconds >= MIN_LENGTH;
 
   const [timelineShown, setTimelineShown] = useState(true);
   const sidePanel = usePanelRef();
@@ -788,7 +825,7 @@ export function ClipTrimmer({
     return () => observer.disconnect();
   }, [fitTimeline]);
 
-  const inspecting = picked !== null || zoomEdit.picked !== null;
+  const inspecting = picked !== null || zoomEdit.picked !== null || speedEdit.picked !== null;
 
   useLayoutEffect(() => {
     const handle = inspectorPanel.current;
@@ -1252,6 +1289,9 @@ export function ClipTrimmer({
                           onZoom={() => {
                             if (!zoomEdit.add(NEW_ZOOM)) toast(t("clips.editor.effects.no_room"), { id: "clip-effect-hint" });
                           }}
+                          onSpeed={() => {
+                            if (!speedEdit.add(NEW_SPEED)) toast(t("clips.editor.effects.no_room"), { id: "clip-effect-hint" });
+                          }}
                           onFades={(patch) => setFades((current) => ({ ...current, ...patch }))}
                           t={t}
                         />
@@ -1513,6 +1553,17 @@ export function ClipTrimmer({
                       onDrop={() => dropZoom(zoomed)}
                       t={t}
                     />
+                  ) : speedEdit.picked && slowed !== null ? (
+                    <SpeedInspector
+                      speed={speedEdit.picked}
+                      index={slowed}
+                      view={view}
+                      accent={accentColor.value}
+                      busy={busy}
+                      onEdit={(patch) => speedEdit.edit(slowed, patch)}
+                      onDrop={() => dropSpeed(slowed)}
+                      t={t}
+                    />
                   ) : (
                     <OverlayInspector
                       picked={picked}
@@ -1577,7 +1628,7 @@ export function ClipTrimmer({
                   <Readout label={t("clips.trim.from")} value={formatTime(view.toView(shot.from))} />
                   <Readout
                     label={t("clips.trim.kept_label")}
-                    value={`${kept.toFixed(1)} s`}
+                    value={`${shownSeconds.toFixed(1)} s`}
                     strong
                   />
                   <Readout label={t("clips.trim.to")} value={formatTime(view.toView(shot.to))} />
@@ -1795,6 +1846,21 @@ export function ClipTrimmer({
                         onGrab={(mode, event) => grabBar(index, mode, event)}
                       />
                     ))}
+
+                    {speedEdit.list.length > 0 && (
+                      <StretchLane
+                        icon={SPEED_ICON}
+                        name={t("clips.editor.speed.lane")}
+                        spans={speedEdit.list}
+                        names={speedEdit.list.map((speed) => `${speed.rate}x`)}
+                        chosen={slowed}
+                        view={view}
+                        tint={accentColor.value}
+                        disabled={busy}
+                        onPick={setSpeed}
+                        onGrab={speedEdit.grab}
+                      />
+                    )}
 
                     {zoomEdit.list.length > 0 && (
                       <StretchLane

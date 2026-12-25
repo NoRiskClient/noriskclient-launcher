@@ -10,6 +10,7 @@ use crate::buffer::{Clip, Packet};
 use crate::codec::{planar_420, shown_at, Decoder, Frame};
 use crate::av::av_error;
 use crate::av::TIME_BASE_DEN;
+use crate::pace::Pace;
 use crate::writer::{write_mp4_with, TrackInfo};
 
 pub type Ratio = (i64, i64);
@@ -178,6 +179,48 @@ impl Gaps {
     }
 }
 
+struct Held {
+    frame: Frame,
+    pts: i64,
+    shown: i64,
+    rate: f64,
+}
+
+struct Slowed {
+    step: i64,
+    held: Option<Held>,
+    last: Option<i64>,
+}
+
+impl Slowed {
+    fn new(fps: u32) -> Self {
+        Self { step: i64::from(TIME_BASE_DEN) / i64::from(fps.max(1)), held: None, last: None }
+    }
+
+    fn fill(&mut self, until: i64, emit: &mut impl FnMut(Frame, i64, i64) -> Result<()>) -> Result<()> {
+        let Some(held) = self.held.take() else {
+            return Ok(());
+        };
+        for shown in crate::pace::repeats(held.shown, until, self.step) {
+            let pts = held.pts + ((shown - held.shown) as f64 * held.rate) as i64;
+            emit(held.frame.share()?, pts, shown)?;
+            self.last = Some(shown);
+        }
+        Ok(())
+    }
+
+    fn wanted(&mut self, frame: &Frame, pts: i64, shown: i64, rate: f64) -> Result<bool> {
+        if rate > 1.0 && self.last.is_some_and(|last| shown - last < self.step * 3 / 4) {
+            return Ok(false);
+        }
+        self.last = Some(shown);
+        if rate < 1.0 {
+            self.held = Some(Held { frame: frame.share()?, pts, shown, rate });
+        }
+        Ok(true)
+    }
+}
+
 enum Framing {
     Cut(Crop),
     Backdrop(crate::backdrop::Backdrop),
@@ -304,8 +347,8 @@ fn render_with(
 
     let feed = to_decode(&clip.video, picture_start, picture_end);
     let mut decoder = Decoder::open(&clip.track)?;
-    let gaps = Gaps::new(&request.removed, clip.first_pts, want_start, want_end);
-    let length = gaps.squeeze(want_end) - want_start;
+    let pace = Pace::new(request, clip.first_pts, want_start, want_end);
+    let length = pace.squeeze(want_end) - want_start;
     let seconds = length as f64 / TIME_BASE_DEN as f64;
     let fades = crate::fade::Fades::new(request, length);
     let kbps = match request.max_bytes {
@@ -337,15 +380,7 @@ fn render_with(
     let mut sent = 0usize;
     let mut stamps = crate::overlay::Stamps::default();
     let mut zoomer = crate::zoom::Zoomer::new(&request.zooms);
-    let mut take = |frame: Frame| -> Result<()> {
-        let Some(pts) = place(shown_at(&frame), picture_start, picture_end, last) else {
-            return Ok(());
-        };
-        last = Some(pts);
-        let Some(shown) = gaps.shift(pts) else {
-            return Ok(());
-        };
-        planar_420(&frame, "rendering")?;
+    let mut emit = |frame: Frame, pts: i64, shown: i64| -> Result<()> {
         unsafe { (*frame.0).pts = pts };
         paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
         let frame = zoomer.apply(frame, (pts - clip.first_pts) as f64 / TIME_BASE_DEN as f64)?;
@@ -354,6 +389,22 @@ fn render_with(
         fades.dim(&frame, shown - want_start)?;
         packets.extend(encoder.push(frame, crop).context(EncoderFault)?);
         sent += 1;
+        Ok(())
+    };
+    let mut slowed = Slowed::new(clip.track.fps);
+    let mut take = |frame: Frame| -> Result<()> {
+        let Some(pts) = place(shown_at(&frame), picture_start, picture_end, last) else {
+            return Ok(());
+        };
+        last = Some(pts);
+        let Some(shown) = pace.shift(pts) else {
+            return Ok(());
+        };
+        planar_420(&frame, "rendering")?;
+        slowed.fill(shown, &mut emit)?;
+        if slowed.wanted(&frame, pts, shown, pace.rate_at(pts))? {
+            emit(frame, pts, shown)?;
+        }
         Ok(())
     };
 
@@ -366,6 +417,7 @@ fn render_with(
     for frame in decoder.finish()? {
         take(frame)?;
     }
+    slowed.fill(pace.squeeze(picture_end), &mut emit)?;
     packets.extend(encoder.finish().context(EncoderFault)?);
     progress(total, total)?;
 
@@ -378,10 +430,10 @@ fn render_with(
             .context(EncoderFault));
     }
 
-    let audio = if fades.any() {
-        crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &gaps, &fades)?
+    let audio = if fades.any() || !pace.even() {
+        crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades)?
     } else {
-        recorded_audio(&clip, request, (want_start, want_end), &gaps)?
+        recorded_audio(&clip, request, (want_start, want_end), &pace.gaps)?
     };
     let bytes = crate::trim::total_bytes(&packets, &audio);
     let samples = packets.len() + audio.iter().map(|track| track.packets.len()).sum::<usize>();

@@ -215,6 +215,7 @@ export interface ClipFraming {
 export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   overlays?: ClipOverlay[];
   zooms?: ClipZoom[];
+  speeds?: ClipSpeed[];
   fadeInSeconds?: number;
   fadeOutSeconds?: number;
   bitrateKbps?: number | null;
@@ -351,6 +352,10 @@ export interface ClipZoom extends Span {
   factor: number;
   focusX: number;
   focusY: number;
+}
+
+export interface ClipSpeed extends Span {
+  rate: number;
 }
 
 export interface TrackCut extends Span {

@@ -9,6 +9,7 @@ import {
   type ClipFraming,
   type ClipOverlay,
   type ClipRender,
+  type ClipSpeed,
   type ClipZoom,
   type Span,
   type TrackCut,
@@ -36,6 +37,7 @@ export interface ClipEdit extends ClipFraming {
   blanked: Span[];
   hushed: TrackCut[];
   zooms: ClipZoom[];
+  speeds: ClipSpeed[];
   fades: ClipFades;
   output: ClipOutput;
 }
@@ -82,6 +84,7 @@ function renderOf(edit: ClipEdit): ClipRender {
     blanked: edit.blanked,
     muted: edit.hushed,
     zooms: edit.zooms,
+    speeds: edit.speeds,
     fadeInSeconds: edit.fades.fadeIn,
     fadeOutSeconds: edit.fades.fadeOut,
     ...outputLimits(edit.output),

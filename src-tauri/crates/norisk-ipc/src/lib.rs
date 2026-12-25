@@ -610,6 +610,8 @@ pub struct ExportVerticalRequest {
     #[serde(default)]
     pub zooms: Vec<ZoomSpan>,
     #[serde(default)]
+    pub speeds: Vec<SpeedSpan>,
+    #[serde(default)]
     pub fade_in_seconds: f64,
     #[serde(default)]
     pub fade_out_seconds: f64,
@@ -636,6 +638,14 @@ pub struct ZoomSpan {
     pub factor: f64,
     pub focus_x: f64,
     pub focus_y: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeedSpan {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub rate: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

@@ -4,7 +4,8 @@ use crate::audio::decoder::AudioDecoder;
 use crate::audio::encoder::{AudioEncoder, DEFAULT_BITRATE, OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
 use crate::av::TIME_BASE_DEN;
 use crate::fade::Fades;
-use crate::render::Gaps;
+use crate::pace::Pace;
+use crate::stretch::stretched;
 use crate::trim::{silence, AudioSource};
 use crate::writer::AudioTrack;
 
@@ -47,11 +48,11 @@ pub fn rebuild(
     request: &norisk_ipc::ExportVerticalRequest,
     origin: i64,
     (start, end): (i64, i64),
-    gaps: &Gaps,
+    pace: &Pace,
     fades: &Fades,
 ) -> Result<Vec<AudioTrack>> {
     let chosen = chosen(sources.len() as u32, request);
-    let length = samples_at(gaps.squeeze(end) - start).max(0) as usize;
+    let length = samples_at(pace.squeeze(end) - start).max(0) as usize;
     let mut mixed = vec![0f32; length * CHANNELS];
     let mut heard = false;
 
@@ -61,12 +62,16 @@ pub fn rebuild(
             continue;
         };
         heard = true;
-        for (from, to) in gaps.kept(start, end) {
-            let place = samples_at(gaps.squeeze(from) - start).max(0) as usize;
-            let until = (samples_at(gaps.squeeze(to) - start).max(0) as usize).min(length);
-            lay(&mut mixed, place, until, gain, |step| {
-                voice.frame(samples_at(from - start) + step as i64)
-            });
+        for piece in pace.pieces(start, end) {
+            let place = samples_at(pace.squeeze(piece.from) - start).max(0) as usize;
+            let until = (samples_at(pace.squeeze(piece.to) - start).max(0) as usize).min(length);
+            let from = samples_at(piece.from - start);
+            if piece.rate == 1.0 {
+                lay(&mut mixed, place, until, gain, |step| voice.frame(from + step as i64));
+            } else {
+                let made = stretched(&voice, from, piece.rate, until.saturating_sub(place) + SEAM);
+                lay(&mut mixed, place, until, gain, |step| [made[step * CHANNELS], made[step * CHANNELS + 1]]);
+            }
         }
     }
     if !heard {
@@ -163,10 +168,10 @@ pub fn lay(
         return;
     }
     let steps = until - place;
-    let seam = SEAM.min(steps / 2);
-    for step in 0..steps {
-        let edge = step.min(steps - 1 - step);
-        let ease = if edge < seam { (edge + 1) as f32 / (seam + 1) as f32 } else { 1.0 };
+    let room = mixed.len() / CHANNELS - place;
+    let rise = |along: usize| ((along + 1) as f32 / (SEAM + 1) as f32).min(1.0);
+    for step in 0..(steps + SEAM).min(room) {
+        let ease = rise(step) - if step >= steps { rise(step - steps) } else { 0.0 };
         let frame = sample(step);
         let at = (place + step) * CHANNELS;
         for (into, value) in mixed[at..at + CHANNELS].iter_mut().zip(frame) {

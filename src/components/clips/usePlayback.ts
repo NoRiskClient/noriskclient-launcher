@@ -17,6 +17,7 @@ interface Options {
   quiet: Span[];
   ownsSound: boolean;
   loudness: (seconds: number) => number;
+  rate: (seconds: number) => number;
   onTime: (seconds: number) => void;
 }
 
@@ -38,11 +39,11 @@ function refuse(error: unknown) {
   logWarn(`[ClipPreview] play() was refused: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
 }
 
-export function usePlayback({ video, standby, start, end, removed, quiet, ownsSound, loudness, onTime }: Options) {
+export function usePlayback({ video, standby, start, end, removed, quiet, ownsSound, loudness, rate, onTime }: Options) {
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
-  const latest = useRef({ end, removed, quiet, ownsSound, loudness, onTime });
-  latest.current = { end, removed, quiet, ownsSound, loudness, onTime };
+  const latest = useRef({ end, removed, quiet, ownsSound, loudness, rate, onTime });
+  latest.current = { end, removed, quiet, ownsSound, loudness, rate, onTime };
   const cover = useRef<Cover | null>(null);
   const uncover = useRef<(resume: boolean) => void>(() => {});
 
@@ -56,6 +57,11 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
 
     const ready = (hole: Span) =>
       !!spare && !spare.seeking && Math.abs(spare.currentTime - hole.endSeconds) <= PRIMED_SLACK_SECONDS;
+
+    const pace = (media: HTMLVideoElement, at: number) => {
+      const rate = latest.current.rate(at);
+      if (media.playbackRate !== rate) media.playbackRate = rate;
+    };
 
     const hide = () => {
       cover.current = null;
@@ -82,6 +88,7 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
       cover.current = { resumeAt };
       spare.muted = silent(hole.endSeconds);
       spare.style.visibility = "visible";
+      pace(spare, hole.endSeconds);
       void spare.play().catch(refuse);
       element.pause();
       element.currentTime = resumeAt;
@@ -96,6 +103,8 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
         const now = spare.currentTime;
         spare.muted = silent(now);
         spare.volume = latest.current.loudness(now);
+        pace(spare, now);
+        pace(element, covering.resumeAt);
         onTime(now);
         if (now >= covering.resumeAt && !element.seeking && element.readyState >= 2) {
           void element.play().catch(refuse);
@@ -125,6 +134,7 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
         element.muted = silent(now);
         element.volume = latest.current.loudness(now);
       }
+      pace(element, now);
       if (now >= end) {
         element.pause();
         element.currentTime = end;
@@ -135,6 +145,7 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
     };
 
     const onPlay = () => {
+      pace(element, cover.current?.resumeAt ?? element.currentTime);
       setPlaying(true);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);

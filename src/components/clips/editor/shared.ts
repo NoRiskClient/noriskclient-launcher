@@ -1,4 +1,12 @@
-import type { ClipCorner, ClipOverlay, ClipShape, ClipTextAlign, ClipTextVertical, Span } from "../../../services/clip-service";
+import type {
+  ClipCorner,
+  ClipOverlay,
+  ClipShape,
+  ClipSpeed,
+  ClipTextAlign,
+  ClipTextVertical,
+  Span,
+} from "../../../services/clip-service";
 
 export const MIN_LENGTH = 0.5;
 
@@ -190,15 +198,63 @@ function keptPieces(holes: Span[], duration: number): Span[] {
   return out.filter((piece) => piece.endSeconds > piece.startSeconds);
 }
 
-export function timeView(removed: Span[], duration: number): TimeView {
+interface Bend {
+  from: number;
+  to: number;
+  rate: number;
+}
+
+function bendsOf(speeds: ClipSpeed[], holes: Span[]): Bend[] {
+  return speeds
+    .map(({ startSeconds, endSeconds, rate }) => ({
+      from: toView(holes, startSeconds),
+      to: toView(holes, endSeconds),
+      rate,
+    }))
+    .filter((bend) => bend.to > bend.from && bend.rate > 0)
+    .sort((a, b) => a.from - b.from);
+}
+
+function stretched(bends: Bend[], seconds: number): number {
+  let out = seconds;
+  for (const bend of bends) {
+    if (seconds <= bend.from) break;
+    out += (Math.min(seconds, bend.to) - bend.from) * (1 / bend.rate - 1);
+  }
+  return out;
+}
+
+function unstretched(bends: Bend[], seconds: number): number {
+  let extra = 0;
+  for (const bend of bends) {
+    const from = bend.from + extra;
+    if (seconds <= from) break;
+    const length = (bend.to - bend.from) / bend.rate;
+    if (seconds < from + length) return bend.from + (seconds - from) * bend.rate;
+    extra += length - (bend.to - bend.from);
+  }
+  return seconds - extra;
+}
+
+function splitPieces(pieces: Span[], speeds: ClipSpeed[]): Span[] {
+  const edges = edgesOf(speeds).sort((a, b) => a - b);
+  return pieces.flatMap((piece) => {
+    const inside = edges.filter((edge) => edge > piece.startSeconds && edge < piece.endSeconds);
+    const turns = [...new Set([piece.startSeconds, ...inside, piece.endSeconds])];
+    return turns.slice(1).map((endSeconds, index) => ({ startSeconds: turns[index], endSeconds }));
+  });
+}
+
+export function timeView(removed: Span[], duration: number, speeds: ClipSpeed[] = []): TimeView {
   const holes = merged(removed);
-  const length = Math.max(0, duration - hollowed(holes, 0, duration));
-  const view = (seconds: number) => toView(holes, seconds);
-  const source = (seconds: number) => fromView(holes, seconds);
+  const bends = bendsOf(speeds, holes);
+  const length = Math.max(0, stretched(bends, duration - hollowed(holes, 0, duration)));
+  const view = (seconds: number) => stretched(bends, toView(holes, seconds));
+  const source = (seconds: number) => fromView(holes, unstretched(bends, seconds));
   return {
     whole: duration,
     length,
-    pieces: keptPieces(holes, duration),
+    pieces: splitPieces(keptPieces(holes, duration), speeds),
     holes,
     toView: view,
     fromView: source,

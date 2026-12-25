@@ -1,7 +1,9 @@
-use norisk_ipc::ZoomSpan;
+use norisk_ipc::{SpeedSpan, ZoomSpan};
 
 const STRONGEST_ZOOM: f64 = 4.0;
 const LONGEST_FADE_SECONDS: f64 = 3.0;
+const SLOWEST: f64 = 0.25;
+const FASTEST: f64 = 2.0;
 
 pub fn fade(seconds: f64) -> f64 {
     if seconds.is_finite() {
@@ -24,6 +26,15 @@ pub fn tidy_zooms(zooms: Vec<ZoomSpan>, duration: Option<f64>) -> Vec<ZoomSpan> 
         })
         .collect();
     in_a_row(zooms, duration, |zoom| (&mut zoom.start_seconds, &mut zoom.end_seconds))
+}
+
+pub fn tidy_speeds(speeds: Vec<SpeedSpan>, duration: Option<f64>) -> Vec<SpeedSpan> {
+    let speeds = speeds
+        .into_iter()
+        .filter(|speed| speed.rate.is_finite() && speed.rate > 0.0 && speed.rate != 1.0)
+        .map(|speed| SpeedSpan { rate: speed.rate.clamp(SLOWEST, FASTEST), ..speed })
+        .collect();
+    in_a_row(speeds, duration, |speed| (&mut speed.start_seconds, &mut speed.end_seconds))
 }
 
 fn in_a_row<T>(
