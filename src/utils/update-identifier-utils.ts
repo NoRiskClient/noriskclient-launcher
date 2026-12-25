@@ -1,4 +1,5 @@
 import type { LocalContentItem } from '../types/profile';
+import type { InstalledFileInfo } from '../types/unified';
 
 /**
  * Determines the update identifier for a content item based on platform detection logic.
@@ -49,4 +50,10 @@ export function getContentPlatform(item: LocalContentItem): 'CurseForge' | 'Modr
 
   // Default to Modrinth for all other cases
   return 'Modrinth';
+}
+
+export function getInstalledCurseForgeFile(item: LocalContentItem): InstalledFileInfo | null {
+  const project_id = Number(item.curseforge_info?.project_id);
+  const file_id = Number(item.curseforge_info?.file_id);
+  return Number.isInteger(project_id) && Number.isInteger(file_id) ? { project_id, file_id } : null;
 }

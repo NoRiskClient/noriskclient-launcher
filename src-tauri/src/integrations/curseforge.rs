@@ -2360,7 +2360,7 @@ pub struct CurseForgeFingerprintApiResponse {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct CurseForgeUpdateInfo {
     pub original_fingerprint: u64,
-    pub fingerprint: u32,
+    pub fingerprint: u64,
     pub project_id: u32,
     pub file_id: u32,
     pub file_name: String,
@@ -2440,6 +2440,17 @@ pub fn check_mod_update_by_file_index(
     // Now look through latestFilesIndexes for compatible files
     // If we have the installed file, we look for newer ones; otherwise, we take the first compatible one
 
+    let supports_loader = |index_entry: &CurseForgeFileIndex| {
+        index_entry.mod_loader.map_or(true, |loader_id| {
+            let loader_name = curseforge_loader_id_to_string(loader_id);
+            loaders.iter().any(|l| l == loader_name)
+        })
+    };
+    let installed_index_pos = mod_data
+        .latest_files_indexes
+        .iter()
+        .position(|idx| idx.file_id == installed_file_id && supports_loader(idx));
+
     let mut compatible_updates = Vec::new();
 
     for (current_pos, index_entry) in mod_data.latest_files_indexes.iter().enumerate() {
@@ -2448,17 +2459,8 @@ pub fn check_mod_update_by_file_index(
             continue;
         }
 
-        // If we found the installed file, skip older files (higher indices)
-        // Note: In CurseForge latestFilesIndexes, newer versions appear at LOWER indices!
-        if let Some(_installed_index) = installed_file_index {
-            let installed_index_pos = mod_data.latest_files_indexes
-                .iter()
-                .position(|idx| idx.file_id == installed_file_id)
-                .unwrap_or(usize::MAX);
-
-            if current_pos >= installed_index_pos {
-                continue;
-            }
+        if installed_index_pos.is_some_and(|installed_pos| current_pos >= installed_pos) {
+            continue;
         }
 
         // Check game version compatibility
@@ -2466,17 +2468,7 @@ pub fn check_mod_update_by_file_index(
             gv == &index_entry.game_version
         });
 
-        // Check loader compatibility
-        let has_matching_loader = if let Some(mod_loader_id) = index_entry.mod_loader {
-            // Convert loader ID to string and check against our loaders
-            let loader_name = curseforge_loader_id_to_string(mod_loader_id);
-            loaders.iter().any(|l| l == loader_name)
-        } else {
-            // If no loader specified, assume compatible (some mods work with any loader)
-            true
-        };
-
-        if has_matching_game_version && has_matching_loader {
+        if has_matching_game_version && supports_loader(index_entry) {
             log::trace!(
                 "Mod {}: Found compatible update via latestFilesIndexes - Index: {}, FileId: {}, GameVersion: {}, ModLoader: {:?}, Filename: '{}'",
                 mod_data.name,
@@ -2666,7 +2658,6 @@ pub async fn check_mod_updates_bulk(
 
     // Helper struct to collect update candidates before batch processing
     struct UpdateCandidate<'a> {
-        fingerprint_match: &'a CurseForgeFingerprintMatch,
         mod_data: &'a CurseForgeMod,
         update_index: CurseForgeFileIndex,
         original_fingerprint: u64,
@@ -2697,7 +2688,6 @@ pub async fn check_mod_updates_bulk(
             );
 
             update_candidates.push(UpdateCandidate {
-                fingerprint_match,
                 mod_data,
                 update_index,
                 original_fingerprint: fingerprint_response.exact_fingerprints[index],
@@ -2735,7 +2725,6 @@ pub async fn check_mod_updates_bulk(
                 .unwrap_or(0);
 
             update_candidates.push(UpdateCandidate {
-                fingerprint_match,
                 mod_data,
                 update_index,
                 original_fingerprint,
@@ -2775,7 +2764,7 @@ pub async fn check_mod_updates_bulk(
 
                         let update_info = CurseForgeUpdateInfo {
                             original_fingerprint: candidate.original_fingerprint,
-                            fingerprint: candidate.fingerprint_match.id,
+                            fingerprint: update_file.file_fingerprint,
                             project_id: candidate.mod_data.id,
                             file_id: update_file.id,
                             file_name: update_file.file_name.clone(),
