@@ -29,6 +29,7 @@ import { SearchWithFilters } from "../../../ui/SearchWithFilters";
 import { ContentActionButtons, type ContentActionButton } from "../../../ui/ContentActionButtons";
 import type { DropdownOption } from "../../../ui/CustomDropdown";
 import { ContentTile } from "./local-content/ContentTile";
+import { UpdateAllButton } from "./local-content/UpdateAllButton";
 import { NoriskPackSelector } from "./local-content/NoriskPackSelector";
 import { NoriskPackDialog } from "./local-content/NoriskPackDialog";
 import { NoriskPackPrefetch } from "../../NoriskChoice";
@@ -44,7 +45,7 @@ import { CopyContentDialog } from "./local-content/CopyContentDialog";
 import { syncModKey, syncModPlatform, type ProfileSyncPackMod } from "../../../../types/syncPacks";
 import {
   filterSyncMods,
-  gridEntryKey,
+  gridEntryKeys,
   groupGridEntries,
   localItemKey,
   mergeGridEntries,
@@ -392,6 +393,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
     });
   }, []);
 
+  const entryKeys = useMemo(() => gridEntryKeys(gridEntries), [gridEntries]);
   const entryGroups = useMemo(
     () => groupGridEntries(gridEntries, t("profiles.v3.groups.profile")),
     [gridEntries, t],
@@ -507,18 +509,6 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   ];
 
   const toolbarActions: ContentActionButton[] = [
-    ...(manager.updatableContentCount > 0 ? [{
-      id: "update-all",
-      label: manager.isUpdatingAll
-        ? t("profiles.v3.toolbar.updateAll")
-        : `${t("profiles.v3.toolbar.updateAll")} (${manager.updatableContentCount})`,
-      icon: manager.isUpdatingAll || manager.isCheckingUpdates ? "solar:refresh-bold" : "solar:refresh-circle-bold",
-      variant: "highlight" as const,
-      disabled: manager.isUpdatingAll,
-      loading: manager.isUpdatingAll || manager.isCheckingUpdates,
-      tooltip: t("profiles.v3.toolbar.updateAllTitle", { count: manager.updatableContentCount }),
-      onClick: manager.handleUpdateAllAvailableContent,
-    }] : []),
     ...(manager.undoableUpdateCount > 0 ? [{
       id: "undo-update",
       label: manager.updatableContentCount > 0
@@ -586,7 +576,6 @@ export function LocalContentTabV3<T extends LocalContentItem>({
       : null;
     return (
       <ContentTile
-        key={key}
         item={item}
         displayName={getDisplayFileName(item)}
         iconUrl={owner.getItemIcon(item)}
@@ -637,7 +626,6 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         versionError={versionOptions.errorFor(key)}
         onVersionClick={() => handleOpenVersionDropdown(item)}
         onSwitchVersion={(v) => handleSwitchVersion(owner, item, v)}
-        updateAvailable={updateAvailable}
         isSwitchingVersion={switchingVersionFor === item.filename}
       />
     );
@@ -717,6 +705,13 @@ export function LocalContentTabV3<T extends LocalContentItem>({
           </Tooltip>
         )}
 
+        <UpdateAllButton
+          count={manager.updatableContentCount}
+          updating={manager.isUpdatingAll}
+          disabled={manager.isCheckingUpdates}
+          onClick={manager.handleUpdateAllAvailableContent}
+        />
+
         <ContentActionButtons actions={toolbarActions} size="sm" />
       </div>
 
@@ -782,7 +777,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
                     {!isCollapsed && (
                       <div className="mt-2 grid grid-cols-1 lg:grid-cols-2 gap-3">
                         {group.entries.map((gridEntry) => (
-                          <div key={gridEntryKey(gridEntry)}>{renderGridEntry(gridEntry)}</div>
+                          <div key={entryKeys.get(gridEntry)}>{renderGridEntry(gridEntry)}</div>
                         ))}
                       </div>
                     )}
@@ -812,7 +807,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
             data={gridEntries}
             customScrollParent={scrollParent ?? undefined}
             listClassName="grid grid-cols-1 lg:grid-cols-2 gap-3"
-            computeItemKey={(index, gridEntry) => `${index}:${gridEntryKey(gridEntry)}`}
+            computeItemKey={(index, gridEntry) => `${index}:${entryKeys.get(gridEntry)}`}
             itemContent={(_, gridEntry) => renderGridEntry(gridEntry)}
           />
           )

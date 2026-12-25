@@ -11,6 +11,7 @@ import { ToggleSwitch } from "../../../../ui/ToggleSwitch";
 import { CheckboxV2 } from "../../../../ui/CheckboxV2";
 import { ThemedDropdown, ThemedDropdownItem, ThemedDropdownDivider } from "../../shared/ThemedDropdown";
 import { VersionSelectDropdown } from "../../shared/VersionSelectDropdown";
+import { TILE_LAYOUT, TILE_NAME } from "./tileStyles";
 
 export interface ContentTileProps {
   item: LocalContentItem;
@@ -41,7 +42,6 @@ export interface ContentTileProps {
   versionError: string | null;
   onVersionClick: () => void;
   onSwitchVersion: (v: UnifiedVersion) => void;
-  updateAvailable: UnifiedVersion | null;
   isSwitchingVersion?: boolean;
 }
 
@@ -63,7 +63,6 @@ export function ContentTile({
   versionError,
   onVersionClick,
   onSwitchVersion,
-  updateAvailable,
   isSwitchingVersion,
   selectMode,
   isSelected,
@@ -101,7 +100,7 @@ export function ContentTile({
     <div
       onContextMenu={(e) => { e.preventDefault(); onMenuToggle(true); }}
       style={isSelected ? { backgroundColor: `${accentColor.value}1a`, borderColor: `${accentColor.value}66` } : undefined}
-      className={`group relative flex items-center gap-4 p-3 rounded-lg border transition-colors ${
+      className={`group relative ${TILE_LAYOUT} transition-colors ${
         isSelected
           ? ""
           : `bg-black/20 border-white/10 hover:border-white/20 hover:bg-black/30 ${!enabled ? "opacity-55" : ""}`
@@ -145,7 +144,7 @@ export function ContentTile({
           {onNameClick ? (
             <button
               onClick={(e) => { e.stopPropagation(); onNameClick(); }}
-              className={`text-sm text-white font-minecraft truncate normal-case underline-offset-2 text-left ${!enabled ? "line-through" : "hover:underline decoration-white/40"}`}
+              className={`${TILE_NAME} underline-offset-2 text-left ${!enabled ? "line-through" : "hover:underline decoration-white/40"}`}
               style={!enabled ? { textDecorationColor: accentColor.value, textDecorationThickness: "2px" } : undefined}
               title={displayName}
             >
@@ -153,7 +152,7 @@ export function ContentTile({
             </button>
           ) : (
             <div
-              className={`text-sm text-white font-minecraft truncate normal-case ${!enabled ? "line-through" : ""}`}
+              className={`${TILE_NAME} ${!enabled ? "line-through" : ""}`}
               style={!enabled ? { textDecorationColor: accentColor.value, textDecorationThickness: "2px" } : undefined}
               title={displayName}
             >
@@ -196,19 +195,6 @@ export function ContentTile({
               {isSwitchingVersion && (
                 <Icon icon="svg-spinners:ring-resize" className="w-3 h-3 flex-shrink-0" />
               )}
-              {!isSwitchingVersion && updateAvailable && (() => {
-                const isFromModPack = !!item.modpack_origin;
-                const active = isFromModPack
-                  ? item.updates_enabled === true
-                  : item.updates_enabled !== false;
-                return (
-                  <span
-                    className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                      active ? "bg-amber-400 animate-pulse" : "bg-white/30"
-                    }`}
-                  />
-                );
-              })()}
               <span className="truncate">{isSwitchingVersion ? t("profiles.v3.tile.switching") : (versionText || "—")}</span>
               {isSwitchable && !isSwitchingVersion && <Icon icon="solar:alt-arrow-down-linear" className="w-3 h-3 flex-shrink-0 opacity-60" />}
             </button>
@@ -231,26 +217,28 @@ export function ContentTile({
         </div>
       </div>
 
-      {onQuickUpdate && (
-        <Tooltip content={isQuickUpdating ? t("profiles.v3.tile.updating") : (quickUpdateTooltip ?? t("profiles.v3.tile.updateToLatest"))}>
-          <button
-            onClick={(e) => { e.stopPropagation(); if (!quickUpdateDisabled && !isQuickUpdating) onQuickUpdate(); }}
-            disabled={quickUpdateDisabled || isQuickUpdating}
-            className={`h-8 w-8 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors ${
-              isQuickUpdating
-                ? "bg-amber-400/20 border-amber-400/40 text-amber-200 cursor-wait"
-                : quickUpdateDisabled
-                  ? "bg-white/5 border-white/10 text-white/30 cursor-not-allowed grayscale"
-                  : "bg-amber-400/15 hover:bg-amber-400/30 border-amber-400/30 text-amber-200 hover:text-amber-100"
-            }`}
-          >
-            <Icon
-              icon={isQuickUpdating ? "solar:refresh-bold" : "solar:arrow-up-bold"}
-              className={`w-4 h-4 ${isQuickUpdating ? "animate-spin" : ""}`}
-            />
-          </button>
-        </Tooltip>
-      )}
+      <div className="-mr-1 h-6 w-6 flex-shrink-0">
+        {onQuickUpdate && (
+          <Tooltip content={isQuickUpdating ? t("profiles.v3.tile.updating") : (quickUpdateTooltip ?? t("profiles.v3.tile.updateToLatest"))}>
+            <button
+              type="button"
+              aria-label={t("profiles.v3.tile.updateToLatest")}
+              onClick={(e) => { e.stopPropagation(); onQuickUpdate(); }}
+              disabled={quickUpdateDisabled || isQuickUpdating}
+              className={`flex h-6 w-6 items-center justify-center rounded transition-colors animate-in fade-in duration-200 ${
+                quickUpdateDisabled
+                  ? "cursor-not-allowed text-white/30"
+                  : "text-emerald-400 enabled:hover:bg-emerald-400/20 enabled:hover:text-emerald-300 disabled:cursor-wait"
+              }`}
+            >
+              <Icon
+                icon={isQuickUpdating ? "svg-spinners:ring-resize" : "solar:arrow-up-bold"}
+                className="h-4 w-4"
+              />
+            </button>
+          </Tooltip>
+        )}
+      </div>
 
       <div
         className="flex-shrink-0"
