@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type FriendsUser } from "../../../store/friends-store";
+import { useVoiceStore } from "../../../store/voice-store";
 import { toast } from "../../ui/GlobalToaster";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { SettingRow } from "../../ui/settings/SettingRow";
@@ -27,13 +28,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const currentUser = useFriendsStore((s) => s.currentUser);
   const updatePrivacySetting = useFriendsStore((s) => s.updatePrivacySetting);
+  const callsEnabled = useVoiceStore((s) => s.view.enabled);
   const [saving, setSaving] = useState<PrivacyKey | null>(null);
   const [tab, setTab] = useState<Tab>("status");
 
   const tabs = [
     { id: "status", label: t("friends.settings.status"), icon: "solar:user-circle-bold" },
     { id: "privacy", label: t("friends.settings.privacy"), icon: "solar:shield-user-bold" },
-    { id: "voice", label: t("voice.settings.title"), icon: "solar:microphone-bold" },
+    ...(callsEnabled ? [{ id: "voice", label: t("voice.settings.title"), icon: "solar:microphone-bold" }] : []),
   ];
 
   const toggle = async (key: PrivacyKey) => {
