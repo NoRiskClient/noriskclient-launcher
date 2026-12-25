@@ -410,6 +410,7 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
     let stems: [(stream: Int, track: AVAssetTrack)] = audio.count > 1
         ? audio.indices.dropFirst().map { ($0, audio[$0]) }
         : (spans(muted, stream: 0).isEmpty ? [] : [(0, audio[0])])
+    guard !stems.isEmpty else { return try await master() }
     let mixing = AVMutableComposition()
     var parameters: [AVMutableAudioMixInputParameters] = []
     for (stream, source) in stems {
@@ -427,7 +428,7 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
         hush(input, gain: gain, spans: hushes, until: track.timeRange.end.seconds)
         parameters.append(input)
     }
-    guard !parameters.isEmpty else { return try await master() }
+    guard !parameters.isEmpty else { return nil }
     let mix = AVMutableAudioMix(); mix.inputParameters = parameters
     let url = temp.appendingPathComponent("mix.m4a")
     try await export(mixing, to: url, preset: AVAssetExportPresetAppleM4A, mix: mix)

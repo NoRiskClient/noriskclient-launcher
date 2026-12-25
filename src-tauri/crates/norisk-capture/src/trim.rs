@@ -208,13 +208,20 @@ pub fn build_audio(
         }
     }
 
-    match remix(&stems, levels) {
-        Ok(track) => Ok(vec![track]),
-        Err(e) => {
-            log::warn!("Could not rebuild the mix, keeping the recorded one: {e:#}");
-            Ok(as_recorded(mix))
-        }
+    stems.retain(|(stream, stem)| gain_of(levels, *stream) > 0.0 && !stem.packets.is_empty());
+    if stems.is_empty() {
+        log::info!("Every track was turned all the way down or cut away; the clip gets no sound");
+        return Ok(Vec::new());
     }
+
+    Ok(vec![remix(&stems, levels)?])
+}
+
+fn gain_of(levels: &[norisk_ipc::TrackLevel], stream: u32) -> f32 {
+    levels
+        .iter()
+        .find(|level| level.stream == stream)
+        .map_or(1.0, |level| level.gain())
 }
 
 fn as_recorded(source: &AudioSource) -> Vec<AudioTrack> {
@@ -243,20 +250,7 @@ fn remix(stems: &[(u32, &AudioSource)], levels: &[norisk_ipc::TrackLevel]) -> Re
     let mut mixed: Vec<f32> = Vec::new();
 
     for &(stream, stem) in stems {
-        if stem.packets.is_empty() {
-            continue;
-        }
-
-        let gain = levels
-            .iter()
-            .find(|level| level.stream == stream)
-            .map(|level| level.gain())
-            .unwrap_or(1.0);
-        if gain == 0.0 {
-            log::info!("Track {stream} was turned all the way down");
-            continue;
-        }
-
+        let gain = gain_of(levels, stream);
         let mut samples = decode_all(
             stem.format.sample_rate,
             stem.format.channels,

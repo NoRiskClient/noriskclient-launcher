@@ -632,3 +632,36 @@ fn a_share_copy_is_h264_at_the_same_size_with_only_the_mix_and_the_index_first()
     let at = |name: &[u8]| bytes.windows(4).position(|w| w == name).unwrap();
     assert!(at(b"moov") < at(b"mdat"), "the index is not in front");
 }
+
+#[test]
+#[ignore = "needs a real clip in NRC_TEST_CLIP"]
+fn a_clip_with_every_track_turned_down_is_written_without_sound() {
+    let source = std::path::PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap());
+    let destination = std::env::temp_dir().join("nrc-silent-render-test.mp4");
+    let _ = std::fs::remove_file(&destination);
+
+    let tracks = norisk_capture::trim::read(&source).unwrap().audio.len() as u32;
+    assert!(tracks > 1, "the test clip has no separate tracks");
+    let request = norisk_ipc::ExportVerticalRequest {
+        source,
+        destination: destination.clone(),
+        shape: norisk_ipc::ClipShape::Original,
+        start_seconds: Some(1.0),
+        end_seconds: Some(3.0),
+        levels: (1..tracks)
+            .map(|stream| norisk_ipc::TrackLevel {
+                stream,
+                volume: 0,
+                offset_seconds: 0.0,
+                start_seconds: None,
+                end_seconds: None,
+            })
+            .collect(),
+        ..Default::default()
+    };
+    render(&request, |_, _| {}).unwrap();
+
+    let written = norisk_capture::trim::read(&destination).unwrap();
+    assert!(!written.video.is_empty());
+    assert!(written.audio.is_empty(), "the muted sound came back");
+}
