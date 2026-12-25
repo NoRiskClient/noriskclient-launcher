@@ -161,6 +161,25 @@ pub struct LoaderPolicy {
     pub by_minecraft: HashMap<String, HashMap<String, LoaderSpec>>, // mcVersionPattern -> loader -> spec
 }
 
+impl LoaderPolicy {
+    pub fn version_for(&self, minecraft_version: &str, loader: &str) -> Option<String> {
+        let version_in = |specs: &HashMap<String, LoaderSpec>| specs.get(loader)?.version.clone();
+        self.by_minecraft
+            .iter()
+            .filter(|(pattern, _)| covers_minecraft_version(pattern, minecraft_version))
+            .filter_map(|(pattern, specs)| Some((pattern, version_in(specs)?)))
+            .max_by_key(|(pattern, _)| (pattern.trim_end_matches(".*").len(), !pattern.ends_with(".*")))
+            .map(|(_, version)| version)
+            .or_else(|| version_in(&self.default))
+    }
+}
+
+fn covers_minecraft_version(pattern: &str, minecraft_version: &str) -> bool {
+    minecraft_version
+        .strip_prefix(pattern.trim_end_matches(".*"))
+        .is_some_and(|rest| !rest.starts_with(|next: char| next.is_ascii_digit()))
+}
+
 /// How to pick a loader version given constraints.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -922,7 +941,10 @@ impl NoriskModpacksConfig {
         }
     }
 
-    // Resolve loader policy across inheritance (parents first, child overrides)
+    pub fn loader_policy(&self, pack_id: &str) -> Result<Option<LoaderPolicy>> {
+        self.resolve_loader_policy_for_pack(pack_id, &mut HashSet::new())
+    }
+
     fn resolve_loader_policy_for_pack(
         &self,
         pack_id: &str,
@@ -1007,9 +1029,7 @@ impl NoriskModpacksConfig {
         let mut visited = HashSet::new();
         let resolved_mods_vec = self.resolve_pack_mods(pack_id, &mut visited)?;
 
-        let mut visited_lp = HashSet::new();
-        let resolved_loader_policy =
-            self.resolve_loader_policy_for_pack(pack_id, &mut visited_lp)?;
+        let resolved_loader_policy = self.loader_policy(pack_id)?;
 
         let resolved_jvm_rules = self.resolve_jvm_rules_for_pack(pack_id, &mut HashSet::new())?;
 

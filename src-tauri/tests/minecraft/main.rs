@@ -33,4 +33,5 @@ mod temp_profile;
 mod twitch_auth;
 mod username_setup;
 mod version_json;
+mod version_refresh;
 mod wishlist;

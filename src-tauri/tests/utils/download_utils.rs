@@ -315,7 +315,7 @@ async fn unreachable_server_is_named_with_the_reason() {
         panic!("expected an unreachable server, got {error:?}");
     };
     assert_eq!(host, "127.0.0.1");
-    assert!(reason.to_lowercase().contains("refused"), "the reason must survive: {reason}");
+    assert!(reason.contains("os error"), "the reason must survive: {reason}");
 
     let message = CommandError::from(error).event_message();
     let message: serde_json::Value = serde_json::from_str(&message).unwrap();

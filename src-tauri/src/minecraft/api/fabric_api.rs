@@ -1,10 +1,12 @@
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
 use crate::error::Result;
+use crate::minecraft::api::version_refresh::claim_refresh;
 use crate::minecraft::dto::fabric_meta::FabricVersionInfo;
 use crate::utils::file_utils::write_atomic;
 use log::{debug, error};
 use serde_json;
 use std::path::PathBuf;
+use std::time::Instant;
 use tokio::fs as tokio_fs;
 
 pub struct FabricApi {
@@ -103,14 +105,15 @@ impl FabricApi {
                 Ok(cached_data) => {
                     match serde_json::from_str::<Vec<FabricVersionInfo>>(&cached_data) {
                         Ok(cached_versions) => {
-                            // Spawn background update
-                            let base_url = self.base_url.clone();
-                            let minecraft_version = minecraft_version.to_string();
-                            let cache_path_clone = cache_path.clone();
-                            
-                            tokio::spawn(async move {
-                                Self::background_update(base_url, minecraft_version, cache_path_clone).await;
-                            });
+                            if claim_refresh(&cache_path, Instant::now()) {
+                                let base_url = self.base_url.clone();
+                                let minecraft_version = minecraft_version.to_string();
+                                let cache_path_clone = cache_path.clone();
+
+                                tokio::spawn(async move {
+                                    Self::background_update(base_url, minecraft_version, cache_path_clone).await;
+                                });
+                            }
                             
                             return Ok(cached_versions);
                         }

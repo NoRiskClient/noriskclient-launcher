@@ -576,7 +576,7 @@ pub async fn install_minecraft_version(
     if modloader_enum != ModLoader::Vanilla {
         // Resolve loader version using the new modloader factory method
         let mut install_profile = profile.clone();
-        let config_now: NoriskModpacksConfig = state.norisk_pack_manager.get_config().await;
+        let config_now = state.norisk_pack_manager.get_config().await;
         let resolved_loader = crate::minecraft::modloader::ModloaderFactory::resolve_loader_version(
             profile,
             version_id,
@@ -698,7 +698,7 @@ pub async fn install_minecraft_version(
     final_game_args.extend(profile.settings.extra_game_args.clone());
     launch_params = launch_params.with_additional_game_args(final_game_args);
 
-    let loaded_norisk_config: Option<NoriskModpacksConfig> = if let Some(pack_id) =
+    let loaded_norisk_config = if let Some(pack_id) =
         &profile.selected_norisk_pack_id
     {
         if let Some(request) = pack_config_request {
@@ -886,7 +886,7 @@ pub async fn install_minecraft_version(
     let (target_mods, mut mod_resolution) = summary_phase!(summary, "resolve", {
         crate::minecraft::downloads::mod_resolver::resolve_target_mods(
             profile,
-            loaded_norisk_config.as_ref(),
+            loaded_norisk_config.as_deref(),
             Some(&custom_mod_infos),
             &sync_result.extra_mods,
             &root_mods,

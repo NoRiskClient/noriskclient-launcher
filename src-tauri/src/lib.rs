@@ -937,6 +937,7 @@ pub fn run() {
             commands::minecraft_command::get_base64_from_skin_source_command,
             #[cfg(desktop)]
             commands::file_command::get_image_thumbnail,
+            commands::file_command::get_icon_thumbnail,
             commands::file_command::import_background_media,
             download_template_and_open_explorer,
             #[cfg(desktop)]

@@ -6,6 +6,7 @@ import type {
   ProfilePatch,
 } from "../types/profile";
 import * as ProfileService from "../services/profile-service";
+import { keepUnchanged } from "../lib/keep-unchanged";
 import type { FileNode } from "../types/fileSystem";
 import i18n from '../i18n/i18n';
 
@@ -55,7 +56,8 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     try {
       set({ error: null });
       const response = await ProfileService.getAllProfilesAndLastPlayed();
-      const { all_profiles, last_played_profile_id } = response;
+      const { last_played_profile_id } = response;
+      const all_profiles = keepUnchanged(get().profiles, response.all_profiles);
 
       let newlySelectedProfile: Profile | null = null;
       if (last_played_profile_id) {

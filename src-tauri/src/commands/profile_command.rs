@@ -692,7 +692,7 @@ pub async fn get_norisk_packs_resolved() -> Result<NoriskModpacksConfig, Command
     // Construct the final config object with the resolved packs
     let resolved_config = NoriskModpacksConfig {
         packs: resolved_packs, // Use the newly created map with resolved packs
-        repositories: base_config.repositories, // Copy repositories from base config
+        repositories: base_config.repositories.clone(),
     };
 
     Ok(resolved_config)
