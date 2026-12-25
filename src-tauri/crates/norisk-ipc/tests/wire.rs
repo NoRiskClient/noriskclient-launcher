@@ -231,3 +231,10 @@ fn a_gif_without_an_edit_looks_as_it_always_did() {
     };
     assert_eq!(serde_json::to_string(&request).unwrap(), r#"{"source":"a.mp4","destination":"b.gif"}"#);
 }
+
+#[test]
+fn an_export_without_effects_has_none() {
+    let plain: norisk_ipc::ExportVerticalRequest =
+        serde_json::from_str(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert_eq!((plain.fade_in_seconds, plain.fade_out_seconds), (0.0, 0.0));
+}

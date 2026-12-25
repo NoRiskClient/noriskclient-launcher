@@ -12,6 +12,7 @@ const untouched = {
   blanked: [],
   hushed: [],
   videoStart: null,
+  fades: { fadeIn: 0, fadeOut: 0 },
   output: DEFAULT_OUTPUT,
 };
 
@@ -28,6 +29,8 @@ test("everything that changes the picture or the file has to be rendered", () =>
     { blanked: [span] },
     { hushed: [span] },
     { videoStart: 1 },
+    { fades: { fadeIn: 0.5, fadeOut: 0 } },
+    { fades: { fadeIn: 0, fadeOut: 0.5 } },
     { output: { ...DEFAULT_OUTPUT, format: "gif" as const } },
     { output: { ...DEFAULT_OUTPUT, quality: "size" as const } },
     { output: { ...DEFAULT_OUTPUT, quality: "bitrate" as const } },

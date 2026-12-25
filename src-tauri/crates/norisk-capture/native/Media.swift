@@ -251,6 +251,8 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         mixed = try await soundtrack(audio, levels: trackLevels(message["levels"]), muted: render ? message["muted"] : nil,
                                      timeline: timeline, into: composition, temp: temp)
     }
+    let fades = Fades(opening: render ? message.number("fade_in_seconds") ?? 0 : 0,
+                      closing: render ? message.number("fade_out_seconds") ?? 0 : 0, length: timeline.out(end))
     let sourceTransform = try await sourceVideo.load(.preferredTransform)
     video.preferredTransform = sourceTransform
     var videoComposition: AVMutableVideoComposition?
@@ -277,15 +279,16 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
                 return request.finish(with: black, context: nil)
             }
             let painted = painter.paint(request.sourceImage, at: piece.from + at - timeline.out(piece.from))
-            if let backdrop { return request.finish(with: backdrop.compose(painted), context: nil) }
-            request.finish(with: painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY)), context: nil)
+            let framed = backdrop?.compose(painted)
+                ?? painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY))
+            request.finish(with: fades.dim(framed, at: at), context: nil)
         }
         vc.renderSize = CGSize(width: width, height: height)
         vc.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps.isFinite && fps >= 1 ? fps.rounded() : 60))
         videoComposition = vc
     }
     try await export(composition, to: destination, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
-        video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
+        mix: fades.mix(composition), video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
         progress: render && announce ? (source: source, destination: path) : nil)
     guard announce else { return }
     var result: [String: Any] = ["path": path, "source": source, "duration_seconds": composition.duration.seconds, "size_bytes": fileSize(destination)]
@@ -345,6 +348,51 @@ struct Timeline {
         }
         if to > cursor { pieces.append(Span(from: cursor, to: to)) }
         return pieces
+    }
+}
+
+struct Fades {
+    static let longest = 3.0
+    let opening: Double, closing: Double, length: Double
+
+    init(opening: Double, closing: Double, length: Double) {
+        let first = min(Fades.longest, max(0, opening)), last = min(Fades.longest, max(0, closing))
+        let shrink = first + last > length ? max(0, length) / (first + last) : 1
+        self.opening = first * shrink; self.closing = last * shrink; self.length = length
+    }
+
+    func level(_ time: Double) -> Double {
+        let rise = opening > 0 ? min(1, max(0, time / opening)) : 1
+        let fall = closing > 0 ? min(1, max(0, (length - time) / closing)) : 1
+        return min(rise, fall)
+    }
+
+    func dim(_ image: CIImage, at time: Double) -> CIImage {
+        let level = self.level(time)
+        guard level < 1 else { return image }
+        let gain = CGFloat(pow(level, 2.2))
+        return image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: gain, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: gain, w: 0),
+        ])
+    }
+
+    func mix(_ composition: AVMutableComposition) -> AVAudioMix? {
+        guard opening > 0 || closing > 0 else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = composition.tracks(withMediaType: .audio).map { track -> AVAudioMixInputParameters in
+            let input = AVMutableAudioMixInputParameters(track: track)
+            let ramp = { (from: Double, to: Double, start: Float, finish: Float) in
+                guard to > from else { return }
+                input.setVolumeRamp(fromStartVolume: start, toEndVolume: finish, timeRange: CMTimeRange(start: seconds(from), end: seconds(to)))
+            }
+            ramp(0, opening, 0, 1)
+            ramp(opening, length - closing, 1, 1)
+            ramp(length - closing, length, 1, 0)
+            return input
+        }
+        return mix
     }
 }
 

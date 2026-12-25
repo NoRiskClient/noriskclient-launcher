@@ -16,6 +16,7 @@ interface Options {
   removed: Span[];
   quiet: Span[];
   ownsSound: boolean;
+  loudness: (seconds: number) => number;
   onTime: (seconds: number) => void;
 }
 
@@ -37,11 +38,11 @@ function refuse(error: unknown) {
   logWarn(`[ClipPreview] play() was refused: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
 }
 
-export function usePlayback({ video, standby, start, end, removed, quiet, ownsSound, onTime }: Options) {
+export function usePlayback({ video, standby, start, end, removed, quiet, ownsSound, loudness, onTime }: Options) {
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
-  const latest = useRef({ end, removed, quiet, ownsSound, onTime });
-  latest.current = { end, removed, quiet, ownsSound, onTime };
+  const latest = useRef({ end, removed, quiet, ownsSound, loudness, onTime });
+  latest.current = { end, removed, quiet, ownsSound, loudness, onTime };
   const cover = useRef<Cover | null>(null);
   const uncover = useRef<(resume: boolean) => void>(() => {});
 
@@ -94,6 +95,7 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
       if (covering && spare) {
         const now = spare.currentTime;
         spare.muted = silent(now);
+        spare.volume = latest.current.loudness(now);
         onTime(now);
         if (now >= covering.resumeAt && !element.seeking && element.readyState >= 2) {
           void element.play().catch(refuse);
@@ -119,7 +121,10 @@ export function usePlayback({ video, standby, start, end, removed, quiet, ownsSo
         element.currentTime = hole.endSeconds;
         now = hole.endSeconds;
       }
-      if (ownsSound) element.muted = silent(now);
+      if (ownsSound) {
+        element.muted = silent(now);
+        element.volume = latest.current.loudness(now);
+      }
       if (now >= end) {
         element.pause();
         element.currentTime = end;

@@ -130,7 +130,22 @@ impl Gaps {
         Gaps(merged)
     }
 
-    fn squeeze(&self, pts: i64) -> i64 {
+    pub fn kept(&self, start: i64, end: i64) -> Vec<(i64, i64)> {
+        let mut pieces = Vec::with_capacity(self.0.len() + 1);
+        let mut at = start;
+        for &(from, to) in &self.0 {
+            if from > at {
+                pieces.push((at, from.min(end)));
+            }
+            at = at.max(to);
+        }
+        if end > at {
+            pieces.push((at, end));
+        }
+        pieces
+    }
+
+    pub fn squeeze(&self, pts: i64) -> i64 {
         let mut removed = 0i64;
         for &(from, to) in &self.0 {
             if pts < from {
@@ -290,7 +305,9 @@ fn render_with(
     let feed = to_decode(&clip.video, picture_start, picture_end);
     let mut decoder = Decoder::open(&clip.track)?;
     let gaps = Gaps::new(&request.removed, clip.first_pts, want_start, want_end);
-    let seconds = (gaps.squeeze(want_end) - want_start) as f64 / TIME_BASE_DEN as f64;
+    let length = gaps.squeeze(want_end) - want_start;
+    let seconds = length as f64 / TIME_BASE_DEN as f64;
+    let fades = crate::fade::Fades::new(request, length);
     let kbps = match request.max_bytes {
         Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
         None => request.bitrate_kbps.unwrap_or(DEFAULT_BITRATE_KBPS),
@@ -332,6 +349,7 @@ fn render_with(
         paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
         unsafe { (*frame.0).pts = shown };
         let (frame, crop) = framing.apply(frame)?;
+        fades.dim(&frame, shown - want_start)?;
         packets.extend(encoder.push(frame, crop).context(EncoderFault)?);
         sent += 1;
         Ok(())
@@ -358,22 +376,11 @@ fn render_with(
             .context(EncoderFault));
     }
 
-    let audio: Vec<_> = crate::trim::windowed_audio(
-        &clip.audio,
-        &request.levels,
-        clip.first_pts,
-        want_start,
-        want_end,
-    )
-    .into_iter()
-    .enumerate()
-    .map(|(index, source)| crate::trim::AudioSource {
-        packets: gaps.close(&source.packets),
-        quiet: hushed(&request.muted, index as u32, clip.first_pts, &gaps),
-        format: source.format,
-    })
-    .collect();
-    let audio = crate::trim::build_audio(&audio, &request.levels)?;
+    let audio = if fades.any() {
+        crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &gaps, &fades)?
+    } else {
+        recorded_audio(&clip, request, (want_start, want_end), &gaps)?
+    };
     let bytes = crate::trim::total_bytes(&packets, &audio);
     let samples = packets.len() + audio.iter().map(|track| track.packets.len()).sum::<usize>();
     let expected = bytes + samples as u64 * INDEX_BYTES_PER_SAMPLE + HEADER_BYTES;
@@ -409,6 +416,25 @@ fn render_with(
         duration_seconds: written.duration_seconds,
         size_bytes: written.size_bytes,
     })
+}
+
+fn recorded_audio(
+    clip: &crate::trim::SourceClip,
+    request: &norisk_ipc::ExportVerticalRequest,
+    (start, end): (i64, i64),
+    gaps: &Gaps,
+) -> Result<Vec<crate::writer::AudioTrack>> {
+    let audio: Vec<_> =
+        crate::trim::windowed_audio(&clip.audio, &request.levels, clip.first_pts, start, end)
+            .into_iter()
+            .enumerate()
+            .map(|(index, source)| crate::trim::AudioSource {
+                packets: gaps.close(&source.packets),
+                quiet: hushed(&request.muted, index as u32, clip.first_pts, gaps),
+                format: source.format,
+            })
+            .collect();
+    crate::trim::build_audio(&audio, &request.levels)
 }
 
 pub fn hushed(muted: &[norisk_ipc::TrackCut], stream: u32, origin: i64, gaps: &Gaps) -> Vec<(i64, i64)> {

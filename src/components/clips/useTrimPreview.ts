@@ -10,6 +10,8 @@ import {
   type TrackLevel,
 } from "../../services/clip-service";
 
+import type { FadeStep } from "./editor/fades";
+
 export type PreviewState = "unavailable" | "loading" | "live";
 
 interface Options {
@@ -18,10 +20,11 @@ interface Options {
   standby: React.RefObject<HTMLVideoElement | null>;
   levels: TrackLevel[];
   muted: Record<number, Span[]>;
+  swell: (seconds: number) => FadeStep[];
   active: boolean;
 }
 
-export function useTrimPreview({ path, video, standby, levels, muted, active }: Options): PreviewState {
+export function useTrimPreview({ path, video, standby, levels, muted, swell, active }: Options): PreviewState {
   const [state, setState] = useState<PreviewState>("loading");
   const context = useRef<AudioContext | null>(null);
   const buffers = useRef<Map<number, AudioBuffer>>(new Map());
@@ -33,6 +36,8 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
   wanted.current = levels;
   const quiet = useRef(muted);
   quiet.current = muted;
+  const faded = useRef(swell);
+  faded.current = swell;
 
   useEffect(() => {
     if (!active) return;
@@ -133,7 +138,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
 
   useEffect(() => {
     restart.current?.();
-  }, [timing]);
+  }, [swell, timing]);
 
   useEffect(() => {
     const element = video.current;
@@ -180,14 +185,23 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
           hush.gain.setValueAtTime(0, now + Math.max(0, gap.startSeconds - at));
           hush.gain.setValueAtTime(1, now + gap.endSeconds - at);
         }
-        hush.connect(gain);
+        const fade = audio.createGain();
+        for (const [index, [delay, loud]] of faded.current(at).entries()) {
+          if (index === 0) fade.gain.setValueAtTime(loud, now);
+          else fade.gain.linearRampToValueAtTime(loud, now + delay);
+        }
+        hush.connect(fade);
+        fade.connect(gain);
 
         const source = audio.createBufferSource();
         source.buffer = buffer;
         source.connect(hush);
-        source.onended = () => hush.disconnect();
+        source.onended = () => {
+          hush.disconnect();
+          fade.disconnect();
+        };
         source.start(now + (enter - at), head, span);
-        playing.current.push({ source, hush });
+        playing.current.push({ source, hush, fade });
       }
     };
 
@@ -255,13 +269,15 @@ function levelOf(levels: TrackLevel[], stream: number): number {
 interface Voice {
   source: AudioBufferSourceNode;
   hush: GainNode;
+  fade: GainNode;
 }
 
-function silence({ source, hush }: Voice) {
+function silence({ source, hush, fade }: Voice) {
   try {
     source.stop();
   } catch {
   }
   source.disconnect();
   hush.disconnect();
+  fade.disconnect();
 }

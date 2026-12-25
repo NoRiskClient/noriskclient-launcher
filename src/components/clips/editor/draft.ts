@@ -31,5 +31,6 @@ function fits(value: unknown, example: unknown): boolean {
 export function readDraft<T>(draft: unknown, duration: number, example: T): T | null {
   if (!isFields(draft) || draft.version !== DRAFT_VERSION) return null;
   if (typeof draft.duration !== "number" || Math.abs(draft.duration - duration) > LENGTH_SLACK) return null;
-  return fits(draft.doc, example) ? (draft.doc as T) : null;
+  const doc = isFields(draft.doc) ? { ...example, ...draft.doc } : draft.doc;
+  return fits(doc, example) ? (doc as T) : null;
 }

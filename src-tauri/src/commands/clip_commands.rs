@@ -409,6 +409,8 @@ pub struct ClipEdit {
     removed: Vec<norisk_ipc::Span>,
     blanked: Vec<norisk_ipc::Span>,
     muted: Vec<norisk_ipc::TrackCut>,
+    fade_in_seconds: f64,
+    fade_out_seconds: f64,
     bitrate_kbps: Option<u32>,
     max_bytes: Option<u64>,
 }
@@ -441,6 +443,8 @@ impl ClipEdit {
             removed: self.removed,
             blanked: self.blanked,
             muted: self.muted,
+            fade_in_seconds: crate::utils::clip_effects::fade(self.fade_in_seconds),
+            fade_out_seconds: crate::utils::clip_effects::fade(self.fade_out_seconds),
             bitrate_kbps: self.bitrate_kbps,
             max_bytes: self.max_bytes,
             ..Default::default()

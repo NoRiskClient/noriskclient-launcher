@@ -57,6 +57,9 @@ import { useOverlays } from "./editor/useOverlays";
 import { useTransportKeys } from "./editor/useTransportKeys";
 import { FramingPanel } from "./editor/FramingPanel";
 import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
+import { EffectsPanel } from "./editor/EffectsPanel";
+import { FadeCover, FadeMarks } from "./editor/FadePreview";
+import { NO_FADES, fadeLevel, fadeSteps, type ClipFades } from "./editor/fades";
 import { OutputPanel } from "./editor/OutputPanel";
 import { DEFAULT_OUTPUT, type ClipOutput } from "./editor/output";
 import { OverlayBox } from "./editor/OverlayPreview";
@@ -170,6 +173,7 @@ export function ClipTrimmer({
   const [ratio, setRatio] = useState(16 / 9);
   const [framing, setFraming] = useState<ClipFraming>(DEFAULT_FRAMING);
   const [output, setOutput] = useState<ClipOutput>(DEFAULT_OUTPUT);
+  const [fades, setFades] = useState<ClipFades>(NO_FADES);
   const [focusDrag, setFocusDrag] = useState<FocusDrag | null>(null);
   const focusMoved = useRef(false);
   const [panel, setPanel] = useState<Panel>(PANELS[0].id);
@@ -274,10 +278,11 @@ export function ClipTrimmer({
       volumes,
       framing,
       output,
+      fades,
       separate,
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, framing, output, overlays, picture, separate, start, volumes, windows],
+    [cuts.snapshot, end, fades, framing, output, overlays, picture, separate, start, volumes, windows],
   );
   const pristine = useRef(doc);
   if (pristine.current.end === 0) pristine.current = doc;
@@ -291,6 +296,7 @@ export function ClipTrimmer({
     setVolumes(saved.volumes);
     setFraming(saved.framing);
     setOutput(saved.output);
+    setFades(saved.fades);
     setSeparate(saved.separate);
   }, [cuts.restore, overlayEdit.restore]);
   const held = paused || helpOpen;
@@ -340,12 +346,31 @@ export function ClipTrimmer({
       level.endSeconds !== null,
   );
 
+  const result = useMemo(() => {
+    const from = separate ? Math.min(shot.from, ...levels.map((level) => level.startSeconds ?? start)) : start;
+    const to = separate ? Math.max(shot.to, ...levels.map((level) => level.endSeconds ?? end)) : end;
+    return { from, to, seconds: view.toView(to) - view.toView(from) };
+  }, [end, levels, separate, shot.from, shot.to, start, view]);
+  const inResult = useCallback(
+    (seconds: number) => view.toView(seconds) - view.toView(result.from),
+    [result.from, view],
+  );
+  const loudness = useCallback(
+    (seconds: number) => fadeLevel(fades, result.seconds, inResult(seconds)),
+    [fades, inResult, result.seconds],
+  );
+  const swell = useCallback(
+    (seconds: number) => fadeSteps(fades, result.seconds, inResult(seconds)),
+    [fades, inResult, result.seconds],
+  );
+
   const previewState = useTrimPreview({
     path,
     video: videoRef,
     standby: standbyRef,
     levels,
     muted,
+    swell,
     active: adjustable.length > 0,
   });
 
@@ -357,6 +382,7 @@ export function ClipTrimmer({
     removed,
     quiet: hushed,
     ownsSound: previewState !== "live",
+    loudness,
     onTime: follow,
   });
 
@@ -557,8 +583,7 @@ export function ClipTrimmer({
       toast(t("clips.editor.cut.too_little"), { id: "clip-cut-hint" });
       return;
     }
-    const from = separate ? Math.min(shot.from, ...levels.map((level) => level.startSeconds ?? start)) : start;
-    const to = separate ? Math.max(shot.to, ...levels.map((level) => level.endSeconds ?? end)) : end;
+    const { from, to } = result;
     render.save({
       overlays,
       ...framing,
@@ -570,9 +595,10 @@ export function ClipTrimmer({
       removed: withMark.removed,
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
+      fades,
       output,
     });
-  }, [end, framing, levels, output, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
+  }, [fades, framing, levels, output, overlays, render.save, result, shot.from, shot.to, t, withMark]);
 
   const keyboardFocus = useRef(false);
 
@@ -1111,7 +1137,7 @@ export function ClipTrimmer({
         >
           <LayoutPanel id="stage" minSize={STAGE_MIN} className="flex flex-col" style={{ overflow: "hidden" }}>
             <div className="flex min-h-0 flex-1 gap-1.5">
-              <nav className="flex w-[6.5rem] shrink-0 flex-col gap-1 overflow-hidden rounded-[var(--border-radius)] border border-white/10 bg-black/30 p-1">
+              <nav className="custom-scrollbar flex w-[6.5rem] shrink-0 flex-col gap-1 overflow-y-auto overflow-x-hidden rounded-[var(--border-radius)] border border-white/10 bg-black/30 p-1">
                 {PANELS.map((entry) => (
                   <button
                     key={entry.id}
@@ -1119,7 +1145,7 @@ export function ClipTrimmer({
                     onClick={() => setPanel(entry.id)}
                     aria-pressed={panel === entry.id}
                     className={cn(
-                      "flex w-full flex-col items-center gap-1.5 rounded border px-0.5 py-2.5 transition-colors",
+                      "flex w-full shrink-0 flex-col items-center gap-1.5 rounded border px-0.5 py-2.5 transition-colors",
                       panel === entry.id
                         ? "border-white/20 bg-white/10 text-white"
                         : "border-transparent text-white/60 hover:bg-white/5 hover:text-white",
@@ -1191,6 +1217,15 @@ export function ClipTrimmer({
                         </div>
                       )}
 
+                      {panel === "effects" && (
+                        <EffectsPanel
+                          fades={fades}
+                          disabled={busy}
+                          onFades={(patch) => setFades((current) => ({ ...current, ...patch }))}
+                          t={t}
+                        />
+                      )}
+
                       {panel === "audio" && (
                         <>
                           {adjustable.length === 0 ? (
@@ -1244,7 +1279,7 @@ export function ClipTrimmer({
                       {panel === "export" && (
                         <OutputPanel
                           output={output}
-                          seconds={kept}
+                          seconds={result.seconds}
                           disabled={busy}
                           onChange={(patch) => setOutput((current) => ({ ...current, ...patch }))}
                           t={t}
@@ -1353,6 +1388,8 @@ export function ClipTrimmer({
                               onGrab={(mode, event) => grabBox(index, mode, event)}
                             />
                           ))}
+
+                          {(playing || scrubbing) && <FadeCover live={live} level={loudness} />}
                         </div>
                       </div>
                     </div>
@@ -1626,6 +1663,7 @@ export function ClipTrimmer({
                         </div>
                       )}
 
+                      <FadeMarks fades={fades} view={view} from={result.from} to={result.to} />
                       {laneMarks("video", blanked, unblank)}
 
                       {separate && (

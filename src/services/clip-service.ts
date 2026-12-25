@@ -214,6 +214,8 @@ export interface ClipFraming {
 
 export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   overlays?: ClipOverlay[];
+  fadeInSeconds?: number;
+  fadeOutSeconds?: number;
   bitrateKbps?: number | null;
   maxBytes?: number | null;
 }

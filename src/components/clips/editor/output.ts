@@ -1,4 +1,5 @@
 import type { ClipFraming } from "../../../services/clip-service";
+import type { ClipFades } from "./fades";
 
 export type OutputFormat = "mp4" | "gif";
 
@@ -46,6 +47,7 @@ interface Edited extends ClipFraming {
   blanked: unknown[];
   hushed: unknown[];
   videoStart: number | null;
+  fades: ClipFades;
   output: ClipOutput;
 }
 
@@ -58,6 +60,8 @@ export function canCopy(edit: Edited): boolean {
     edit.removed.length === 0 &&
     edit.blanked.length === 0 &&
     edit.hushed.length === 0 &&
-    edit.videoStart === null
+    edit.videoStart === null &&
+    edit.fades.fadeIn === 0 &&
+    edit.fades.fadeOut === 0
   );
 }

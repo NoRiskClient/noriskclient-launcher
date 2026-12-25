@@ -61,7 +61,14 @@ pub fn to_edited_gif(
         edit.start_seconds.unwrap_or(0.0),
         f64::from(MAX_SECONDS) + 1.0,
     );
-    edit.end_seconds = Some(edit.end_seconds.map_or(reach, |end| end.min(reach)));
+    let end = match edit.end_seconds {
+        Some(end) => end,
+        None => crate::trim::read(&edit.source)?.duration_seconds(),
+    };
+    if reach < end {
+        edit.fade_out_seconds = 0.0;
+    }
+    edit.end_seconds = Some(end.min(reach));
     edit.destination = rendered.0.clone();
     edit.bitrate_kbps = Some(EDIT_KBPS);
     edit.max_bytes = None;

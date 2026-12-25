@@ -22,6 +22,10 @@ pub mod scale;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod backdrop;
 #[cfg(any(windows, target_os = "linux"))]
+pub mod fade;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod sound;
+#[cfg(any(windows, target_os = "linux"))]
 pub mod trim;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod preview;

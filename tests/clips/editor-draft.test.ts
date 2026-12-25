@@ -50,3 +50,10 @@ test("a missing, foreign or damaged draft is ignored instead of breaking the edi
     assert.equal(readDraft(broken, 14, pristine), null, JSON.stringify(broken));
   }
 });
+
+test("a draft from before a new kind of edit still opens with that edit untouched", () => {
+  const newer = { ...pristine, fades: { fadeIn: 0, fadeOut: 0 } };
+  assert.deepEqual(readDraft(stored(packDraft(edited, 14)), 14, newer), { ...edited, fades: { fadeIn: 0, fadeOut: 0 } });
+  const damaged = stored(packDraft({ ...edited, fades: { fadeIn: "1" } }, 14));
+  assert.equal(readDraft(damaged, 14, newer), null);
+});

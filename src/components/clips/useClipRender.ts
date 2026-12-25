@@ -15,6 +15,7 @@ import {
 } from "../../services/clip-service";
 import { logError } from "../../utils/logging-utils";
 import { canCopy, outputLimits, type ClipOutput } from "./editor/output";
+import type { ClipFades } from "./editor/fades";
 import type { Translate } from "./editor/shared";
 import { clipFailure, useClipEngineEvents, writeFailed } from "./useClipEngineEvents";
 
@@ -33,6 +34,7 @@ export interface ClipEdit extends ClipFraming {
   removed: Span[];
   blanked: Span[];
   hushed: TrackCut[];
+  fades: ClipFades;
   output: ClipOutput;
 }
 
@@ -77,6 +79,8 @@ function renderOf(edit: ClipEdit): ClipRender {
     removed: edit.removed,
     blanked: edit.blanked,
     muted: edit.hushed,
+    fadeInSeconds: edit.fades.fadeIn,
+    fadeOutSeconds: edit.fades.fadeOut,
     ...outputLimits(edit.output),
   };
 }
