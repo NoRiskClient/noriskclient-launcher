@@ -18,6 +18,10 @@ pub mod gif;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod overlay;
 #[cfg(any(windows, target_os = "linux"))]
+pub mod scale;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod backdrop;
+#[cfg(any(windows, target_os = "linux"))]
 pub mod trim;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod preview;

@@ -196,3 +196,18 @@ fn clip_reason_produces_a_filename_safe_slug() {
     assert_eq!(ClipReason::Event("PLAYER_KILL".into()).slug(), "player_kill");
     assert_eq!(ClipReason::Event("bed/destroy!".into()).slug(), "bed_destroy_");
 }
+
+#[test]
+fn an_export_without_framing_means_a_centred_cut_and_framing_survives_the_wire() {
+    let plain: norisk_ipc::ExportVerticalRequest =
+        serde_json::from_str(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert_eq!((plain.focus_x, plain.focus_y, plain.backdrop), (None, None, false));
+
+    let framed = norisk_ipc::ExportVerticalRequest {
+        focus_x: Some(0.25),
+        backdrop: true,
+        ..plain
+    };
+    let line = norisk_ipc::encode_line(&framed).unwrap();
+    assert_eq!(norisk_ipc::decode_line::<norisk_ipc::ExportVerticalRequest>(&line).unwrap(), framed);
+}

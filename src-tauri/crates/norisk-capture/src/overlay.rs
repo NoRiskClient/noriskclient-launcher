@@ -358,7 +358,7 @@ fn clamp(rect: Rect, width: usize, height: usize) -> Option<Rect> {
     })
 }
 
-fn blur(plane: &mut Plane, rect: Rect, strength: u32) {
+pub(crate) fn blur(plane: &mut Plane, rect: Rect, strength: u32) {
     let radius = ((strength.clamp(1, 64) as f32 * plane.channel.scale()) as usize).max(1);
     if rect.width == 0 || rect.height == 0 {
         return;

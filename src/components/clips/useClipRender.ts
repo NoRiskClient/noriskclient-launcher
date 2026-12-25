@@ -5,7 +5,7 @@ import {
   exportVertical,
   samePath,
   type ClipOverlay,
-  type ClipShape,
+  type ClipFraming,
   type Span,
   type TrackCut,
   type TrackLevel,
@@ -18,9 +18,8 @@ interface RenderProgress {
   total: number;
 }
 
-export interface ClipEdit {
+export interface ClipEdit extends ClipFraming {
   overlays: ClipOverlay[];
-  shape: ClipShape;
   start: number;
   end: number;
   levels: TrackLevel[];
@@ -100,7 +99,12 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
       }
       job.current = "export";
       try {
-        await exportVertical(path, edit.shape, edit.overlays, {
+        await exportVertical(path, {
+          shape: edit.shape,
+          focusX: edit.focusX,
+          focusY: edit.focusY,
+          backdrop: edit.backdrop,
+          overlays: edit.overlays,
           startSeconds: edit.start,
           endSeconds: edit.end,
           levels: edit.levels,

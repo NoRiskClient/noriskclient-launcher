@@ -5,7 +5,7 @@ import { formatTime, type TimeView } from "./shared";
 
 const SETTLE_EVERY_MS = 50;
 
-interface LiveTime {
+export interface LiveTime {
   get: () => number;
   set: (seconds: number) => void;
   subscribe: (listener: () => void) => () => void;

@@ -87,6 +87,35 @@ fn the_cut_is_centred() {
 }
 
 #[test]
+fn the_cut_can_sit_anywhere_across_the_picture() {
+    let at = |focus: f32| crop_at(1920, 1080, nine_by_sixteen(), (focus, 0.5));
+    assert_eq!(at(0.0), (0, 1314, 0, 0));
+    assert_eq!(at(1.0), (1314, 0, 0, 0));
+    assert_eq!(at(0.5), centre_crop(1920, 1080, nine_by_sixteen()));
+    for step in 0..=100 {
+        let (left, right, top, bottom) = at(step as f32 / 100.0);
+        assert_eq!(left % 2, 0);
+        assert_eq!((1920 - left - right, 1080 - top - bottom), (606, 1080));
+    }
+}
+
+#[test]
+fn a_tall_picture_moves_its_cut_up_and_down() {
+    let (_, _, top, bottom) = crop_at(1080, 1920, (1, 1), (0.5, 0.0));
+    assert_eq!((top, bottom), (0, 840));
+    let (_, _, top, bottom) = crop_at(1080, 1920, (1, 1), (0.5, 1.0));
+    assert_eq!((top, bottom), (840, 0));
+}
+
+#[test]
+fn a_missing_or_senseless_focus_means_the_middle() {
+    let request = |focus_x| norisk_ipc::ExportVerticalRequest { focus_x, ..Default::default() };
+    assert_eq!(focus_of(&request(None)), CENTRE);
+    assert_eq!(focus_of(&request(Some(f32::NAN))), CENTRE);
+    assert_eq!(focus_of(&request(Some(7.0))).0, 1.0);
+}
+
+#[test]
 fn every_offset_is_even() {
     for (width, height) in [(1920, 1080), (2559, 1439), (1281, 721), (3840, 2160)] {
         let (left, _, top, _) = centre_crop(width, height, nine_by_sixteen());
@@ -664,4 +693,36 @@ fn a_clip_with_every_track_turned_down_is_written_without_sound() {
     let written = norisk_capture::trim::read(&destination).unwrap();
     assert!(!written.video.is_empty());
     assert!(written.audio.is_empty(), "the muted sound came back");
+}
+
+#[test]
+#[ignore = "needs a real clip in NRC_TEST_CLIP"]
+fn a_backdrop_render_keeps_the_whole_picture_in_a_full_size_frame() {
+    let source = std::path::PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap());
+    let original = norisk_capture::trim::read(&source).unwrap().track;
+    for shape in [
+        norisk_ipc::ClipShape::Vertical,
+        norisk_ipc::ClipShape::Square,
+        norisk_ipc::ClipShape::Wide,
+    ] {
+        let destination = std::env::temp_dir().join(format!("nrc-backdrop-{shape:?}.mp4"));
+        let _ = std::fs::remove_file(&destination);
+        let request = norisk_ipc::ExportVerticalRequest {
+            source: source.clone(),
+            destination: destination.clone(),
+            shape,
+            backdrop: true,
+            start_seconds: Some(1.0),
+            end_seconds: Some(2.0),
+            ..Default::default()
+        };
+        let started = std::time::Instant::now();
+        let result = render(&request, |_, _| {}).unwrap();
+        println!("{shape:?} {}x{} in {:?} -> {}", result.width, result.height, started.elapsed(), destination.display());
+
+        let plan = norisk_capture::backdrop::layout(original.width, original.height, shape.ratio().unwrap()).unwrap();
+        let written = norisk_capture::trim::read(&destination).unwrap();
+        assert_eq!((written.track.width, written.track.height), (plan.width, plan.height));
+        assert_eq!(result.width.min(result.height), original.width.min(original.height));
+    }
 }

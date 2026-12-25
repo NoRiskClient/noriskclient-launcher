@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 pub const LINUX_APP_ID: &str = "gg.norisk.NoRiskClientLauncherV3";
 
@@ -580,6 +580,12 @@ pub struct ExportVerticalRequest {
     pub destination: PathBuf,
     #[serde(default)]
     pub shape: ClipShape,
+    #[serde(default)]
+    pub focus_x: Option<f32>,
+    #[serde(default)]
+    pub focus_y: Option<f32>,
+    #[serde(default)]
+    pub backdrop: bool,
     #[serde(default)]
     pub overlays: Vec<ClipOverlay>,
     #[serde(default)]

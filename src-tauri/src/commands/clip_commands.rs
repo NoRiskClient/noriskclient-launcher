@@ -393,49 +393,71 @@ pub async fn clip_prepare_preview(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn clip_export_vertical(
-    path: std::path::PathBuf,
-    shape: Option<norisk_ipc::ClipShape>,
-    overlays: Option<Vec<norisk_ipc::ClipOverlay>>,
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClipEdit {
+    shape: norisk_ipc::ClipShape,
+    focus_x: Option<f32>,
+    focus_y: Option<f32>,
+    backdrop: bool,
+    overlays: Vec<norisk_ipc::ClipOverlay>,
     start_seconds: Option<f64>,
     end_seconds: Option<f64>,
     video_start_seconds: Option<f64>,
     video_end_seconds: Option<f64>,
-    levels: Option<Vec<norisk_ipc::TrackLevel>>,
-    removed: Option<Vec<norisk_ipc::Span>>,
-    blanked: Option<Vec<norisk_ipc::Span>>,
-    muted: Option<Vec<norisk_ipc::TrackCut>>,
-) -> Result<std::path::PathBuf, CommandError> {
-    let dir = clip_dir().await?;
-    let source = crate::utils::clip_library::resolve_clip(&dir, &path)?;
-    let shape = shape.unwrap_or_default();
-    let duration = clip_duration(&source).await;
-    let within = |seconds: Option<f64>| seconds.map(|s| within_clip(s, duration));
+    levels: Vec<norisk_ipc::TrackLevel>,
+    removed: Vec<norisk_ipc::Span>,
+    blanked: Vec<norisk_ipc::Span>,
+    muted: Vec<norisk_ipc::TrackCut>,
+}
 
-    let state = State::get().await?;
-    let destination = crate::utils::clip_library::shaped_destination(&dir, &source, shape)?;
-    dispatch(&state, &destination, LauncherToCapture::ExportVertical(
+impl ClipEdit {
+    fn request(
+        self,
+        source: std::path::PathBuf,
+        destination: std::path::PathBuf,
+        duration: Option<f64>,
+    ) -> norisk_ipc::ExportVerticalRequest {
+        let within = |seconds: Option<f64>| seconds.map(|s| within_clip(s, duration));
         norisk_ipc::ExportVerticalRequest {
             source,
-            destination: destination.clone(),
-            shape,
-            overlays: overlays
-                .unwrap_or_default()
+            destination,
+            shape: self.shape,
+            focus_x: self.focus_x.map(unit),
+            focus_y: self.focus_y.map(unit),
+            backdrop: self.backdrop,
+            overlays: self
+                .overlays
                 .into_iter()
                 .map(|overlay| tidy_overlay(overlay, duration))
                 .collect(),
-            start_seconds: within(start_seconds),
-            end_seconds: within(end_seconds),
-            video_start_seconds: within(video_start_seconds),
-            video_end_seconds: within(video_end_seconds),
-            levels: levels.unwrap_or_default(),
-            removed: removed.unwrap_or_default(),
-            blanked: blanked.unwrap_or_default(),
-            muted: muted.unwrap_or_default(),
+            start_seconds: within(self.start_seconds),
+            end_seconds: within(self.end_seconds),
+            video_start_seconds: within(self.video_start_seconds),
+            video_end_seconds: within(self.video_end_seconds),
+            levels: self.levels,
+            removed: self.removed,
+            blanked: self.blanked,
+            muted: self.muted,
             ..Default::default()
-        },
-    )).await?;
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn clip_export_vertical(
+    path: std::path::PathBuf,
+    edit: Option<ClipEdit>,
+) -> Result<std::path::PathBuf, CommandError> {
+    let dir = clip_dir().await?;
+    let source = crate::utils::clip_library::resolve_clip(&dir, &path)?;
+    let edit = edit.unwrap_or_default();
+    let duration = clip_duration(&source).await;
+
+    let state = State::get().await?;
+    let destination = crate::utils::clip_library::shaped_destination(&dir, &source, edit.shape)?;
+    let request = edit.request(source, destination.clone(), duration);
+    dispatch(&state, &destination, LauncherToCapture::ExportVertical(request)).await?;
 
     Ok(destination)
 }

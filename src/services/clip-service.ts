@@ -204,21 +204,19 @@ export type ClipOverlay =
   | ClipArrowOverlay
   | ClipTextOverlay;
 
-export async function exportVertical(
-  path: string,
-  shape?: ClipShape,
-  overlays?: ClipOverlay[],
-  cut?: ClipCut,
-): Promise<string> {
-  return invoke<string>("clip_export_vertical", {
-    path,
-    shape,
-    overlays,
-    ...(cut ? cutArgs(cut) : {}),
-    removed: cut?.removed ?? [],
-    blanked: cut?.blanked ?? [],
-    muted: cut?.muted ?? [],
-  });
+export interface ClipFraming {
+  shape: ClipShape;
+  focusX: number;
+  focusY: number;
+  backdrop: boolean;
+}
+
+export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
+  overlays?: ClipOverlay[];
+}
+
+export async function exportVertical(path: string, edit?: ClipRender): Promise<string> {
+  return invoke<string>("clip_export_vertical", { path, edit: edit ?? null });
 }
 
 export interface ExportedGif {

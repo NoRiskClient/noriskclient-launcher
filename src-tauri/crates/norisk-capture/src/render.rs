@@ -23,15 +23,29 @@ pub struct VerticalResult {
     pub size_bytes: u64,
 }
 
-pub fn centre_crop(width: u32, height: u32, ratio: Ratio) -> (u32, u32, u32, u32) {
+pub type Crop = (u32, u32, u32, u32);
+
+pub const CENTRE: (f32, f32) = (0.5, 0.5);
+
+pub fn focus_of(request: &norisk_ipc::ExportVerticalRequest) -> (f32, f32) {
+    let share = |given: Option<f32>| given.filter(|share| share.is_finite()).map_or(0.5, |share| share.clamp(0.0, 1.0));
+    (share(request.focus_x), share(request.focus_y))
+}
+
+pub fn centre_crop(width: u32, height: u32, ratio: Ratio) -> Crop {
+    crop_at(width, height, ratio, CENTRE)
+}
+
+pub fn crop_at(width: u32, height: u32, ratio: Ratio, focus: (f32, f32)) -> Crop {
     let (across, down) = ratio;
+    let before = |spare: i64, focus: f32| (spare as f64 * f64::from(focus)) as i64 & !1;
     let (width, height) = (width as i64, height as i64);
 
     if (height * across / down) & !1 >= width {
         let keep_width = width & !1;
         let keep_height = (keep_width * down / across).min(height) & !1;
         let spare = height - keep_height;
-        let top = (spare / 2) & !1;
+        let top = before(spare, focus.1);
         return (
             0,
             (width - keep_width) as u32,
@@ -43,7 +57,7 @@ pub fn centre_crop(width: u32, height: u32, ratio: Ratio) -> (u32, u32, u32, u32
     let keep_height = height & !1;
     let keep_width = (keep_height * across / down) & !1;
     let spare = width - keep_width;
-    let left = (spare / 2) & !1;
+    let left = before(spare, focus.0);
 
     (
         left as u32,
@@ -149,6 +163,53 @@ impl Gaps {
     }
 }
 
+enum Framing {
+    Cut(Crop),
+    Backdrop(crate::backdrop::Backdrop),
+}
+
+impl Framing {
+    fn new(
+        request: &norisk_ipc::ExportVerticalRequest,
+        width: u32,
+        height: u32,
+        ratio: Ratio,
+    ) -> Result<Self> {
+        if request.backdrop && request.shape.ratio().is_some() {
+            return Ok(Framing::Backdrop(crate::backdrop::Backdrop::new(width, height, ratio)?));
+        }
+        let crop = crop_at(width, height, ratio, focus_of(request));
+        let (left, right, top, bottom) = crop;
+        if left + right >= width || top + bottom >= height {
+            bail!("a {width}x{height} clip has no {}:{} part to cut", ratio.0, ratio.1);
+        }
+        Ok(Framing::Cut(crop))
+    }
+
+    fn size(&self, width: u32, height: u32) -> (u32, u32) {
+        match self {
+            Framing::Cut((left, right, top, bottom)) => (width - left - right, height - top - bottom),
+            Framing::Backdrop(backdrop) => (backdrop.width, backdrop.height),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Framing::Cut((left, right, top, bottom)) => {
+                format!("dropping {left}+{right} across, {top}+{bottom} down")
+            }
+            Framing::Backdrop(_) => "the whole picture on a blurred background".into(),
+        }
+    }
+
+    fn apply(&mut self, frame: Frame) -> Result<(Frame, Crop)> {
+        match self {
+            Framing::Cut(crop) => Ok((frame, *crop)),
+            Framing::Backdrop(backdrop) => Ok((backdrop.apply(&frame)?, (0, 0, 0, 0))),
+        }
+    }
+}
+
 pub fn render(
     request: &norisk_ipc::ExportVerticalRequest,
     progress: impl Fn(u32, u32),
@@ -179,31 +240,13 @@ fn render_with(
     let clip = crate::trim::read(&request.source)?;
     let ratio = crop_ratio(request.shape, clip.track.width, clip.track.height);
 
-    let (left, right, top, bottom) = centre_crop(clip.track.width, clip.track.height, ratio);
-    let width = clip.track.width.saturating_sub(left + right);
-    let height = clip.track.height.saturating_sub(top + bottom);
-
-    if width == 0 || height == 0 {
-        bail!(
-            "a {}x{} clip has no {}:{} middle to cut",
-            clip.track.width,
-            clip.track.height,
-            ratio.0,
-            ratio.1
-        );
-    }
-    if (left, right, top, bottom) == (0, 0, 0, 0) {
-        log::info!(
-            "{width}x{height} is already {}:{}; only re-encoding",
-            ratio.0,
-            ratio.1
-        );
-    }
-
+    let mut framing = Framing::new(request, clip.track.width, clip.track.height, ratio)?;
+    let (width, height) = framing.size(clip.track.width, clip.track.height);
     log::info!(
-        "Cutting {}x{} down to {width}x{height} (dropping {left}+{right} across, {top}+{bottom} down)",
+        "Rendering {}x{} as {width}x{height} ({})",
         clip.track.width,
         clip.track.height,
+        framing.describe(),
     );
 
     let duration = clip.duration_seconds();
@@ -223,7 +266,6 @@ fn render_with(
     );
 
     let feed = to_decode(&clip.video, picture_start, picture_end);
-    let crop = (left, right, top, bottom);
     let mut decoder = Decoder::open(&clip.track)?;
     let bitrate = request
         .bitrate_kbps
@@ -263,6 +305,7 @@ fn render_with(
         unsafe { (*frame.0).pts = pts };
         paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
         unsafe { (*frame.0).pts = shown };
+        let (frame, crop) = framing.apply(frame)?;
         packets.extend(encoder.push(frame, crop).context(EncoderFault)?);
         sent += 1;
         Ok(())
@@ -560,7 +603,7 @@ impl Encoder {
         }
     }
 
-    fn push(&mut self, frame: Frame, crop: (u32, u32, u32, u32)) -> Result<Vec<Packet>> {
+    fn push(&mut self, frame: Frame, crop: Crop) -> Result<Vec<Packet>> {
         unsafe {
             let (left, right, top, bottom) = crop;
             (*frame.0).crop_left = left as usize;

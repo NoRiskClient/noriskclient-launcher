@@ -9,7 +9,7 @@ import { WindowFrame } from "../ui/WindowFrame";
 import { useThemeStore } from "../../store/useThemeStore";
 import {
   type ClipDetails,
-  type ClipShape,
+  type ClipFraming,
   type Span,
   type TrackLevel,
   revealClip,
@@ -28,7 +28,6 @@ import {
   SNAP_PIXELS,
   TOOLS,
   OVERLAY_NAME,
-  SHAPES,
   type Panel,
   PANELS,
   type LaneWindow,
@@ -47,12 +46,14 @@ import {
   stepFrame,
 } from "./editor/shared";
 import { useFilmstrip } from "./editor/useFilmstrip";
-import { useWindowDrag } from "./editor/useWindowDrag";
+import { holdPointer, useWindowDrag } from "./editor/useWindowDrag";
 import { useTimelineZoom } from "./editor/useTimelineZoom";
 import { BlankCover, PlayheadClock, PlayheadMark, usePlayhead } from "./editor/Playhead";
 import { silenced, useCuts, type MarkEdge, type PartLane } from "./editor/useCuts";
 import { useOverlays } from "./editor/useOverlays";
 import { useTransportKeys } from "./editor/useTransportKeys";
+import { FramingPanel } from "./editor/FramingPanel";
+import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
 import { OverlayBox } from "./editor/OverlayPreview";
 import { EditorHelpModal, EditorMenuBar, shortcutText, type MenuDef } from "./editor/EditorMenuBar";
 import {
@@ -95,6 +96,13 @@ interface LaneTrim {
   edge: "start" | "end";
 }
 
+interface FocusDrag {
+  fromX: number;
+  fromY: number;
+  framing: ClipFraming;
+  guide: Guide;
+}
+
 interface Props {
   src: string;
   path: string;
@@ -114,6 +122,8 @@ interface Props {
   ) => Promise<boolean>;
   t: Translate;
 }
+
+const CLICK_SLACK = 3;
 
 const CONTROLS = "button, input, select, a[href], [role=button], [role=slider], [role=separator], [role=menuitem]";
 
@@ -145,7 +155,9 @@ export function ClipTrimmer({
   const [scrubbing, setScrubbing] = useState(false);
 
   const [ratio, setRatio] = useState(16 / 9);
-  const [shape, setShape] = useState<ClipShape>("original");
+  const [framing, setFraming] = useState<ClipFraming>(DEFAULT_FRAMING);
+  const [focusDrag, setFocusDrag] = useState<FocusDrag | null>(null);
+  const focusMoved = useRef(false);
   const [panel, setPanel] = useState<Panel>(PANELS[0].id);
   const activePanel = PANELS.find((entry) => entry.id === panel) ?? PANELS[0];
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
@@ -242,11 +254,11 @@ export function ClipTrimmer({
       picture,
       windows,
       volumes,
-      shape,
+      framing,
       separate,
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, overlays, picture, separate, shape, start, volumes, windows],
+    [cuts.snapshot, end, framing, overlays, picture, separate, start, volumes, windows],
   );
   const restore = useCallback((saved: typeof doc) => {
     overlayEdit.restore(saved.overlays);
@@ -256,7 +268,7 @@ export function ClipTrimmer({
     setPicture(saved.picture);
     setWindows(saved.windows);
     setVolumes(saved.volumes);
-    setShape(saved.shape);
+    setFraming(saved.framing);
     setSeparate(saved.separate);
   }, [cuts.restore, overlayEdit.restore]);
   const held = paused || helpOpen;
@@ -513,7 +525,7 @@ export function ClipTrimmer({
     const to = separate ? Math.max(shot.to, ...levels.map((level) => level.endSeconds ?? end)) : end;
     render.save({
       overlays,
-      shape,
+      ...framing,
       start: from,
       end: to,
       levels,
@@ -523,7 +535,7 @@ export function ClipTrimmer({
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
     });
-  }, [end, levels, overlays, render.save, separate, shape, shot.from, shot.to, start, t, withMark]);
+  }, [end, framing, levels, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
 
   const keyboardFocus = useRef(false);
 
@@ -889,13 +901,22 @@ export function ClipTrimmer({
     },
   ];
 
-  const guide = useMemo(() => {
-    const target = SHAPES.find((entry) => entry.choice === shape)?.ratio;
-    if (!target || ratio <= 0) return null;
-    return ratio > target
-      ? { width: target / ratio, height: 1 }
-      : { width: 1, height: ratio / target };
-  }, [ratio, shape]);
+  const guide = framing.backdrop ? null : guideFor(framing, ratio);
+
+  useWindowDrag(
+    focusDrag,
+    (event, focusDrag) => {
+      const rect = frameRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return;
+      const byX = event.clientX - focusDrag.fromX;
+      const byY = event.clientY - focusDrag.fromY;
+      if (Math.abs(byX) + Math.abs(byY) > CLICK_SLACK) focusMoved.current = true;
+      if (!focusMoved.current) return;
+      const focus = movedFocus(focusDrag.framing, focusDrag.guide, byX / rect.width, byY / rect.height);
+      setFraming((current) => ({ ...current, ...focus }));
+    },
+    () => setFocusDrag(null),
+  );
 
   const exportPercent = render.percent;
 
@@ -1148,27 +1169,15 @@ export function ClipTrimmer({
                       )}
 
                       {panel === "format" && (
-                        <div className="grid grid-cols-2 gap-2">
-                          {SHAPES.map((entry) => (
-                            <button
-                              key={entry.choice}
-                              type="button"
-                              onClick={() => setShape(entry.choice)}
-                              disabled={busy}
-                              className={cn(
-                                "rounded border px-2 py-2.5 font-minecraft text-xs leading-tight transition-colors",
-                                shape === entry.choice
-                                  ? "border-white/20 bg-white/10 text-white"
-                                  : "border-white/10 bg-black/30 text-white/60",
-                                busy
-                                  ? "cursor-not-allowed opacity-40"
-                                  : shape !== entry.choice && "hover:border-white/20 hover:bg-white/5 hover:text-white",
-                              )}
-                            >
-                              {t(entry.label)}
-                            </button>
-                          ))}
-                        </div>
+                        <FramingPanel
+                          framing={framing}
+                          ratio={ratio}
+                          video={videoRef}
+                          live={live}
+                          disabled={busy}
+                          onChange={(patch) => setFraming((current) => ({ ...current, ...patch }))}
+                          t={t}
+                        />
                       )}
                     </div>
                   </aside>
@@ -1235,8 +1244,21 @@ export function ClipTrimmer({
 
                           {guide && (
                             <div
-                              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-2"
+                              role="presentation"
+                              title={t("clips.editor.shape.drag")}
+                              onPointerDown={(event) => {
+                                focusMoved.current = false;
+                                if (busy) return;
+                                holdPointer(event);
+                                setFocusDrag({ fromX: event.clientX, fromY: event.clientY, framing, guide });
+                              }}
+                              onClick={() => {
+                                if (!focusMoved.current) preview();
+                              }}
+                              className={cn("absolute border-2", busy ? "cursor-default" : "cursor-move")}
                               style={{
+                                left: `${guide.left * 100}%`,
+                                top: `${guide.top * 100}%`,
                                 width: `${guide.width * 100}%`,
                                 height: `${guide.height * 100}%`,
                                 borderColor: accentColor.value,

@@ -244,21 +244,27 @@ func editMedia(_ message: [String: Any]) async throws {
     var width = 0, height = 0
     if render {
         let sourceBounds = CGRect(origin: .zero, size: try await sourceVideo.load(.naturalSize)).applying(sourceTransform)
-        let ratio = shapeRatio(message["shape"] as? String) ?? (Int(sourceBounds.width), Int(sourceBounds.height))
-        let crop = centreCrop(width: Int(sourceBounds.width), height: Int(sourceBounds.height), ratio: ratio)
+        let sourceWidth = Int(sourceBounds.width), sourceHeight = Int(sourceBounds.height)
+        let wanted = shapeRatio(message["shape"] as? String)
+        let ratio = wanted ?? (sourceWidth, sourceHeight)
+        let backdrop = message["backdrop"] as? Bool == true && wanted != nil
+            ? Backdrop(width: sourceWidth, height: sourceHeight, ratio: ratio) : nil
+        let crop = focusedCrop(width: sourceWidth, height: sourceHeight, ratio: ratio,
+                               focus: (message.number("focus_x") ?? 0.5, message.number("focus_y") ?? 0.5))
         guard crop.width > 0, crop.height > 0 else { throw failure("The video is too small for a \(ratio.0):\(ratio.1) crop.") }
-        width = crop.width; height = crop.height
+        width = backdrop?.width ?? crop.width; height = backdrop?.height ?? crop.height
         let fps = try await sourceVideo.load(.nominalFrameRate)
         let painter = Painter(overlays: message["overlays"], blanked: spans(message["blanked"]),
                               width: Int(sourceBounds.width), height: Int(sourceBounds.height))
         let frame = CGRect(x: crop.left, y: Int(sourceBounds.height) - crop.top - crop.height, width: crop.width, height: crop.height)
-        let black = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: frame.size))
+        let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
         let vc = try await AVMutableVideoComposition.videoComposition(with: composition) { request in
             let at = request.compositionTime.seconds
             guard let piece = pieces.first(where: { at >= timeline.out($0.from) && at < timeline.out($0.from) + $0.to - $0.from }) else {
                 return request.finish(with: black, context: nil)
             }
             let painted = painter.paint(request.sourceImage, at: piece.from + at - timeline.out(piece.from))
+            if let backdrop { return request.finish(with: backdrop.compose(painted), context: nil) }
             request.finish(with: painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY)), context: nil)
         }
         vc.renderSize = CGSize(width: width, height: height)
@@ -350,17 +356,57 @@ func shapeRatio(_ shape: String?) -> (Int, Int)? {
     }
 }
 
-func centreCrop(width: Int, height: Int, ratio: (Int, Int)) -> (left: Int, top: Int, width: Int, height: Int) {
+func focusedCrop(width: Int, height: Int, ratio: (Int, Int), focus: (Double, Double)) -> (left: Int, top: Int, width: Int, height: Int) {
     let (across, down) = ratio
+    let before = { (spare: Int, focus: Double) in Int(Double(spare) * min(1, max(0, focus))) & ~1 }
     guard across > 0, down > 0 else { return (0, 0, 0, 0) }
     if (height * across / down) & ~1 >= width {
         let keepWidth = width & ~1
         let keepHeight = min(keepWidth * down / across, height) & ~1
-        return (0, ((height - keepHeight) / 2) & ~1, keepWidth, keepHeight)
+        return (0, before(height - keepHeight, focus.1), keepWidth, keepHeight)
     }
     let keepHeight = height & ~1
     let keepWidth = (keepHeight * across / down) & ~1
-    return (((width - keepWidth) / 2) & ~1, 0, keepWidth, keepHeight)
+    return (before(width - keepWidth, focus.0), 0, keepWidth, keepHeight)
+}
+
+struct Backdrop {
+    let width: Int, height: Int
+    private let source: CGSize, inner: CGRect, cover: CGRect
+
+    init?(width sourceWidth: Int, height sourceHeight: Int, ratio: (Int, Int)) {
+        let (across, down) = ratio
+        guard sourceWidth > 1, sourceHeight > 1, across > 0, down > 0 else { return nil }
+        let short = min(sourceWidth, sourceHeight)
+        width = (across >= down ? short * across / down : short) & ~1
+        height = (across >= down ? short : short * down / across) & ~1
+        guard width > 0, height > 0 else { return nil }
+        source = CGSize(width: sourceWidth, height: sourceHeight)
+        let target = CGSize(width: width, height: height)
+        let fit = min(target.width / source.width, target.height / source.height)
+        let fill = max(target.width / source.width, target.height / source.height)
+        inner = Backdrop.centred(CGSize(width: source.width * fit, height: source.height * fit), in: target)
+        cover = Backdrop.centred(CGSize(width: target.width / fill, height: target.height / fill), in: source)
+    }
+
+    private static func centred(_ size: CGSize, in room: CGSize) -> CGRect {
+        CGRect(x: (room.width - size.width) / 2, y: (room.height - size.height) / 2, width: size.width, height: size.height)
+    }
+
+    func compose(_ picture: CIImage) -> CIImage {
+        let target = CGRect(x: 0, y: 0, width: width, height: height)
+        let fill = target.width / cover.width, fit = inner.width / source.width
+        let behind = picture.cropped(to: cover)
+            .transformed(by: CGAffineTransform(translationX: -cover.minX, y: -cover.minY))
+            .transformed(by: CGAffineTransform(scaleX: fill, y: target.height / cover.height))
+            .clampedToExtent()
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: Double(min(width, height)) * 0.04])
+            .cropped(to: target)
+        return picture.transformed(by: CGAffineTransform(scaleX: fit, y: inner.height / source.height))
+            .transformed(by: CGAffineTransform(translationX: inner.minX, y: inner.minY))
+            .composited(over: behind)
+            .cropped(to: target)
+    }
 }
 
 @available(macOS 15.0, *)

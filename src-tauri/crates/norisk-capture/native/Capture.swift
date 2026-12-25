@@ -208,7 +208,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         let microphones = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices.map { device in
             ["id": device.uniqueID, "name": device.localizedName, "is_default": device.uniqueID == AVCaptureDevice.default(for: .audio)?.uniqueID] as [String: Any]
         }
-        emit("ready", ["protocol_version": 1, "engine_version": "0.1.0", "adapter": "Apple VideoToolbox",
+        emit("ready", ["protocol_version": 6, "engine_version": "0.1.0", "adapter": "Apple VideoToolbox",
             "available_encoders": ["video_toolbox", "software"], "capabilities": capabilities,
             "audio_devices": [], "microphones": microphones, "supports_game_only_audio": true])
         let timer = DispatchSource.makeTimerSource(queue: queue)
