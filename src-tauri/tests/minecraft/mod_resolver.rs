@@ -201,6 +201,72 @@ async fn fabric_mod_is_kept_when_connector_accepts_fabric() {
     }
 }
 
+fn fabric_api(version: &str) -> Mod {
+    let mut entry = dh_mod(None, vec![ModLoader::Fabric]);
+    entry.version = Some(version.to_string());
+    entry.source = ModSource::Modrinth {
+        project_id: "P7dR8mSH".to_string(),
+        version_id: version.to_string(),
+        file_name: format!("{version}.jar"),
+        download_url: String::new(),
+        file_hash_sha1: None,
+    };
+    entry
+}
+
+async fn loaded_from(entries: &[Mod]) -> String {
+    let cache = tempfile::tempdir().unwrap();
+    for entry in entries {
+        jar_with(cache.path(), &format!("{}.jar", entry.version.as_ref().unwrap()), &["fabric.mod.json"]);
+    }
+    let mut final_mods = HashMap::new();
+    let outcomes = resolve_mod_list(
+        entries,
+        &[ModLoader::Fabric],
+        "1.21.1",
+        &cache.path().to_path_buf(),
+        &mut final_mods,
+        false,
+    )
+    .await;
+    assert_eq!(outcomes.len(), entries.len());
+    assert_eq!(final_mods.len(), 1);
+    final_mods.into_values().next().unwrap().filename
+}
+
+#[tokio::test]
+async fn the_newest_version_of_a_mod_is_loaded_in_any_order() {
+    for (older, newer) in [
+        ("0.161.0+26.2", "0.161.2+26.2"),
+        ("mc1.21.1-0.6.9-fabric", "mc1.21.1-0.6.13-fabric"),
+        ("4.9.9.9", "4.9.9.10"),
+    ] {
+        let expected = format!("{newer}.jar");
+        assert_eq!(loaded_from(&[fabric_api(older), fabric_api(newer)]).await, expected);
+        assert_eq!(loaded_from(&[fabric_api(newer), fabric_api(older)]).await, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_newer_version_that_is_not_loaded_does_not_replace_the_older_one() {
+    let mut switched_off = fabric_api("0.161.2+26.2");
+    switched_off.enabled = false;
+    let mut other_minecraft = fabric_api("0.161.2+26.2");
+    other_minecraft.game_versions = Some(vec!["26.2".to_string()]);
+    for skipped in [switched_off, other_minecraft] {
+        assert_eq!(
+            loaded_from(&[skipped, fabric_api("0.161.0+26.2")]).await,
+            "0.161.0+26.2.jar"
+        );
+    }
+}
+
+#[tokio::test]
+async fn versions_that_cannot_be_compared_keep_the_last_entry() {
+    let entries = [fabric_api("release-7"), fabric_api("0.161.0+26.2")];
+    assert_eq!(loaded_from(&entries).await, "0.161.0+26.2.jar");
+}
+
 #[tokio::test]
 async fn connector_is_recognised_by_its_content() {
     let dir = tempfile::tempdir().unwrap();
