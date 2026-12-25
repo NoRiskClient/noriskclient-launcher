@@ -30,7 +30,6 @@ import {
   MIN_LENGTH,
   SNAP_PIXELS,
   TOOLS,
-  HUD_BLUR,
   OVERLAY_NAME,
   type Panel,
   PANELS,
@@ -63,8 +62,6 @@ import { DEFAULT_OUTPUT, type ClipOutput } from "./editor/output";
 import { OverlayBox } from "./editor/OverlayPreview";
 import { momentsOf, nextMoment, shownMoments } from "./editor/markers";
 import { MarkerLane } from "./editor/MarkerLane";
-import { hudBox, type HudSpot } from "./editor/hudSpots";
-import { BlurTemplates } from "./editor/BlurTemplates";
 import { EditorHelpModal, EditorMenuBar, shortcutText, type MenuDef } from "./editor/EditorMenuBar";
 import {
   Ruler,
@@ -709,16 +706,6 @@ export function ClipTrimmer({
     [goTo, live, moments, playing],
   );
 
-  const blurSpot = useCallback(
-    (spot: HudSpot, scale: number | null) =>
-      addOverlay(HUD_BLUR, {
-        ...hudBox(spot, scale, ratio, videoRef.current?.videoHeight ?? 0),
-        startSeconds: 0,
-        endSeconds: duration,
-      }),
-    [addOverlay, duration, ratio],
-  );
-
   const spreadOverlay = useCallback(
     (index: number) => editOverlay(index, { startSeconds: start, endSeconds: end }),
     [editOverlay, end, start],
@@ -1256,7 +1243,6 @@ export function ClipTrimmer({
                         </div>
                       )}
 
-                      {panel === "tools" && <BlurTemplates disabled={busy} onPick={blurSpot} t={t} />}
 
                       {panel === "audio" && (
                         <>

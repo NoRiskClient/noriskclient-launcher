@@ -54,8 +54,6 @@ export type NewOverlay =
   | { kind: "arrow"; colour: number; thickness: number; towards: ClipCorner }
   | { kind: "text"; content: string; size: number; colour: number; align: ClipTextAlign; vertical: ClipTextVertical };
 
-export const HUD_BLUR: NewOverlay = { kind: "blur", strength: 24 };
-
 export const TOOLS: { icon: string; label: string; seed: NewOverlay }[] = [
   {
     icon: "solar:magic-stick-bold",
