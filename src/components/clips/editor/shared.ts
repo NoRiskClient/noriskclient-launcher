@@ -152,6 +152,7 @@ export interface TimeView {
   whole: number;
   length: number;
   pieces: Span[];
+  holes: Span[];
   toView: (seconds: number) => number;
   fromView: (seconds: number) => number;
   percent: (seconds: number) => number;
@@ -196,6 +197,7 @@ export function timeView(removed: Span[], duration: number): TimeView {
     whole: duration,
     length,
     pieces: keptPieces(holes, duration),
+    holes,
     toView: view,
     fromView: source,
     percent: (seconds) => (length > 0 ? (view(seconds) / length) * 100 : 0),
@@ -204,7 +206,7 @@ export function timeView(removed: Span[], duration: number): TimeView {
 }
 
 export function tidy(value: number): number {
-  return Number(value.toFixed(2));
+  return Number(value.toFixed(3));
 }
 
 export function laneWindow(
@@ -218,12 +220,12 @@ export function laneWindow(
   return { from: from ?? start, to: to ?? end, start: from, end: to };
 }
 
-export function formatTime(seconds: number): string {
-  const whole = Math.floor(seconds);
-  const minutes = Math.floor(whole / 60);
-  const rest = whole % 60;
-  const tenths = Math.floor((seconds - whole) * 10);
-  return `${minutes}:${String(rest).padStart(2, "0")}.${tenths}`;
+export function formatTime(seconds: number, digits = 1): string {
+  const scale = 10 ** digits;
+  const parts = Math.floor(Math.max(0, seconds) * scale + 0.001);
+  const whole = Math.floor(parts / scale);
+  const clock = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+  return `${clock}.${String(parts % scale).padStart(digits, "0")}`;
 }
 
 export function formatTick(seconds: number, step: number): string {
@@ -231,4 +233,78 @@ export function formatTick(seconds: number, step: number): string {
   const whole = Math.floor(tenths / 10);
   const clock = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
   return step >= 1 ? clock : `${clock}.${tenths % 10}`;
+}
+
+const FALLBACK_FPS = 30;
+const FRAME_SLACK = 0.01;
+
+export function frameRate(fps: number | null | undefined): number {
+  return fps && Number.isFinite(fps) && fps >= 1 ? fps : FALLBACK_FPS;
+}
+
+function shownFrame(seconds: number, fps: number): number {
+  return Math.max(0, Math.floor(seconds * fps + FRAME_SLACK));
+}
+
+function firstFrameFrom(seconds: number, fps: number): number {
+  return Math.max(0, Math.ceil(seconds * fps - FRAME_SLACK));
+}
+
+function middleOf(frame: number, fps: number): number {
+  return (Math.max(0, frame) + 0.5) / fps;
+}
+
+export function beforeFrame(seconds: number, fps: number): number {
+  const frame = shownFrame(seconds, fps);
+  return frame === 0 ? 0 : (frame - 0.25) / fps;
+}
+
+export function afterFrame(seconds: number, fps: number): number {
+  return (shownFrame(seconds, fps) + 0.75) / fps;
+}
+
+export function stepFrame(view: TimeView, seconds: number, fps: number, by: 1 | -1): number {
+  const next = middleOf(shownFrame(seconds, fps) + by, fps);
+  const hole = view.holes.find((span) => next >= span.startSeconds && next < span.endSeconds);
+  if (!hole) return Math.min(next, view.whole);
+  if (by > 0) {
+    const after = middleOf(firstFrameFrom(hole.endSeconds, fps), fps);
+    return after < view.whole ? after : seconds;
+  }
+  const before = firstFrameFrom(hole.startSeconds, fps) - 1;
+  return before < 0 ? seconds : middleOf(before, fps);
+}
+
+const OVERLAY_SECONDS = 3;
+
+export function overlaySpan(view: TimeView, at: number, start: number, end: number): Span {
+  const first = view.toView(start);
+  const last = view.toView(end);
+  const length = Math.min(OVERLAY_SECONDS, last - first);
+  const from = clamp(view.toView(clamp(at, start, end)), first, last - length);
+  return {
+    startSeconds: tidy(view.fromView(from)),
+    endSeconds: tidy(Math.min(end, view.fromView(from + length))),
+  };
+}
+
+export const SNAP_PIXELS = 8;
+
+export function snapOffset(edges: number[], targets: number[], reach: number): number {
+  let best = 0;
+  let nearest = reach;
+  for (const edge of edges) {
+    for (const target of targets) {
+      const apart = Math.abs(target - edge);
+      if (apart <= nearest) {
+        nearest = apart;
+        best = target - edge;
+      }
+    }
+  }
+  return best;
+}
+
+export function edgesOf(spans: Span[]): number[] {
+  return spans.flatMap((span) => [span.startSeconds, span.endSeconds]);
 }

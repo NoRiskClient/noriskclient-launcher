@@ -25,6 +25,7 @@ import { useGlobalModalStore } from "../../hooks/useGlobalModal";
 import { useClipRender } from "./useClipRender";
 import {
   MIN_LENGTH,
+  SNAP_PIXELS,
   TOOLS,
   OVERLAY_NAME,
   SHAPES,
@@ -38,6 +39,12 @@ import {
   laneWindow,
   formatTime,
   timeView,
+  afterFrame,
+  beforeFrame,
+  edgesOf,
+  frameRate,
+  snapOffset,
+  stepFrame,
 } from "./editor/shared";
 import { useFilmstrip } from "./editor/useFilmstrip";
 import { useWindowDrag } from "./editor/useWindowDrag";
@@ -45,6 +52,7 @@ import { useTimelineZoom } from "./editor/useTimelineZoom";
 import { BlankCover, PlayheadClock, PlayheadMark, usePlayhead } from "./editor/Playhead";
 import { silenced, useCuts, type MarkEdge, type PartLane } from "./editor/useCuts";
 import { useOverlays } from "./editor/useOverlays";
+import { useTransportKeys } from "./editor/useTransportKeys";
 import { OverlayBox } from "./editor/OverlayPreview";
 import { EditorHelpModal, EditorMenuBar, shortcutText, type MenuDef } from "./editor/EditorMenuBar";
 import {
@@ -106,8 +114,6 @@ interface Props {
   ) => Promise<boolean>;
   t: Translate;
 }
-
-const STEP_SECONDS = 1 / 30;
 
 const CONTROLS = "button, input, select, a[href], [role=button], [role=slider], [role=separator], [role=menuitem]";
 
@@ -186,7 +192,35 @@ export function ClipTrimmer({
   } = cuts;
 
   const view = useMemo(() => timeView(removed, duration), [duration, removed]);
-  const overlayEdit = useOverlays({ start, end, view, frameRef, scaleRef });
+  const fps = frameRate(details?.fps);
+  const cutEdges = useMemo(
+    () => [0, duration, ...edgesOf(removed), ...edgesOf(blanked), ...edgesOf(silenced(muted))],
+    [blanked, duration, muted, removed],
+  );
+  const laneEdges = useMemo(
+    () =>
+      separate
+        ? movable.map((track) => {
+            const own = laneWindow(windows[track.stream], start, end);
+            return { stream: track.stream, from: own.from, to: own.to };
+          })
+        : [],
+    [end, movable, separate, start, windows],
+  );
+  const overlayStart = useCallback(() => beforeFrame(live.get(), fps), [fps, live]);
+  const overlayEdges = useMemo(
+    () => [...cutEdges, shot.from, shot.to, playhead],
+    [cutEdges, playhead, shot.from, shot.to],
+  );
+  const overlayEdit = useOverlays({
+    start,
+    end,
+    view,
+    edges: overlayEdges,
+    at: overlayStart,
+    frameRef,
+    scaleRef,
+  });
   const {
     overlays,
     chosen,
@@ -194,6 +228,7 @@ export function ClipTrimmer({
     picked,
     editOverlay,
     addOverlay,
+    copyOverlay,
     dropOverlay,
     grabBox,
     grabBar,
@@ -335,6 +370,23 @@ export function ClipTrimmer({
 
   const secondsAt = useCallback((clientX: number) => view.fromView(viewAt(clientX)), [view, viewAt]);
 
+  const snapView = useCallback(
+    (seconds: number[], targets: number[], event: { shiftKey: boolean }) => {
+      const width = scaleRef.current?.getBoundingClientRect().width ?? 0;
+      if (event.shiftKey || width <= 0) return 0;
+      return snapOffset(seconds, targets.map(view.toView), (SNAP_PIXELS / width) * view.length);
+    },
+    [view],
+  );
+
+  const snappedAt = useCallback(
+    (event: PointerEvent, targets: number[]) => {
+      const at = viewAt(event.clientX);
+      return view.fromView(at + snapView([at], targets, event));
+    },
+    [snapView, view, viewAt],
+  );
+
   const scrubTo = useCallback(
     (clientX: number) => {
       const seconds = secondsAt(clientX);
@@ -350,7 +402,7 @@ export function ClipTrimmer({
     () => setScrubbing(false),
   );
 
-  const moveHandle = useCallback(
+  const placeEdge = useCallback(
     (which: "start" | "end", seconds: number) => {
       if (separate) {
         const next =
@@ -362,25 +414,36 @@ export function ClipTrimmer({
             ? { start: tidy(next), end: shot.end }
             : { start: shot.start, end: tidy(next) },
         );
-        seek(next);
-        return;
+        return next;
       }
       if (which === "start") {
         const next = Math.max(0, Math.min(seconds, end - MIN_LENGTH));
         setStart(next);
-        seek(next);
-      } else {
-        const next = Math.min(duration, Math.max(seconds, start + MIN_LENGTH));
-        setEnd(next);
-        seek(next);
+        return next;
       }
+      const next = Math.min(duration, Math.max(seconds, start + MIN_LENGTH));
+      setEnd(next);
+      return next;
     },
-    [duration, end, seek, separate, shot.end, shot.from, shot.start, shot.to, start],
+    [duration, end, separate, shot.end, shot.from, shot.start, shot.to, start],
+  );
+
+  const moveHandle = useCallback(
+    (which: "start" | "end", seconds: number) => seek(placeEdge(which, seconds)),
+    [placeEdge, seek],
   );
 
   useWindowDrag(
     dragging,
-    (event, dragging) => moveHandle(dragging, secondsAt(event.clientX)),
+    (event, dragging) =>
+      moveHandle(
+        dragging,
+        snappedAt(event, [
+          ...cutEdges,
+          ...edgesOf(overlays),
+          ...laneEdges.flatMap((other) => [other.from, other.to]),
+        ]),
+      ),
     () => setDragging(null),
   );
 
@@ -402,13 +465,36 @@ export function ClipTrimmer({
 
   useWindowDrag(
     laneTrim,
-    (event, laneTrim) => trimTrack(laneTrim.stream, laneTrim.edge, secondsAt(event.clientX)),
+    (event, laneTrim) =>
+      trimTrack(
+        laneTrim.stream,
+        laneTrim.edge,
+        snappedAt(event, [
+          ...cutEdges,
+          ...edgesOf(overlays),
+          shot.from,
+          shot.to,
+          playhead,
+          ...laneEdges
+            .filter((other) => other.stream !== laneTrim.stream)
+            .flatMap((other) => [other.from, other.to]),
+        ]),
+      ),
     () => setLaneTrim(null),
   );
 
   useWindowDrag(
     markDrag,
-    (event, markDrag) => reshapeMark(markDrag.edge, view.fromView(viewAt(event.clientX) - markDrag.offset)),
+    (event, markDrag) => {
+      const at = viewAt(event.clientX) - markDrag.offset;
+      const length = mark ? view.toView(mark.endSeconds) - view.toView(mark.startSeconds) : 0;
+      const pull = snapView(
+        markDrag.edge === "move" ? [at, at + length] : [at],
+        [...cutEdges, ...edgesOf(overlays), shot.from, shot.to, playhead],
+        event,
+      );
+      reshapeMark(markDrag.edge, view.fromView(at + pull));
+    },
     () => setMarkDrag(null),
   );
 
@@ -504,6 +590,57 @@ export function ClipTrimmer({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [busy, cancelMark, chosen, dropOverlay, held, mark, removeMark, setChosen, toggleMark]);
+
+  const setEdge = useCallback(
+    (which: "start" | "end") => {
+      const at = live.get();
+      const seconds = which === "start" ? beforeFrame(at, fps) : Math.min(duration, afterFrame(at, fps));
+      if (mark) {
+        reshapeMark(which, seconds);
+        return;
+      }
+      const own = separate && typeof lane === "number" ? laneWindow(windows[lane], start, end) : null;
+      const from = own?.from ?? shot.from;
+      const to = own?.to ?? shot.to;
+      if (which === "start" ? seconds > to - MIN_LENGTH : seconds < from + MIN_LENGTH) {
+        cutHint();
+        return;
+      }
+      if (own && typeof lane === "number") trimTrack(lane, which, seconds);
+      else placeEdge(which, seconds);
+    },
+    [cutHint, duration, end, fps, lane, live, mark, placeEdge, reshapeMark, separate, shot.from, shot.to, start, trimTrack, windows],
+  );
+
+  const step = useCallback(
+    (by: 1 | -1, whole = false) => {
+      if (playing) preview();
+      const at = live.get();
+      const next = whole ? view.shift(at, by) : stepFrame(view, at, fps, by);
+      const inside = Math.min(Math.max(next, 0), duration);
+      seek(inside);
+      moveTo(inside);
+    },
+    [duration, fps, live, moveTo, playing, preview, seek, view],
+  );
+
+  const spreadOverlay = useCallback(
+    (index: number) => editOverlay(index, { startSeconds: start, endSeconds: end }),
+    [editOverlay, end, start],
+  );
+
+  useTransportKeys({
+    blocked: held || menuOpen !== null,
+    busy,
+    onFrame: step,
+    onSecond: (by) => step(by, true),
+    onStart: () => jump(start),
+    onEnd: () => jump(end),
+    onSetEdge: setEdge,
+    onDuplicate: () => {
+      if (chosen !== null) copyOverlay(chosen);
+    },
+  });
 
   const canSave = !busy && kept >= MIN_LENGTH;
 
@@ -653,6 +790,34 @@ export function ClipTrimmer({
             shortcut: "S",
             disabled: busy,
             onSelect: toggleMark,
+          },
+          {
+            id: "set_start",
+            label: t("clips.editor.transport.set_start"),
+            icon: "solar:skip-previous-bold",
+            shortcut: "I",
+            disabled: busy,
+            onSelect: () => setEdge("start"),
+          },
+          {
+            id: "set_end",
+            label: t("clips.editor.transport.set_end"),
+            icon: "solar:skip-next-bold",
+            shortcut: "O",
+            disabled: busy,
+            onSelect: () => setEdge("end"),
+          },
+        ],
+        [
+          {
+            id: "duplicate",
+            label: t("clips.editor.overlay.duplicate"),
+            icon: "solar:copy-bold",
+            shortcut: shortcutText("D", t),
+            disabled: busy || chosen === null,
+            onSelect: () => {
+              if (chosen !== null) copyOverlay(chosen);
+            },
           },
         ],
       ],
@@ -1086,6 +1251,7 @@ export function ClipTrimmer({
                               overlay={overlay}
                               ratio={ratio}
                               active={chosen === index}
+                              clean={playing}
                               visible={playhead >= overlay.startSeconds && playhead <= overlay.endSeconds}
                               color={accentColor.value}
                               label={t(OVERLAY_NAME[overlay.kind], { index: index + 1 })}
@@ -1111,7 +1277,7 @@ export function ClipTrimmer({
                           icon="solar:rewind-back-bold"
                           label={t("clips.editor.transport.step_back")}
                           tooltipPosition="top"
-                          onClick={() => jump(view.shift(playhead, -STEP_SECONDS))}
+                          onClick={() => step(-1)}
                         />
                         <ClipIconButton
                           icon={playing ? "solar:pause-bold" : "solar:play-bold"}
@@ -1124,7 +1290,7 @@ export function ClipTrimmer({
                           icon="solar:rewind-forward-bold"
                           label={t("clips.editor.transport.step_forward")}
                           tooltipPosition="top"
-                          onClick={() => jump(view.shift(playhead, STEP_SECONDS))}
+                          onClick={() => step(1)}
                         />
                         <ClipIconButton
                           icon="solar:skip-next-bold"
@@ -1165,6 +1331,8 @@ export function ClipTrimmer({
                     accent={accentColor.value}
                     busy={busy}
                     editOverlay={editOverlay}
+                    copyOverlay={copyOverlay}
+                    spreadOverlay={spreadOverlay}
                     dropOverlay={dropOverlay}
                     t={t}
                   />

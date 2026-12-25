@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@iconify/react";
 
 import { SearchStyleInput } from "../../ui/Input";
+import { Button } from "../../ui/buttons/Button";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { Tooltip } from "../../ui/Tooltip";
 import type { ClipCorner, ClipOverlay, ClipTextAlign, ClipTextVertical } from "../../../services/clip-service";
@@ -311,6 +312,8 @@ export function OverlayInspector({
   accent,
   busy,
   editOverlay,
+  copyOverlay,
+  spreadOverlay,
   dropOverlay,
   t,
 }: {
@@ -319,6 +322,8 @@ export function OverlayInspector({
   accent: string;
   busy: boolean;
   editOverlay: (index: number, patch: Partial<ClipOverlay>) => void;
+  copyOverlay: (index: number) => void;
+  spreadOverlay: (index: number) => void;
   dropOverlay: (index: number) => void;
   t: Translate;
 }) {
@@ -342,6 +347,13 @@ export function OverlayInspector({
                 {t(OVERLAY_NAME[picked.kind], { index: chosen + 1 })}
               </span>
               <ClipIconButton
+                icon="solar:copy-bold"
+                label={t("clips.editor.overlay.duplicate")}
+                tooltipPosition="bottom"
+                onClick={() => copyOverlay(chosen)}
+                disabled={busy}
+              />
+              <ClipIconButton
                 icon="solar:trash-bin-trash-bold"
                 label={t("clips.editor.overlay.remove")}
                 tone="danger"
@@ -358,6 +370,15 @@ export function OverlayInspector({
                 to: formatTime(picked.endSeconds),
               })}
             </p>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="-mt-2 self-start"
+              onClick={() => spreadOverlay(chosen)}
+              disabled={busy}
+            >
+              {t("clips.editor.overlay.whole_clip")}
+            </Button>
 
             {picked.kind === "blur" && (
               <PropSlider

@@ -67,7 +67,7 @@ export function PlayheadClock({ live, view, color }: { live: LiveTime; view: Tim
       className="min-w-0 truncate font-minecraft text-lg tabular-nums leading-none"
       style={{ color }}
     >
-      {formatTime(view.toView(seconds))}
+      {formatTime(view.toView(seconds), 2)}
     </span>
   );
 }

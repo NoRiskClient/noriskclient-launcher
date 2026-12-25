@@ -80,6 +80,7 @@ export function OverlayBox({
   ratio,
   active,
   visible,
+  clean,
   color,
   label,
   disabled,
@@ -90,6 +91,7 @@ export function OverlayBox({
   ratio: number;
   active: boolean;
   visible: boolean;
+  clean: boolean;
   color: string;
   label: string;
   disabled: boolean;
@@ -97,6 +99,7 @@ export function OverlayBox({
   onGrab: (mode: "move" | "resize", event: { clientX: number; clientY: number }) => void;
 }) {
   const blank = overlay.kind === "text" && overlay.content.trim() === "";
+  if (clean && (!visible || blank)) return null;
 
   return (
     <div
@@ -123,7 +126,11 @@ export function OverlayBox({
       className={cn(
         "absolute rounded-sm border-2 transition-colors focus:outline-none",
         disabled ? "cursor-not-allowed" : "cursor-move",
-        active ? "bg-white/5" : "border-white/40 bg-black/10 hover:border-white/70",
+        clean
+          ? "border-transparent"
+          : active
+            ? "bg-white/5"
+            : "border-white/40 bg-black/10 hover:border-white/70",
         blank && "border-dashed",
         !visible && "opacity-40",
       )}
@@ -136,27 +143,29 @@ export function OverlayBox({
           overlay.kind === "blur"
             ? `blur(calc(${blurSigma(overlay.strength)} * ${atReference(1)}))`
             : undefined,
-        borderColor: blank ? "#fcd34d" : active ? color : undefined,
-        boxShadow: active ? `0 0 10px ${color}80` : undefined,
+        borderColor: clean ? undefined : blank ? "#fcd34d" : active ? color : undefined,
+        boxShadow: active && !clean ? `0 0 10px ${color}80` : undefined,
       }}
     >
       <OverlayArt overlay={overlay} ratio={ratio} />
 
-      <span
-        role="presentation"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (disabled) return;
-          holdPointer(event);
-          onGrab("resize", event);
-        }}
-        className={cn(
-          "absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-sm border border-black/50",
-          !disabled && "cursor-nwse-resize",
-        )}
-        style={{ backgroundColor: active ? color : "rgba(255, 255, 255, 0.7)" }}
-      />
+      {!clean && (
+        <span
+          role="presentation"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (disabled) return;
+            holdPointer(event);
+            onGrab("resize", event);
+          }}
+          className={cn(
+            "absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-sm border border-black/50",
+            !disabled && "cursor-nwse-resize",
+          )}
+          style={{ backgroundColor: active ? color : "rgba(255, 255, 255, 0.7)" }}
+        />
+      )}
     </div>
   );
 }
