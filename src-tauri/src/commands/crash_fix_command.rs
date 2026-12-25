@@ -2,7 +2,7 @@ use crate::commands::content_command::InstallContentPayload;
 use crate::error::{AppError, CommandError};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
-use crate::state::profile_state::{find_mod_by_project_id, mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
+use crate::state::profile_state::{installed_dependency, mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
@@ -69,6 +69,7 @@ pub enum AppliedFix {
         prev_map: Option<String>,
     },
     Modver { profile_id: Uuid, mod_id: Uuid, prev: UnifiedVersion },
+    Replace { profile_id: Uuid, prev: Mod },
     Conflict {
         profile_id: Uuid,
         mods: Vec<ConflictRevert>,
@@ -282,12 +283,32 @@ async fn unified_versions(platform: ModPlatform, project_id: &str, loader: &str)
     Ok(resp.versions)
 }
 
-async fn enable_installed(state: &State, profile_id: Uuid, m: &Mod, target: &str) -> Result<ApplyOutcome, CommandError> {
-    if m.enabled {
-        return Ok(skip(target, SkipReason::AlreadyEnabled));
+async fn fitting_version(profile: &Profile, m: &Mod, want: Option<&str>) -> Result<Option<UnifiedVersion>, CommandError> {
+    let Some((platform, project_id, _)) = mod_platform_ids(&m.source) else {
+        return Ok(None);
+    };
+    let versions = unified_versions(platform, &project_id, profile.loader.as_str()).await?;
+    Ok(pick_update_target(&versions, want, &profile.game_version).cloned())
+}
+
+async fn switch_on(state: &State, profile: &Profile, m: &Mod, action: &CrashActionDto) -> Result<ApplyOutcome, CommandError> {
+    let pm = &state.profile_manager;
+    let (profile_id, mod_id) = (profile.id, m.id);
+    if !m.is_built_for(&profile.game_version) {
+        if let Some(version) = fitting_version(profile, m, action.target_version.as_deref()).await? {
+            pm.update_mod_to_unified_version(profile_id, mod_id, &version).await?;
+            pm.set_mod_enabled(profile_id, mod_id, true).await?;
+            return Ok(ApplyOutcome::Applied { fix: AppliedFix::Replace { profile_id, prev: m.clone() } });
+        }
+        if !m.targets_game_version(&profile.game_version) {
+            return Ok(skip(&action.target, SkipReason::NoVersion));
+        }
     }
-    state.profile_manager.set_mod_enabled(profile_id, m.id, true).await?;
-    Ok(ApplyOutcome::Applied { fix: AppliedFix::Enable { profile_id, mod_id: m.id } })
+    if m.enabled {
+        return Ok(skip(&action.target, SkipReason::AlreadyEnabled));
+    }
+    pm.set_mod_enabled(profile_id, mod_id, true).await?;
+    Ok(ApplyOutcome::Applied { fix: AppliedFix::Enable { profile_id, mod_id } })
 }
 
 enum VersionChange {
@@ -360,11 +381,7 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
         },
 
         "enable_mod" => match find_target(&state, &profile, &action.target).await? {
-            Some(Installed::Profile(m)) if !m.enabled => {
-                let mod_id = m.id;
-                pm.set_mod_enabled(profile_id, mod_id, true).await?;
-                Ok(ApplyOutcome::Applied { fix: AppliedFix::Enable { profile_id, mod_id } })
-            }
+            Some(Installed::Profile(m)) => switch_on(&state, &profile, m, &action).await,
             Some(Installed::Sync(entry)) if entry.status == ProfileSyncModStatus::ExcludedHere => {
                 Ok(ApplyOutcome::Applied { fix: set_sync_exclusion(&state, profile_id, &entry, false).await? })
             }
@@ -439,7 +456,7 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
         "install_mod" => {
             // a "missing" dep may actually be present but disabled -> re-enable instead of duplicating
             match find_target(&state, &profile, &action.target).await? {
-                Some(Installed::Profile(existing)) => return enable_installed(&state, profile_id, existing, &action.target).await,
+                Some(Installed::Profile(m)) => return switch_on(&state, &profile, m, &action).await,
                 Some(Installed::Sync(entry)) if entry.is_switched_on() => {
                     return Ok(skip(&action.target, SkipReason::AlreadyEnabled));
                 }
@@ -452,8 +469,8 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
                 Some(v) => v,
                 None => return Ok(skip(&action.target, SkipReason::NoVersion)),
             };
-            if let Some(index) = find_mod_by_project_id(&profile.mods, &v.project_id) {
-                return enable_installed(&state, profile_id, &profile.mods[index], &action.target).await;
+            if let Some(m) = installed_dependency(&profile, &v.project_id) {
+                return switch_on(&state, &profile, m, &action).await;
             }
             let f = v.files.iter().find(|f| f.primary).or_else(|| v.files.first())
                 .ok_or_else(|| AppError::Other(format!("Modrinth version {} has no file", v.id)))?;
@@ -567,6 +584,13 @@ pub async fn revert_crash_fix(applied: AppliedFix) -> Result<(), CommandError> {
         }
         AppliedFix::Modver { profile_id, mod_id, prev } => {
             pm.update_mod_to_unified_version(profile_id, mod_id, &prev).await?;
+        }
+        AppliedFix::Replace { profile_id, prev } => {
+            let mut p = pm.get_profile(profile_id).await?;
+            if let Some(m) = p.mods.iter_mut().find(|m| m.id == prev.id) {
+                *m = prev;
+                pm.update_profile(profile_id, p).await?;
+            }
         }
         AppliedFix::Conflict { profile_id, mods, sync_pins } => {
             for r in mods {

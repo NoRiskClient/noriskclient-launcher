@@ -724,3 +724,18 @@ fn an_existing_copy_keeps_getting_updates() {
         StandardProfileSync::Update(copy)
     );
 }
+
+#[test]
+fn a_forced_mod_is_loaded_but_not_built_for_the_version() {
+    let mut entry = modrinth_mod("ukulib", "1", "ukulib.jar", false);
+    assert!(entry.is_built_for("26.4.1"));
+
+    entry.game_versions = Some(vec!["26.3".to_string()]);
+    assert!(entry.is_built_for("26.3"));
+    assert!(!entry.is_built_for("26.4.1"));
+    assert!(!entry.targets_game_version("26.4.1"));
+
+    entry.force_include_versions = vec!["26.4.1".to_string()];
+    assert!(!entry.is_built_for("26.4.1"));
+    assert!(entry.targets_game_version("26.4.1"));
+}
