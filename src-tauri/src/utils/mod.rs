@@ -37,6 +37,7 @@ pub mod hash_utils;
 #[cfg(desktop)]
 pub mod capture_runtime;
 #[cfg(desktop)]
+pub mod clip_effects;
 pub mod clip_library;
 #[cfg(desktop)]
 pub mod clip_markers;

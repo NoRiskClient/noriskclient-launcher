@@ -28,7 +28,7 @@ export function guideFor(framing: ClipFraming, ratio: number): Guide | null {
 }
 
 export function movedFocus(
-  framing: ClipFraming,
+  framing: Pick<ClipFraming, "focusX" | "focusY">,
   guide: Guide,
   byX: number,
   byY: number,

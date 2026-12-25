@@ -221,6 +221,10 @@ fn red_stays_red_and_blue_stays_blue() {
 #[test]
 fn rendering_for_a_gif_reaches_past_the_stretches_cut_out() {
     let gap = |start_seconds, end_seconds| norisk_ipc::Span { start_seconds, end_seconds };
+    let reach = |removed: &[norisk_ipc::Span], start, seconds| {
+        let edit = norisk_ipc::ExportVerticalRequest { removed: removed.to_vec(), ..Default::default() };
+        reach(&edit, start, seconds)
+    };
     assert_eq!(reach(&[], 2.0, 10.0), 12.0);
     assert_eq!(reach(&[gap(4.0, 7.0)], 2.0, 10.0), 15.0);
     assert_eq!(reach(&[gap(4.0, 7.0), gap(6.0, 8.0)], 2.0, 10.0), 16.0);

@@ -20,18 +20,19 @@ interface Options {
   live: LiveTime;
   view: TimeView;
   stretch: MusicStretch;
+  loudness: (seconds: number) => number;
 }
 
 function running(video: HTMLVideoElement | null): boolean {
   return !!video && !video.paused && !video.seeking && video.readyState >= 3;
 }
 
-export function useMusicPreview({ song, path, video, standby, live, view, stretch }: Options) {
+export function useMusicPreview({ song, path, video, standby, live, view, stretch, loudness }: Options) {
   const [length, setLength] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const align = useRef<() => void>(() => {});
-  const latest = useRef({ song, view, stretch, length });
-  latest.current = { song, view, stretch, length };
+  const latest = useRef({ song, view, stretch, length, loudness });
+  latest.current = { song, view, stretch, length, loudness };
 
   useEffect(() => {
     setLength(null);
@@ -51,14 +52,14 @@ export function useMusicPreview({ song, path, video, standby, live, view, stretc
     };
 
     const follow = () => {
-      const { song, view, stretch, length } = latest.current;
+      const { song, view, stretch, length, loudness } = latest.current;
       const covering = !!standby.current && !standby.current.paused;
       const now = song && musicAt(song, view, stretch, length, live.get());
       if (!now || !(covering || running(video.current))) {
         if (!audio.paused) audio.pause();
         return;
       }
-      audio.volume = Math.min(1, Math.max(0, now.gain));
+      audio.volume = Math.min(1, Math.max(0, now.gain * loudness(live.get())));
       if (audio.paused) {
         jump(now.at + lead);
         void audio.play().catch((e) => {
@@ -118,7 +119,7 @@ export function useMusicPreview({ song, path, video, standby, live, view, stretc
 
   useEffect(() => {
     align.current();
-  }, [length, song, stretch, view]);
+  }, [length, loudness, song, stretch, view]);
 
   return { length, failed };
 }

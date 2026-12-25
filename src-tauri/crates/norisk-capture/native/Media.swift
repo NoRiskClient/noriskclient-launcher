@@ -70,6 +70,7 @@ func export(_ asset: AVAsset, to url: URL, preset: String = AVAssetExportPresetP
     try Task.checkCancellation()
     guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw failure("The clip cannot be exported in this format.") }
     session.outputURL = url; session.outputFileType = url.pathExtension == "m4a" ? .m4a : .mp4
+    session.audioTimePitchAlgorithm = .spectral
     session.audioMix = mix; session.videoComposition = video; session.shouldOptimizeForNetworkUse = url.pathExtension != "m4a"
     if let limit { session.fileLengthLimit = limit / 100 * 95 }
     let poll = Task {
@@ -232,7 +233,8 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     let render = message["type"] as? String == "export_vertical"
     let start = max(0, message.number("start_seconds") ?? 0), end = min(duration, message.number("end_seconds") ?? duration)
     guard end - start >= 0.5 else { throw failure("A trimmed clip has to be at least 0.5 seconds long.") }
-    let timeline = Timeline(start: start, end: end, removed: render ? spans(message["removed"]) : [])
+    let timeline = Timeline(start: start, end: end, removed: render ? spans(message["removed"]) : [],
+                            speeds: render ? speedSpans(message["speeds"]) : [])
     let pictureStart = min(max(message.number("video_start_seconds") ?? start, start), end)
     let pictureEnd = max(min(max(message.number("video_end_seconds") ?? end, start), end), pictureStart)
     let composition = AVMutableComposition()
@@ -241,7 +243,7 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     else { throw failure("The clip has no video track.") }
     let pieces = timeline.kept(pictureStart, pictureEnd)
     for piece in pieces {
-        try await place(sourceVideo, into: video, from: piece.from, to: piece.to, at: timeline.out(piece.from))
+        try await place(sourceVideo, into: video, from: piece.from, to: piece.to, at: timeline.out(piece.from), rate: piece.rate)
     }
     guard !video.segments.isEmpty else { throw failure("No frames fall inside the trimmed range.") }
     let temp = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: temp) }
@@ -254,6 +256,8 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         mixed = try await soundtrack(audio, levels: trackLevels(message["levels"]), muted: render ? message["muted"] : nil,
                                      timeline: timeline, into: composition, temp: temp)
     }
+    let fades = Fades(opening: render ? message.number("fade_in_seconds") ?? 0 : 0,
+                      closing: render ? message.number("fade_out_seconds") ?? 0 : 0, length: timeline.out(end))
     let sourceTransform = try await sourceVideo.load(.preferredTransform)
     video.preferredTransform = sourceTransform
     var videoComposition: AVMutableVideoComposition?
@@ -277,23 +281,27 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         }
         let painter = Painter(overlays: message["overlays"], blanked: spans(message["blanked"]),
                               width: Int(sourceBounds.width), height: Int(sourceBounds.height))
+        let zooms = zoomSpans(message["zooms"])
         let frame = CGRect(x: crop.left, y: Int(sourceBounds.height) - crop.top - crop.height, width: crop.width, height: crop.height)
         let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
         let vc = try await AVMutableVideoComposition.videoComposition(with: composition) { request in
             let at = request.compositionTime.seconds
-            guard let piece = pieces.first(where: { at >= timeline.out($0.from) && at < timeline.out($0.from) + $0.to - $0.from }) else {
+            guard let piece = pieces.first(where: { at >= timeline.out($0.from) && at < timeline.out($0.from) + ($0.to - $0.from) / $0.rate }) else {
                 return request.finish(with: black, context: nil)
             }
-            let painted = painter.paint(request.sourceImage, at: piece.from + at - timeline.out(piece.from))
-            if let backdrop { return request.finish(with: backdrop.compose(painted), context: nil) }
-            request.finish(with: painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY)), context: nil)
+            let sourceTime = piece.from + (at - timeline.out(piece.from)) * piece.rate
+            let painted = zoomed(painter.paint(request.sourceImage, at: sourceTime), by: zooms, at: sourceTime,
+                                 width: Double(sourceWidth), height: Double(sourceHeight))
+            let framed = backdrop?.compose(painted)
+                ?? painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY))
+            request.finish(with: fades.dim(framed, at: at), context: nil)
         }
         vc.renderSize = CGSize(width: width, height: height)
         vc.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps.isFinite && fps >= 1 ? fps.rounded() : 60))
         videoComposition = vc
     }
     try await export(composition, to: destination, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
-        video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
+        mix: fades.mix(composition), video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
         progress: render && announce ? (source: source, destination: path) : nil)
     guard announce else { return }
     var result: [String: Any] = ["path": path, "source": source, "duration_seconds": composition.duration.seconds, "size_bytes": fileSize(destination)]
@@ -327,15 +335,42 @@ func merged(_ spans: [Span]) -> [Span] {
     return result
 }
 
-struct Timeline {
-    let start: Double, end: Double, gaps: [Span]
+struct Piece { let from: Double, to: Double, rate: Double }
 
-    init(start: Double, end: Double, removed: [Span]) {
+func speedSpans(_ value: Any?) -> [Piece] {
+    (value as? [[String: Any]] ?? []).compactMap { speed -> Piece? in
+        guard let from = speed.number("startSeconds"), let to = speed.number("endSeconds"), to > from,
+              let rate = speed.number("rate"), rate > 0, rate != 1 else { return nil }
+        return Piece(from: from, to: to, rate: min(2, max(0.25, rate)))
+    }
+}
+
+struct Timeline {
+    let start: Double, end: Double, gaps: [Span], speeds: [Piece]
+
+    init(start: Double, end: Double, removed: [Span], speeds: [Piece]) {
         self.start = start; self.end = end
         gaps = merged(removed.map { Span(from: max($0.from, start), to: min($0.to, end)) })
+        var bends: [Piece] = [], cursor = start
+        for speed in speeds.sorted(by: { $0.from < $1.from }) {
+            let from = max(speed.from, cursor), to = min(speed.to, end)
+            guard to > from else { continue }
+            bends.append(Piece(from: from, to: to, rate: speed.rate))
+            cursor = to
+        }
+        self.speeds = bends
     }
 
     func out(_ time: Double) -> Double {
+        var result = squeezed(time)
+        for speed in speeds where speed.from < time {
+            let length = squeezed(min(speed.to, time)) - squeezed(speed.from)
+            result += length * (1 / speed.rate - 1)
+        }
+        return result
+    }
+
+    private func squeezed(_ time: Double) -> Double {
         var removed = 0.0
         for gap in gaps {
             if time < gap.from { break }
@@ -345,7 +380,22 @@ struct Timeline {
         return time - removed - start
     }
 
-    func kept(_ from: Double, _ to: Double) -> [Span] {
+    func kept(_ from: Double, _ to: Double) -> [Piece] {
+        var result: [Piece] = []
+        for span in spansKept(from, to) {
+            var cursor = span.from
+            for speed in speeds where speed.to > cursor && speed.from < span.to {
+                let first = max(speed.from, cursor), last = min(speed.to, span.to)
+                if first > cursor { result.append(Piece(from: cursor, to: first, rate: 1)) }
+                result.append(Piece(from: first, to: last, rate: speed.rate))
+                cursor = last
+            }
+            if span.to > cursor { result.append(Piece(from: cursor, to: span.to, rate: 1)) }
+        }
+        return result
+    }
+
+    private func spansKept(_ from: Double, _ to: Double) -> [Span] {
         var pieces: [Span] = [], cursor = from
         for gap in gaps where gap.to > cursor && gap.from < to {
             if gap.from > cursor { pieces.append(Span(from: cursor, to: gap.from)) }
@@ -353,6 +403,84 @@ struct Timeline {
         }
         if to > cursor { pieces.append(Span(from: cursor, to: to)) }
         return pieces
+    }
+}
+
+struct Zoom {
+    static let strongest = 4.0, ease = 0.3
+    let from: Double, to: Double, factor: Double, focusX: Double, focusY: Double
+
+    func window(_ time: Double) -> (left: Double, top: Double, size: Double) {
+        let ease = min(Zoom.ease, (to - from) / 2)
+        let along = min(1, max(0, min(time - from, to - time) / ease))
+        let eased = along * along * (3 - 2 * along)
+        let size = 1 / (1 + (factor - 1) * eased)
+        return (left: focusX * (1 - size), top: focusY * (1 - size), size: size)
+    }
+}
+
+func zoomSpans(_ value: Any?) -> [Zoom] {
+    (value as? [[String: Any]] ?? []).compactMap { zoom -> Zoom? in
+        guard let from = zoom.number("startSeconds"), let to = zoom.number("endSeconds"), to > from,
+              let factor = zoom.number("factor"), factor > 1 else { return nil }
+        return Zoom(from: from, to: to, factor: min(Zoom.strongest, factor),
+                    focusX: min(1, max(0, zoom.number("focusX") ?? 0.5)), focusY: min(1, max(0, zoom.number("focusY") ?? 0.5)))
+    }
+}
+
+func zoomed(_ image: CIImage, by zooms: [Zoom], at time: Double, width: Double, height: Double) -> CIImage {
+    guard let zoom = zooms.first(where: { time >= $0.from && time < $0.to }) else { return image }
+    let window = zoom.window(time)
+    guard window.size < 1 else { return image }
+    let left = window.left * width, bottom = (1 - window.top - window.size) * height
+    return image.clampedToExtent()
+        .transformed(by: CGAffineTransform(translationX: CGFloat(-left), y: CGFloat(-bottom)))
+        .transformed(by: CGAffineTransform(scaleX: CGFloat(1 / window.size), y: CGFloat(1 / window.size)))
+        .cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+}
+
+struct Fades {
+    static let longest = 3.0
+    let opening: Double, closing: Double, length: Double
+
+    init(opening: Double, closing: Double, length: Double) {
+        let first = min(Fades.longest, max(0, opening)), last = min(Fades.longest, max(0, closing))
+        let shrink = first + last > length ? max(0, length) / (first + last) : 1
+        self.opening = first * shrink; self.closing = last * shrink; self.length = length
+    }
+
+    func level(_ time: Double) -> Double {
+        let rise = opening > 0 ? min(1, max(0, time / opening)) : 1
+        let fall = closing > 0 ? min(1, max(0, (length - time) / closing)) : 1
+        return min(rise, fall)
+    }
+
+    func dim(_ image: CIImage, at time: Double) -> CIImage {
+        let level = self.level(time)
+        guard level < 1 else { return image }
+        let gain = CGFloat(pow(level, 2.2))
+        return image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: gain, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: gain, w: 0),
+        ])
+    }
+
+    func mix(_ composition: AVMutableComposition) -> AVAudioMix? {
+        guard opening > 0 || closing > 0 else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = composition.tracks(withMediaType: .audio).map { track -> AVAudioMixInputParameters in
+            let input = AVMutableAudioMixInputParameters(track: track)
+            let ramp = { (from: Double, to: Double, start: Float, finish: Float) in
+                guard to > from else { return }
+                input.setVolumeRamp(fromStartVolume: start, toEndVolume: finish, timeRange: CMTimeRange(start: seconds(from), end: seconds(to)))
+            }
+            ramp(0, opening, 0, 1)
+            ramp(opening, length - closing, 1, 1)
+            ramp(length - closing, length, 1, 0)
+            return input
+        }
+        return mix
     }
 }
 
@@ -433,15 +561,20 @@ struct Backdrop {
 }
 
 @available(macOS 15.0, *)
-func place(_ track: AVAssetTrack, into target: AVMutableCompositionTrack, from: Double, to: Double, at: Double) async throws {
+func place(_ track: AVAssetTrack, into target: AVMutableCompositionTrack, from: Double, to: Double, at: Double,
+           rate: Double) async throws {
     let wanted = CMTimeRange(start: seconds(from), end: seconds(to))
     let range = CMTimeRangeGetIntersection(wanted, otherRange: try await track.load(.timeRange))
     guard range.duration > .zero else { return }
-    var when = seconds(at) + (range.start - wanted.start)
+    var when = seconds(at) + CMTimeMultiplyByFloat64(range.start - wanted.start, multiplier: 1 / rate)
     let tail = target.timeRange.end
     if !target.segments.isEmpty, abs((when - tail).seconds) < 0.001 { when = tail }
     do { try target.insertTimeRange(range, of: track, at: when) }
     catch { throw failure("Could not insert a clip track: \(error.localizedDescription)") }
+    if rate != 1 {
+        target.scaleTimeRange(CMTimeRange(start: when, duration: range.duration),
+                              toDuration: CMTimeMultiplyByFloat64(range.duration, multiplier: 1 / rate))
+    }
 }
 
 func hush(_ input: AVMutableAudioMixInputParameters, gain: Float, spans: [Span], until end: Double) {
@@ -469,7 +602,7 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
             throw failure("Could not create a media track.")
         }
         for piece in timeline.kept(timeline.start, timeline.end) {
-            try await place(audio[0], into: track, from: piece.from, to: piece.to, at: timeline.out(piece.from))
+            try await place(audio[0], into: track, from: piece.from, to: piece.to, at: timeline.out(piece.from), rate: piece.rate)
         }
         if track.segments.isEmpty { composition.removeTrack(track) }
         return nil
@@ -489,7 +622,8 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
         let offset = level?.offset ?? 0
         let from = max(level?.from ?? timeline.start, timeline.start), to = min(level?.to ?? timeline.end, timeline.end)
         for piece in timeline.kept(from, max(from, to)) {
-            try await place(source, into: track, from: piece.from - offset, to: piece.to - offset, at: timeline.out(piece.from))
+            try await place(source, into: track, from: piece.from - offset, to: piece.to - offset, at: timeline.out(piece.from),
+                            rate: piece.rate)
         }
         guard !track.segments.isEmpty else { mixing.removeTrack(track); continue }
         let input = AVMutableAudioMixInputParameters(track: track)

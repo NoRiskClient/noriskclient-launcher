@@ -13,6 +13,9 @@ const untouched = {
   hushed: [],
   videoStart: null,
   song: null,
+  zooms: [],
+  speeds: [],
+  fades: { fadeIn: 0, fadeOut: 0 },
   output: DEFAULT_OUTPUT,
 };
 
@@ -30,6 +33,10 @@ test("everything that changes the picture or the file has to be rendered", () =>
     { hushed: [span] },
     { videoStart: 1 },
     { song: { file: "a.mp3" } },
+    { zooms: [span] },
+    { speeds: [span] },
+    { fades: { fadeIn: 0.5, fadeOut: 0 } },
+    { fades: { fadeIn: 0, fadeOut: 0.5 } },
     { output: { ...DEFAULT_OUTPUT, format: "gif" as const } },
     { output: { ...DEFAULT_OUTPUT, quality: "size" as const } },
     { output: { ...DEFAULT_OUTPUT, quality: "bitrate" as const } },

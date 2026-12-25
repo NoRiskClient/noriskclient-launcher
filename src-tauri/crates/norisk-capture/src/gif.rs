@@ -57,11 +57,18 @@ pub fn to_edited_gif(
 ) -> Result<GifResult> {
     let rendered = Rendered::reserve();
     let reach = reach(
-        &edit.removed,
+        &edit,
         edit.start_seconds.unwrap_or(0.0),
         f64::from(MAX_SECONDS) + 1.0,
     );
-    edit.end_seconds = Some(edit.end_seconds.map_or(reach, |end| end.min(reach)));
+    let end = match edit.end_seconds {
+        Some(end) => end,
+        None => crate::trim::read(&edit.source)?.duration_seconds(),
+    };
+    if reach < end {
+        edit.fade_out_seconds = 0.0;
+    }
+    edit.end_seconds = Some(end.min(reach));
     edit.destination = rendered.0.clone();
     edit.bitrate_kbps = Some(EDIT_KBPS);
     edit.max_bytes = None;
@@ -75,23 +82,18 @@ pub fn to_edited_gif(
     })
 }
 
-pub fn reach(removed: &[norisk_ipc::Span], start: f64, seconds: f64) -> f64 {
-    let mut gaps: Vec<_> = removed
-        .iter()
-        .filter(|gap| gap.end_seconds > gap.start_seconds && gap.end_seconds > start)
-        .collect();
-    gaps.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
-    let mut end = start + seconds;
-    let mut counted = start;
-    for gap in gaps {
-        if gap.start_seconds >= end {
-            break;
+pub fn reach(edit: &norisk_ipc::ExportVerticalRequest, start: f64, seconds: f64) -> f64 {
+    let second = f64::from(TIME_BASE_DEN);
+    let from = norisk_ipc::ticks_at(0, start, i64::from(TIME_BASE_DEN));
+    let mut left = seconds * second;
+    for piece in crate::pace::Pace::new(edit, 0, from, i64::MAX / 4).pieces(from, i64::MAX / 4) {
+        let shown = (piece.to - piece.from) as f64 / piece.rate;
+        if shown >= left {
+            return (piece.from as f64 + left * piece.rate) / second;
         }
-        let from = gap.start_seconds.max(counted);
-        end += (gap.end_seconds - from).max(0.0);
-        counted = counted.max(gap.end_seconds);
+        left -= shown;
     }
-    end
+    f64::MAX
 }
 
 pub fn to_gif(

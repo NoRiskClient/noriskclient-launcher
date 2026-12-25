@@ -9,6 +9,8 @@ import {
   type ClipFraming,
   type ClipOverlay,
   type ClipRender,
+  type ClipSpeed,
+  type ClipZoom,
   type Span,
   type TrackCut,
   type TrackLevel,
@@ -16,6 +18,7 @@ import {
 import { logError } from "../../utils/logging-utils";
 import { canCopy, madeClip, madeGif, outputLimits, type ClipOutput, type MadeClip } from "./editor/output";
 import type { Song } from "./editor/music";
+import type { ClipFades } from "./editor/fades";
 import type { Translate } from "./editor/shared";
 import { clipFailure, useClipEngineEvents, writeFailed } from "./useClipEngineEvents";
 
@@ -34,6 +37,9 @@ export interface ClipEdit extends ClipFraming {
   removed: Span[];
   blanked: Span[];
   hushed: TrackCut[];
+  zooms: ClipZoom[];
+  speeds: ClipSpeed[];
+  fades: ClipFades;
   output: ClipOutput;
   song: Song | null;
 }
@@ -83,6 +89,10 @@ function renderOf(edit: ClipEdit): ClipRender {
       volume: edit.song.volume,
       fadeSeconds: edit.song.fadeSeconds,
     },
+    zooms: edit.zooms,
+    speeds: edit.speeds,
+    fadeInSeconds: edit.fades.fadeIn,
+    fadeOutSeconds: edit.fades.fadeOut,
     ...outputLimits(edit.output),
   };
 }

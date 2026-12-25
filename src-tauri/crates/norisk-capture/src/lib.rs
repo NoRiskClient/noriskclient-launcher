@@ -26,6 +26,16 @@ pub mod music;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod sticker;
 #[cfg(any(windows, target_os = "linux"))]
+pub mod fade;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod sound;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod zoom;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod pace;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod stretch;
+#[cfg(any(windows, target_os = "linux"))]
 pub mod trim;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod preview;

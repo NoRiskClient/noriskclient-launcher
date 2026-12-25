@@ -7,7 +7,7 @@ use norisk_capture::audio::file::decode_stretch;
 use norisk_capture::music::{bed, fade_out, limit, under, MediaFault, CEILING};
 use norisk_capture::render::render;
 use norisk_capture::trim::{decoded_audio, read};
-use norisk_ipc::{ClipShape, ExportVerticalRequest, MusicTrack, Span, TrackLevel};
+use norisk_ipc::{ClipShape, ExportVerticalRequest, MusicTrack, Span, SpeedSpan, TrackLevel};
 
 const RATE: usize = 48_000;
 const SONG_SECONDS: usize = 20;
@@ -244,4 +244,30 @@ fn a_gif_does_not_even_look_for_the_song() {
     let edit = request("unused.mp4", song(temp("gone.mp3"), 0.0));
     let gif = norisk_capture::gif::to_edited_gif(edit, &temp("song.gif"), |_, _| Ok(())).unwrap();
     assert!(gif.frames > 10);
+}
+
+#[test]
+#[ignore = "needs a real clip in NRC_TEST_CLIP"]
+fn the_song_keeps_its_own_pace_under_slow_motion_and_fades_with_the_clip() {
+    let mut request = request("slow.mp4", song(wav("slow.wav", 48_000, SONG_SECONDS, 0.6), 0.0));
+    request.levels = silent_levels();
+    let plain = render(&request, |_, _| Ok(())).unwrap().duration_seconds;
+
+    request.speeds = vec![SpeedSpan { start_seconds: 3.0, end_seconds: 5.0, rate: 0.5 }];
+    request.removed = vec![Span { start_seconds: 6.0, end_seconds: 8.0 }];
+    request.fade_in_seconds = 2.0;
+    request.fade_out_seconds = 2.0;
+    request.destination = temp("slowed.mp4");
+    let made = render(&request, |_, _| Ok(())).unwrap();
+    assert!((made.duration_seconds - plain).abs() < 0.1, "{} {plain}", made.duration_seconds);
+
+    let samples = sound_of(&made.path);
+    let last = made.duration_seconds.round() as usize - 1;
+    for second in 2..last - 1 {
+        let right = strength(&samples, second as f64 + 0.5, pitch_at(second));
+        assert!(right > 0.5, "second {second}: {right}");
+    }
+    let opening = strength(&samples, 0.5, pitch_at(0));
+    let closing = strength(&samples, last as f64 + 0.5, pitch_at(last));
+    assert!(opening < 0.3 && closing < 0.3, "{opening} {closing}");
 }

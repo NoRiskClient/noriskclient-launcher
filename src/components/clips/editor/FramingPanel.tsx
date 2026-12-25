@@ -1,11 +1,12 @@
 import { useEffect, useRef, type RefObject } from "react";
 
-import type { ClipFraming } from "../../../services/clip-service";
+import type { ClipFraming, ClipZoom } from "../../../services/clip-service";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { Choice } from "./Choice";
 import { guideFor, shapeRatio } from "./framing";
 import type { LiveTime } from "./Playhead";
 import { SHAPES, type Translate } from "./shared";
+import { zoomAt } from "./zooms";
 
 const PREVIEW_LONG_SIDE = 150;
 const BLUR_LONG_SIDE = 16;
@@ -19,12 +20,14 @@ const FILLS = [
 function BackdropPreview({
   video,
   live,
+  zooms,
   framing,
   ratio,
   label,
 }: {
   video: RefObject<HTMLVideoElement | null>;
   live: LiveTime;
+  zooms: ClipZoom[];
   framing: ClipFraming;
   ratio: number;
   label: string;
@@ -46,6 +49,7 @@ function BackdropPreview({
       const { videoWidth, videoHeight } = element;
       const cover = guideFor({ ...framing, focusX: 0.5, focusY: 0.5 }, ratio);
       if (!cover) return;
+      const shown = zoomAt(zooms, live.get());
       small.current ??= document.createElement("canvas");
       const tiny = small.current;
       const shrink = BLUR_LONG_SIDE / Math.max(width, height);
@@ -53,10 +57,10 @@ function BackdropPreview({
       tiny.height = Math.max(1, Math.round(height * shrink));
       tiny.getContext("2d")?.drawImage(
         element,
-        cover.left * videoWidth,
-        cover.top * videoHeight,
-        cover.width * videoWidth,
-        cover.height * videoHeight,
+        (shown.left + cover.left * shown.size) * videoWidth,
+        (shown.top + cover.top * shown.size) * videoHeight,
+        cover.width * shown.size * videoWidth,
+        cover.height * shown.size * videoHeight,
         0,
         0,
         tiny.width,
@@ -66,7 +70,17 @@ function BackdropPreview({
       context.drawImage(tiny, 0, 0, width, height);
       const scale = Math.min(width / videoWidth, height / videoHeight);
       const [fitWidth, fitHeight] = [videoWidth * scale, videoHeight * scale];
-      context.drawImage(element, (width - fitWidth) / 2, (height - fitHeight) / 2, fitWidth, fitHeight);
+      context.drawImage(
+        element,
+        shown.left * videoWidth,
+        shown.top * videoHeight,
+        shown.size * videoWidth,
+        shown.size * videoHeight,
+        (width - fitWidth) / 2,
+        (height - fitHeight) / 2,
+        fitWidth,
+        fitHeight,
+      );
     };
 
     const plan = () => {
@@ -83,7 +97,7 @@ function BackdropPreview({
       cancelAnimationFrame(frame);
       window.clearTimeout(late);
     };
-  }, [framing, height, live, ratio, video, width]);
+  }, [framing, height, live, ratio, video, width, zooms]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -105,6 +119,7 @@ export function FramingPanel({
   ratio,
   video,
   live,
+  zooms,
   disabled,
   onChange,
   t,
@@ -113,6 +128,7 @@ export function FramingPanel({
   ratio: number;
   video: RefObject<HTMLVideoElement | null>;
   live: LiveTime;
+  zooms: ClipZoom[];
   disabled: boolean;
   onChange: (patch: Partial<ClipFraming>) => void;
   t: Translate;
@@ -174,6 +190,7 @@ export function FramingPanel({
             <BackdropPreview
               video={video}
               live={live}
+              zooms={zooms}
               framing={framing}
               ratio={ratio}
               label={t("clips.editor.shape.result")}

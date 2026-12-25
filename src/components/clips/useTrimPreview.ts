@@ -5,10 +5,15 @@ import {
   prepareClipPreview,
   samePath,
   type AudioPreview,
+  type ClipSpeed,
   type PreviewTrack,
   type Span,
   type TrackLevel,
 } from "../../services/clip-service";
+
+import type { FadeStep } from "./editor/fades";
+import { timeView } from "./editor/shared";
+import { rateSteps } from "./editor/speeds";
 
 export type PreviewState = "unavailable" | "loading" | "live";
 
@@ -18,10 +23,12 @@ interface Options {
   standby: React.RefObject<HTMLVideoElement | null>;
   levels: TrackLevel[];
   muted: Record<number, Span[]>;
+  swell: (seconds: number) => FadeStep[];
+  speeds: ClipSpeed[];
   active: boolean;
 }
 
-export function useTrimPreview({ path, video, standby, levels, muted, active }: Options): PreviewState {
+export function useTrimPreview({ path, video, standby, levels, muted, swell, speeds, active }: Options): PreviewState {
   const [state, setState] = useState<PreviewState>("loading");
   const context = useRef<AudioContext | null>(null);
   const buffers = useRef<Map<number, AudioBuffer>>(new Map());
@@ -33,6 +40,10 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
   wanted.current = levels;
   const quiet = useRef(muted);
   quiet.current = muted;
+  const faded = useRef(swell);
+  faded.current = swell;
+  const pace = useRef({ speeds, view: timeView([], 0, speeds) });
+  if (pace.current.speeds !== speeds) pace.current = { speeds, view: timeView([], 0, speeds) };
 
   useEffect(() => {
     if (!active) return;
@@ -133,7 +144,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
 
   useEffect(() => {
     restart.current?.();
-  }, [timing]);
+  }, [speeds, swell, timing]);
 
   useEffect(() => {
     const element = video.current;
@@ -174,20 +185,34 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
         if (span !== undefined && span <= 0) continue;
 
         const now = audio.currentTime;
+        const { speeds, view } = pace.current;
+        const delay = (seconds: number) => view.toView(seconds) - view.toView(at);
         const hush = audio.createGain();
         for (const gap of quiet.current[stream] ?? []) {
           if (gap.endSeconds <= at) continue;
-          hush.gain.setValueAtTime(0, now + Math.max(0, gap.startSeconds - at));
-          hush.gain.setValueAtTime(1, now + gap.endSeconds - at);
+          hush.gain.setValueAtTime(0, now + Math.max(0, delay(gap.startSeconds)));
+          hush.gain.setValueAtTime(1, now + delay(gap.endSeconds));
         }
-        hush.connect(gain);
+        const fade = audio.createGain();
+        for (const [index, [delay, loud]] of faded.current(at).entries()) {
+          if (index === 0) fade.gain.setValueAtTime(loud, now);
+          else fade.gain.linearRampToValueAtTime(loud, now + delay);
+        }
+        hush.connect(fade);
+        fade.connect(gain);
 
         const source = audio.createBufferSource();
         source.buffer = buffer;
+        for (const [wait, rate] of rateSteps(speeds, view, enter)) {
+          source.playbackRate.setValueAtTime(rate, now + delay(enter) + wait);
+        }
         source.connect(hush);
-        source.onended = () => hush.disconnect();
-        source.start(now + (enter - at), head, span);
-        playing.current.push({ source, hush });
+        source.onended = () => {
+          hush.disconnect();
+          fade.disconnect();
+        };
+        source.start(now + delay(enter), head, span);
+        playing.current.push({ source, hush, fade });
       }
     };
 
@@ -255,13 +280,15 @@ function levelOf(levels: TrackLevel[], stream: number): number {
 interface Voice {
   source: AudioBufferSourceNode;
   hush: GainNode;
+  fade: GainNode;
 }
 
-function silence({ source, hush }: Voice) {
+function silence({ source, hush, fade }: Voice) {
   try {
     source.stop();
   } catch {
   }
   source.disconnect();
   hush.disconnect();
+  fade.disconnect();
 }

@@ -242,7 +242,7 @@ pub fn decoded_audio(
     }
 }
 
-fn gain_of(levels: &[norisk_ipc::TrackLevel], stream: u32) -> f32 {
+pub(crate) fn gain_of(levels: &[norisk_ipc::TrackLevel], stream: u32) -> f32 {
     levels
         .iter()
         .find(|level| level.stream == stream)
