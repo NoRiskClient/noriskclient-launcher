@@ -293,6 +293,7 @@ export interface ClipDetails {
   fps: number;
   peakStepMs: number;
   audioTracks: ClipAudioTrack[];
+  server?: string | null;
 }
 
 const PEAK_STEP_MS = 20;
@@ -312,6 +313,18 @@ export function withHeardTracks(details: ClipDetails | null, tracks: PreviewTrac
       peaks: peaks ?? [],
     })),
   };
+}
+
+export async function loadClipDraft(path: string): Promise<unknown> {
+  return invoke<unknown>("clip_draft_load", { path });
+}
+
+export async function saveClipDraft(path: string, draft: unknown): Promise<void> {
+  return invoke("clip_draft_save", { path, draft });
+}
+
+export async function forgetClipDraft(path: string): Promise<void> {
+  return invoke("clip_draft_forget", { path });
 }
 
 export async function getClipDetails(path: string): Promise<ClipDetails | null> {

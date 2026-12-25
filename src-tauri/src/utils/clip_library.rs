@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -212,6 +212,65 @@ pub fn details_path(clip: &Path) -> PathBuf {
     meta_path(&resolved(clip), "nrc.json")
 }
 
+pub const MAX_DRAFT_BYTES: usize = 1024 * 1024;
+
+pub const DRAFT_SHELTER: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+pub fn draft_path(clip: &Path) -> PathBuf {
+    meta_path(&resolved(clip), "draft.json")
+}
+
+pub fn write_draft(dir: &Path, clip: &Path, draft: &serde_json::Value) -> Result<()> {
+    let clip = guard_inside(dir, clip)?;
+    let json = serde_json::to_vec(draft)
+        .map_err(|e| AppError::Other(format!("could not describe the draft: {e}")))?;
+    if json.len() > MAX_DRAFT_BYTES {
+        return Err(AppError::Other(format!(
+            "that draft is {} KB, which is more than an edit should ever be",
+            json.len() / 1024
+        )));
+    }
+
+    ensure_meta_dir()?;
+    let path = draft_path(&clip);
+    let part = path.with_extension("json.part");
+    std::fs::write(&part, json)
+        .and_then(|()| std::fs::rename(&part, &path))
+        .map_err(|e| AppError::Other(format!("could not write {}: {e}", path.display())))
+}
+
+pub fn read_draft(dir: &Path, clip: &Path) -> Result<Option<serde_json::Value>> {
+    let path = draft_path(&guard_inside(dir, clip)?);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(AppError::Other(format!("could not read {}: {e}", path.display()))),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(draft) => Ok(Some(draft)),
+        Err(e) => {
+            log::warn!("Ignoring an unreadable {}: {e}", path.display());
+            Ok(None)
+        }
+    }
+}
+
+pub fn forget_draft(dir: &Path, clip: &Path) -> Result<()> {
+    let path = draft_path(&guard_inside(dir, clip)?);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(AppError::Other(format!("could not remove {}: {e}", path.display())))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn has_recent_draft(clip: &Path) -> bool {
+    std::fs::metadata(draft_path(clip))
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|edited| edited.elapsed().map_or(true, |age| age < DRAFT_SHELTER))
+}
+
 pub fn adopt_folder(dir: &Path, previous: &Path) {
     let Ok(entries) = std::fs::read_dir(resolved(dir)) else {
         return;
@@ -233,7 +292,7 @@ fn adopt_sidecars(clip: &Path, earlier: u32) {
     if earlier == fingerprint(clip) {
         return;
     }
-    for extension in ["nrc.json", "thumb.jpg"] {
+    for extension in ["nrc.json", "thumb.jpg", "draft.json"] {
         let target = meta_path(clip, extension);
         let old = meta_path_with(clip, earlier, extension);
         if target.exists() || !old.exists() {
@@ -416,7 +475,7 @@ pub fn delete(dir: &Path, path: &Path) -> Result<()> {
 }
 
 pub fn forget_details(clip: &Path) {
-    for path in [details_path(clip), thumbnail_path(clip)] {
+    for path in [details_path(clip), thumbnail_path(clip), draft_path(clip)] {
         match std::fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -442,7 +501,7 @@ pub fn rename(dir: &Path, path: &Path, name: &str) -> Result<PathBuf> {
         return Ok(destination);
     }
 
-    for beside in [details_path, thumbnail_path] {
+    for beside in [details_path, thumbnail_path, draft_path] {
         let from = beside(&source);
         if !from.exists() {
             continue;
@@ -530,7 +589,15 @@ pub fn enforce_bytes(dir: &Path, limit: u64, keep: &[PathBuf], limit_gb: u32) ->
     keep.extend(sources_in_use());
     let limit = limit.saturating_sub(gif_bytes(dir));
 
-    let plan = cleanup_plan(&list(dir)?, limit, &keep);
+    let clips = list(dir)?;
+    keep.extend(
+        clips
+            .iter()
+            .filter(|clip| has_recent_draft(&clip.path))
+            .map(|clip| clip.path.clone()),
+    );
+
+    let plan = cleanup_plan(&clips, limit, &keep);
     let mut removed = Vec::new();
 
     for path in plan.remove {
@@ -557,7 +624,7 @@ pub fn enforce_bytes(dir: &Path, limit: u64, keep: &[PathBuf], limit_gb: u32) ->
     if plan.over_by > 0 {
         log::warn!(
             "Still {} MB over the {limit_gb} GB limit; {} file(s) were left alone \
-             because they are favourites or were not written by the launcher",
+             because they are favourites, have an unfinished edit or were not written by the launcher",
             plan.over_by / 1024 / 1024,
             plan.spared,
         );

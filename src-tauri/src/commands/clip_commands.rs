@@ -690,6 +690,31 @@ pub async fn clip_set_favourite(
     Ok(())
 }
 
+async fn with_draft<T: Send + 'static>(
+    path: std::path::PathBuf,
+    work: impl FnOnce(&std::path::Path, &std::path::Path) -> crate::error::Result<T> + Send + 'static,
+) -> Result<T, CommandError> {
+    let dir = clip_dir().await?;
+    Ok(tokio::task::spawn_blocking(move || work(&dir, &path))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("the draft task failed: {e}")))??)
+}
+
+#[tauri::command]
+pub async fn clip_draft_load(path: std::path::PathBuf) -> Result<Option<serde_json::Value>, CommandError> {
+    with_draft(path, crate::utils::clip_library::read_draft).await
+}
+
+#[tauri::command]
+pub async fn clip_draft_save(path: std::path::PathBuf, draft: serde_json::Value) -> Result<(), CommandError> {
+    with_draft(path, move |dir, path| crate::utils::clip_library::write_draft(dir, path, &draft)).await
+}
+
+#[tauri::command]
+pub async fn clip_draft_forget(path: std::path::PathBuf) -> Result<(), CommandError> {
+    with_draft(path, crate::utils::clip_library::forget_draft).await
+}
+
 #[tauri::command]
 pub async fn clip_rename(
     app: tauri::AppHandle,

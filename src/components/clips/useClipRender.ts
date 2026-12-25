@@ -42,9 +42,16 @@ interface Job {
   cancelled: boolean;
 }
 
+export interface MadeClip {
+  path: string;
+  gif: boolean;
+  durationSeconds: number;
+  sizeBytes: number;
+}
+
 interface Options {
   path: string;
-  onDone: (made: string) => void;
+  onDone: (made: MadeClip) => void;
   onTrim: (
     startSeconds: number,
     endSeconds: number,
@@ -92,10 +99,10 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
     return samePath(source, path);
   };
 
-  const succeed = (made: string, message: string) => {
+  const succeed = (clip: Omit<MadeClip, "gif">, message: string, gif = false) => {
     finish();
     toast.success(message);
-    onDone(made);
+    onDone({ path: clip.path, gif, durationSeconds: clip.durationSeconds, sizeBytes: clip.sizeBytes });
   };
 
   const fail = (message: string) => {
@@ -109,14 +116,14 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
       setRendering({ done: progress.done, total: progress.total });
     },
     clip_exported: (clip) => {
-      if (mine(clip.source, clip.path, "export")) succeed(clip.path, t("clips.trim.saved"));
+      if (mine(clip.source, clip.path, "export")) succeed(clip, t("clips.trim.saved"));
     },
     clip_trimmed: (clip) => {
-      if (mine(clip.source, clip.path, "trim")) succeed(clip.path, t("clips.trim.saved"));
+      if (mine(clip.source, clip.path, "trim")) succeed(clip, t("clips.trim.saved"));
     },
     clip_gif_exported: (gif) => {
       if (!mine(gif.source, gif.path, "gif")) return;
-      succeed(gif.path, gif.truncated ? t("clips.gallery.gif_done_shortened") : t("clips.gallery.gif_done"));
+      succeed(gif, gif.truncated ? t("clips.gallery.gif_done_shortened") : t("clips.gallery.gif_done"), true);
     },
     clip_export_cancelled: (cancelled) => {
       if (!mine(cancelled.source, cancelled.destination)) return;

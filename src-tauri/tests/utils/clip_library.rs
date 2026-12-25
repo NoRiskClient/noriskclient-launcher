@@ -857,3 +857,70 @@ fn a_source_outside_the_clip_folder_is_refused() {
     let _ = std::fs::remove_file(&outside);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_draft_comes_back_as_it_was_and_can_be_forgotten() {
+    let dir = temp_dir("draft-roundtrip");
+    let clip = write_clip(&dir, "fight.mp4", 10);
+    assert_eq!(read_draft(&dir, &clip).unwrap(), None);
+
+    let draft = serde_json::json!({ "version": 1, "doc": { "start": 1.5 } });
+    write_draft(&dir, &clip, &draft).unwrap();
+    assert_eq!(read_draft(&dir, &clip).unwrap(), Some(draft));
+
+    forget_draft(&dir, &clip).unwrap();
+    forget_draft(&dir, &clip).unwrap();
+    assert_eq!(read_draft(&dir, &clip).unwrap(), None);
+}
+
+#[test]
+fn a_draft_follows_a_renamed_clip_and_goes_with_a_deleted_one() {
+    let dir = temp_dir("draft-travels");
+    let clip = write_clip(&dir, "before.mp4", 10);
+    write_draft(&dir, &clip, &serde_json::json!({ "version": 1 })).unwrap();
+
+    let renamed = rename(&dir, &clip, "after").unwrap();
+    assert!(read_draft(&dir, &renamed).unwrap().is_some());
+
+    let sidecar = draft_path(&renamed);
+    delete(&dir, &renamed).unwrap();
+    assert!(!sidecar.exists());
+}
+
+#[test]
+fn a_draft_for_a_foreign_file_or_of_absurd_size_is_refused() {
+    let dir = temp_dir("draft-guard");
+    let elsewhere = temp_dir("draft-elsewhere");
+    let foreign = write_clip(&elsewhere, "foreign.mp4", 10);
+    assert!(write_draft(&dir, &foreign, &serde_json::json!({})).is_err());
+
+    let clip = write_clip(&dir, "fight.mp4", 10);
+    let huge = serde_json::json!("x".repeat(MAX_DRAFT_BYTES));
+    assert!(write_draft(&dir, &clip, &huge).is_err());
+}
+
+#[test]
+fn an_unreadable_draft_counts_as_none() {
+    let dir = temp_dir("draft-broken");
+    let clip = write_clip(&dir, "fight.mp4", 10);
+    write_draft(&dir, &clip, &serde_json::json!({})).unwrap();
+    std::fs::write(draft_path(&clip), b"{\"version\":").unwrap();
+    assert_eq!(read_draft(&dir, &clip).unwrap(), None);
+}
+
+#[test]
+fn an_unfinished_edit_shelters_its_clip_from_the_storage_limit_for_a_month() {
+    let dir = temp_dir("draft-shelter");
+    let edited = managed_clip(&dir, "old.mp4", 100, 600);
+    managed_clip(&dir, "new.mp4", 100, 60);
+    write_draft(&dir, &edited, &serde_json::json!({})).unwrap();
+
+    enforce_bytes(&dir, 150, &[], 0).unwrap();
+    assert!(edited.exists(), "the clip of an unfinished edit was deleted");
+
+    let stale = SystemTime::now() - DRAFT_SHELTER - std::time::Duration::from_secs(60);
+    std::fs::File::options().write(true).open(draft_path(&edited)).unwrap().set_modified(stale).unwrap();
+    managed_clip(&dir, "newer.mp4", 100, 0);
+    enforce_bytes(&dir, 150, &[], 0).unwrap();
+    assert!(!edited.exists(), "a forgotten draft must not keep its clip forever");
+}

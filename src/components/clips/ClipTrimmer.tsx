@@ -22,7 +22,10 @@ import { usePlayback } from "./usePlayback";
 import { typing, useEditHistory } from "./useEditHistory";
 import { parseErrorMessage } from "../../utils/error-utils";
 import { useGlobalModalStore } from "../../hooks/useGlobalModal";
-import { useClipRender } from "./useClipRender";
+import { useClipRender, type MadeClip } from "./useClipRender";
+import { useClipDraft } from "./useClipDraft";
+import { NoticeBar } from "./editor/NoticeBar";
+import { ResultBar } from "./editor/ResultBar";
 import {
   MIN_LENGTH,
   SNAP_PIXELS,
@@ -105,6 +108,12 @@ interface FocusDrag {
   guide: Guide;
 }
 
+export interface EditorState {
+  dirty: boolean;
+  busy: boolean;
+  keep: () => Promise<void>;
+}
+
 interface Props {
   src: string;
   path: string;
@@ -113,8 +122,9 @@ interface Props {
   busy: boolean;
   paused?: boolean;
   details: ClipDetails | null;
+  draft: unknown;
   onCancel: () => void;
-  onStateChange?: (state: { dirty: boolean; busy: boolean }) => void;
+  onStateChange?: (state: EditorState) => void;
   onSave: (
     startSeconds: number,
     endSeconds: number,
@@ -137,6 +147,7 @@ export function ClipTrimmer({
   busy: saving,
   paused = false,
   details,
+  draft: found,
   onCancel,
   onStateChange,
   onSave,
@@ -168,8 +179,12 @@ export function ClipTrimmer({
   const [laneTrim, setLaneTrim] = useState<LaneTrim | null>(null);
   const [markDrag, setMarkDrag] = useState<{ edge: MarkEdge; offset: number } | null>(null);
   const markSavedRef = useRef<() => void>(() => {});
-  const markSaved = useCallback(() => markSavedRef.current(), []);
-  const render = useClipRender({ path, onDone: markSaved, onTrim: onSave, t });
+  const [made, setMade] = useState<MadeClip | null>(null);
+  const finished = useCallback((clip: MadeClip) => {
+    markSavedRef.current();
+    setMade(clip);
+  }, []);
+  const render = useClipRender({ path, onDone: finished, onTrim: onSave, t });
   const busy = saving || render.rendering;
 
   const lanes = useMemo(() => details?.audioTracks ?? [], [details]);
@@ -264,6 +279,8 @@ export function ClipTrimmer({
     }),
     [cuts.snapshot, end, framing, output, overlays, picture, separate, start, volumes, windows],
   );
+  const pristine = useRef(doc);
+  if (pristine.current.end === 0) pristine.current = doc;
   const restore = useCallback((saved: typeof doc) => {
     overlayEdit.restore(saved.overlays);
     cuts.restore(saved.cuts);
@@ -280,9 +297,23 @@ export function ClipTrimmer({
   const history = useEditHistory(doc, restore, !busy, held);
   const { rebase } = history;
 
+  const { resumed, dismiss, keep } = useClipDraft({
+    path,
+    duration,
+    found,
+    doc,
+    ready: end > 0,
+    dirty: history.dirty,
+    restore,
+  });
+  const startOver = useCallback(() => {
+    restore(pristine.current);
+    dismiss();
+  }, [dismiss, restore]);
+
   useEffect(() => {
-    onStateChange?.({ dirty: history.dirty, busy });
-  }, [busy, history.dirty, onStateChange]);
+    onStateChange?.({ dirty: history.dirty, busy, keep });
+  }, [busy, history.dirty, keep, onStateChange]);
 
   useEffect(() => {
     markSavedRef.current = history.markSaved;
@@ -1040,6 +1071,30 @@ export function ClipTrimmer({
       </header>
 
       {helpOpen && <EditorHelpModal onClose={() => setHelpOpen(false)} t={t} />}
+
+      {resumed && !made && (
+        <NoticeBar
+          icon="solar:history-bold"
+          color={accentColor.value}
+          text={t("clips.editor.draft.resumed")}
+          onDismiss={dismiss}
+          t={t}
+        >
+          <Button variant="secondary" size="xs" disabled={busy} onClick={startOver}>
+            {t("clips.editor.draft.start_over")}
+          </Button>
+        </NoticeBar>
+      )}
+
+      {made && (
+        <ResultBar
+          made={made}
+          color={accentColor.value}
+          disabled={busy}
+          onDismiss={() => setMade(null)}
+          t={t}
+        />
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col p-1.5">
         <Group
