@@ -1,4 +1,6 @@
-use norisk_ipc::{select_encoder, ClipCodec, EncoderCapability, EncoderPreference};
+use norisk_ipc::{
+    select_encoder, settle_nvidia_driver, ClipCodec, EncoderCapability, EncoderPreference,
+};
 
 fn cap(
     codec: ClipCodec,
@@ -143,4 +145,41 @@ fn an_impossible_processor_request_still_records() {
         select_encoder(ClipCodec::H264, EncoderPreference::Software, &gpu_only),
         Some((ClipCodec::H264, EncoderPreference::Nvenc))
     );
+}
+
+fn with_unimplemented_nvenc(
+    mut matrix: Vec<EncoderCapability>,
+    codecs: &[ClipCodec],
+) -> Vec<EncoderCapability> {
+    for capability in &mut matrix {
+        capability.driver_too_old =
+            capability.encoder == EncoderPreference::Nvenc && codecs.contains(&capability.codec);
+    }
+    settle_nvidia_driver(&mut matrix);
+    matrix
+}
+
+#[test]
+fn a_card_without_av1_does_not_have_an_old_driver() {
+    let rtx_30 = machine(&[
+        (ClipCodec::H264, EncoderPreference::Nvenc),
+        (ClipCodec::H265, EncoderPreference::Nvenc),
+    ]);
+
+    assert!(with_unimplemented_nvenc(rtx_30, &[ClipCodec::Av1])
+        .iter()
+        .all(|c| !c.driver_too_old));
+}
+
+#[test]
+fn a_driver_is_too_old_when_no_codec_works_with_it() {
+    let matrix = with_unimplemented_nvenc(machine(&[]), &ClipCodec::all());
+
+    for capability in &matrix {
+        assert_eq!(
+            capability.driver_too_old,
+            capability.encoder == EncoderPreference::Nvenc,
+            "{capability:?}"
+        );
+    }
 }

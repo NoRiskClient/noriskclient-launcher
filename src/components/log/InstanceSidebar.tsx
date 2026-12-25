@@ -13,6 +13,7 @@ import * as ProcessService from "../../services/process-service";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
 import { requireMinecraftAccount } from "../../lib/require-account";
 import { handleIconImgLoad } from "../../lib/texture-image";
+import { translateApiError } from "../../utils/nrc-error-translations";
 
 type InstanceStatus = "running" | "idle" | "crashed" | "starting" | "stopping";
 
@@ -321,7 +322,7 @@ export function InstanceSidebar({
         if (payload.event_type === EventType.LaunchSuccessful) {
           finalizeButtonLaunch(profileId);
         } else if (payload.event_type === EventType.Error) {
-          finalizeButtonLaunch(profileId, payload.message || "Error");
+          finalizeButtonLaunch(profileId, payload.message ? translateApiError(payload.message) : "Error");
         }
       });
     };

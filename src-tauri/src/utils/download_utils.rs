@@ -312,9 +312,9 @@ impl DownloadUtils {
         }
 
         let response = request.send().await.map_err(|e| {
-            let error_msg = format!("HTTP request failed for {}: {}", url, e);
-            error!("{}", error_msg);
-            AppError::Download(error_msg)
+            let request_error = AppError::from_request(url, &e);
+            error!("Request for {} failed: {}", url, request_error);
+            request_error
         })?;
 
         if !response.status().is_success() {

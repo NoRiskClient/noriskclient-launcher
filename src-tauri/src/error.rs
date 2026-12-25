@@ -19,8 +19,14 @@ pub enum AppError {
         source: io::Error,
     },
 
+    #[error("The main window could not be created: {0}")]
+    MainWindow(tauri::Error),
+
     #[error("Download error: {0}")]
     Download(String),
+
+    #[error("Could not reach {host}: {reason}")]
+    ServerUnreachable { host: String, reason: String },
 
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
@@ -196,9 +202,43 @@ impl AppError {
         }
     }
 
+    pub fn from_request(url: &str, error: &reqwest::Error) -> Self {
+        let reason = root_cause(error);
+        if !error.is_connect() && !error.is_timeout() {
+            return Self::Download(format!("HTTP request failed for {}: {}", url, reason));
+        }
+        let host = error.url().and_then(|url| url.host_str()).unwrap_or(url);
+        Self::ServerUnreachable {
+            host: host.to_string(),
+            reason,
+        }
+    }
+
+    pub fn wrap_unless_unreachable(self, wrap: impl FnOnce(Self) -> Self) -> Self {
+        match self {
+            Self::ServerUnreachable { .. } => self,
+            other => wrap(other),
+        }
+    }
+
+    pub fn unreachable_or(errors: Vec<Self>, fallback: Self) -> Self {
+        errors
+            .into_iter()
+            .find(|error| matches!(error, Self::ServerUnreachable { .. }))
+            .unwrap_or(fallback)
+    }
+
     pub fn is_database_failure(&self) -> bool {
         matches!(self, Self::Database(_) | Self::DatabaseUnavailable(_))
     }
+}
+
+fn root_cause(error: &dyn std::error::Error) -> String {
+    let mut cause = error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+    cause.to_string()
 }
 
 #[derive(Serialize, Debug, Default)]
@@ -211,6 +251,19 @@ pub struct CommandError {
     pub args: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<u16>,
+}
+
+impl CommandError {
+    pub fn event_message(self) -> String {
+        match self.translatable_key {
+            Some(key) => serde_json::json!({
+                "translatableKey": key,
+                "args": self.args.unwrap_or_default(),
+            })
+            .to_string(),
+            None => self.message,
+        }
+    }
 }
 
 impl From<AppError> for CommandError {
@@ -226,6 +279,13 @@ impl From<AppError> for CommandError {
                 translatable_key: Some(translatable_key.clone()),
                 args: Some(args.clone()),
                 status: Some(*status),
+            },
+            AppError::ServerUnreachable { host, reason } => CommandError {
+                message: error.to_string(),
+                kind: "ServerUnreachable".to_string(),
+                translatable_key: Some("errors.server_unreachable".to_string()),
+                args: Some(vec![host.clone(), reason.clone()]),
+                status: None,
             },
             AppError::FileInUse(path) => CommandError {
                 message: error.to_string(),

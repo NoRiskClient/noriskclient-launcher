@@ -45,6 +45,19 @@ async fn a_level_lists_only_the_direct_entries_folders_first() {
     assert_eq!(nested.children[0].path, assets);
 }
 
+#[tokio::test]
+async fn the_size_of_a_folder_counts_everything_below_it() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let region = root.path().join("saves").join("World").join("region");
+    std::fs::create_dir_all(&region).expect("region");
+    std::fs::write(region.join("r.0.0.mca"), [0; 40]).expect("region file");
+    std::fs::write(root.path().join("options.txt"), b"abc").expect("options");
+
+    assert_eq!(calculate_dir_size_recursively(root.path()).await.expect("size"), 43);
+    assert_eq!(calculate_dir_size_recursively(&region).await.expect("size"), 40);
+    assert_eq!(calculate_dir_size_recursively(&root.path().join("missing")).await.expect("size"), 0);
+}
+
 #[cfg(windows)]
 fn junction(link: &std::path::Path, target: &std::path::Path) {
     let status = std::process::Command::new("cmd")

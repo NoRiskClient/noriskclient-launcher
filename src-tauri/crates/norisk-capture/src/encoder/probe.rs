@@ -1,7 +1,7 @@
 use anyhow::Result;
 use ffmpeg_next as ffmpeg;
 use ffmpeg_next::ffi as ff;
-use norisk_ipc::{ClipCodec, EncoderCapability, EncoderPreference};
+use norisk_ipc::{settle_nvidia_driver, ClipCodec, EncoderCapability, EncoderPreference};
 
 use crate::capture::CaptureDevice;
 use crate::encoder::hw::{av_error, HwFramePool};
@@ -135,12 +135,8 @@ fn probe_one(
         match try_open_hardware(codec_ptr, pool) {
             Ok(()) => result.opens = true,
             Err(e) => {
-                result.driver_too_old = driver_too_old(candidate, &e.to_string());
-                result.detail = Some(if result.driver_too_old {
-                    "the NVIDIA driver is too old for NVENC; version 570 or newer is needed".into()
-                } else {
-                    shorten(&e.to_string())
-                });
+                result.driver_too_old = maybe_driver_too_old(candidate, &e.to_string());
+                result.detail = Some(shorten(&e.to_string()));
             }
         }
     } else {
@@ -220,7 +216,7 @@ impl Drop for ContextGuard {
     }
 }
 
-pub fn driver_too_old(candidate: &Candidate, error: &str) -> bool {
+pub fn maybe_driver_too_old(candidate: &Candidate, error: &str) -> bool {
     candidate.preference == EncoderPreference::Nvenc && error.contains("not implemented")
 }
 
@@ -238,7 +234,7 @@ pub fn capabilities() -> Vec<EncoderCapability> {
 }
 
 fn measure_capabilities() -> Vec<EncoderCapability> {
-    probe_all()
+    let mut capabilities: Vec<EncoderCapability> = probe_all()
         .into_iter()
         .map(|r| EncoderCapability {
             codec: r.codec,
@@ -248,7 +244,9 @@ fn measure_capabilities() -> Vec<EncoderCapability> {
             detail: r.detail,
             driver_too_old: r.driver_too_old,
         })
-        .collect()
+        .collect();
+    settle_nvidia_driver(&mut capabilities);
+    capabilities
 }
 
 pub fn available_for(codec: ClipCodec, capabilities: &[EncoderCapability]) -> Vec<EncoderPreference> {

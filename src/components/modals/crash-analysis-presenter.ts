@@ -82,12 +82,18 @@ export function statusMessageText(r: CrashCheckResult, t: TFunction): string | n
   return t("crash_analysis.status.logged");
 }
 
+const oneIsEnough = (r: CrashCheckResult): boolean => r.summary?.startsWith("These mods can't run together") ?? false;
+
 // summary line: one fix -> derive localized text from its facts; several -> a generic line.
 export function summaryText(r: CrashCheckResult, t: TFunction): string | null {
   const primary = r.actions[0];
   if (primary?.type === "resolve_conflict") return t("crash_analysis.summary.conflict", { mods: conflictMods(primary) });
-  if (r.actions.length > 1 && r.actions.every((a) => a.type === "disable_mod"))
-    return t("crash_analysis.summary.disable_one", { mods: r.actions.map((a) => a.target).join(" / ") });
+  if (r.actions.length > 1 && r.actions.every((a) => a.type === "disable_mod")) {
+    const mods = r.actions.map((a) => a.target);
+    return oneIsEnough(r)
+      ? t("crash_analysis.summary.disable_one", { mods: mods.join(" / ") })
+      : t("crash_analysis.summary.disable_all", { mods: mods.join(", ") });
+  }
   if (r.actions.length > 1) return t("crash_analysis.summary.multi", { count: r.actions.length });
   if (primary?.type === "update_loader" || primary?.type === "update_mod") {
     return primary.currentVersion

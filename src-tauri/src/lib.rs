@@ -128,7 +128,7 @@ use commands::profile_command::{
     create_profile, delete_profile, delete_world,
     export_profile, get_all_profiles_and_last_played, get_local_content,
     get_log_file_content,
-    get_norisk_packs_resolved, get_profile, get_profile_directory_level, add_profile_files,
+    get_norisk_packs_resolved, get_profile, get_profile_directory_level, get_profile_directory_size, add_profile_files,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
@@ -258,6 +258,9 @@ pub fn run() {
         }
     });
 
+    #[cfg(desktop)]
+    utils::startup_failure::watch_for_panics();
+
     info!("Starting NoRiskClient Launcher...");
     utils::api_base::log_active_overrides();
     #[cfg(target_os = "linux")]
@@ -366,7 +369,7 @@ pub fn run() {
                             .dialog()
                             .message(utils::startup_failure::message(&e))
                             .kind(MessageDialogKind::Error)
-                            .title("NoRisk Launcher - Startup Failed")
+                            .title(utils::startup_failure::TITLE)
                             .buttons(buttons)
                             .blocking_show();
 
@@ -500,14 +503,18 @@ pub fn run() {
             });
 
             #[cfg(desktop)]
-            tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
+            let main_window = tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
                 .transparent(cfg!(not(target_os = "linux")))
                 .on_page_load(|webview, payload| {
                     if payload.event() == tauri::webview::PageLoadEvent::Started {
                         ads::launcher_page_reloaded(webview.app_handle());
                     }
                 })
-                .build()?;
+                .build();
+            #[cfg(desktop)]
+            if let Err(e) = main_window {
+                utils::startup_failure::quit(&utils::startup_failure::window_error(&app_handle, e));
+            }
             #[cfg(mobile)]
             if app.get_webview_window("main").is_none() {
                 tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
@@ -791,6 +798,8 @@ pub fn run() {
             get_profile_directory_structure,
             #[cfg(desktop)]
             get_profile_directory_level,
+            #[cfg(desktop)]
+            get_profile_directory_size,
             #[cfg(desktop)]
             commands::mod_config_command::list_mod_config_files,
             #[cfg(desktop)]
@@ -1271,6 +1280,10 @@ pub fn run() {
         .run(
             #[allow(unused_variables)]
             |app_handle, event| {
+                #[cfg(desktop)]
+                if matches!(event, tauri::RunEvent::Ready) {
+                    utils::startup_failure::startup_finished();
+                }
                 #[cfg(desktop)]
                 if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
                     utils::exit_guard::begin(app_handle);

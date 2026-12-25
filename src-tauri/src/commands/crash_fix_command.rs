@@ -1,7 +1,8 @@
+use crate::commands::content_command::InstallContentPayload;
 use crate::error::{AppError, CommandError};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
-use crate::state::profile_state::{mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
+use crate::state::profile_state::{find_mod_by_project_id, mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
@@ -281,6 +282,14 @@ async fn unified_versions(platform: ModPlatform, project_id: &str, loader: &str)
     Ok(resp.versions)
 }
 
+async fn enable_installed(state: &State, profile_id: Uuid, m: &Mod, target: &str) -> Result<ApplyOutcome, CommandError> {
+    if m.enabled {
+        return Ok(skip(target, SkipReason::AlreadyEnabled));
+    }
+    state.profile_manager.set_mod_enabled(profile_id, m.id, true).await?;
+    Ok(ApplyOutcome::Applied { fix: AppliedFix::Enable { profile_id, mod_id: m.id } })
+}
+
 enum VersionChange {
     Profile(ConflictRevert),
     Sync(SyncPinRevert),
@@ -430,14 +439,7 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
         "install_mod" => {
             // a "missing" dep may actually be present but disabled -> re-enable instead of duplicating
             match find_target(&state, &profile, &action.target).await? {
-                Some(Installed::Profile(existing)) => {
-                    let mod_id = existing.id;
-                    if existing.enabled {
-                        return Ok(skip(&action.target, SkipReason::AlreadyEnabled));
-                    }
-                    pm.set_mod_enabled(profile_id, mod_id, true).await?;
-                    return Ok(ApplyOutcome::Applied { fix: AppliedFix::Enable { profile_id, mod_id } });
-                }
+                Some(Installed::Profile(existing)) => return enable_installed(&state, profile_id, existing, &action.target).await,
                 Some(Installed::Sync(entry)) if entry.is_switched_on() => {
                     return Ok(skip(&action.target, SkipReason::AlreadyEnabled));
                 }
@@ -450,21 +452,18 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
                 Some(v) => v,
                 None => return Ok(skip(&action.target, SkipReason::NoVersion)),
             };
+            if let Some(index) = find_mod_by_project_id(&profile.mods, &v.project_id) {
+                return enable_installed(&state, profile_id, &profile.mods[index], &action.target).await;
+            }
             let f = v.files.iter().find(|f| f.primary).or_else(|| v.files.first())
                 .ok_or_else(|| AppError::Other(format!("Modrinth version {} has no file", v.id)))?;
-            pm.add_modrinth_mod(
-                profile_id,
-                v.project_id.clone(),
-                v.id.clone(),
-                f.filename.clone(),
-                f.url.clone(),
-                f.hashes.sha1.clone(),
-                Some(action.target.clone()),
-                Some(v.version_number.clone()),
-                Some(vec![loader.clone()]),
-                Some(vec![mc.clone()]),
-                true,
-            ).await?;
+            let payload = InstallContentPayload {
+                content_name: Some(action.target.clone()),
+                loaders: Some(vec![loader.clone()]),
+                game_versions: Some(vec![mc.clone()]),
+                ..InstallContentPayload::for_modrinth_mod(profile_id, &v, f)
+            };
+            pm.add_mod_from_payload(&payload, true).await?;
             // find the just-added instance to make the install reversible
             let fresh = pm.get_profile(profile_id).await?;
             match fresh.mods.iter().find(|m| matches!(&m.source, ModSource::Modrinth { version_id, .. } if *version_id == v.id)) {

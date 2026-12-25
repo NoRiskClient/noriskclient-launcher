@@ -108,11 +108,12 @@ impl FabricLibrariesDownloadService {
 
         if !errors.is_empty() {
             info!("⚠️ Some downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(crate::error::AppError::FabricError(
-                "Some components failed to download".to_string(),
+            return Err(crate::error::AppError::unreachable_or(
+                errors,
+                crate::error::AppError::FabricError("Some components failed to download".to_string()),
             ));
         }
 
@@ -163,7 +164,9 @@ impl FabricLibrariesDownloadService {
         }
 
         DownloadUtils::download_file(&url, &target_path, config).await.map_err(|e| {
-            crate::error::AppError::FabricError(format!("Failed to download library: {}", e))
+            e.wrap_unless_unreachable(|e| {
+                crate::error::AppError::FabricError(format!("Failed to download library: {}", e))
+            })
         })?;
 
         trace!("💾 Saved: {}", library.name);

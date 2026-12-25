@@ -1,6 +1,8 @@
 use crate::error::Result;
+use crate::integrations::fabric_manifest::is_newer_version;
 use crate::integrations::norisk_packs::{self, NoriskModSourceDefinition, NoriskModpacksConfig};
 use crate::minecraft::downloads::duplicate_mods::find_shadowed;
+use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
 };
@@ -558,6 +560,62 @@ pub async fn resolve_profile_mod(
     outcome
 }
 
+fn same_version_format(version: &str, other: &str) -> bool {
+    fn words(version: &str) -> impl Iterator<Item = &str> {
+        version.split(|c: char| c.is_ascii_digit()).filter(|word| !word.is_empty())
+    }
+    words(version).eq(words(other))
+}
+
+fn is_newer_mod(entry: &Mod, other: &Mod) -> bool {
+    let (Some(version), Some(other)) = (&entry.version, &other.version) else {
+        return false;
+    };
+    is_newer_version(version, other).unwrap_or_else(|| {
+        same_version_format(version, other) && compare_versions(version, other).is_gt()
+    })
+}
+
+pub async fn resolve_mod_list(
+    mods: &[Mod],
+    accepted_loaders: &[ModLoader],
+    minecraft_version: &str,
+    mod_cache_dir: &PathBuf,
+    final_mods: &mut HashMap<String, TargetMod>,
+    enable_blocked_mods_check: bool,
+) -> HashMap<Uuid, ModOutcome> {
+    let mut outcomes = HashMap::new();
+    let mut chosen: HashMap<String, &Mod> = HashMap::new();
+    let mut superseded = HashMap::new();
+    for entry in mods {
+        let newer = get_canonical_key_profile(&entry.source)
+            .and_then(|key| chosen.get(&key))
+            .filter(|current| is_newer_mod(current, entry));
+        let outcome = resolve_profile_mod(
+            entry,
+            accepted_loaders,
+            minecraft_version,
+            mod_cache_dir,
+            if newer.is_some() { &mut superseded } else { &mut *final_mods },
+            enable_blocked_mods_check,
+        )
+        .await;
+
+        if outcome.status == ModResolutionStatus::Included {
+            if let Some(newer) = newer {
+                info!(
+                    "Leaving out {:?} of mod {:?}: the same list also has {:?}",
+                    entry.version, entry.display_name, newer.version
+                );
+            } else if let Some(key) = &outcome.canonical_key {
+                chosen.insert(key.clone(), entry);
+            }
+        }
+        outcomes.insert(entry.id, outcome);
+    }
+    outcomes
+}
+
 async fn jar_entry_names(jar: &Path) -> Vec<String> {
     let Ok(file) = fs::File::open(jar).await else {
         return Vec::new();
@@ -721,9 +779,9 @@ pub async fn resolve_target_mods(
         mod_cache_dir,
     )
     .await;
-    for mod_info in extra_mods.iter().chain(profile.mods.iter()) {
-        let outcome = resolve_profile_mod(
-            mod_info,
+    for mods in [extra_mods, profile.mods.as_slice()] {
+        let outcomes = resolve_mod_list(
+            mods,
             &accepted_loaders,
             minecraft_version,
             mod_cache_dir,
@@ -731,7 +789,7 @@ pub async fn resolve_target_mods(
             enable_blocked_mods_check,
         )
         .await;
-        report.profile.insert(mod_info.id, outcome);
+        report.profile.extend(outcomes);
     }
 
     // 3. Process Custom Mods (Add if enabled)
