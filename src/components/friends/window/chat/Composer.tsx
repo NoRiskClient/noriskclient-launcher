@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { Icon } from "@iconify/react";
 import { isMobile } from "../../../../lib/platform";
 import { useTranslation } from "react-i18next";
@@ -61,7 +61,7 @@ export function Composer({
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
 
-  useLayoutEffect(() => {
+  const fitHeight = useCallback(() => {
     const el = ref.current;
     const field = el?.parentElement;
     if (!el || !field) return;
@@ -69,7 +69,22 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_PX)}px`;
     field.style.height = "";
-  }, [value]);
+  }, []);
+
+  useLayoutEffect(fitHeight, [fitHeight, value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitHeight();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitHeight]);
 
   useEffect(() => {
     if (!disabled && !isMobile) ref.current?.focus();

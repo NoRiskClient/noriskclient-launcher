@@ -30,6 +30,7 @@ pub struct Chat {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MessageReaction {
+    #[serde(rename = "emojiUnicode")]
     pub emoji: String,
     pub reactor: Uuid,
 }

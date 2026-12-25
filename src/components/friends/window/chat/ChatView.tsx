@@ -172,7 +172,7 @@ export function ChatView({ friend, withRail = false }: { friend: FriendsFriendUs
                 <Icon icon="solar:cloud-cross-bold" className="h-6 w-6" />
               </span>
               <p className="fw-name fw-muted">{t(offline ? "chat.not_stored" : "chat.load_failed")}</p>
-              {!offline && <p className="fw-meta fw-faint mt-1 break-words">{loadError}</p>}
+              {!offline && <p className="fw-meta fw-faint mt-1 line-clamp-3 [overflow-wrap:anywhere]">{loadError}</p>}
               <button type="button" className="fw-btn fw-btn-ghost mt-4" onClick={onRetryLoad}>
                 {t("common.try_again")}
               </button>

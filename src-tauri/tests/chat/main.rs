@@ -123,7 +123,7 @@ fn group_chats_stay_out_of_the_v2_direct_chats() {
 fn a_v1_message_is_normalized_with_grouped_reactions() {
     let message = from_v1(json!({
         "_id": "m1", "chatId": "c1", "senderId": friend(), "content": "yo", "sentAt": 77, "relatesTo": "m0",
-        "reactions": [{ "emoji": "👍", "reactor": me() }, { "emoji": "👍", "reactor": friend() }, { "emoji": "😂", "reactor": me() }]
+        "reactions": [{ "emojiUnicode": "👍", "reactor": me() }, { "emojiUnicode": "👍", "reactor": friend() }, { "emojiUnicode": "😂", "reactor": me() }]
     }));
     assert_eq!(message.id, "m1");
     assert_eq!(message.created_at, 77);

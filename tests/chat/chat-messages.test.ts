@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyDelete, applySync, applyUpdate, hasReacted, lastEditable, messageActions, withReaction } from "../../src/lib/chat-messages.ts";
+import { applyDelete, applySync, applyUpdate, hasReacted, lastEditable, leavesGap, messageActions, withReaction } from "../../src/lib/chat-messages.ts";
 import type { ChatMessage } from "../../src/store/chat-store";
 
 const ME = "00000000-0000-4000-8000-000000000001";
@@ -81,4 +81,12 @@ test("a reset drops what the server no longer has but keeps messages that came i
   const current = [at("gone", 1), at("b", 2), at("live", 9)];
   const result = applySync(current, synced([at("b", 2), at("c", 3)], { reset: true }));
   assert.deepEqual(result.map((m) => m.id), ["b", "c", "live"]);
+});
+
+test("only a sync that shares no message with the known ones leaves a gap", () => {
+  const known = [at("a", 1), at("b", 2)];
+  assert.ok(leavesGap(known, synced([at("d", 4)], { next: "2" })));
+  assert.ok(!leavesGap(known, synced([at("b", 2), at("c", 3)], { next: "2" })));
+  assert.ok(!leavesGap(known, synced([at("d", 4)])));
+  assert.ok(!leavesGap([], synced([at("d", 4)], { next: "2" })));
 });
