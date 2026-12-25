@@ -5,7 +5,7 @@ use crate::state::profile_state::ModPackSource;
 use crate::state::state_manager::State;
 use uuid::Uuid;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use log::{error, info, warn};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -962,7 +962,19 @@ pub struct UnifiedUpdateCheckRequest {
 pub struct InstalledFileInfo {
     pub project_id: u32,
     pub file_id: u32,
-    pub file_date: String,
+}
+
+impl UnifiedUpdateCheckRequest {
+    pub fn files_with_lost_fingerprint(&self) -> HashMap<u32, String> {
+        let (Some(fingerprints), Some(installed)) = (&self.hash_fingerprints, &self.hash_installed_info) else {
+            return HashMap::new();
+        };
+        installed
+            .iter()
+            .filter(|(identifier, file)| fingerprints.get(*identifier) == Some(&u64::from(file.project_id)))
+            .map(|(identifier, file)| (file.file_id, identifier.clone()))
+            .collect()
+    }
 }
 
 /// Response structure for update checks
@@ -1106,6 +1118,20 @@ async fn check_modrinth_updates_only(
     Ok(unified_updates)
 }
 
+async fn restore_lost_fingerprints(request: &UnifiedUpdateCheckRequest) -> HashMap<u64, String> {
+    let mut lost = request.files_with_lost_fingerprint();
+    match curseforge::get_files_by_ids(lost.keys().copied().collect()).await {
+        Ok(files) => files
+            .into_iter()
+            .filter_map(|file| Some((file.file_fingerprint, lost.remove(&file.id)?)))
+            .collect(),
+        Err(e) => {
+            warn!("Could not look up the fingerprints of installed CurseForge files: {}", e);
+            HashMap::new()
+        }
+    }
+}
+
 /// Check for CurseForge updates only (internal helper)
 /// TODO: This is a placeholder implementation - will be implemented when CurseForge update checking is ready
 async fn check_curseforge_updates_only(
@@ -1119,11 +1145,14 @@ async fn check_curseforge_updates_only(
 
     info!("Checking {} CurseForge hashes for updates", curseforge_hashes.len());
 
+    let restored_fingerprints = restore_lost_fingerprints(request).await;
+
     // Collect fingerprints for CurseForge hashes
-    let mut fingerprints = Vec::new();
+    let mut fingerprints: Vec<u64> = restored_fingerprints.keys().copied().collect();
 
     if let Some(hash_fingerprints) = &request.hash_fingerprints {
-        for hash in &curseforge_hashes {
+        let restored: HashSet<&String> = restored_fingerprints.values().collect();
+        for hash in curseforge_hashes.iter().filter(|hash| !restored.contains(hash)) {
             if let Some(fingerprint) = hash_fingerprints.get(hash) {
                 fingerprints.push(*fingerprint);
             } else {
@@ -1159,7 +1188,10 @@ async fn check_curseforge_updates_only(
 
     for update_info in update_results {
         // Use original fingerprint as key (matches what the UI expects)
-        let update_key = update_info.original_fingerprint.to_string();
+        let update_key = restored_fingerprints
+            .get(&update_info.original_fingerprint)
+            .cloned()
+            .unwrap_or_else(|| update_info.original_fingerprint.to_string());
 
         // Convert to UnifiedVersion
         let unified_version = UnifiedVersion {
@@ -1182,7 +1214,7 @@ async fn check_curseforge_updates_only(
                     HashMap::new()
                 },
                 primary: true,
-                fingerprint: Some(update_info.fingerprint as u64), // Include the fingerprint for update tracking
+                fingerprint: Some(update_info.fingerprint), // Include the fingerprint for update tracking
             }],
             dependencies: update_info.dependencies.into_iter().map(|dep| UnifiedDependency {
                 project_id: Some(dep.mod_id.to_string()),
