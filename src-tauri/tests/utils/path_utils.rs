@@ -227,3 +227,11 @@ async fn a_file_that_cannot_be_copied_leaves_no_half_profile() {
     assert!(result.is_err());
     assert!(!copy.exists());
 }
+
+#[test]
+fn a_disabled_mod_file_stays_disabled_after_a_version_switch() {
+    let mods = std::path::Path::new("mods");
+    let replaced = |current: &str| replacement_path(&mods.join(current), "sodium-2.jar");
+    assert_eq!(replaced("sodium-1.jar.disabled"), mods.join("sodium-2.jar.disabled"));
+    assert_eq!(replaced("sodium-1.jar"), mods.join("sodium-2.jar"));
+}

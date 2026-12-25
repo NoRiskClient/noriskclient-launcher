@@ -30,3 +30,9 @@ test("a CurseForge mod without a newer file is never turned off", () => {
   const fromCurseForge = mod("JEI", { curseforge_info: { fingerprint: 1 } as LocalContentItem["curseforge_info"] });
   assert.deepEqual(plan([fromCurseForge], {}), { updates: [], unsupported: [], unknown: ["JEI"] });
 });
+
+test("a disabled mod is updated too, but never listed as turned off or unchecked", () => {
+  const disabled = { is_disabled: true };
+  const mods = [mod("Sodium", disabled), mod("Old", disabled), mod("own", { ...disabled, modrinth_info: null })];
+  assert.deepEqual(plan(mods, { "Sodium.jar": version("Sodium-new") }), { updates: ["Sodium"], unsupported: [], unknown: [] });
+});

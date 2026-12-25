@@ -2899,6 +2899,7 @@ impl ProfileManager {
 
         let mut applied = Vec::new();
         let mut touched: Vec<Uuid> = Vec::new();
+        let mut enabled_updates: Vec<&UnifiedVersion> = Vec::new();
         {
             let mut profiles = self.profiles.write().await;
             let profile = profiles
@@ -2926,6 +2927,9 @@ impl ProfileManager {
                     Ok(()) => {
                         touched.push(profile.mods[index].id);
                         applied.push(slot);
+                        if profile.mods[index].enabled {
+                            enabled_updates.push(&payload.new_version_details);
+                        }
                     }
                     Err(e) => error!(
                         "Bulk update failed for '{}': {}",
@@ -2947,11 +2951,7 @@ impl ProfileManager {
             profile_id
         );
 
-        let updated: Vec<&UnifiedVersion> = applied
-            .iter()
-            .map(|slot| &payloads[*slot].new_version_details)
-            .collect();
-        if let Err(e) = self.install_missing_dependencies(profile_id, &updated).await {
+        if let Err(e) = self.install_missing_dependencies(profile_id, &enabled_updates).await {
             error!("Bulk update could not install dependencies: {}", e);
         }
 
@@ -2987,6 +2987,7 @@ impl ProfileManager {
         let mod_to_update_index = find_mod_for_version_switch(&profile.mods, current_item);
 
         let touched;
+        let is_enabled;
         if let Some(index) = mod_to_update_index {
             apply_unified_version_to_mod(
                 &mut profile.mods[index],
@@ -2994,6 +2995,7 @@ impl ProfileManager {
                 &profile_mc_version,
             )?;
             touched = profile.mods[index].id;
+            is_enabled = profile.mods[index].enabled;
             info!("Successfully updated mod {} in profile {}", touched, profile_id);
         } else {
             error!(
@@ -3016,8 +3018,7 @@ impl ProfileManager {
             profile_id
         );
 
-        // Install missing dependencies if any
-        if !payload.new_version_details.dependencies.is_empty() {
+        if is_enabled && !payload.new_version_details.dependencies.is_empty() {
             info!("Processing {} dependencies for updated mod", payload.new_version_details.dependencies.len());
             if let Err(e) = self
                 .install_missing_dependencies(profile_id, &[&payload.new_version_details])

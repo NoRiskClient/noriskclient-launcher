@@ -24,6 +24,7 @@ export function planVersionChange(
       if (version.id !== installed) plan.updates.push({ mod, version });
       continue;
     }
+    if (mod.is_disabled) continue;
     const isMissingOnModrinth = modrinthAnswered && !!mod.modrinth_info && mod.curseforge_info?.fingerprint == null;
     (isMissingOnModrinth ? plan.unsupported : plan.unknown).push(mod);
   }

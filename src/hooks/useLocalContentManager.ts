@@ -1077,7 +1077,8 @@ export function useLocalContentManager<T extends LocalContentItem>({
     const oldPath = item.path;
     const pathSeparator = oldPath.includes('/') ? '/' : '\\';
     const dirPath = oldPath.substring(0, oldPath.lastIndexOf(pathSeparator));
-    const newPath = `${dirPath}${pathSeparator}${newFilename}`;
+    const disabledSuffix = oldPath.endsWith(".disabled") ? ".disabled" : "";
+    const newPath = `${dirPath}${pathSeparator}${newFilename}${disabledSuffix}`;
 
     // Plattform-spezifische Info-Updates
     const platform = newVersion.source;
@@ -1110,7 +1111,6 @@ export function useLocalContentManager<T extends LocalContentItem>({
       filename: newFilename,
       path: newPath,
       path_str: newPath,
-      is_disabled: false,
       sha1_hash: newSha1,
       fallback_version: newVersion.version_number,
       modrinth_info: updatedModrinthInfo,

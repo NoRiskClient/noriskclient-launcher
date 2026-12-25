@@ -4,6 +4,7 @@ use crate::integrations::norisk_packs::{get_norisk_pack_mod_filename, NoriskModE
 use crate::state::State;
 use crate::utils::disk_space_utils::DiskSpaceUtils;
 use crate::utils::download_utils; // Added for DownloadUtils
+use crate::utils::export_utils::DISABLED_SUFFIX;
 use futures::future::{join_all, try_join_all}; // Added for joining futures
 use log::{error, info, warn};
 use std::path::{Path, PathBuf};
@@ -874,6 +875,12 @@ pub async fn copy_dir_with_progress(
     copy_recursive(source, target, semaphore, progress_counter, state, profile_id, total_files).await
 }
 
+pub fn replacement_path(current: &Path, new_filename: &str) -> PathBuf {
+    let is_disabled = current.to_string_lossy().ends_with(DISABLED_SUFFIX);
+    let suffix = if is_disabled { DISABLED_SUFFIX } else { "" };
+    current.with_file_name(format!("{new_filename}{suffix}"))
+}
+
 /// Downloads and replaces a local mod file atomically.
 /// This function downloads a file from a URL to a temporary location,
 /// then atomically replaces the existing file.
@@ -897,7 +904,7 @@ pub async fn download_and_replace_file(
         .parent()
         .ok_or_else(|| AppError::InvalidInput("Invalid current item path".to_string()))?;
 
-    let target_path = dir.join(new_filename);
+    let target_path = replacement_path(&current_path, new_filename);
 
     // Ensure directory exists
     fs::create_dir_all(dir).await.map_err(AppError::Io)?;
