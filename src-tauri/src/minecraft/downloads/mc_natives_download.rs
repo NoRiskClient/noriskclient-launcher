@@ -18,58 +18,32 @@ pub struct MinecraftNativesDownloadService {
 
 impl MinecraftNativesDownloadService {
     pub fn new() -> Self {
-        let base_path = LAUNCHER_DIRECTORY.meta_dir().join(NATIVES_DIR);
+        Self::in_directory(LAUNCHER_DIRECTORY.meta_dir().join(NATIVES_DIR))
+    }
+
+    pub fn in_directory(base_path: PathBuf) -> Self {
         Self { base_path }
+    }
+
+    fn natives_to_extract<'a>(
+        libraries: &'a [Library],
+        os: &'a str,
+        arch: &'a str,
+    ) -> impl Iterator<Item = (&'a Library, &'a DownloadInfo)> {
+        libraries.iter().filter_map(move |library| {
+            let classifier = library.natives.as_ref()?.get(os)?;
+            let classifier = classifier.replace("${arch}", if arch == "x86" { "64" } else { arch });
+            let native = library.downloads.classifiers.as_ref()?.get(&classifier)?;
+            Some((library, native))
+        })
     }
 
     /// Computes a deterministic fingerprint from all native library SHA1 hashes.
     /// If any native library changes, this fingerprint will change too.
     fn compute_natives_fingerprint(libraries: &[Library], os: &str, arch: &str) -> String {
-        let mut sha1s = BTreeSet::new();
-
-        for library in libraries {
-            // Old method: classifiers-based natives
-            if let Some(natives) = &library.natives {
-                if let Some(classifier) = natives.get(os) {
-                    let classifier =
-                        classifier.replace("${arch}", if arch == "x86" { "64" } else { arch });
-                    if let Some(classifiers) = &library.downloads.classifiers {
-                        if let Some(native_info) = classifiers.get(&classifier) {
-                            sha1s.insert(native_info.sha1.clone());
-                        }
-                    }
-                }
-            }
-
-            // New method: artifact name pattern matching
-            let native_patterns = if os == "windows" {
-                let mut patterns = vec![];
-                if arch == "arm64" {
-                    patterns.push(String::from(":natives-windows-arm64"));
-                } else if arch == "x86" {
-                    patterns.push(String::from(":natives-windows-x86"));
-                }
-                patterns.push(String::from(":natives-windows"));
-                patterns
-            } else if os == "osx" {
-                let mut patterns = vec![];
-                if arch == "aarch64" || arch == "arm64" {
-                    patterns.push(String::from(":natives-macos-arm64"));
-                }
-                patterns.push(String::from(":natives-macos"));
-                patterns
-            } else {
-                vec![format!(":natives-{}", os)]
-            };
-
-            for pattern in &native_patterns {
-                if library.name.ends_with(pattern) {
-                    if let Some(artifact) = &library.downloads.artifact {
-                        sha1s.insert(artifact.sha1.clone());
-                    }
-                }
-            }
-        }
+        let sha1s: BTreeSet<&str> = Self::natives_to_extract(libraries, os, arch)
+            .map(|(_, native)| native.sha1.as_str())
+            .collect();
 
         sha1s.into_iter().collect::<Vec<_>>().join(",")
     }
@@ -132,6 +106,7 @@ impl MinecraftNativesDownloadService {
         info!("Extracting natives for {}...", version_id);
 
         // Clean natives directory if possible
+        let mut has_leftovers = false;
         if natives_path.exists() {
             match fs::remove_dir_all(&natives_path).await {
                 Ok(_) => {
@@ -147,6 +122,7 @@ impl MinecraftNativesDownloadService {
                 }
                 Err(e) => {
                     debug!("Could not clean natives directory: {}. Will try to use existing directory.", e);
+                    has_leftovers = true;
                 }
             }
         } else {
@@ -166,13 +142,16 @@ impl MinecraftNativesDownloadService {
         // Track all extracted files with their sizes (last write wins for duplicates)
         let mut extracted_files: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
 
-        // Try old method first
-        self.extract_old_natives(libraries, os, arch, &natives_path, &mut extracted_files)
-            .await?;
+        for (library, native) in Self::natives_to_extract(libraries, os, arch) {
+            debug!("Extracting native: {} ({})", library.name, native.sha1);
+            self.extract_native_archive(native, &natives_path, library, &mut extracted_files)
+                .await?;
+        }
 
-        // Then try new method
-        self.extract_new_natives(libraries, os, arch, &natives_path, &mut extracted_files)
-            .await?;
+        if has_leftovers {
+            info!("Natives directory for {} still holds old files, cleaning it again on the next start", version_id);
+            return Ok(());
+        }
 
         // Write marker file: first line = fingerprint, rest = filename:size
         let mut marker_content = current_fingerprint;
@@ -187,83 +166,6 @@ impl MinecraftNativesDownloadService {
         }
 
         info!("Native extraction completed!");
-        Ok(())
-    }
-
-    async fn extract_old_natives(
-        &self,
-        libraries: &[Library],
-        os: &str,
-        arch: &str,
-        natives_path: &PathBuf,
-        extracted_files: &mut std::collections::HashMap<String, u64>,
-    ) -> Result<()> {
-        debug!("Starting old natives detection method...");
-
-        for library in libraries {
-            if let Some(natives) = &library.natives {
-                if let Some(classifier) = natives.get(os) {
-                    let classifier =
-                        classifier.replace("${arch}", if arch == "x86" { "64" } else { arch });
-
-                    if let Some(classifiers) = &library.downloads.classifiers {
-                        if let Some(native_info) = classifiers.get(&classifier) {
-                            debug!("Extracting native (old method): {} ({})", library.name, native_info.sha1);
-                            self.extract_native_archive(native_info, natives_path, library, extracted_files)
-                                .await?;
-                        }
-                    }
-                }
-            }
-        }
-
-        debug!("Old natives detection completed!");
-        Ok(())
-    }
-
-    async fn extract_new_natives(
-        &self,
-        libraries: &[Library],
-        os: &str,
-        arch: &str,
-        natives_path: &PathBuf,
-        extracted_files: &mut std::collections::HashMap<String, u64>,
-    ) -> Result<()> {
-        debug!("Starting new natives detection method...");
-
-        for library in libraries {
-            let native_patterns = if os == "windows" {
-                let mut patterns = vec![];
-                if arch == "arm64" {
-                    patterns.push(String::from(":natives-windows-arm64"));
-                } else if arch == "x86" {
-                    patterns.push(String::from(":natives-windows-x86"));
-                }
-                patterns.push(String::from(":natives-windows"));
-                patterns
-            } else if os == "osx" {
-                let mut patterns = vec![];
-                if arch == "aarch64" || arch == "arm64" {
-                    patterns.push(String::from(":natives-macos-arm64"));
-                }
-                patterns.push(String::from(":natives-macos"));
-                patterns
-            } else {
-                vec![format!(":natives-{}", os)]
-            };
-
-            for pattern in &native_patterns {
-                if library.name.ends_with(pattern) {
-                    if let Some(artifact) = &library.downloads.artifact {
-                        debug!("Extracting native (new method): {} ({})", library.name, artifact.sha1);
-                        self.extract_native_archive(artifact, natives_path, library, extracted_files)
-                            .await?;
-                    }
-                }
-            }
-        }
-
-        debug!("New natives detection completed!");
         Ok(())
     }
 
