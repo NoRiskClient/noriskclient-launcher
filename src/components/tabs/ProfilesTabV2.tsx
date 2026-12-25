@@ -382,7 +382,8 @@ export function ProfilesTabV2() {
             initialItemCount={Math.min(virtualRows.length, FIRST_PAINT_ROWS)}
             className="custom-scrollbar"
             style={{ height: "100%" }}
-            itemContent={(_index, row) => {
+            itemContent={(_index, row: VirtualRow | undefined) => {
+              if (!row) return null;
               if (row.type === "header") {
                 return (
                   // Version divider header, e.g. "── 26.1 ──────────────"

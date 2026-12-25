@@ -1,7 +1,8 @@
+use crate::commands::content_command::InstallContentPayload;
 use crate::error::{AppError, CommandError};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
-use crate::state::profile_state::{mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
+use crate::state::profile_state::{installed_dependency, mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
@@ -468,21 +469,18 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
                 Some(v) => v,
                 None => return Ok(skip(&action.target, SkipReason::NoVersion)),
             };
+            if let Some(m) = installed_dependency(&profile, &v.project_id) {
+                return switch_on(&state, &profile, m, &action).await;
+            }
             let f = v.files.iter().find(|f| f.primary).or_else(|| v.files.first())
                 .ok_or_else(|| AppError::Other(format!("Modrinth version {} has no file", v.id)))?;
-            pm.add_modrinth_mod(
-                profile_id,
-                v.project_id.clone(),
-                v.id.clone(),
-                f.filename.clone(),
-                f.url.clone(),
-                f.hashes.sha1.clone(),
-                Some(action.target.clone()),
-                Some(v.version_number.clone()),
-                Some(vec![loader.clone()]),
-                Some(vec![mc.clone()]),
-                true,
-            ).await?;
+            let payload = InstallContentPayload {
+                content_name: Some(action.target.clone()),
+                loaders: Some(vec![loader.clone()]),
+                game_versions: Some(vec![mc.clone()]),
+                ..InstallContentPayload::for_modrinth_mod(profile_id, &v, f)
+            };
+            pm.add_mod_from_payload(&payload, true).await?;
             // find the just-added instance to make the install reversible
             let fresh = pm.get_profile(profile_id).await?;
             match fresh.mods.iter().find(|m| matches!(&m.source, ModSource::Modrinth { version_id, .. } if *version_id == v.id)) {

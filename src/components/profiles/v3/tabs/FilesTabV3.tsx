@@ -6,11 +6,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 
 import type { FileNode } from "../../../../types/fileSystem";
 import type { Profile } from "../../../../types/profile";
-import { addProfileFiles, getProfileDirectoryLevel } from "../../../../services/profile-service";
+import { addProfileFiles, getProfileDirectoryLevel, getProfileDirectorySize } from "../../../../services/profile-service";
 import { parseErrorMessage } from "../../../../utils/error-utils";
 import { formatBytes, formatRelativeTime } from "../../../../utils/format-relative-time";
 import { openProfileFolder } from "../../../../utils/open-profile-folder";
 import { ContentActionButtons } from "../../../ui/ContentActionButtons";
+import { Tooltip } from "../../../ui/Tooltip";
 import { EmptyStateV3 } from "../shared/EmptyStateV3";
 
 interface FilesTabV3Props {
@@ -21,6 +22,7 @@ export function FilesTabV3({ profile }: FilesTabV3Props) {
   const { t } = useTranslation();
   const [folders, setFolders] = useState<string[]>([]);
   const [entries, setEntries] = useState<FileNode[] | null>(null);
+  const [folderSize, setFolderSize] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -38,6 +40,19 @@ export function FilesTabV3({ profile }: FilesTabV3Props) {
         setEntries(null);
         setError(parseErrorMessage(err));
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, subPath, reloads]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFolderSize(null);
+    getProfileDirectorySize(profile.id, subPath)
+      .then((size) => {
+        if (!cancelled) setFolderSize(size);
+      })
+      .catch((err) => console.warn("Could not read the folder size:", err));
     return () => {
       cancelled = true;
     };
@@ -84,6 +99,14 @@ export function FilesTabV3({ profile }: FilesTabV3Props) {
             </span>
           ))}
         </div>
+        {!!folderSize && (
+          <Tooltip content={t("profiles.v3.files.size")}>
+            <span className="flex items-center gap-1.5 flex-shrink-0 font-minecraft text-sm text-white/60 whitespace-nowrap">
+              <Icon icon="solar:ssd-round-bold" className="w-3.5 h-3.5" />
+              {formatBytes(folderSize)}
+            </span>
+          </Tooltip>
+        )}
         <ContentActionButtons
           size="sm"
           actions={[

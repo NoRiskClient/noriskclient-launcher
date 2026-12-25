@@ -1,9 +1,15 @@
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::Router;
 use noriskclient_launcher_v3_lib::minecraft::downloads::copied_mods;
-use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download::{has_forgeloader, legacy_library_path};
+use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download::{
+    fetch_forgeloader_resolution, has_forgeloader, legacy_library_path,
+};
 use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
+use noriskclient_launcher_v3_lib::minecraft::launch::forge_arguments::ForgeArguments;
 use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::predates_java_8;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn forge_with(launchwrapper: &str) -> ForgeVersion {
     serde_json::from_value(serde_json::json!({
@@ -63,6 +69,27 @@ fn only_versions_before_1_7_10_run_without_the_forgeloader() {
     assert!(has_forgeloader("1.7.10") && has_forgeloader("1.8.9") && has_forgeloader("26.4.1"));
 }
 
+async fn forgeloader_service_answering(status: StatusCode, body: &'static str) -> String {
+    let app = Router::new().route("/", get(move || async move { (status, body) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+#[tokio::test]
+async fn a_missing_forgeloader_is_not_an_error_but_a_broken_service_is() {
+    let missing = forgeloader_service_answering(StatusCode::NOT_FOUND, "").await;
+    assert!(fetch_forgeloader_resolution(&missing, "forge", "1.20.4").await.unwrap().is_none());
+
+    let broken = forgeloader_service_answering(StatusCode::BAD_GATEWAY, "").await;
+    assert!(fetch_forgeloader_resolution(&broken, "forge", "1.20.4").await.is_err());
+
+    let known = forgeloader_service_answering(StatusCode::OK, r#"{"artifact_version":"1","download_url":"u"}"#).await;
+    let found = fetch_forgeloader_resolution(&known, "forge", "1.20.1").await.unwrap().unwrap();
+    assert_eq!(found.artifact_version, "1");
+}
+
 #[tokio::test]
 async fn copied_mods_disappear_again_and_own_mods_stay() {
     let root = tempfile::tempdir().unwrap();
@@ -79,4 +106,27 @@ async fn copied_mods_disappear_again_and_own_mods_stay() {
 
     copied_mods::remove(&mods).await;
     assert_eq!(names(&mods), ["both.jar", "own.jar"]);
+}
+
+fn forge_jvm_arguments(main_class: &str, jvm: &[&str]) -> Vec<String> {
+    let version: ForgeVersion = serde_json::from_value(serde_json::json!({
+        "id": "Forge", "time": "", "releaseTime": "", "type": "release",
+        "mainClass": main_class, "libraries": [], "arguments": {"game": [], "jvm": jvm},
+    }))
+    .unwrap();
+    ForgeArguments::get_jvm_arguments(&version, &PathBuf::from("/launcher/libraries"), "1.20.3")
+}
+
+#[test]
+fn forge_1_20_3_learns_where_the_libraries_are() {
+    let bootstrap = "net.minecraftforge.bootstrap.ForgeBootstrap";
+    assert_eq!(
+        forge_jvm_arguments(bootstrap, &["-Djava.net.preferIPv6Addresses=system"]),
+        ["-Djava.net.preferIPv6Addresses=system", "-DlibraryDirectory=/launcher/libraries"],
+    );
+    assert_eq!(
+        forge_jvm_arguments(bootstrap, &["-DlibraryDirectory=${library_directory}"]),
+        ["-DlibraryDirectory=/launcher/libraries"],
+    );
+    assert!(forge_jvm_arguments("cpw.mods.modlauncher.Launcher", &[]).is_empty());
 }
