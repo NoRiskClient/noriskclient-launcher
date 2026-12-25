@@ -226,10 +226,10 @@
     "@nodelib/fs.scandir" "2.1.5"
     fastq "^1.6.0"
 
-"@noriskclient/nrc-skin-renderer@0.12.4":
-  version "0.12.4"
-  resolved "https://nexus.norisk.gg/repository/npm/@noriskclient/nrc-skin-renderer/-/nrc-skin-renderer-0.12.4.tgz#f8b401cc653fea48a1b0b4c909181dda3542bb76"
-  integrity sha512-UCGxhyMb4N6YVh37fufrQOq1DshBQhllCpfx2NsKsPnof3Jeyvo7Y5xCUUUBl8MNrMo16SEKhsVTsGTdXu5KOQ==
+"@noriskclient/nrc-skin-renderer@0.12.5":
+  version "0.12.5"
+  resolved "https://nexus.norisk.gg/repository/npm/@noriskclient/nrc-skin-renderer/-/nrc-skin-renderer-0.12.5.tgz#ceb95d911f4fa948f1ac91554026c0f19afe0c06"
+  integrity sha512-N177NMpbSj/Nn+oLbNxUhfn6TIxqP53ncaee4ps1odR6+H7ZJGbcSZisZS0rKxKeyZNgKde59pyYCMBM+UsROQ==
 
 "@oxc-project/types@0.160.0", "@oxc-project/types@=0.160.0":
   version "0.160.0"
