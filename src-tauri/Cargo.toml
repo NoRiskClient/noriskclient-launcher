@@ -248,6 +248,7 @@ reqwest = { version = "0.12", features = ["default-tls", "macos-system-configura
 machineid-rs = "1.2.4"
 discord-rich-presence = "0.2.3"
 modrinth-sandbox = { git = "https://github.com/modrinth/code", rev = "b3d458164d081a069ea86ab615e6383de1baf743" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"

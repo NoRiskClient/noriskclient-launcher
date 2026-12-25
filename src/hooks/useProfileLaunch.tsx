@@ -20,6 +20,8 @@ import { useProfileStore } from "../store/profile-store";
 import { launchFailureAction } from "../lib/launch-failure";
 import { translateApiError } from "../utils/nrc-error-translations";
 
+const DOUBLE_CLICK_MS = 500;
+
 interface UseProfileLaunchOptions {
   profileId: string;
   quickPlaySingleplayer?: string;
@@ -71,6 +73,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
               setTimeout(() => {
                 setButtonStatusMessage(profileId, null);
               }, 3000);
+              void useProfileStore.getState().fetchProfiles();
               onLaunchSuccess?.();
             } else if (eventTypeFromPayload === FrontendEventType.Error) {
               console.log(`[useProfileLaunch] Error event via state_event for ${profileId}`);
@@ -243,27 +246,32 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
     performLaunch(migrationInfo);
   };
 
+  const stopLaunch = async (launchStartedAt: number) => {
+    if (Date.now() - launchStartedAt < DOUBLE_CLICK_MS) return;
+    try {
+      setButtonStatusMessage(profileId, i18n.t('launch.stopping'));
+      // Yield to allow React to render the status update before blocking on abort
+      await new Promise(resolve => setTimeout(resolve, 0));
+      await ProcessService.abort(profileId);
+      toast.success(i18n.t('launch.stopped'));
+      finalizeButtonLaunch(profileId);
+    } catch (err: any) {
+      console.error("Failed to abort launch:", err);
+      const abortErrorMsg =
+        typeof err === "string"
+          ? err
+          : err.message || err.toString() || i18n.t("launch.errors.abort_failed");
+      toast.error(i18n.t('launch.stop_failed', { message: abortErrorMsg }), { id: `launch-error-${profileId}` });
+      finalizeButtonLaunch(profileId, abortErrorMsg);
+    }
+  };
+
   // Launch handler with abort functionality
   const handleLaunch = async () => {
     const currentProfile = getProfileState(profileId);
 
     if (currentProfile.isButtonLaunching) {
-      try {
-        setButtonStatusMessage(profileId, i18n.t('launch.stopping'));
-        // Yield to allow React to render the status update before blocking on abort
-        await new Promise(resolve => setTimeout(resolve, 0));
-        await ProcessService.abort(profileId);
-        toast.success(i18n.t('launch.stopped'));
-        finalizeButtonLaunch(profileId);
-      } catch (err: any) {
-        console.error("Failed to abort launch:", err);
-        const abortErrorMsg =
-          typeof err === "string"
-            ? err
-            : err.message || err.toString() || i18n.t("launch.errors.abort_failed");
-        toast.error(i18n.t('launch.stop_failed', { message: abortErrorMsg }), { id: `launch-error-${profileId}` });
-        finalizeButtonLaunch(profileId, abortErrorMsg);
-      }
+      await stopLaunch(currentProfile.launchStartedAt);
       return;
     }
 
@@ -309,22 +317,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
       const currentProfile = getProfileState(profileId);
 
       if (currentProfile.isButtonLaunching) {
-        try {
-          setButtonStatusMessage(profileId, i18n.t('launch.stopping'));
-          // Yield to allow React to render the status update before blocking on abort
-          await new Promise(resolve => setTimeout(resolve, 0));
-          await ProcessService.abort(profileId);
-          toast.success(i18n.t('launch.stopped'));
-          finalizeButtonLaunch(profileId);
-        } catch (err: any) {
-          console.error("Failed to abort launch:", err);
-          const abortErrorMsg =
-            typeof err === "string"
-              ? err
-              : err.message || err.toString() || i18n.t("launch.errors.abort_failed");
-          toast.error(i18n.t('launch.stop_failed', { message: abortErrorMsg }), { id: `launch-error-${profileId}` });
-          finalizeButtonLaunch(profileId, abortErrorMsg);
-        }
+        await stopLaunch(currentProfile.launchStartedAt);
         return;
       }
 

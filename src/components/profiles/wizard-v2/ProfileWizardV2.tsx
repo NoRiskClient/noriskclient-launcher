@@ -486,7 +486,7 @@ export function ProfileWizardV2({
   // Default: Show Step 1
   return (
     <Modal
-      title={t('profiles.wizard.step1Title')}
+      title={t('profiles.wizard.gameVersionTitle')}
       onClose={onClose}
       width="lg"
       footer={renderFooter()}

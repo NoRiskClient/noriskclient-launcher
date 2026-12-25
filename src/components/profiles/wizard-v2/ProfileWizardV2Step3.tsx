@@ -322,7 +322,7 @@ export function ProfileWizardV2Step3({
 
     return (
         <Modal
-            title={t('profiles.wizard.step3Title')}
+            title={t('profiles.wizard.detailsTitle')}
             onClose={onClose}
             width="lg"
             footer={renderFooter()}
