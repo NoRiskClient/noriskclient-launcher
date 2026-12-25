@@ -1,8 +1,13 @@
 #![cfg(target_os = "linux")]
 
+use axum::extract::Query;
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
 use flate2::{write::GzEncoder, Compression};
-use noriskclient_launcher_v3_lib::minecraft::downloads::java_download::JavaDownloadService;
+use noriskclient_launcher_v3_lib::minecraft::downloads::java_download::{resolve_zulu_url, JavaDownloadService};
 use noriskclient_launcher_v3_lib::minecraft::dto::JavaDistribution;
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -202,4 +207,42 @@ async fn a_java_that_cannot_be_moved_gets_a_replacement_next_to_it() {
     assert!(java.install("java.tar.gz", &tar_gz(&java_21())).await);
 
     assert_eq!(java.find().await, Some(java.dirs[1].join("bin/java")));
+}
+
+async fn zulu_api(plain: StatusCode, javafx: StatusCode) -> String {
+    let answer = move |Query(query): Query<HashMap<String, String>>| async move {
+        match query.get("javafx").map(String::as_str) {
+            Some("true") => (javafx, Json(serde_json::json!({ "url": "with-javafx" }))),
+            _ => (plain, Json(serde_json::json!({ "url": "plain" }))),
+        }
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = Router::new().route("/latest/", get(answer));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{address}/latest/?jdk_version=21")
+}
+
+#[tokio::test]
+async fn the_downloaded_java_has_javafx_where_zulu_offers_it() {
+    let api = zulu_api(StatusCode::OK, StatusCode::OK).await;
+    assert_eq!(resolve_zulu_url(&api).await.unwrap(), "with-javafx");
+}
+
+#[tokio::test]
+async fn systems_without_a_javafx_java_still_get_a_java() {
+    let api = zulu_api(StatusCode::OK, StatusCode::NOT_FOUND).await;
+    assert_eq!(resolve_zulu_url(&api).await.unwrap(), "plain");
+}
+
+#[tokio::test]
+async fn an_outage_of_zulu_does_not_install_a_java_without_javafx() {
+    let api = zulu_api(StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE).await;
+    assert!(resolve_zulu_url(&api).await.is_err());
+}
+
+#[tokio::test]
+async fn a_java_zulu_does_not_have_is_an_error() {
+    let api = zulu_api(StatusCode::NOT_FOUND, StatusCode::NOT_FOUND).await;
+    assert!(resolve_zulu_url(&api).await.is_err());
 }
