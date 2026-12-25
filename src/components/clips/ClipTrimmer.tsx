@@ -10,6 +10,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import {
   type ClipDetails,
   type ClipFraming,
+  type ClipZoom,
   type Span,
   type TrackLevel,
   revealClip,
@@ -59,6 +60,10 @@ import { FramingPanel } from "./editor/FramingPanel";
 import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
 import { EffectsPanel } from "./editor/EffectsPanel";
 import { FadeCover, FadeMarks } from "./editor/FadePreview";
+import { ZOOM_ICON, ZoomInspector } from "./editor/EffectInspector";
+import { ZoomGuide, ZoomLayer } from "./editor/ZoomPreview";
+import { NEW_ZOOM } from "./editor/zooms";
+import { useStretches } from "./editor/useStretches";
 import { NO_FADES, fadeLevel, fadeSteps, type ClipFades } from "./editor/fades";
 import { OutputPanel } from "./editor/OutputPanel";
 import { DEFAULT_OUTPUT, type ClipOutput } from "./editor/output";
@@ -70,6 +75,7 @@ import {
   TrackLink,
   AudioLane,
   OverlayLane,
+  StretchLane,
   Readout,
   ClipMasks,
   ClipHandles,
@@ -162,6 +168,7 @@ export function ClipTrimmer({
   const freeze = useSeekFreeze();
   const standbyRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef<HTMLDivElement>(null);
   const { playhead, live, moveTo, follow } = usePlayhead(videoRef);
 
@@ -252,9 +259,11 @@ export function ClipTrimmer({
     view,
     edges: overlayEdges,
     at: overlayStart,
-    frameRef,
+    frameRef: layerRef,
     scaleRef,
   });
+  const zoomEdges = useMemo(() => [...overlayEdges, ...edgesOf(overlayEdit.overlays)], [overlayEdges, overlayEdit.overlays]);
+  const zoomEdit = useStretches<ClipZoom>({ start, end, view, edges: zoomEdges, at: overlayStart, scaleRef });
   const {
     overlays,
     chosen,
@@ -268,6 +277,18 @@ export function ClipTrimmer({
     grabBar,
   } = overlayEdit;
 
+  const { setChosen: setZoom, chosen: zoomed, drop: dropZoom } = zoomEdit;
+  const deselect = useCallback(() => {
+    setChosen(null);
+    setZoom(null);
+  }, [setChosen, setZoom]);
+  useEffect(() => {
+    if (chosen !== null) setZoom(null);
+  }, [chosen, setZoom]);
+  useEffect(() => {
+    if (zoomed !== null) setChosen(null);
+  }, [setChosen, zoomed]);
+
   const doc = useMemo(
     () => ({
       overlays,
@@ -278,11 +299,12 @@ export function ClipTrimmer({
       volumes,
       framing,
       output,
+      zooms: zoomEdit.list,
       fades,
       separate,
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, fades, framing, output, overlays, picture, separate, start, volumes, windows],
+    [cuts.snapshot, end, fades, framing, output, overlays, picture, separate, start, volumes, windows, zoomEdit.list],
   );
   const pristine = useRef(doc);
   if (pristine.current.end === 0) pristine.current = doc;
@@ -296,9 +318,10 @@ export function ClipTrimmer({
     setVolumes(saved.volumes);
     setFraming(saved.framing);
     setOutput(saved.output);
+    zoomEdit.restore(saved.zooms);
     setFades(saved.fades);
     setSeparate(saved.separate);
-  }, [cuts.restore, overlayEdit.restore]);
+  }, [cuts.restore, overlayEdit.restore, zoomEdit.restore]);
   const held = paused || helpOpen;
   const history = useEditHistory(doc, restore, !busy, held);
   const { rebase } = history;
@@ -595,10 +618,11 @@ export function ClipTrimmer({
       removed: withMark.removed,
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
+      zooms: zoomEdit.list,
       fades,
       output,
     });
-  }, [fades, framing, levels, output, overlays, render.save, result, shot.from, shot.to, t, withMark]);
+  }, [fades, framing, levels, output, overlays, render.save, result, shot.from, shot.to, t, withMark, zoomEdit.list]);
 
   const keyboardFocus = useRef(false);
 
@@ -645,6 +669,9 @@ export function ClipTrimmer({
         } else if (chosen !== null) {
           event.preventDefault();
           dropOverlay(chosen);
+        } else if (zoomed !== null) {
+          event.preventDefault();
+          dropZoom(zoomed);
         }
         return;
       }
@@ -652,9 +679,9 @@ export function ClipTrimmer({
         if (mark) {
           event.preventDefault();
           cancelMark();
-        } else if (chosen !== null) {
+        } else if (chosen !== null || zoomed !== null) {
           event.preventDefault();
-          setChosen(null);
+          deselect();
         }
         return;
       }
@@ -664,7 +691,7 @@ export function ClipTrimmer({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [busy, cancelMark, chosen, dropOverlay, held, mark, removeMark, setChosen, toggleMark]);
+  }, [busy, cancelMark, chosen, deselect, dropOverlay, dropZoom, held, mark, removeMark, toggleMark, zoomed]);
 
   const setEdge = useCallback(
     (which: "start" | "end") => {
@@ -761,7 +788,7 @@ export function ClipTrimmer({
     return () => observer.disconnect();
   }, [fitTimeline]);
 
-  const inspecting = picked !== null;
+  const inspecting = picked !== null || zoomEdit.picked !== null;
 
   useLayoutEffect(() => {
     const handle = inspectorPanel.current;
@@ -964,7 +991,8 @@ export function ClipTrimmer({
     },
   ];
 
-  const guide = framing.backdrop ? null : guideFor(framing, ratio);
+  const framingZoom = zoomEdit.picked !== null && !playing;
+  const guide = framing.backdrop || framingZoom ? null : guideFor(framing, ratio);
 
   useWindowDrag(
     focusDrag,
@@ -1221,6 +1249,9 @@ export function ClipTrimmer({
                         <EffectsPanel
                           fades={fades}
                           disabled={busy}
+                          onZoom={() => {
+                            if (!zoomEdit.add(NEW_ZOOM)) toast(t("clips.editor.effects.no_room"), { id: "clip-effect-hint" });
+                          }}
                           onFades={(patch) => setFades((current) => ({ ...current, ...patch }))}
                           t={t}
                         />
@@ -1270,6 +1301,7 @@ export function ClipTrimmer({
                           ratio={ratio}
                           video={videoRef}
                           live={live}
+                          zooms={zoomEdit.list}
                           disabled={busy}
                           onChange={(patch) => setFraming((current) => ({ ...current, ...patch }))}
                           t={t}
@@ -1293,7 +1325,7 @@ export function ClipTrimmer({
 
                 <LayoutPanel id="main" minSize={MAIN_MIN} className="flex" style={{ overflow: "hidden" }}>
                   <main className={CARD}>
-                    <div className="min-h-0 flex-1 px-4 pb-2 pt-4" onPointerDown={() => setChosen(null)}>
+                    <div className="min-h-0 flex-1 px-4 pb-2 pt-4" onPointerDown={deselect}>
                       <div className="flex h-full w-full items-center justify-center" style={{ containerType: "size" }}>
                         <div
                           ref={frameRef}
@@ -1304,31 +1336,37 @@ export function ClipTrimmer({
                             containerType: "size",
                           }}
                         >
-                          <video
-                            ref={videoRef}
-                            src={src}
-                            onError={onUnplayable}
-                            onTimeUpdate={onSilentVideo}
-                            onSeeking={freeze.onSeeking}
-                            onSeeked={freeze.onSeeked}
-                            onPlaying={freeze.onPlaying}
-                            className="block h-full w-full cursor-pointer object-contain"
-                            onClick={preview}
-                            onLoadedMetadata={(event) => {
-                              const video = event.currentTarget;
-                              if (video.videoWidth > 0 && video.videoHeight > 0) {
-                                setRatio(video.videoWidth / video.videoHeight);
-                              }
-                            }}
-                          />
-                          <video
-                            ref={standbyRef}
-                            src={src}
-                            muted
-                            preload="auto"
-                            aria-hidden="true"
-                            className="pointer-events-none invisible absolute inset-0 block h-full w-full object-contain"
-                          />
+                          <ZoomLayer live={live} zooms={zoomEdit.list} whole={framingZoom}>
+                            <video
+                              ref={videoRef}
+                              src={src}
+                              onError={onUnplayable}
+                              onTimeUpdate={onSilentVideo}
+                              onSeeking={freeze.onSeeking}
+                              onSeeked={freeze.onSeeked}
+                              onPlaying={freeze.onPlaying}
+                              className="block h-full w-full cursor-pointer object-contain"
+                              onClick={preview}
+                              onLoadedMetadata={(event) => {
+                                const video = event.currentTarget;
+                                if (video.videoWidth > 0 && video.videoHeight > 0) {
+                                  setRatio(video.videoWidth / video.videoHeight);
+                                }
+                              }}
+                            />
+                            <video
+                              ref={standbyRef}
+                              src={src}
+                              muted
+                              preload="auto"
+                              aria-hidden="true"
+                              className="pointer-events-none invisible absolute inset-0 block h-full w-full object-contain"
+                            />
+
+                            <SeekFreezeFrame canvasRef={freeze.canvasRef} />
+
+                            <BlankCover live={live} blanked={blanked} />
+                          </ZoomLayer>
 
                           {buffering && (
                             <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/50">
@@ -1341,10 +1379,6 @@ export function ClipTrimmer({
                               <Icon icon="solar:play-bold" className="h-5 w-5 text-white" />
                             </span>
                           )}
-
-                          <SeekFreezeFrame canvasRef={freeze.canvasRef} />
-
-                          <BlankCover live={live} blanked={blanked} />
 
                           {unplayable && <UnplayableVideoHint />}
 
@@ -1373,21 +1407,34 @@ export function ClipTrimmer({
                             />
                           )}
 
-                          {overlays.map((overlay, index) => (
-                            <OverlayBox
-                              key={index}
-                              overlay={overlay}
-                              ratio={ratio}
-                              active={chosen === index}
-                              clean={playing}
-                              visible={playhead >= overlay.startSeconds && playhead <= overlay.endSeconds}
+                          <ZoomLayer live={live} zooms={zoomEdit.list} whole={framingZoom} layer={layerRef} className="pointer-events-none [&>*]:pointer-events-auto">
+                            {overlays.map((overlay, index) => (
+                              <OverlayBox
+                                key={index}
+                                overlay={overlay}
+                                ratio={ratio}
+                                active={chosen === index}
+                                clean={playing}
+                                visible={playhead >= overlay.startSeconds && playhead <= overlay.endSeconds}
+                                color={accentColor.value}
+                                label={t(OVERLAY_NAME[overlay.kind], { index: index + 1 })}
+                                disabled={busy}
+                                onPick={() => setChosen(index)}
+                                onGrab={(mode, event) => grabBox(index, mode, event)}
+                              />
+                            ))}
+                          </ZoomLayer>
+
+                          {framingZoom && zoomEdit.picked && zoomed !== null && (
+                            <ZoomGuide
+                              zoom={zoomEdit.picked}
+                              frameRef={frameRef}
                               color={accentColor.value}
-                              label={t(OVERLAY_NAME[overlay.kind], { index: index + 1 })}
                               disabled={busy}
-                              onPick={() => setChosen(index)}
-                              onGrab={(mode, event) => grabBox(index, mode, event)}
+                              label={t("clips.editor.shape.drag")}
+                              onFocus={(focus) => zoomEdit.edit(zoomed, focus)}
                             />
-                          ))}
+                          )}
 
                           {(playing || scrubbing) && <FadeCover live={live} level={loudness} />}
                         </div>
@@ -1455,17 +1502,30 @@ export function ClipTrimmer({
                   className="flex"
                   style={{ overflow: "hidden" }}
                 >
-                  <OverlayInspector
-                    picked={picked}
-                    chosen={chosen}
-                    accent={accentColor.value}
-                    busy={busy}
-                    editOverlay={editOverlay}
-                    copyOverlay={copyOverlay}
-                    spreadOverlay={spreadOverlay}
-                    dropOverlay={dropOverlay}
-                    t={t}
-                  />
+                  {zoomEdit.picked && zoomed !== null ? (
+                    <ZoomInspector
+                      zoom={zoomEdit.picked}
+                      index={zoomed}
+                      view={view}
+                      accent={accentColor.value}
+                      busy={busy}
+                      onEdit={(patch) => zoomEdit.edit(zoomed, patch)}
+                      onDrop={() => dropZoom(zoomed)}
+                      t={t}
+                    />
+                  ) : (
+                    <OverlayInspector
+                      picked={picked}
+                      chosen={chosen}
+                      accent={accentColor.value}
+                      busy={busy}
+                      editOverlay={editOverlay}
+                      copyOverlay={copyOverlay}
+                      spreadOverlay={spreadOverlay}
+                      dropOverlay={dropOverlay}
+                      t={t}
+                    />
+                  )}
                 </LayoutPanel>
               </Group>
             </div>
@@ -1639,13 +1699,13 @@ export function ClipTrimmer({
                       active={separate && lane === "video"}
                       onPick={() => {
                         setLane("video");
-                        setChosen(null);
+                        deselect();
                       }}
                       onScrub={(clientX) => {
                         scrubTo(clientX);
                         setScrubbing(true);
                         setLane("video");
-                        setChosen(null);
+                        deselect();
                       }}
                     >
                       {filmstrip ? (
@@ -1699,13 +1759,13 @@ export function ClipTrimmer({
                           active={separate && lane === track.stream}
                           onSelect={() => {
                             setLane(track.stream);
-                            setChosen(null);
+                            deselect();
                           }}
                           onPick={(clientX) => {
                             scrubTo(clientX);
                             setScrubbing(true);
                             setLane(track.stream);
-                            setChosen(null);
+                            deselect();
                           }}
                           marks={laneMarks(track.stream, muted[track.stream] ?? [], (index) =>
                             unmute(track.stream, index),
@@ -1735,6 +1795,21 @@ export function ClipTrimmer({
                         onGrab={(mode, event) => grabBar(index, mode, event)}
                       />
                     ))}
+
+                    {zoomEdit.list.length > 0 && (
+                      <StretchLane
+                        icon={ZOOM_ICON}
+                        name={t("clips.editor.zoom.lane")}
+                        spans={zoomEdit.list}
+                        names={zoomEdit.list.map((zoom) => `${zoom.factor.toFixed(1)}x`)}
+                        chosen={zoomed}
+                        view={view}
+                        tint={accentColor.value}
+                        disabled={busy}
+                        onPick={setZoom}
+                        onGrab={zoomEdit.grab}
+                      />
+                    )}
 
                     <div className="timeline-clip pointer-events-none absolute inset-y-0 left-[9.5rem] right-0">
                       {!separate && clipMasks(start, end)}

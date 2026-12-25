@@ -336,6 +336,7 @@ fn render_with(
     let mut last = None;
     let mut sent = 0usize;
     let mut stamps = crate::overlay::Stamps::default();
+    let mut zoomer = crate::zoom::Zoomer::new(&request.zooms);
     let mut take = |frame: Frame| -> Result<()> {
         let Some(pts) = place(shown_at(&frame), picture_start, picture_end, last) else {
             return Ok(());
@@ -347,6 +348,7 @@ fn render_with(
         planar_420(&frame, "rendering")?;
         unsafe { (*frame.0).pts = pts };
         paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
+        let frame = zoomer.apply(frame, (pts - clip.first_pts) as f64 / TIME_BASE_DEN as f64)?;
         unsafe { (*frame.0).pts = shown };
         let (frame, crop) = framing.apply(frame)?;
         fades.dim(&frame, shown - want_start)?;

@@ -271,6 +271,7 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         let fps = try await sourceVideo.load(.nominalFrameRate)
         let painter = Painter(overlays: message["overlays"], blanked: spans(message["blanked"]),
                               width: Int(sourceBounds.width), height: Int(sourceBounds.height))
+        let zooms = zoomSpans(message["zooms"])
         let frame = CGRect(x: crop.left, y: Int(sourceBounds.height) - crop.top - crop.height, width: crop.width, height: crop.height)
         let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
         let vc = try await AVMutableVideoComposition.videoComposition(with: composition) { request in
@@ -278,7 +279,9 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
             guard let piece = pieces.first(where: { at >= timeline.out($0.from) && at < timeline.out($0.from) + $0.to - $0.from }) else {
                 return request.finish(with: black, context: nil)
             }
-            let painted = painter.paint(request.sourceImage, at: piece.from + at - timeline.out(piece.from))
+            let sourceTime = piece.from + at - timeline.out(piece.from)
+            let painted = zoomed(painter.paint(request.sourceImage, at: sourceTime), by: zooms, at: sourceTime,
+                                 width: Double(sourceWidth), height: Double(sourceHeight))
             let framed = backdrop?.compose(painted)
                 ?? painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY))
             request.finish(with: fades.dim(framed, at: at), context: nil)
@@ -349,6 +352,39 @@ struct Timeline {
         if to > cursor { pieces.append(Span(from: cursor, to: to)) }
         return pieces
     }
+}
+
+struct Zoom {
+    static let strongest = 4.0, ease = 0.3
+    let from: Double, to: Double, factor: Double, focusX: Double, focusY: Double
+
+    func window(_ time: Double) -> (left: Double, top: Double, size: Double) {
+        let ease = min(Zoom.ease, (to - from) / 2)
+        let along = min(1, max(0, min(time - from, to - time) / ease))
+        let eased = along * along * (3 - 2 * along)
+        let size = 1 / (1 + (factor - 1) * eased)
+        return (left: focusX * (1 - size), top: focusY * (1 - size), size: size)
+    }
+}
+
+func zoomSpans(_ value: Any?) -> [Zoom] {
+    (value as? [[String: Any]] ?? []).compactMap { zoom -> Zoom? in
+        guard let from = zoom.number("startSeconds"), let to = zoom.number("endSeconds"), to > from,
+              let factor = zoom.number("factor"), factor > 1 else { return nil }
+        return Zoom(from: from, to: to, factor: min(Zoom.strongest, factor),
+                    focusX: min(1, max(0, zoom.number("focusX") ?? 0.5)), focusY: min(1, max(0, zoom.number("focusY") ?? 0.5)))
+    }
+}
+
+func zoomed(_ image: CIImage, by zooms: [Zoom], at time: Double, width: Double, height: Double) -> CIImage {
+    guard let zoom = zooms.first(where: { time >= $0.from && time < $0.to }) else { return image }
+    let window = zoom.window(time)
+    guard window.size < 1 else { return image }
+    let left = window.left * width, bottom = (1 - window.top - window.size) * height
+    return image.clampedToExtent()
+        .transformed(by: CGAffineTransform(translationX: CGFloat(-left), y: CGFloat(-bottom)))
+        .transformed(by: CGAffineTransform(scaleX: CGFloat(1 / window.size), y: CGFloat(1 / window.size)))
+        .cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
 }
 
 struct Fades {
