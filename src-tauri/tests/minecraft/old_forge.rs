@@ -7,8 +7,9 @@ use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download
 };
 use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
+use noriskclient_launcher_v3_lib::minecraft::launch::forge_arguments::ForgeArguments;
 use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::predates_java_8;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn forge_with(launchwrapper: &str) -> ForgeVersion {
     serde_json::from_value(serde_json::json!({
@@ -105,4 +106,27 @@ async fn copied_mods_disappear_again_and_own_mods_stay() {
 
     copied_mods::remove(&mods).await;
     assert_eq!(names(&mods), ["both.jar", "own.jar"]);
+}
+
+fn forge_jvm_arguments(main_class: &str, jvm: &[&str]) -> Vec<String> {
+    let version: ForgeVersion = serde_json::from_value(serde_json::json!({
+        "id": "Forge", "time": "", "releaseTime": "", "type": "release",
+        "mainClass": main_class, "libraries": [], "arguments": {"game": [], "jvm": jvm},
+    }))
+    .unwrap();
+    ForgeArguments::get_jvm_arguments(&version, &PathBuf::from("/launcher/libraries"), "1.20.3")
+}
+
+#[test]
+fn forge_1_20_3_learns_where_the_libraries_are() {
+    let bootstrap = "net.minecraftforge.bootstrap.ForgeBootstrap";
+    assert_eq!(
+        forge_jvm_arguments(bootstrap, &["-Djava.net.preferIPv6Addresses=system"]),
+        ["-Djava.net.preferIPv6Addresses=system", "-DlibraryDirectory=/launcher/libraries"],
+    );
+    assert_eq!(
+        forge_jvm_arguments(bootstrap, &["-DlibraryDirectory=${library_directory}"]),
+        ["-DlibraryDirectory=/launcher/libraries"],
+    );
+    assert!(forge_jvm_arguments("cpw.mods.modlauncher.Launcher", &[]).is_empty());
 }
