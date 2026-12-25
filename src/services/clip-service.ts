@@ -199,11 +199,17 @@ export interface ClipTextOverlay extends ClipOverlayBounds {
   vertical: ClipTextVertical;
 }
 
+export interface ClipStickerOverlay extends ClipOverlayBounds {
+  kind: "sticker";
+  image: string;
+}
+
 export type ClipOverlay =
   | ClipBlurOverlay
   | ClipBoxOverlay
   | ClipArrowOverlay
-  | ClipTextOverlay;
+  | ClipTextOverlay
+  | ClipStickerOverlay;
 
 export interface ClipFraming {
   shape: ClipShape;
@@ -216,6 +222,14 @@ export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   overlays?: ClipOverlay[];
   bitrateKbps?: number | null;
   maxBytes?: number | null;
+  music?: ClipSong | null;
+}
+
+export interface ClipSong {
+  file: string;
+  fromSeconds: number;
+  volume: number;
+  fadeSeconds: number;
 }
 
 export async function exportVertical(path: string, edit?: ClipRender): Promise<string> {
@@ -334,6 +348,27 @@ export async function saveClipDraft(path: string, draft: unknown): Promise<void>
 
 export async function forgetClipDraft(path: string): Promise<void> {
   return invoke("clip_draft_forget", { path });
+}
+
+export type ClipMediaKind = "song" | "picture";
+
+export interface ClipMediaFile {
+  file: string;
+  label: string;
+  path: string;
+  size?: [number, number];
+}
+
+export async function pickClipMedia(kind: ClipMediaKind, filter: string): Promise<ClipMediaFile | null> {
+  return invoke<ClipMediaFile | null>("clip_media_pick", { kind, filter });
+}
+
+export async function addClipSticker(name: string): Promise<ClipMediaFile> {
+  return invoke<ClipMediaFile>("clip_media_sticker", { name });
+}
+
+export async function findClipMedia(kind: ClipMediaKind, file: string): Promise<string | null> {
+  return invoke<string | null>("clip_media_find", { kind, file });
 }
 
 export async function getClipDetails(path: string): Promise<ClipDetails | null> {

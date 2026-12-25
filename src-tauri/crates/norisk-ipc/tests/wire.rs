@@ -273,3 +273,46 @@ fn the_editor_reads_these_names_from_a_finished_file() {
     let gif = serde_json::to_value(&gif).unwrap();
     assert_eq!((gif["durationSeconds"].as_f64(), gif["sizeBytes"].as_u64()), (Some(3.0), Some(850_000)));
 }
+
+#[test]
+fn a_song_survives_the_wire_and_an_export_without_one_looks_as_before() {
+    let plain: norisk_ipc::ExportVerticalRequest =
+        serde_json::from_str(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert!(plain.music.is_none());
+    assert!(!norisk_ipc::encode_line(&plain).unwrap().contains("music"));
+
+    let scored = norisk_ipc::ExportVerticalRequest {
+        music: Some(norisk_ipc::MusicTrack {
+            path: "song.mp3".into(),
+            from_seconds: 12.5,
+            volume: 60,
+            fade_seconds: 2.0,
+        }),
+        ..plain
+    };
+    let line = norisk_ipc::encode_line(&scored).unwrap();
+    assert!(line.contains(r#""music":{"path":"song.mp3","fromSeconds":12.5,"volume":60,"fadeSeconds":2.0}"#), "{line}");
+    assert_eq!(norisk_ipc::decode_line::<norisk_ipc::ExportVerticalRequest>(&line).unwrap(), scored);
+}
+
+#[test]
+fn senseless_song_settings_are_tamed() {
+    let song = |from_seconds, volume, fade_seconds| norisk_ipc::MusicTrack {
+        path: "song.mp3".into(),
+        from_seconds,
+        volume,
+        fade_seconds,
+    };
+    let wild = song(f64::NAN, 900, f64::INFINITY);
+    assert_eq!((wild.starts_at(), wild.gain(), wild.fade()), (0.0, 1.0, 0.0));
+    let wild = song(-4.0, 0, 90.0);
+    assert_eq!((wild.starts_at(), wild.gain(), wild.fade()), (0.0, 0.0, 10.0));
+}
+
+#[test]
+fn a_sticker_reads_like_every_other_overlay() {
+    let text = r#"{"kind":"sticker","image":"a.png","left":0.1,"top":0.2,"width":0.3,"height":0.4,"startSeconds":1.0,"endSeconds":2.0}"#;
+    let overlay: norisk_ipc::ClipOverlay = serde_json::from_str(text).unwrap();
+    assert_eq!(overlay.kind, norisk_ipc::OverlayKind::Sticker { image: "a.png".into() });
+    assert!(serde_json::to_string(&overlay).unwrap().contains(r#""kind":"sticker""#));
+}

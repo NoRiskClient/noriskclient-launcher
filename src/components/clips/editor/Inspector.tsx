@@ -308,6 +308,7 @@ function PlacementChoice({
 
 export function OverlayInspector({
   picked,
+  pictureMissing,
   chosen,
   accent,
   busy,
@@ -318,6 +319,7 @@ export function OverlayInspector({
   t,
 }: {
   picked: ClipOverlay | null;
+  pictureMissing: boolean;
   chosen: number | null;
   accent: string;
   busy: boolean;
@@ -379,6 +381,13 @@ export function OverlayInspector({
             >
               {t("clips.editor.overlay.whole_clip")}
             </Button>
+
+            {picked.kind === "sticker" && pictureMissing && (
+              <p className="flex items-start gap-1.5 font-minecraft text-xs leading-snug text-amber-300">
+                <Icon icon="solar:danger-triangle-bold" className="mt-px h-3.5 w-3.5 shrink-0" />
+                {t("clips.editor.media.picture_gone")}
+              </p>
+            )}
 
             {picked.kind === "blur" && (
               <PropSlider

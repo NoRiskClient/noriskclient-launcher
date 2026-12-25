@@ -8,6 +8,7 @@ mod backup_utils;
 mod capture_runtime;
 mod clip_library;
 mod clip_markers;
+mod clip_media;
 mod content_copy;
 mod mod_config;
 mod mod_icon;

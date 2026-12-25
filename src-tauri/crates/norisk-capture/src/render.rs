@@ -10,6 +10,7 @@ use crate::buffer::{Clip, Packet};
 use crate::codec::{planar_420, shown_at, Decoder, Frame};
 use crate::av::av_error;
 use crate::av::TIME_BASE_DEN;
+use crate::music::MediaFault;
 use crate::writer::{write_mp4_with, TrackInfo};
 
 pub type Ratio = (i64, i64);
@@ -291,6 +292,11 @@ fn render_with(
     let mut decoder = Decoder::open(&clip.track)?;
     let gaps = Gaps::new(&request.removed, clip.first_pts, want_start, want_end);
     let seconds = (gaps.squeeze(want_end) - want_start) as f64 / TIME_BASE_DEN as f64;
+    let music = request
+        .music
+        .as_ref()
+        .map(|music| crate::music::bed(music, seconds))
+        .transpose()?;
     let kbps = match request.max_bytes {
         Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
         None => request.bitrate_kbps.unwrap_or(DEFAULT_BITRATE_KBPS),
@@ -318,7 +324,7 @@ fn render_with(
     let mut packets: Vec<Packet> = Vec::with_capacity(feed.len());
     let mut last = None;
     let mut sent = 0usize;
-    let mut stamps = crate::overlay::Stamps::default();
+    let mut stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
     let mut take = |frame: Frame| -> Result<()> {
         let Some(pts) = place(shown_at(&frame), picture_start, picture_end, last) else {
             return Ok(());
@@ -373,7 +379,10 @@ fn render_with(
         format: source.format,
     })
     .collect();
-    let audio = crate::trim::build_audio(&audio, &request.levels)?;
+    let audio = match music {
+        Some(bed) => crate::music::under(&audio, &request.levels, bed, want_start)?,
+        None => crate::trim::build_audio(&audio, &request.levels)?,
+    };
     let bytes = crate::trim::total_bytes(&packets, &audio);
     let samples = packets.len() + audio.iter().map(|track| track.packets.len()).sum::<usize>();
     let expected = bytes + samples as u64 * INDEX_BYTES_PER_SAMPLE + HEADER_BYTES;

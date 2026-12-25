@@ -4708,6 +4708,7 @@ dependencies = [
  "norisk-ipc",
  "norisk-logging",
  "norisk-wgc",
+ "png 0.17.16",
  "serde_json",
  "tokio",
  "windows 0.58.0",

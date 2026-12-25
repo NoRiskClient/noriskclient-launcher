@@ -8,6 +8,8 @@ pub mod decoder;
 pub mod denoise;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod encoder;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod file;
 #[cfg(windows)]
 pub mod wasapi;
 

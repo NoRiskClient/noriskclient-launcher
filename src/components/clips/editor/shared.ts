@@ -52,7 +52,8 @@ export type NewOverlay =
   | { kind: "blur"; strength: number }
   | { kind: "box"; colour: number }
   | { kind: "arrow"; colour: number; thickness: number; towards: ClipCorner }
-  | { kind: "text"; content: string; size: number; colour: number; align: ClipTextAlign; vertical: ClipTextVertical };
+  | { kind: "text"; content: string; size: number; colour: number; align: ClipTextAlign; vertical: ClipTextVertical }
+  | { kind: "sticker"; image: string };
 
 export const HUD_BLUR: NewOverlay = { kind: "blur", strength: 24 };
 
@@ -84,6 +85,7 @@ export const OVERLAY_NAME: Record<ClipOverlay["kind"], string> = {
   box: "clips.editor.overlay.name_box",
   arrow: "clips.editor.overlay.name_arrow",
   text: "clips.editor.overlay.name_text",
+  sticker: "clips.editor.overlay.name_sticker",
 };
 
 export const OVERLAY_ICON: Record<ClipOverlay["kind"], string> = {
@@ -91,6 +93,7 @@ export const OVERLAY_ICON: Record<ClipOverlay["kind"], string> = {
   box: "solar:stop-bold",
   arrow: "solar:arrow-right-up-bold",
   text: "solar:text-bold",
+  sticker: "solar:sticker-smile-circle-bold",
 };
 
 export function toHex(colour: number): string {
@@ -123,7 +126,7 @@ export const NO_WINDOW: LaneWindow = { start: null, end: null };
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export function overlayTint(overlay: ClipOverlay, fallback: string): string {
-  return overlay.kind === "blur" ? fallback : toHex(overlay.colour);
+  return "colour" in overlay ? toHex(overlay.colour) : fallback;
 }
 
 export function clamp(value: number, low: number, high: number): number {

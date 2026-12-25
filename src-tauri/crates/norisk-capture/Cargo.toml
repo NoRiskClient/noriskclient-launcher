@@ -30,6 +30,7 @@ gstreamer = "0.21"
 libpulse-binding = { version = "2.28", default-features = false }
 ab_glyph = "0.2.32"
 gif = "0.13"
+png = "0.17"
 gstreamer-app = "0.21"
 x11rb = { version = "0.13", features = ["randr"] }
 serde_json = "1.0"
@@ -46,6 +47,7 @@ nnnoiseless = { version = "0.5.2", default-features = false }
 [target.'cfg(windows)'.dependencies]
 ab_glyph = "0.2.32"
 gif = "0.13"
+png = "0.17"
 windows-core = "0.58"
 
 [target.'cfg(windows)'.dependencies.windows]

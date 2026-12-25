@@ -348,7 +348,7 @@ fn overlay_sizes_mean_the_same_share_of_the_picture_at_every_resolution() {
         OverlayKind::Arrow { thickness, .. } => thickness,
         OverlayKind::Text { size, .. } => size,
         OverlayKind::Blur { strength } => strength,
-        OverlayKind::Box { .. } => 0,
+        OverlayKind::Box { .. } | OverlayKind::Sticker { .. } => 0,
     };
 
     assert_eq!(size(&arrow, 1080), 6, "1080p is the reference and must not change");

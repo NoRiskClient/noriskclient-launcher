@@ -12,6 +12,8 @@ export function packDraft(doc: unknown, duration: number): ClipDraft {
   return { version: DRAFT_VERSION, duration, doc };
 }
 
+const ADDED_LATER = ["music"];
+
 type Fields = Record<string, unknown>;
 
 function isFields(value: unknown): value is Fields {
@@ -28,8 +30,15 @@ function fits(value: unknown, example: unknown): boolean {
   return typeof value === typeof example;
 }
 
+function completed(doc: unknown, example: unknown): unknown {
+  if (!isFields(doc) || !isFields(example)) return doc;
+  const missing = ADDED_LATER.filter((key) => !(key in doc) && key in example);
+  return { ...doc, ...Object.fromEntries(missing.map((key) => [key, example[key]])) };
+}
+
 export function readDraft<T>(draft: unknown, duration: number, example: T): T | null {
   if (!isFields(draft) || draft.version !== DRAFT_VERSION) return null;
   if (typeof draft.duration !== "number" || Math.abs(draft.duration - duration) > LENGTH_SLACK) return null;
-  return fits(draft.doc, example) ? (draft.doc as T) : null;
+  const doc = completed(draft.doc, example);
+  return fits(doc, example) ? (doc as T) : null;
 }

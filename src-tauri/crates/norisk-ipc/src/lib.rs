@@ -388,6 +388,7 @@ pub enum ErrorCode {
     AudioDevice,
     ClipWrite,
     ClipTooLarge,
+    MediaUnreadable,
     BufferEmpty,
     NotRecording,
     Paused,
@@ -511,6 +512,7 @@ pub enum OverlayKind {
         #[serde(default)]
         vertical: TextVertical,
     },
+    Sticker { image: PathBuf },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -615,6 +617,34 @@ pub struct ExportVerticalRequest {
     pub max_bytes: Option<u64>,
     #[serde(default)]
     pub faststart: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<MusicTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicTrack {
+    pub path: PathBuf,
+    pub from_seconds: f64,
+    pub volume: u32,
+    pub fade_seconds: f64,
+}
+
+impl MusicTrack {
+    pub const MAX_VOLUME: u32 = 100;
+    pub const MAX_FADE_SECONDS: f64 = 10.0;
+
+    pub fn gain(&self) -> f32 {
+        self.volume.min(Self::MAX_VOLUME) as f32 / 100.0
+    }
+
+    pub fn starts_at(&self) -> f64 {
+        if self.from_seconds.is_finite() { self.from_seconds.max(0.0) } else { 0.0 }
+    }
+
+    pub fn fade(&self) -> f64 {
+        if self.fade_seconds.is_finite() { self.fade_seconds.clamp(0.0, Self::MAX_FADE_SECONDS) } else { 0.0 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

@@ -9,15 +9,20 @@ import { WindowFrame } from "../ui/WindowFrame";
 import { useThemeStore } from "../../store/useThemeStore";
 import {
   type ClipDetails,
+  type ClipMediaFile,
+  type ClipOverlay,
   type ClipFraming,
   type Span,
   type TrackLevel,
+  addClipSticker,
   revealClip,
 } from "../../services/clip-service";
 import { TrackLevelControl, trackName } from "./ClipTimeline";
 import { ClipIconButton } from "./ClipIconButton";
 import { cn } from "../../lib/utils";
 import { useTrimPreview } from "./useTrimPreview";
+import { useClipMedia } from "./useClipMedia";
+import { useMusicPreview } from "./useMusicPreview";
 import { usePlayback } from "./usePlayback";
 import { typing, useEditHistory } from "./useEditHistory";
 import { parseErrorMessage } from "../../utils/error-utils";
@@ -60,6 +65,10 @@ import { FramingPanel } from "./editor/FramingPanel";
 import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
 import { OutputPanel } from "./editor/OutputPanel";
 import { DEFAULT_OUTPUT, type ClipOutput, type MadeClip } from "./editor/output";
+import { MusicLane, MusicPanel } from "./editor/MusicPanel";
+import { newSong, songFrom, type Song } from "./editor/music";
+import { StickerPanel } from "./editor/StickerPanel";
+import { stickerBox } from "./editor/stickers";
 import { OverlayBox } from "./editor/OverlayPreview";
 import { momentsOf, nextMoment, shownMoments } from "./editor/markers";
 import { MarkerLane } from "./editor/MarkerLane";
@@ -208,6 +217,8 @@ export function ClipTrimmer({
   const [volumes, setVolumes] = useState<Record<number, number>>({});
   const [windows, setWindows] = useState<Record<number, LaneWindow>>({});
 
+  const [song, setSong] = useState<Song | null>(null);
+
   const shot = laneWindow(picture, start, end);
   const cuts = useCuts({ playhead, separate, start, end, shot, windows });
   const {
@@ -295,9 +306,10 @@ export function ClipTrimmer({
       framing,
       output,
       separate,
+      music: song ? [song] : [],
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, framing, output, overlays, picture, separate, start, volumes, windows],
+    [cuts.snapshot, end, framing, output, overlays, picture, separate, song, start, volumes, windows],
   );
   const pristine = useRef(doc);
   if (pristine.current.end === 0) pristine.current = doc;
@@ -312,6 +324,7 @@ export function ClipTrimmer({
     setFraming(saved.framing);
     setOutput(saved.output);
     setSeparate(saved.separate);
+    setSong(songFrom(saved.music));
   }, [cuts.restore, overlayEdit.restore]);
   const held = paused || helpOpen;
   const history = useEditHistory(doc, restore, !busy, held);
@@ -379,6 +392,55 @@ export function ClipTrimmer({
     ownsSound: previewState !== "live",
     onTime: follow,
   });
+
+  const result = useMemo(
+    () =>
+      separate
+        ? {
+            from: Math.min(shot.from, ...levels.map((level) => level.startSeconds ?? start)),
+            to: Math.max(shot.to, ...levels.map((level) => level.endSeconds ?? end)),
+          }
+        : { from: start, to: end },
+    [end, levels, separate, shot.from, shot.to, start],
+  );
+  const media = useClipMedia(
+    [
+      ...(song ? [{ kind: "song" as const, file: song.file }] : []),
+      ...overlays.flatMap((overlay) =>
+        overlay.kind === "sticker" ? [{ kind: "picture" as const, file: overlay.image }] : [],
+      ),
+    ],
+    t,
+  );
+  const pictureOf = (overlay: ClipOverlay | null) =>
+    overlay?.kind === "sticker" ? media.paths[overlay.image] : undefined;
+  const lostSticker = overlays.findIndex((overlay) => pictureOf(overlay) === null);
+  const addPicture = useCallback(
+    (made: ClipMediaFile) => addOverlay({ kind: "sticker", image: made.file }, stickerBox(made.size, ratio)),
+    [addOverlay, ratio],
+  );
+  const songPath = song ? media.paths[song.file] : null;
+  const songMissing = song !== null && songPath === null;
+  const music = useMusicPreview({
+    song,
+    path: songPath ?? null,
+    video: videoRef,
+    standby: standbyRef,
+    live,
+    view,
+    stretch: result,
+  });
+  const pickSong = useCallback(
+    () =>
+      void media.pick("song", t("clips.editor.music"), (picked) =>
+        setSong((current) => newSong(picked, current)),
+      ),
+    [media.pick, t],
+  );
+  const editSong = useCallback(
+    (patch: Partial<Song>) => setSong((current) => current && { ...current, ...patch }),
+    [],
+  );
 
   const drawn = movable.length > 0 ? movable : lanes;
 
@@ -577,8 +639,18 @@ export function ClipTrimmer({
       toast(t("clips.editor.cut.too_little"), { id: "clip-cut-hint" });
       return;
     }
-    const from = separate ? Math.min(shot.from, ...levels.map((level) => level.startSeconds ?? start)) : start;
-    const to = separate ? Math.max(shot.to, ...levels.map((level) => level.endSeconds ?? end)) : end;
+    const heard = song !== null && song.volume > 0 ? song : null;
+    if (heard && songMissing && output.format === "mp4") {
+      setPanel("audio");
+      toast.error(t("clips.editor.media.song_gone"), { id: "clip-song-gone" });
+      return;
+    }
+    if (lostSticker >= 0) {
+      setChosen(lostSticker);
+      toast.error(t("clips.editor.media.picture_gone"), { id: "clip-picture-gone" });
+      return;
+    }
+    const { from, to } = result;
     render.save({
       overlays,
       ...framing,
@@ -591,8 +663,9 @@ export function ClipTrimmer({
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
       output,
+      song: heard,
     });
-  }, [end, framing, levels, output, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
+  }, [framing, levels, lostSticker, output, overlays, render.save, result, setChosen, shot.from, shot.to, song, songMissing, t, withMark]);
 
   const keyboardFocus = useRef(false);
 
@@ -1253,6 +1326,12 @@ export function ClipTrimmer({
                               />
                             </button>
                           ))}
+                          <StickerPanel
+                            disabled={busy || media.picking}
+                            onPick={(name) => void media.adopt(() => addClipSticker(name), addPicture)}
+                            onOwn={() => void media.pick("picture", t("clips.editor.stickers"), addPicture)}
+                            t={t}
+                          />
                         </div>
                       )}
 
@@ -1293,6 +1372,20 @@ export function ClipTrimmer({
                           <p className="font-minecraft text-xs leading-relaxed text-white/40">
                             {t("clips.editor.audio.shift")}
                           </p>
+                          <MusicPanel
+                            song={song}
+                            missing={songMissing}
+                            unplayable={music.failed}
+                            length={music.length}
+                            seconds={view.toView(result.to) - view.toView(result.from)}
+                            gif={output.format === "gif"}
+                            color={accentColor.value}
+                            disabled={busy || media.picking}
+                            onPick={pickSong}
+                            onChange={editSong}
+                            onRemove={() => setSong(null)}
+                            t={t}
+                          />
                         </>
                       )}
 
@@ -1410,6 +1503,7 @@ export function ClipTrimmer({
                               key={index}
                               overlay={overlay}
                               ratio={ratio}
+                              picture={pictureOf(overlay)}
                               active={chosen === index}
                               clean={playing}
                               visible={playhead >= overlay.startSeconds && playhead <= overlay.endSeconds}
@@ -1487,6 +1581,7 @@ export function ClipTrimmer({
                 >
                   <OverlayInspector
                     picked={picked}
+                    pictureMissing={pictureOf(picked) === null}
                     chosen={chosen}
                     accent={accentColor.value}
                     busy={busy}
@@ -1766,6 +1861,25 @@ export function ClipTrimmer({
                         />
                       );
                     })}
+
+                    {song && (
+                      <MusicLane
+                        song={song}
+                        missing={songMissing}
+                        length={music.length}
+                        stretch={result}
+                        view={view}
+                        tint={accentColor.light}
+                        active={panel === "audio"}
+                        disabled={busy}
+                        onPick={() => {
+                          setPanel("audio");
+                          setChosen(null);
+                        }}
+                        onMute={(volume) => editSong({ volume })}
+                        t={t}
+                      />
+                    )}
 
                     {overlays.map((overlay, index) => (
                       <OverlayLane

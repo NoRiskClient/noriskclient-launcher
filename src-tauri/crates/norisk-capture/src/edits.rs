@@ -232,6 +232,8 @@ fn spawn_export<F>(
                     log::error!("{failed}: {e:#}");
                     let code = if e.is::<crate::render::TooLarge>() {
                         ErrorCode::ClipTooLarge
+                    } else if e.is::<crate::music::MediaFault>() {
+                        ErrorCode::MediaUnreadable
                     } else {
                         ErrorCode::ClipWrite
                     };

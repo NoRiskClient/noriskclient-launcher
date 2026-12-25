@@ -1277,6 +1277,12 @@ pub fn run() {
             #[cfg(desktop)]
             commands::clip_commands::clip_draft_forget,
             #[cfg(desktop)]
+            commands::clip_commands::clip_media_pick,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_find,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_sticker,
+            #[cfg(desktop)]
             commands::clip_commands::clip_prepare_preview,
             #[cfg(desktop)]
             commands::clip_commands::clip_rename,

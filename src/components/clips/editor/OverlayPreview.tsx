@@ -1,4 +1,6 @@
 import type { ClipOverlay, ClipTextVertical } from "../../../services/clip-service";
+import { Icon } from "@iconify/react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
 import { holdPointer } from "./useWindowDrag";
@@ -10,7 +12,25 @@ const JUSTIFY: Record<ClipTextVertical, string> = {
   bottom: "justify-end",
 };
 
-function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number }) {
+function OverlayArt({ overlay, ratio, picture }: { overlay: ClipOverlay; ratio: number; picture?: string | null }) {
+  if (overlay.kind === "sticker") {
+    if (picture === null) {
+      return (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <Icon icon="solar:danger-triangle-bold" className="h-6 w-6 text-amber-300" />
+        </span>
+      );
+    }
+    return picture ? (
+      <img
+        src={convertFileSrc(picture)}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute -inset-0.5 h-[calc(100%+4px)] w-[calc(100%+4px)] max-w-none object-contain"
+      />
+    ) : null;
+  }
+
   if (overlay.kind === "box") {
     return (
       <span
@@ -78,6 +98,7 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
 export function OverlayBox({
   overlay,
   ratio,
+  picture,
   active,
   visible,
   clean,
@@ -89,6 +110,7 @@ export function OverlayBox({
 }: {
   overlay: ClipOverlay;
   ratio: number;
+  picture?: string | null;
   active: boolean;
   visible: boolean;
   clean: boolean;
@@ -98,7 +120,8 @@ export function OverlayBox({
   onPick: () => void;
   onGrab: (mode: "move" | "resize", event: { clientX: number; clientY: number }) => void;
 }) {
-  const blank = overlay.kind === "text" && overlay.content.trim() === "";
+  const blank =
+    overlay.kind === "text" ? overlay.content.trim() === "" : overlay.kind === "sticker" && picture === null;
   if (clean && (!visible || blank)) return null;
 
   return (
@@ -147,7 +170,7 @@ export function OverlayBox({
         boxShadow: active && !clean ? `0 0 10px ${color}80` : undefined,
       }}
     >
-      <OverlayArt overlay={overlay} ratio={ratio} />
+      <OverlayArt overlay={overlay} ratio={ratio} picture={picture} />
 
       {!clean && (
         <span
