@@ -615,6 +615,17 @@ pub fn find_mod_by_project_id(mods: &[Mod], project_id: &str) -> Option<usize> {
         .position(|m| mod_project_key(&m.source).map(|(_, id)| id) == Some(project_id))
 }
 
+pub fn installed_dependency<'a>(profile: &'a Profile, project_id: &str) -> Option<&'a Mod> {
+    let mut copies = profile
+        .mods
+        .iter()
+        .filter(|m| mod_project_key(&m.source).is_some_and(|(_, id)| id == project_id));
+    copies
+        .clone()
+        .find(|m| m.targets_game_version(&profile.game_version))
+        .or_else(|| copies.next())
+}
+
 pub(crate) fn mod_source_from_payload(
     payload: &crate::commands::content_command::InstallContentPayload,
 ) -> ModSource {
@@ -3020,16 +3031,6 @@ impl ProfileManager {
         Ok(())
     }
 
-    /// Checks if a dependency mod is already installed in the profile
-    fn installed_dependency(
-        &self,
-        profile: &Profile,
-        dependency_project_id: &str,
-    ) -> Option<(Uuid, bool)> {
-        find_mod_by_project_id(&profile.mods, dependency_project_id)
-            .map(|idx| (profile.mods[idx].id, profile.mods[idx].enabled))
-    }
-
     async fn install_missing_dependencies(
         &self,
         profile_id: Uuid,
@@ -3066,10 +3067,25 @@ impl ProfileManager {
         let mut present: Vec<UnifiedVersion> = Vec::new();
 
         for dependency in resolved {
-            if let Some((existing_id, enabled)) =
-                self.installed_dependency(&profile, &dependency.project_id)
-            {
-                if enabled {
+            if let Some(existing) = installed_dependency(&profile, &dependency.project_id) {
+                if !existing.targets_game_version(&profile.game_version) {
+                    info!(
+                        "Dependency {} is installed for another Minecraft version, changing it to {}",
+                        dependency.project_id, dependency.version.version_number
+                    );
+                    match self
+                        .replace_with_fitting_version(profile_id, existing.id, &dependency.version)
+                        .await
+                    {
+                        Ok(()) => requiring.push(dependency.version),
+                        Err(e) => error!(
+                            "Failed to change dependency '{}': {}",
+                            dependency.project_id, e
+                        ),
+                    }
+                    continue;
+                }
+                if existing.enabled {
                     info!(
                         "Dependency {} already installed, skipping",
                         dependency.project_id
@@ -3079,7 +3095,7 @@ impl ProfileManager {
                         "Dependency {} is installed but disabled, re-enabling instead of adding a second copy",
                         dependency.project_id
                     );
-                    if let Err(e) = self.set_mod_enabled(profile_id, existing_id, true).await {
+                    if let Err(e) = self.set_mod_enabled(profile_id, existing.id, true).await {
                         error!(
                             "Failed to re-enable dependency '{}': {}",
                             dependency.project_id, e
@@ -3134,6 +3150,17 @@ impl ProfileManager {
             .await
     }
 
+    async fn replace_with_fitting_version(
+        &self,
+        profile_id: Uuid,
+        mod_id: Uuid,
+        version: &UnifiedVersion,
+    ) -> Result<()> {
+        self.update_mod_to_unified_version(profile_id, mod_id, version)
+            .await?;
+        self.set_mod_enabled(profile_id, mod_id, true).await
+    }
+
     async fn update_outdated_dependencies(
         &self,
         profile_id: Uuid,
@@ -3148,8 +3175,7 @@ impl ProfileManager {
         let mut candidates: Vec<(&Mod, UnifiedVersion)> = present
             .into_iter()
             .filter_map(|version| {
-                let index = find_mod_by_project_id(&profile.mods, &version.project_id)?;
-                let installed = &profile.mods[index];
+                let installed = installed_dependency(&profile, &version.project_id)?;
                 may_be_outdated(installed, &version).then_some((installed, version))
             })
             .collect();

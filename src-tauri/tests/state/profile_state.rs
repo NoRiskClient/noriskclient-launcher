@@ -47,6 +47,32 @@ fn curseforge_mod(file_name: &str, sha1: Option<&str>) -> Mod {
 }
 
 #[test]
+fn a_dependency_prefers_the_copy_for_the_profiles_minecraft() {
+    let copy = |version_id: &str, mc: &str| {
+        let mut entry = modrinth_mod("api", version_id, version_id, true);
+        entry.game_versions = Some(vec![mc.to_string()]);
+        entry
+    };
+    let mut profile: Profile = serde_json::from_value(serde_json::json!({
+        "name": "test",
+        "path": "test",
+        "game_version": "26.4.1",
+        "loader": "fabric",
+    }))
+    .unwrap();
+    let found = |profile: &Profile| {
+        installed_dependency(profile, "api").and_then(|m| m.display_name.clone())
+    };
+    assert_eq!(found(&profile), None);
+
+    profile.mods = vec![copy("old", "26.3")];
+    assert_eq!(found(&profile).as_deref(), Some("old"));
+
+    profile.mods.push(copy("fitting", "26.4.1"));
+    assert_eq!(found(&profile).as_deref(), Some("fitting"));
+}
+
+#[test]
 fn a_curseforge_mod_without_a_stored_hash_is_found_by_its_id() {
     let mut profile = persistence_fixture("pack");
     profile.mods = vec![curseforge_mod("a.jar", None), curseforge_mod("b.jar", None)];
