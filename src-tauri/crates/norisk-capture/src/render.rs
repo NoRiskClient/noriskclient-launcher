@@ -253,6 +253,19 @@ impl Framing {
         }
     }
 
+    fn visible(&self, width: u32, height: u32) -> (f64, f64, f64, f64) {
+        let (width, height) = (f64::from(width), f64::from(height));
+        match self {
+            Framing::Cut((left, right, top, bottom)) => (
+                f64::from(*left) / width,
+                f64::from(*top) / height,
+                1.0 - f64::from(left + right) / width,
+                1.0 - f64::from(top + bottom) / height,
+            ),
+            Framing::Backdrop(_) => (0.0, 0.0, 1.0, 1.0),
+        }
+    }
+
     fn describe(&self) -> String {
         match self {
             Framing::Cut((left, right, top, bottom)) => {
@@ -371,7 +384,7 @@ fn render_with(
         })
         .chain(request.overlays.iter().map(|overlay| at_frame_height(overlay, clip.track.height)))
         .collect();
-    let mut stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
+    let stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
     let mut decoder = Decoder::open(&clip.track)?;
     let kbps = match request.max_bytes {
         Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
@@ -386,20 +399,54 @@ fn render_with(
     let mut packets: Vec<Packet> = Vec::with_capacity(feed.len());
     let mut last = None;
     let mut sent = 0usize;
-    let mut zoomer = crate::zoom::Zoomer::new(&request.zooms);
+    let visible = framing.visible(clip.track.width, clip.track.height);
+    let joins: Vec<_> = crate::join::joins(request, &pace, clip.first_pts, want_start, want_end)
+        .into_iter()
+        .filter(|join| join.from > picture_start && join.to < picture_end)
+        .collect();
+    let mut partner = crate::join::Partner::new(&clip);
+    let mut composer = Composer {
+        origin: clip.first_pts,
+        begins: picture_start,
+        pace: &pace,
+        overlays: &overlays,
+        blanks: request.blanked.len(),
+        visible,
+        stamps,
+        zoomer: crate::zoom::Zoomer::new(&request.zooms),
+        looks: crate::look::Looks::new(&request.effects),
+    };
     let mut emit = |frame: Frame, pts: i64, shown: i64| -> Result<()> {
-        unsafe { (*frame.0).pts = pts };
-        let seconds = (pts - clip.first_pts) as f64 / TIME_BASE_DEN as f64;
-        for (number, overlay) in overlays.iter().enumerate() {
-            if !crate::overlay::covers(overlay, seconds) {
-                continue;
+        let meeting = joins.iter().find_map(|join| Some((join, join.along(shown)?)));
+        let frame = match meeting {
+            Some((join, along)) if crate::join::needs_both(join.kind) => {
+                use crate::join::Side;
+                let (side, wanted) = join.partner(shown);
+                let other = partner.frame(join, side, wanted)?;
+                let centre = (visible.0 + visible.2 / 2.0, visible.1 + visible.3 / 2.0);
+                let mut side_of = |frame: Frame, side: Side, pts: i64| {
+                    composer.compose(frame, pts, shown, join.window(side, along, centre))
+                };
+                let (before, after) = match side {
+                    Side::After => (
+                        side_of(frame, Side::Before, pts)?,
+                        side_of(other, side, join.edge(side))?,
+                    ),
+                    Side::Before => (
+                        side_of(other, side, join.edge(side))?,
+                        side_of(frame, Side::After, pts)?,
+                    ),
+                };
+                let room = crate::join::Visible { left: visible.0, width: visible.2 };
+                crate::join::blended(join, along, before, after, &room)?
             }
-            let appears = ticks_at(clip.first_pts, overlay.start_seconds, TIME_BASE_DEN as i64);
-            let begun = pace.squeeze(appears.max(picture_start));
-            stamps.turn(number, &overlay.kind, (shown - begun) as f64 / TIME_BASE_DEN as f64);
-        }
-        paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
-        let frame = zoomer.apply(frame, seconds)?;
+            Some((join, along)) => {
+                let frame = composer.compose(frame, pts, shown, None)?;
+                crate::join::covered(join, along, &frame)?;
+                frame
+            }
+            None => composer.compose(frame, pts, shown, None)?,
+        };
         unsafe { (*frame.0).pts = shown };
         let (frame, crop) = framing.apply(frame)?;
         fades.dim(&frame, shown - want_start)?;
@@ -447,9 +494,9 @@ fn render_with(
     }
 
     let audio = if request.keep_tracks && clip.audio.len() > 1 {
-        crate::sound::separate(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, music)?
-    } else if fades.any() || !pace.even() {
-        crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, music)?
+        crate::sound::separate(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, &joins, music)?
+    } else if fades.any() || !pace.even() || !joins.is_empty() {
+        crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, &joins, music)?
     } else {
         recorded_audio(&clip, request, (want_start, want_end), &pace.gaps, music)?
     };
@@ -524,11 +571,74 @@ pub fn hushed(muted: &[norisk_ipc::TrackCut], stream: u32, origin: i64, gaps: &G
         .collect()
 }
 
+struct Composer<'a> {
+    origin: i64,
+    begins: i64,
+    pace: &'a Pace,
+    overlays: &'a [norisk_ipc::ClipOverlay],
+    blanks: usize,
+    visible: (f64, f64, f64, f64),
+    stamps: crate::overlay::Stamps,
+    zoomer: crate::zoom::Zoomer,
+    looks: crate::look::Looks,
+}
+
+impl Composer<'_> {
+    fn compose(
+        &mut self,
+        frame: Frame,
+        pts: i64,
+        shown: i64,
+        closer: Option<crate::zoom::Window>,
+    ) -> Result<Frame> {
+        use norisk_ipc::OverlayKind;
+
+        let seconds = (pts - self.origin) as f64 / TIME_BASE_DEN as f64;
+        unsafe { (*frame.0).pts = pts };
+        for (number, overlay) in self.overlays.iter().enumerate() {
+            if !crate::overlay::covers(overlay, seconds) {
+                continue;
+            }
+            let appears = ticks_at(self.origin, overlay.start_seconds, TIME_BASE_DEN as i64);
+            let begun = self.pace.squeeze(appears.max(self.begins));
+            self.stamps.turn(number, &overlay.kind, (shown - begun) as f64 / TIME_BASE_DEN as f64);
+        }
+        let window = [self.looks.shake(seconds), closer]
+            .into_iter()
+            .flatten()
+            .fold(self.zoomer.window(seconds), |outer, inner| Some(inner.within(outer)));
+        let frame = if self.looks.any(seconds) {
+            let hiding = self.looks.tears(seconds);
+            let blanks = self.blanks;
+            paint(&frame, self.origin, self.overlays, &mut self.stamps, |number, kind| {
+                number < blanks || (hiding && matches!(kind, OverlayKind::Blur { .. } | OverlayKind::Box { .. }))
+            })?;
+            let (left, top, width, height) = self.visible;
+            let shown = window.map_or(self.visible, |window| {
+                (
+                    window.left + window.size * left,
+                    window.top + window.size * top,
+                    window.size * width,
+                    window.size * height,
+                )
+            });
+            let frame = self.looks.apply(frame, seconds, shown)?;
+            paint(&frame, self.origin, self.overlays, &mut self.stamps, |number, _| number >= blanks)?;
+            frame
+        } else {
+            paint(&frame, self.origin, self.overlays, &mut self.stamps, |_, _| true)?;
+            frame
+        };
+        self.zoomer.show(frame, window)
+    }
+}
+
 fn paint(
     frame: &Frame,
     origin: i64,
     overlays: &[norisk_ipc::ClipOverlay],
     stamps: &mut crate::overlay::Stamps,
+    chosen: impl Fn(usize, &norisk_ipc::OverlayKind) -> bool,
 ) -> Result<()> {
     use crate::overlay::{covers, halve, is_styled, rect_in, Plane};
 
@@ -541,7 +651,7 @@ fn paint(
         let wanted: Vec<_> = overlays
             .iter()
             .enumerate()
-            .filter(|(_, overlay)| covers(overlay, seconds))
+            .filter(|(number, overlay)| covers(overlay, seconds) && chosen(*number, &overlay.kind))
             .collect();
         if wanted.is_empty() {
             return Ok(());

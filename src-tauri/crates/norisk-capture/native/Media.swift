@@ -321,14 +321,15 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     }
     guard !video.segments.isEmpty else { throw failure("No frames fall inside the trimmed range.") }
     let temp = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: temp) }
-    var mixed: AVAsset?
-    defer { withExtendedLifetime(mixed) {} }
+    let meetings = render ? joins(message["transitions"], timeline: timeline).filter { $0.from > pictureStart && $0.to < pictureEnd } : []
+    var sound = Sound()
+    defer { withExtendedLifetime(sound.asset) {} }
     if render, let music = message["music"] as? [String: Any] {
-        mixed = try await score(music, under: audio, levels: trackLevels(message["levels"]), muted: message["muted"],
-                                timeline: timeline, into: composition, temp: temp)
+        sound.asset = try await score(music, under: audio, levels: trackLevels(message["levels"]), muted: message["muted"],
+                                      timeline: timeline, joins: meetings, into: composition, temp: temp)
     } else if !audio.isEmpty {
-        mixed = try await soundtrack(audio, levels: trackLevels(message["levels"]), muted: render ? message["muted"] : nil,
-                                     timeline: timeline, into: composition, temp: temp)
+        sound = try await soundtrack(audio, levels: trackLevels(message["levels"]), muted: render ? message["muted"] : nil,
+                                     timeline: timeline, joins: meetings, into: composition, temp: temp)
     }
     let fades = Fades(opening: render ? message.number("fade_in_seconds") ?? 0 : 0,
                       closing: render ? message.number("fade_out_seconds") ?? 0 : 0, length: timeline.out(end))
@@ -356,18 +357,51 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         }
         let painter = Painter(overlays: message["overlays"], blanked: spans(message["blanked"]),
                               width: Int(sourceBounds.width), height: Int(sourceBounds.height),
-                              shownFor: { time, from in timeline.out(time) - timeline.out(max(from, pictureStart)) })
+                              begun: { from in timeline.out(max(from, pictureStart)) })
         let zooms = zoomSpans(message["zooms"])
+        let looks = Looks(message["effects"], width: sourceWidth, height: sourceHeight)
+        let partner = Partner(asset: asset, track: sourceVideo, size: try await sourceVideo.load(.naturalSize), bounds: sourceBounds,
+                              transform: sourceTransform, fps: Double(fps))
+        let whole = CGRect(x: 0, y: 0, width: sourceWidth, height: sourceHeight)
         let frame = CGRect(x: crop.left, y: Int(sourceBounds.height) - crop.top - crop.height, width: crop.width, height: crop.height)
         let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+        let room = backdrop == nil ? frame : whole
+        let centre = CGPoint(x: room.midX / whole.width, y: 1 - room.midY / whole.height)
+        let compose = { (source: CIImage, at: Double, shown: Double, closer: Window?) -> CIImage in
+            var window = zoomWindow(zooms, at: at)
+            for inner in [looks.shake(at), closer] { window = inner?.within(window) ?? window }
+            var image = source
+            if looks.any(at) {
+                let bare = painter.uncovered(source, at: at)
+                image = looks.apply(looks.tears(at) ? painter.layered(bare, at: at, shown: shown, hiding: true) : bare, at: at,
+                                    visible: window.map { shownPart(room, through: $0, in: whole) } ?? room)
+                image = painter.layered(image, at: at, shown: shown)
+            } else {
+                image = painter.paint(source, at: at, shown: shown)
+            }
+            return magnified(image, through: window, width: Double(sourceWidth), height: Double(sourceHeight))
+        }
         let vc = try await AVMutableVideoComposition.videoComposition(with: composition) { request in
             let at = request.compositionTime.seconds
             guard let piece = pieces.first(where: { at >= timeline.out($0.from) && at < timeline.out($0.from) + ($0.to - $0.from) / $0.rate }) else {
                 return request.finish(with: black, context: nil)
             }
             let sourceTime = piece.from + (at - timeline.out(piece.from)) * piece.rate
-            let painted = zoomed(painter.paint(request.sourceImage, at: sourceTime), by: zooms, at: sourceTime,
-                                 width: Double(sourceWidth), height: Double(sourceHeight))
+            var painted: CIImage
+            if let join = meetings.first(where: { $0.along(at) != nil }), let along = join.along(at) {
+                if join.needsBoth {
+                    let (side, time) = join.partner(along)
+                    let other: CIImage
+                    do { other = try partner.image(join, side, at: time) } catch { return request.finish(with: error) }
+                    let mine = compose(request.sourceImage, sourceTime, at, join.window(side == .before ? .after : .before, along: along, centre: centre))
+                    let theirs = compose(other, join.edge(side), at, join.window(side, along: along, centre: centre))
+                    painted = join.blended(side == .before ? theirs : mine, side == .before ? mine : theirs, along: along, room: room, frame: whole)
+                } else {
+                    painted = join.covered(compose(request.sourceImage, sourceTime, at, nil), along: along)
+                }
+            } else {
+                painted = compose(request.sourceImage, sourceTime, at, nil)
+            }
             let framed = backdrop?.compose(painted)
                 ?? painted.cropped(to: frame).transformed(by: CGAffineTransform(translationX: -frame.minX, y: -frame.minY))
             request.finish(with: fades.dim(framed, at: at), context: nil)
@@ -379,11 +413,11 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
     let apart = render && message["keep_tracks"] as? Bool == true && message.number("max_bytes") == nil && audio.count > 1
     let finished = apart ? temp.appendingPathComponent("finished.mp4") : destination
     try await export(composition, to: finished, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
-        mix: fades.mix(composition), video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
+        mix: fades.mix(composition, swells: sound.swells), video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
         progress: render && announce ? (source: source, destination: path) : nil)
     if apart {
         try await keepTracks(audio, names: trackLabels(audio, in: URL(fileURLWithPath: source)), levels: trackLevels(message["levels"]),
-                             muted: message["muted"], music: message["music"] as? [String: Any], timeline: timeline, fades: fades,
+                             muted: message["muted"], music: message["music"] as? [String: Any], timeline: timeline, joins: meetings, fades: fades,
                              beside: finished, to: destination, temp: temp)
     }
     guard announce else { return }
@@ -478,7 +512,9 @@ struct Timeline {
         return result
     }
 
-    private func spansKept(_ from: Double, _ to: Double) -> [Span] {
+    func rate(_ time: Double) -> Double { speeds.first { time >= $0.from && time < $0.to }?.rate ?? 1 }
+
+    func spansKept(_ from: Double, _ to: Double) -> [Span] {
         var pieces: [Span] = [], cursor = from
         for gap in gaps where gap.to > cursor && gap.from < to {
             if gap.from > cursor { pieces.append(Span(from: cursor, to: gap.from)) }
@@ -493,12 +529,12 @@ struct Zoom {
     static let strongest = 4.0, ease = 0.3
     let from: Double, to: Double, factor: Double, focusX: Double, focusY: Double
 
-    func window(_ time: Double) -> (left: Double, top: Double, size: Double) {
+    func window(_ time: Double) -> Window {
         let ease = min(Zoom.ease, (to - from) / 2)
         let along = min(1, max(0, min(time - from, to - time) / ease))
         let eased = along * along * (3 - 2 * along)
         let size = 1 / (1 + (factor - 1) * eased)
-        return (left: focusX * (1 - size), top: focusY * (1 - size), size: size)
+        return Window(left: focusX * (1 - size), top: focusY * (1 - size), size: size)
     }
 }
 
@@ -511,10 +547,19 @@ func zoomSpans(_ value: Any?) -> [Zoom] {
     }
 }
 
-func zoomed(_ image: CIImage, by zooms: [Zoom], at time: Double, width: Double, height: Double) -> CIImage {
-    guard let zoom = zooms.first(where: { time >= $0.from && time < $0.to }) else { return image }
-    let window = zoom.window(time)
-    guard window.size < 1 else { return image }
+func zoomWindow(_ zooms: [Zoom], at time: Double) -> Window? {
+    zooms.first { time >= $0.from && time < $0.to }?.window(time)
+}
+
+func shownPart(_ room: CGRect, through window: Window, in whole: CGRect) -> CGRect {
+    let size = CGFloat(window.size)
+    return CGRect(x: CGFloat(window.left) * whole.width + size * room.minX,
+                  y: CGFloat(1 - window.top - window.size) * whole.height + size * room.minY,
+                  width: size * room.width, height: size * room.height)
+}
+
+func magnified(_ image: CIImage, through window: Window?, width: Double, height: Double) -> CIImage {
+    guard let window = window, window.size < 1 else { return image }
     let left = window.left * width, bottom = (1 - window.top - window.size) * height
     return image.clampedToExtent()
         .transformed(by: CGAffineTransform(translationX: CGFloat(-left), y: CGFloat(-bottom)))
@@ -549,7 +594,17 @@ struct Fades {
         ])
     }
 
-    func mix(_ composition: AVMutableComposition) -> AVAudioMix? {
+    func mix(_ composition: AVMutableComposition, swells: [CMPersistentTrackID: Swell]) -> AVAudioMix? {
+        if !swells.isEmpty {
+            let mix = AVMutableAudioMix()
+            let faded = Swell(points: [opening, length - closing]) { self.level($0) }
+            mix.inputParameters = composition.tracks(withMediaType: .audio).map { track -> AVAudioMixInputParameters in
+                let input = AVMutableAudioMixInputParameters(track: track)
+                (swells[track.trackID].map { faded.times($0) } ?? faded).apply(to: input, until: length)
+                return input
+            }
+            return mix
+        }
         guard opening > 0 || closing > 0 else { return nil }
         let mix = AVMutableAudioMix()
         mix.inputParameters = composition.tracks(withMediaType: .audio).map { track -> AVAudioMixInputParameters in
@@ -678,27 +733,38 @@ func hush(_ input: AVMutableAudioMixInputParameters, gain: Float, spans: [Span],
 }
 
 @available(macOS 15.0, *)
-func voice(_ source: AVAssetTrack, stream: Int, levels: [Level], muted: Any?, timeline: Timeline,
-           into mixing: AVMutableComposition) async throws -> AVMutableAudioMixInputParameters? {
+func voice(_ source: AVAssetTrack, stream: Int, levels: [Level], muted: Any?, timeline: Timeline, joins: [Join],
+           into mixing: AVMutableComposition) async throws -> [AVMutableAudioMixInputParameters] {
     let level = levels.first { $0.stream == stream }
     let gain = level?.gain ?? 1
-    guard gain > 0, let track = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+    guard gain > 0, let track = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return [] }
     let offset = level?.offset ?? 0
     let from = max(level?.from ?? timeline.start, timeline.start), to = min(level?.to ?? timeline.end, timeline.end)
     for piece in timeline.kept(from, max(from, to)) {
         try await place(source, into: track, from: piece.from - offset, to: piece.to - offset, at: timeline.out(piece.from),
                         rate: piece.rate)
     }
-    guard !track.segments.isEmpty else { mixing.removeTrack(track); return nil }
+    guard !track.segments.isEmpty else { mixing.removeTrack(track); return [] }
     let input = AVMutableAudioMixInputParameters(track: track)
     let hushes = merged(spans(muted, stream: stream).map { Span(from: timeline.out($0.from), to: timeline.out($0.to)) })
-    hush(input, gain: gain, spans: hushes, until: track.timeRange.end.seconds)
-    return input
+    if joins.isEmpty {
+        hush(input, gain: gain, spans: hushes, until: track.timeRange.end.seconds)
+    } else {
+        Swell.hushed(hushes, gain: Double(gain)).times(.meeting(joins, extra: false)).apply(to: input, until: track.timeRange.end.seconds)
+    }
+    guard joins.contains(where: \.needsBoth),
+          let extra = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return [input] }
+    try await placeMeetings(source, into: extra, joins: joins, muted: spans(muted, stream: stream), offset: offset,
+                            heard: Span(from: from, to: max(from, to)))
+    guard !extra.segments.isEmpty else { mixing.removeTrack(extra); return [input] }
+    let beside = AVMutableAudioMixInputParameters(track: extra)
+    Swell.hushed([], gain: Double(gain)).times(.meeting(joins, extra: true)).apply(to: beside, until: extra.timeRange.end.seconds)
+    return [input, beside]
 }
 
 @available(macOS 15.0, *)
 func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted: Any?, music: [String: Any]?,
-                timeline: Timeline, fades: Fades, beside finished: URL, to destination: URL, temp: URL) async throws {
+                timeline: Timeline, joins: [Join], fades: Fades, beside finished: URL, to destination: URL, temp: URL) async throws {
     let rendered = AVURLAsset(url: finished)
     defer { withExtendedLifetime(rendered) {} }
     let whole = CMTimeRange(start: .zero, duration: try await rendered.load(.duration))
@@ -715,7 +781,7 @@ func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted
         var track: AVAssetTrack = sound
         let fading = AVMutableComposition()
         _ = try await addTrack(sound, to: fading, range: whole)
-        if let mix = fades.mix(fading) {
+        if let mix = fades.mix(fading, swells: [:]) {
             let faded = temp.appendingPathComponent("faded-\(labels.count).m4a")
             try await export(fading, to: faded, preset: AVAssetExportPresetAppleM4A, mix: mix)
             stem = AVURLAsset(url: faded)
@@ -729,7 +795,8 @@ func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted
     }
     for stream in audio.indices.dropFirst() {
         let mixing = AVMutableComposition()
-        guard let input = try await voice(audio[stream], stream: stream, levels: levels, muted: muted, timeline: timeline, into: mixing) else { continue }
+        let inputs = try await voice(audio[stream], stream: stream, levels: levels, muted: muted, timeline: timeline, joins: joins, into: mixing)
+        guard !inputs.isEmpty else { continue }
         guard let bed = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw failure("Could not create a media track.")
         }
@@ -739,7 +806,7 @@ func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted
         let silent = AVMutableAudioMixInputParameters(track: bed)
         silent.setVolume(0, at: .zero)
         let mix = AVMutableAudioMix()
-        mix.inputParameters = bed.segments.isEmpty ? [input] : [input, silent]
+        mix.inputParameters = bed.segments.isEmpty ? inputs : inputs + [silent]
         if bed.segments.isEmpty { mixing.removeTrack(bed) }
         let url = temp.appendingPathComponent("track-\(stream).m4a")
         try await export(mixing, to: url, preset: AVAssetExportPresetAppleM4A, mix: mix)
@@ -748,7 +815,7 @@ func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted
     if let music {
         let alone = temp.appendingPathComponent("music", isDirectory: true)
         try FileManager.default.createDirectory(at: alone, withIntermediateDirectories: true)
-        if try await score(music, under: [], levels: [], muted: nil, timeline: timeline, into: AVMutableComposition(), temp: alone) != nil {
+        if try await score(music, under: [], levels: [], muted: nil, timeline: timeline, joins: [], into: AVMutableComposition(), temp: alone) != nil {
             try await append(alone.appendingPathComponent("score.m4a"), "Music")
         }
     }
@@ -757,17 +824,24 @@ func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted
 }
 
 @available(macOS 15.0, *)
-func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline: Timeline,
-                into composition: AVMutableComposition, temp: URL) async throws -> AVAsset? {
-    let master = { () async throws -> AVAsset? in
+func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline: Timeline, joins: [Join],
+                into composition: AVMutableComposition, temp: URL) async throws -> Sound {
+    let master = { () async throws -> Sound in
         guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw failure("Could not create a media track.")
         }
         for piece in timeline.kept(timeline.start, timeline.end) {
             try await place(audio[0], into: track, from: piece.from, to: piece.to, at: timeline.out(piece.from), rate: piece.rate)
         }
-        if track.segments.isEmpty { composition.removeTrack(track) }
-        return nil
+        if track.segments.isEmpty { composition.removeTrack(track); return Sound() }
+        guard !joins.isEmpty else { return Sound() }
+        var sound = Sound(asset: nil, swells: [track.trackID: Swell.meeting(joins, extra: false)])
+        if joins.contains(where: \.needsBoth),
+           let extra = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+            try await placeMeetings(audio[0], into: extra, joins: joins, muted: [], offset: 0, heard: Span(from: timeline.start, to: timeline.end))
+            if extra.segments.isEmpty { composition.removeTrack(extra) } else { sound.swells[extra.trackID] = Swell.meeting(joins, extra: true) }
+        }
+        return sound
     }
     let hushed = !spans(muted).isEmpty
     guard hushed || levels.contains(where: \.changesAnything) else { return try await master() }
@@ -778,11 +852,9 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
     let mixing = AVMutableComposition()
     var parameters: [AVMutableAudioMixInputParameters] = []
     for (stream, source) in stems {
-        if let input = try await voice(source, stream: stream, levels: levels, muted: muted, timeline: timeline, into: mixing) {
-            parameters.append(input)
-        }
+        parameters += try await voice(source, stream: stream, levels: levels, muted: muted, timeline: timeline, joins: joins, into: mixing)
     }
-    guard !parameters.isEmpty else { return nil }
+    guard !parameters.isEmpty else { return Sound() }
     let mix = AVMutableAudioMix(); mix.inputParameters = parameters
     let url = temp.appendingPathComponent("mix.m4a")
     try await export(mixing, to: url, preset: AVAssetExportPresetAppleM4A, mix: mix)
@@ -792,15 +864,16 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
     else { throw failure("The rebuilt mix has no audio.") }
     let range = try await track.load(.timeRange)
     try target.insertTimeRange(range, of: track, at: range.start)
-    return mixed
+    return Sound(asset: mixed)
 }
 
 @available(macOS 15.0, *)
-func score(_ music: [String: Any], under audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline: Timeline,
+func score(_ music: [String: Any], under audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline: Timeline, joins: [Join],
            into composition: AVMutableComposition, temp: URL) async throws -> AVAsset? {
     let scene = AVMutableComposition()
-    let below: AVAsset? = audio.isEmpty ? nil : try await soundtrack(audio, levels: levels, muted: muted, timeline: timeline, into: scene, temp: temp)
-    defer { withExtendedLifetime(below) {} }
+    let below: Sound = audio.isEmpty ? Sound()
+        : try await soundtrack(audio, levels: levels, muted: muted, timeline: timeline, joins: joins, into: scene, temp: temp)
+    defer { withExtendedLifetime(below.asset) {} }
     let clipTracks: [AVMutableCompositionTrack] = scene.tracks(withMediaType: .audio)
 
     guard let path = music["path"] as? String else { throw failure("The music has no path.") }
@@ -827,7 +900,11 @@ func score(_ music: [String: Any], under audio: [AVAssetTrack], levels: [Level],
     let balanced = { (headroom: Float) -> AVMutableAudioMix in
         var parameters: [AVMutableAudioMixInputParameters] = clipTracks.map { clipTrack in
             let input = AVMutableAudioMixInputParameters(track: clipTrack)
-            input.setVolume(headroom, at: .zero)
+            if let swell = below.swells[clipTrack.trackID] {
+                Swell(points: []) { _ in Double(headroom) }.times(swell).apply(to: input, until: clipTrack.timeRange.end.seconds)
+            } else {
+                input.setVolume(headroom, at: .zero)
+            }
             return input
         }
         if !track.segments.isEmpty {

@@ -6,8 +6,10 @@ import {
   exportGif,
   exportVertical,
   samePath,
+  type ClipEffect,
   type ClipFraming,
   type ClipOverlay,
+  type ClipRemoved,
   type ClipRender,
   type ClipSpeed,
   type ClipZoom,
@@ -34,11 +36,12 @@ export interface ClipEdit extends ClipFraming {
   levels: TrackLevel[];
   videoStart: number | null;
   videoEnd: number | null;
-  removed: Span[];
+  removed: ClipRemoved[];
   blanked: Span[];
   hushed: TrackCut[];
   zooms: ClipZoom[];
   speeds: ClipSpeed[];
+  effects: ClipEffect[];
   fades: ClipFades;
   keepTracks: boolean;
   output: ClipOutput;
@@ -81,7 +84,7 @@ function renderOf(edit: ClipEdit): ClipRender {
     levels: edit.levels,
     videoStartSeconds: edit.videoStart,
     videoEndSeconds: edit.videoEnd,
-    removed: edit.removed,
+    removed: edit.removed.map(({ startSeconds, endSeconds }) => ({ startSeconds, endSeconds })),
     blanked: edit.blanked,
     muted: edit.hushed,
     music: edit.song && {
@@ -92,6 +95,10 @@ function renderOf(edit: ClipEdit): ClipRender {
     },
     zooms: edit.zooms,
     speeds: edit.speeds,
+    transitions: edit.removed.flatMap(({ startSeconds, transition }) =>
+      transition ? [{ ...transition, atSeconds: startSeconds }] : [],
+    ),
+    effects: edit.effects,
     fadeInSeconds: edit.fades.fadeIn,
     fadeOutSeconds: edit.fades.fadeOut,
     keepTracks: edit.keepTracks,

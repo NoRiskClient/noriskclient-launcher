@@ -53,3 +53,46 @@ fn speeds_stay_within_what_can_be_rendered() {
         [speed(1.0, 3.0, 0.25), speed(3.0, 4.0, 0.5), speed(6.0, 10.0, 2.0)]
     );
 }
+
+#[test]
+fn effects_of_one_kind_never_overlap_but_different_kinds_may() {
+    use norisk_ipc::{EffectKind, EffectSpan};
+    let effect = |start_seconds, end_seconds, kind, strength| EffectSpan { start_seconds, end_seconds, kind, strength };
+    let tidy = tidy_effects(
+        vec![
+            effect(4.0, 30.0, EffectKind::Mono, 7.0),
+            effect(1.0, 5.0, EffectKind::Mono, 0.5),
+            effect(2.0, 6.0, EffectKind::Shake, 0.5),
+            effect(6.0, 7.0, EffectKind::Shake, f64::NAN),
+            effect(6.0, 7.0, EffectKind::Shake, 0.0),
+            effect(f64::NAN, 7.0, EffectKind::Film, 0.5),
+            effect(20.0, 30.0, EffectKind::Glitch, 0.5),
+        ],
+        Some(10.0),
+    );
+    assert_eq!(
+        tidy,
+        [
+            effect(1.0, 5.0, EffectKind::Mono, 0.5),
+            effect(5.0, 10.0, EffectKind::Mono, 1.0),
+            effect(2.0, 6.0, EffectKind::Shake, 0.5),
+        ]
+    );
+}
+
+#[test]
+fn transitions_have_a_usable_length_and_one_place_each() {
+    use norisk_ipc::{Transition, TransitionKind};
+    let transition = |at_seconds, seconds| Transition { at_seconds, kind: TransitionKind::Slide, seconds };
+    let given = vec![
+        transition(3.0, 90.0),
+        transition(3.0, 1.0),
+        transition(5.0, 0.01),
+        transition(6.0, 0.0),
+        transition(7.0, f64::INFINITY),
+        transition(f64::NAN, 1.0),
+        transition(-1.0, 1.0),
+        transition(11.0, 1.0),
+    ];
+    assert_eq!(tidy_transitions(given, Some(10.0)), [transition(3.0, 2.0), transition(5.0, 0.1)]);
+}

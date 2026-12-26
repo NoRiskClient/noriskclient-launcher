@@ -680,6 +680,10 @@ pub struct ExportVerticalRequest {
     #[serde(default)]
     pub fade_out_seconds: f64,
     #[serde(default)]
+    pub transitions: Vec<Transition>,
+    #[serde(default)]
+    pub effects: Vec<EffectSpan>,
+    #[serde(default)]
     pub bitrate_kbps: Option<u32>,
     #[serde(default)]
     pub max_bytes: Option<u64>,
@@ -740,6 +744,47 @@ pub struct SpeedSpan {
     pub start_seconds: f64,
     pub end_seconds: f64,
     pub rate: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    Crossfade,
+    Black,
+    Flash,
+    Slide,
+    Zoom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transition {
+    pub at_seconds: f64,
+    pub kind: TransitionKind,
+    pub seconds: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectKind {
+    Shake,
+    Flash,
+    Mono,
+    Vivid,
+    Warm,
+    Cold,
+    Vignette,
+    Glitch,
+    Film,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectSpan {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub kind: EffectKind,
+    pub strength: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

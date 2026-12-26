@@ -15,6 +15,8 @@ interface StretchDrag {
   shown: TimeView;
 }
 
+const TOGETHER = () => "";
+
 interface Stage {
   start: number;
   end: number;
@@ -23,6 +25,7 @@ interface Stage {
   at: () => number;
   scaleRef: RefObject<HTMLDivElement | null>;
   shown?: () => TimeView;
+  group?: (entry: Span) => string;
   pull?: (origin: Span, edge: BarEdge, by: number, shown: TimeView) => number;
 }
 
@@ -34,6 +37,7 @@ export function useStretches<T extends Span>({
   at,
   scaleRef,
   shown = () => view,
+  group = TOGETHER,
   pull = (_, __, by) => by,
 }: Stage) {
   const [list, setList] = useState<T[]>([]);
@@ -53,8 +57,10 @@ export function useStretches<T extends Span>({
   );
 
   const add = useCallback(
-    (seed: Omit<T, keyof Span>): boolean => {
-      const free = freeStretch(latest.current, view, at(), start, end);
+    (seed: Omit<T, keyof Span>, seconds?: number): boolean => {
+      const kind = group(seed as unknown as Span);
+      const alike = latest.current.filter((entry) => group(entry) === kind);
+      const free = freeStretch(alike, view, at(), start, end, seconds);
       if (!free) return false;
       const made = { ...seed, ...free } as T;
       const next = ordered([...latest.current, made]);
@@ -62,7 +68,7 @@ export function useStretches<T extends Span>({
       setChosen(next.indexOf(made));
       return true;
     },
-    [at, commit, end, start, view],
+    [at, commit, end, group, start, view],
   );
 
   const drop = useCallback(
@@ -75,10 +81,10 @@ export function useStretches<T extends Span>({
 
   const restore = useCallback(
     (saved: T[]) => {
-      commit(ordered(saved));
+      commit(group === TOGETHER ? ordered(saved) : saved);
       setChosen((current) => (current !== null && current < saved.length ? current : null));
     },
-    [commit],
+    [commit, group],
   );
 
   const grab = (index: number, edge: BarEdge, event: { clientX: number }) => {
@@ -95,7 +101,8 @@ export function useStretches<T extends Span>({
       const by = pull(origin, edge, ((event.clientX - fromX) / width) * shown.length, shown);
       const targets = event.shiftKey ? [] : edges.map(view.toView);
       const reach = (SNAP_PIXELS / width) * shown.length;
-      const moved = movedStretch(latest.current, index, origin, edge, by, view, (moving) =>
+      const alike = latest.current.filter((entry) => group(entry) === group(origin));
+      const moved = movedStretch(alike, alike.indexOf(latest.current[index]), origin, edge, by, view, (moving) =>
         snapOffset(moving, targets, reach),
       );
       edit(index, moved as Partial<T>);

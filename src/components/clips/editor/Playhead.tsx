@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
-import type { Span } from "../../../services/clip-service";
 import { formatTime, type TimeView } from "./shared";
 
 const SETTLE_EVERY_MS = 50;
@@ -90,10 +89,4 @@ export function PlayheadMark({ live, view, color }: { live: LiveTime; view: Time
       />
     </>
   );
-}
-
-export function BlankCover({ live, blanked }: { live: LiveTime; blanked: Span[] }) {
-  const seconds = useLiveTime(live);
-  if (!blanked.some((span) => seconds >= span.startSeconds && seconds < span.endSeconds)) return null;
-  return <div className="pointer-events-none absolute inset-0 bg-black" />;
 }

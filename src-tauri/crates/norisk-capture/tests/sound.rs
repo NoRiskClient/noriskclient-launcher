@@ -3,12 +3,13 @@
 use norisk_capture::audio::decoder::decode_all;
 use norisk_capture::audio::encoder::AudioEncoder;
 use norisk_capture::fade::Fades;
+use norisk_capture::join::joins;
 use norisk_capture::pace::Pace;
 use norisk_capture::render::render;
 use norisk_capture::sound::separate;
 use norisk_capture::trim::{AudioFormat, AudioSource};
 use norisk_capture::writer::AudioTrack;
-use norisk_ipc::{ExportVerticalRequest, Span, SpeedSpan, TrackCut, TrackLevel};
+use norisk_ipc::{ExportVerticalRequest, Span, SpeedSpan, TrackCut, TrackLevel, Transition, TransitionKind};
 
 const RATE: f64 = 48_000.0;
 const TICKS: f64 = 90_000.0;
@@ -64,7 +65,8 @@ fn scored(
     let (start, end) = (ticks(start), ticks(end));
     let pace = Pace::new(request, ORIGIN, start, end);
     let fades = Fades::new(request, pace.squeeze(end) - start);
-    separate(sources, request, ORIGIN, (start, end), &pace, &fades, music).unwrap()
+    let joins = joins(request, &pace, ORIGIN, start, end);
+    separate(sources, request, ORIGIN, (start, end), &pace, &fades, &joins, music).unwrap()
 }
 
 fn heard(track: &AudioTrack, start: f64) -> Vec<f32> {
@@ -125,6 +127,36 @@ fn every_track_starts_together_and_runs_equally_long() {
     assert!(game.len() as f64 / RATE >= 7.0);
     assert!(loudest(&game, 0.1, 1.9) < 0.01 && loudest(&game, 2.1, 6.9) > 0.15);
     assert!(loudest(&microphone, 0.1, 3.9) > 0.15 && loudest(&microphone, 4.1, 6.9) < 0.01);
+}
+
+#[test]
+fn a_crossfade_reaches_every_separate_track() {
+    let request = ExportVerticalRequest {
+        removed: vec![Span { start_seconds: 3.0, end_seconds: 5.0 }],
+        transitions: vec![Transition { at_seconds: 3.0, kind: TransitionKind::Crossfade, seconds: 1.0 }],
+        ..Default::default()
+    };
+    let tracks = split(&clip(), &request, 1.0, 8.0);
+    assert_eq!(labels(&tracks), ["Mix", "Game", "Microphone"]);
+    for (stream, track) in tracks.iter().enumerate() {
+        let got = heard(track, 1.0);
+        let blend = |at: f64| {
+            let turn = ((at - 1.5) * std::f64::consts::FRAC_PI_2).clamp(0.0, std::f64::consts::FRAC_PI_2);
+            turn.cos() as f32 * voice(stream as u32, at + 1.0) + turn.sin() as f32 * voice(stream as u32, at + 3.0)
+        };
+        for at in [1.55, 1.75, 1.95, 2.15, 2.35] {
+            let off = lag(&got, at, blend);
+            let first = (at * RATE) as i64;
+            let (mut both, mut alone) = (0.0, 0.0);
+            for step in first..first + 4_800 {
+                let wanted = f64::from(blend(step as f64 / RATE));
+                both += wanted * f64::from(got[(step + off) as usize]);
+                alone += wanted * wanted;
+            }
+            assert!(off.abs() <= 2, "{} is {off} samples off at {at}", track.label);
+            assert!((both / alone - 1.0).abs() < 0.1, "{} has {} of its level at {at}", track.label, both / alone);
+        }
+    }
 }
 
 #[test]

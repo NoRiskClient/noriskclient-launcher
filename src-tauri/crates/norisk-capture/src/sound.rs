@@ -4,6 +4,7 @@ use crate::audio::decoder::AudioDecoder;
 use crate::audio::encoder::{AudioEncoder, DEFAULT_BITRATE, OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
 use crate::av::TIME_BASE_DEN;
 use crate::fade::Fades;
+use crate::join::{needs_both, Join, Side};
 use crate::pace::Pace;
 use crate::stretch::stretched;
 use crate::trim::{silence, AudioSource};
@@ -17,6 +18,20 @@ const SEAM: usize = 96;
 
 pub fn samples_at(ticks: i64) -> i64 {
     (i128::from(ticks) * i128::from(OUTPUT_SAMPLE_RATE)).div_euclid(i128::from(TIME_BASE_DEN)) as i64
+}
+
+fn ticks_of(samples: i64) -> i64 {
+    samples * i64::from(TIME_BASE_DEN) / i64::from(OUTPUT_SAMPLE_RATE)
+}
+
+fn hushed_at(request: &norisk_ipc::ExportVerticalRequest, stream: u32, origin: i64, at: i64) -> bool {
+    let ticks = |seconds| norisk_ipc::ticks_at(origin, seconds, i64::from(TIME_BASE_DEN));
+    request.muted.iter().any(|cut| {
+        cut.stream == stream
+            && cut.start_seconds.is_finite()
+            && cut.end_seconds.is_finite()
+            && (ticks(cut.start_seconds)..ticks(cut.end_seconds)).contains(&at)
+    })
 }
 
 pub struct Voice {
@@ -50,6 +65,7 @@ pub fn rebuild(
     span: (i64, i64),
     pace: &Pace,
     fades: &Fades,
+    joins: &[Join],
     music: Option<Vec<f32>>,
 ) -> Result<Vec<AudioTrack>> {
     let start = span.0;
@@ -59,7 +75,7 @@ pub fn rebuild(
 
     for (stream, gain) in chosen(sources.len() as u32, request) {
         let source = &sources[stream as usize];
-        heard |= play(&mut mixed, source, (stream, gain), request, origin, span, pace)?;
+        heard |= play(&mut mixed, source, (stream, gain), request, origin, span, (pace, joins))?;
     }
     if let Some(bed) = music.filter(|bed| !bed.is_empty()) {
         heard = true;
@@ -82,6 +98,7 @@ pub fn separate(
     span: (i64, i64),
     pace: &Pace,
     fades: &Fades,
+    joins: &[Join],
     music: Option<Vec<f32>>,
 ) -> Result<Vec<AudioTrack>> {
     let Some(recorded) = sources.first() else {
@@ -94,7 +111,7 @@ pub fn separate(
         || recorded.packets.is_empty();
 
     let mut mixed = vec![0f32; length * CHANNELS];
-    let mut heard = !touched && play(&mut mixed, recorded, (0, 1.0), request, origin, span, pace)?;
+    let mut heard = !touched && play(&mut mixed, recorded, (0, 1.0), request, origin, span, (pace, joins))?;
     let mut apart = Vec::new();
     for stream in 1..sources.len() as u32 {
         let gain = crate::trim::gain_of(&request.levels, stream);
@@ -103,7 +120,7 @@ pub fn separate(
         }
         let source = &sources[stream as usize];
         let mut own = vec![0f32; length * CHANNELS];
-        if !play(&mut own, source, (stream, gain), request, origin, span, pace)? {
+        if !play(&mut own, source, (stream, gain), request, origin, span, (pace, joins))? {
             continue;
         }
         if touched {
@@ -144,21 +161,47 @@ fn play(
     request: &norisk_ipc::ExportVerticalRequest,
     origin: i64,
     (start, end): (i64, i64),
-    pace: &Pace,
+    (pace, joins): (&Pace, &[Join]),
 ) -> Result<bool> {
     let Some(voice) = listen(source, stream, request, origin, (start, end))? else {
         return Ok(false);
     };
     let length = into.len() / CHANNELS;
     for piece in pace.pieces(start, end) {
+        let reach = |at: i64, side: Side| {
+            joins
+                .iter()
+                .filter(|join| needs_both(join.kind) && !hushed_at(request, stream, origin, join.edge(side)))
+                .find(|join| if side == Side::Before { join.from == at } else { join.to == at })
+                .map_or(0, |join| samples_at(join.half).max(0) as usize)
+        };
         let place = samples_at(pace.squeeze(piece.from) - start).max(0) as usize;
         let until = (samples_at(pace.squeeze(piece.to) - start).max(0) as usize).min(length);
-        let from = samples_at(piece.from - start);
+        let sooner = reach(piece.from, Side::After).min(place);
+        let (place, until) = (place - sooner, (until + reach(piece.to, Side::Before)).min(length));
+        let from = samples_at(piece.from - start) - (sooner as f64 * piece.rate).round() as i64;
+        let near: Vec<(&Join, Side)> = joins
+            .iter()
+            .map(|join| (join, if piece.to <= join.from { Side::Before } else { Side::After }))
+            .collect();
+        let loud = |step: usize| {
+            let shown = start + ticks_of((place + step) as i64);
+            near.iter()
+                .filter(|(join, _)| (shown - join.shown).abs() <= join.half)
+                .map(|(join, side)| join.loudness(*side, shown))
+                .product::<f32>()
+        };
+        let eased = |step: usize, frame: [f32; CHANNELS]| {
+            let loud = loud(step);
+            frame.map(|sample| sample * loud)
+        };
         if piece.rate == 1.0 {
-            lay(into, place, until, gain, |step| voice.frame(from + step as i64));
+            lay(into, place, until, gain, |step| eased(step, voice.frame(from + step as i64)));
         } else {
             let made = stretched(&voice, from, piece.rate, until.saturating_sub(place) + SEAM);
-            lay(into, place, until, gain, |step| [made[step * CHANNELS], made[step * CHANNELS + 1]]);
+            lay(into, place, until, gain, |step| {
+                eased(step, [made[step * CHANNELS], made[step * CHANNELS + 1]])
+            });
         }
     }
     Ok(true)

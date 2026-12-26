@@ -76,6 +76,7 @@ interface Edited extends ClipFraming {
   song: unknown;
   zooms: unknown[];
   speeds: unknown[];
+  effects: unknown[];
   fades: ClipFades;
   keepTracks: boolean;
   output: ClipOutput;
@@ -94,6 +95,7 @@ export function canCopy(edit: Edited): boolean {
     edit.song === null &&
     edit.zooms.length === 0 &&
     edit.speeds.length === 0 &&
+    edit.effects.length === 0 &&
     edit.fades.fadeIn === 0 &&
     edit.fades.fadeOut === 0 &&
     !edit.keepTracks

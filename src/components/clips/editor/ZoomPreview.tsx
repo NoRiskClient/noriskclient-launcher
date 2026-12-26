@@ -5,18 +5,18 @@ import { cn } from "../../../lib/utils";
 import { movedFocus } from "./framing";
 import type { LiveTime } from "./Playhead";
 import { holdPointer, useWindowDrag } from "./useWindowDrag";
-import { zoomAt, zoomTarget, zoomTransform } from "./zooms";
+import { zoomTarget, zoomTransform, type ZoomWindow } from "./zooms";
 
 export function ZoomLayer({
   live,
-  zooms,
+  windowAt,
   whole,
   layer,
   className,
   children,
 }: {
   live: LiveTime;
-  zooms: ClipZoom[];
+  windowAt: (seconds: number) => ZoomWindow;
   whole: boolean;
   layer?: RefObject<HTMLDivElement | null>;
   className?: string;
@@ -33,11 +33,11 @@ export function ZoomLayer({
 
   useLayoutEffect(() => {
     const show = () => {
-      if (own.current) own.current.style.transform = whole ? "" : zoomTransform(zoomAt(zooms, live.get()));
+      if (own.current) own.current.style.transform = whole ? "" : zoomTransform(windowAt(live.get()));
     };
     show();
     return live.subscribe(show);
-  }, [live, whole, zooms]);
+  }, [live, whole, windowAt]);
 
   return (
     <div ref={attach} data-zoom-layer="" className={cn("absolute inset-0 origin-top-left", className)}>

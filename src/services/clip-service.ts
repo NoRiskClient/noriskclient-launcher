@@ -239,6 +239,8 @@ export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   speeds?: ClipSpeed[];
   fadeInSeconds?: number;
   fadeOutSeconds?: number;
+  transitions?: (ClipTransition & { atSeconds: number })[];
+  effects?: ClipEffect[];
   bitrateKbps?: number | null;
   maxBytes?: number | null;
   keepTracks?: boolean;
@@ -426,6 +428,33 @@ export interface ClipZoom extends Span {
 
 export interface ClipSpeed extends Span {
   rate: number;
+}
+
+export type ClipTransitionKind = "crossfade" | "black" | "flash" | "slide" | "zoom";
+
+export interface ClipTransition {
+  kind: ClipTransitionKind;
+  seconds: number;
+}
+
+export interface ClipRemoved extends Span {
+  transition?: ClipTransition;
+}
+
+export type ClipEffectKind =
+  | "shake"
+  | "flash"
+  | "mono"
+  | "vivid"
+  | "warm"
+  | "cold"
+  | "vignette"
+  | "glitch"
+  | "film";
+
+export interface ClipEffect extends Span {
+  kind: ClipEffectKind;
+  strength: number;
 }
 
 export interface TrackCut extends Span {

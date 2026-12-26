@@ -36,13 +36,27 @@ pub struct Zoomer {
     ready: Option<(Window, (i32, i32), [Scaler; 3])>,
 }
 
+impl Window {
+    pub fn within(self, outer: Option<Window>) -> Window {
+        outer.map_or(self, |outer| Window {
+            left: outer.left + outer.size * self.left,
+            top: outer.top + outer.size * self.top,
+            size: outer.size * self.size,
+        })
+    }
+}
+
 impl Zoomer {
     pub fn new(zooms: &[ZoomSpan]) -> Self {
         Self { zooms: zooms.to_vec(), ready: None }
     }
 
-    pub(crate) fn apply(&mut self, frame: Frame, seconds: f64) -> Result<Frame> {
-        let Some(window) = window(&self.zooms, seconds) else {
+    pub(crate) fn window(&self, seconds: f64) -> Option<Window> {
+        window(&self.zooms, seconds)
+    }
+
+    pub(crate) fn show(&mut self, frame: Frame, window: Option<Window>) -> Result<Frame> {
+        let Some(window) = window else {
             return Ok(frame);
         };
         let (width, height) = unsafe { ((*frame.0).width, (*frame.0).height) };
