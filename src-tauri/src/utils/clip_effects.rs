@@ -1,9 +1,11 @@
-use norisk_ipc::{SpeedSpan, ZoomSpan};
+use norisk_ipc::{EffectSpan, SpeedSpan, Transition, ZoomSpan};
 
 const STRONGEST_ZOOM: f64 = 4.0;
 const LONGEST_FADE_SECONDS: f64 = 3.0;
 const SLOWEST: f64 = 0.25;
 const FASTEST: f64 = 2.0;
+const SHORTEST_TRANSITION_SECONDS: f64 = 0.1;
+const LONGEST_TRANSITION_SECONDS: f64 = 2.0;
 
 pub fn fade(seconds: f64) -> f64 {
     if seconds.is_finite() {
@@ -35,6 +37,40 @@ pub fn tidy_speeds(speeds: Vec<SpeedSpan>, duration: Option<f64>) -> Vec<SpeedSp
         .map(|speed| SpeedSpan { rate: speed.rate.clamp(SLOWEST, FASTEST), ..speed })
         .collect();
     in_a_row(speeds, duration, |speed| (&mut speed.start_seconds, &mut speed.end_seconds))
+}
+
+pub fn tidy_effects(effects: Vec<EffectSpan>, duration: Option<f64>) -> Vec<EffectSpan> {
+    let mut kinds = Vec::new();
+    for effect in &effects {
+        if !kinds.contains(&effect.kind) {
+            kinds.push(effect.kind);
+        }
+    }
+    kinds
+        .into_iter()
+        .flat_map(|kind| {
+            let alike = effects
+                .iter()
+                .filter(|effect| effect.kind == kind && effect.strength.is_finite() && effect.strength > 0.0)
+                .map(|effect| EffectSpan { strength: effect.strength.min(1.0), ..*effect })
+                .collect();
+            in_a_row(alike, duration, |effect| (&mut effect.start_seconds, &mut effect.end_seconds))
+        })
+        .collect()
+}
+
+pub fn tidy_transitions(transitions: Vec<Transition>, duration: Option<f64>) -> Vec<Transition> {
+    let mut tidy: Vec<Transition> = Vec::with_capacity(transitions.len());
+    for transition in transitions {
+        let at = transition.at_seconds;
+        let inside = at >= 0.0 && duration.is_none_or(|duration| at <= duration);
+        let usable = at.is_finite() && transition.seconds.is_finite() && transition.seconds > 0.0;
+        if inside && usable && tidy.iter().all(|other| other.at_seconds != at) {
+            let seconds = transition.seconds.clamp(SHORTEST_TRANSITION_SECONDS, LONGEST_TRANSITION_SECONDS);
+            tidy.push(Transition { seconds, ..transition });
+        }
+    }
+    tidy
 }
 
 fn in_a_row<T>(

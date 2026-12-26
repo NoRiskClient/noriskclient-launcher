@@ -16,6 +16,7 @@ struct PixelRect { let left: Int, top: Int, width: Int, height: Int }
 
 struct Layer {
     let from: Double, to: Double
+    var hides = false
     let draw: (CIImage) -> CIImage
 }
 
@@ -38,14 +39,14 @@ struct Painter {
             switch kind {
             case "blur":
                 let radius = min(64, max(1, scaled((overlay["strength"] as? NSNumber)?.intValue ?? 12)))
-                return Layer(from: from, to: to) { image in
+                return Layer(from: from, to: to, hides: true) { image in
                     var blurred = image.cropped(to: area).clampedToExtent()
                     for _ in 0..<3 { blurred = blurred.applyingFilter("CIBoxBlur", parameters: [kCIInputRadiusKey: 2 * radius + 2]) }
                     return blurred.cropped(to: area).composited(over: image)
                 }
             case "box":
                 let fill = CIImage(color: ciColour(colour)).cropped(to: area)
-                return Layer(from: from, to: to) { fill.composited(over: $0) }
+                return Layer(from: from, to: to, hides: true) { fill.composited(over: $0) }
             case "arrow":
                 let thickness = Double(scaled((overlay["thickness"] as? NSNumber)?.intValue ?? 8))
                 let alpha = arrow(columns: rect.width, rows: rect.height, thickness: thickness, towards: overlay["towards"] as? String ?? "bottom_right")
@@ -65,10 +66,15 @@ struct Painter {
         }
     }
 
-    func paint(_ source: CIImage, at time: Double) -> CIImage {
-        var image = blanked.contains(where: { time >= $0.from && time < $0.to })
-            ? CIImage(color: .black).cropped(to: source.extent) : source
-        for layer in layers where time >= layer.from && time < layer.to { image = layer.draw(image) }
+    func paint(_ source: CIImage, at time: Double) -> CIImage { layered(uncovered(source, at: time), at: time) }
+
+    func uncovered(_ source: CIImage, at time: Double) -> CIImage {
+        blanked.contains(where: { time >= $0.from && time < $0.to }) ? CIImage(color: .black).cropped(to: source.extent) : source
+    }
+
+    func layered(_ source: CIImage, at time: Double, hiding: Bool = false) -> CIImage {
+        var image = source
+        for layer in layers where time >= layer.from && time < layer.to && (!hiding || layer.hides) { image = layer.draw(image) }
         return image
     }
 }

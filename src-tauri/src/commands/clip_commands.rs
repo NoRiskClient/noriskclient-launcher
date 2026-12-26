@@ -413,6 +413,8 @@ pub struct ClipEdit {
     speeds: Vec<norisk_ipc::SpeedSpan>,
     fade_in_seconds: f64,
     fade_out_seconds: f64,
+    transitions: Vec<norisk_ipc::Transition>,
+    effects: Vec<norisk_ipc::EffectSpan>,
     bitrate_kbps: Option<u32>,
     max_bytes: Option<u64>,
 }
@@ -449,6 +451,8 @@ impl ClipEdit {
             speeds: crate::utils::clip_effects::tidy_speeds(self.speeds, duration),
             fade_in_seconds: crate::utils::clip_effects::fade(self.fade_in_seconds),
             fade_out_seconds: crate::utils::clip_effects::fade(self.fade_out_seconds),
+            transitions: crate::utils::clip_effects::tidy_transitions(self.transitions, duration),
+            effects: crate::utils::clip_effects::tidy_effects(self.effects, duration),
             bitrate_kbps: self.bitrate_kbps,
             max_bytes: self.max_bytes,
             ..Default::default()

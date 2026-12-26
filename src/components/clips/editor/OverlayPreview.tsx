@@ -81,6 +81,7 @@ export function OverlayBox({
   active,
   visible,
   clean,
+  hollow = false,
   color,
   label,
   disabled,
@@ -92,6 +93,7 @@ export function OverlayBox({
   active: boolean;
   visible: boolean;
   clean: boolean;
+  hollow?: boolean;
   color: string;
   label: string;
   disabled: boolean;
@@ -140,14 +142,14 @@ export function OverlayBox({
         width: `${overlay.width * 100}%`,
         height: `${overlay.height * 100}%`,
         backdropFilter:
-          overlay.kind === "blur"
+          overlay.kind === "blur" && !hollow
             ? `blur(calc(${blurSigma(overlay.strength)} * ${atReference(1)}))`
             : undefined,
         borderColor: clean ? undefined : blank ? "#fcd34d" : active ? color : undefined,
         boxShadow: active && !clean ? `0 0 10px ${color}80` : undefined,
       }}
     >
-      <OverlayArt overlay={overlay} ratio={ratio} />
+      {!hollow && <OverlayArt overlay={overlay} ratio={ratio} />}
 
       {!clean && (
         <span

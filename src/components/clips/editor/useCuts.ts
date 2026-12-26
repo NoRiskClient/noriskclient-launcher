@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
-import type { Span } from "../../../services/clip-service";
+import type { ClipRemoved, ClipTransition, Span } from "../../../services/clip-service";
+import { mergedCuts } from "./joins";
 import { MIN_LENGTH, NUDGE, clamp, hollowed, laneWindow, merged, tidy, type LaneWindow } from "./shared";
 
 export type PartLane = "all" | "video" | number;
@@ -8,7 +9,7 @@ export type PartLane = "all" | "video" | number;
 export type MarkEdge = "start" | "end" | "move";
 
 export interface CutState {
-  removed: Span[];
+  removed: ClipRemoved[];
   blanked: Span[];
   muted: Record<number, Span[]>;
 }
@@ -45,7 +46,7 @@ export function silenced(muted: Record<number, Span[]>) {
 }
 
 export function useCuts({ playhead, separate, start, end, shot, windows }: Timing) {
-  const [removed, setRemoved] = useState<Span[]>([]);
+  const [removed, setRemoved] = useState<ClipRemoved[]>([]);
   const [blanked, setBlanked] = useState<Span[]>([]);
   const [muted, setMuted] = useState<Record<number, Span[]>>({});
   const [lane, setLane] = useState<PartLane | null>(null);
@@ -99,7 +100,7 @@ export function useCuts({ playhead, separate, start, end, shot, windows }: Timin
     if (!mark) return { removed, blanked, muted };
     const span = { startSeconds: tidy(mark.startSeconds), endSeconds: tidy(mark.endSeconds) };
     if (target === "all") {
-      const next = merged([...removed, span]);
+      const next = mergedCuts([...removed, span]);
       if (shot.to - shot.from - hollowed(next, shot.from, shot.to) < MIN_LENGTH) return null;
       return { removed: next, blanked, muted };
     }
@@ -118,6 +119,17 @@ export function useCuts({ playhead, separate, start, end, shot, windows }: Timin
 
   const unremove = useCallback(
     (index: number) => setRemoved((current) => current.filter((_, at) => at !== index)),
+    [],
+  );
+  const setTransition = useCallback(
+    (at: number, transition: ClipTransition | null) =>
+      setRemoved((current) =>
+        current.map((cut) => {
+          if (cut.startSeconds !== at) return cut;
+          const { startSeconds, endSeconds } = cut;
+          return transition ? { startSeconds, endSeconds, transition } : { startSeconds, endSeconds };
+        }),
+      ),
     [],
   );
   const unblank = useCallback(
@@ -149,6 +161,7 @@ export function useCuts({ playhead, separate, start, end, shot, windows }: Timin
     applyMark,
     hushed,
     unremove,
+    setTransition,
     unblank,
     unmute,
     snapshot,

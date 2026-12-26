@@ -14,6 +14,7 @@ const untouched = {
   videoStart: null,
   zooms: [],
   speeds: [],
+  effects: [],
   fades: { fadeIn: 0, fadeOut: 0 },
   output: DEFAULT_OUTPUT,
 };
@@ -33,6 +34,7 @@ test("everything that changes the picture or the file has to be rendered", () =>
     { videoStart: 1 },
     { zooms: [span] },
     { speeds: [span] },
+    { effects: [span] },
     { fades: { fadeIn: 0.5, fadeOut: 0 } },
     { fades: { fadeIn: 0, fadeOut: 0.5 } },
     { output: { ...DEFAULT_OUTPUT, format: "gif" as const } },

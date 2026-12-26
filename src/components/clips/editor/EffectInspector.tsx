@@ -1,18 +1,21 @@
 import { Icon } from "@iconify/react";
 import type { ReactNode } from "react";
 
-import type { ClipSpeed, ClipZoom, Span } from "../../../services/clip-service";
+import type { ClipEffect, ClipRemoved, ClipSpeed, ClipTransition, ClipZoom, Span } from "../../../services/clip-service";
 import { cn } from "../../../lib/utils";
 import { ClipIconButton } from "../ClipIconButton";
 import { CARD } from "./EditorLayout";
 import { EffectSlider } from "./EffectSlider";
 import { PanelTitle } from "./Inspector";
+import { NEW_TRANSITION, TRANSITIONS, TRANSITION_SECONDS, needsBoth } from "./joins";
+import { STRENGTH, effectInfo } from "./looks";
 import { formatTime, type TimeView, type Translate } from "./shared";
 import { SPEED_RATES } from "./speeds";
 import { ZOOM_FACTOR } from "./zooms";
 
 export const ZOOM_ICON = "solar:magnifer-zoom-in-bold";
 export const SPEED_ICON = "solar:stopwatch-bold";
+export const JOIN_ICON = "solar:round-transfer-horizontal-bold";
 
 interface Shared {
   index: number;
@@ -28,13 +31,15 @@ function EffectInspector({
   name,
   hint,
   span,
+  when,
+  removable = true,
   view,
   accent,
   busy,
   onDrop,
   t,
   children,
-}: Omit<Shared, "index"> & { icon: string; name: string; hint: string; span: Span; children: ReactNode }) {
+}: Omit<Shared, "index"> & { icon: string; name: string; hint: string; span: Span; when?: string; removable?: boolean; children: ReactNode }) {
   return (
     <aside className={CARD}>
       <PanelTitle color={accent}>{t("clips.editor.inspector")}</PanelTitle>
@@ -48,15 +53,16 @@ function EffectInspector({
             tone="danger"
             tooltipPosition="bottom"
             onClick={onDrop}
-            disabled={busy}
+            disabled={busy || !removable}
           />
         </div>
         <p className="-mt-2 flex items-center gap-2 font-minecraft text-xs text-white/50">
           <Icon icon="solar:clock-circle-bold" className="h-3.5 w-3.5 shrink-0" />
-          {t("clips.editor.overlay.window", {
-            from: formatTime(view.toView(span.startSeconds)),
-            to: formatTime(view.toView(span.endSeconds)),
-          })}
+          {when ??
+            t("clips.editor.overlay.window", {
+              from: formatTime(view.toView(span.startSeconds)),
+              to: formatTime(view.toView(span.endSeconds)),
+            })}
         </p>
         {children}
         <p className="font-minecraft text-xs leading-relaxed text-white/50">{hint}</p>
@@ -151,6 +157,96 @@ export function SpeedInspector({
           })}
         </div>
       </div>
+    </EffectInspector>
+  );
+}
+
+export function LookInspector({
+  effect,
+  onEdit,
+  ...shared
+}: Omit<Shared, "index"> & { effect: ClipEffect; onEdit: (patch: Partial<ClipEffect>) => void }) {
+  const { busy, t } = shared;
+  const { icon, label } = effectInfo(effect.kind);
+  return (
+    <EffectInspector {...shared} icon={icon} name={t(label)} hint={t(`${label}.hint`)} span={effect}>
+      <EffectSlider
+        label={t("clips.editor.look.strength")}
+        shown={`${Math.round(effect.strength * 100)} %`}
+        value={effect.strength}
+        {...STRENGTH}
+        disabled={busy}
+        onChange={(strength) => onEdit({ strength })}
+      />
+    </EffectInspector>
+  );
+}
+
+export function JoinInspector({
+  cut,
+  longest,
+  onChange,
+  ...shared
+}: Shared & {
+  cut: ClipRemoved;
+  longest: (kind: ClipTransition["kind"]) => number;
+  onChange: (transition: ClipTransition | null) => void;
+}) {
+  const { index, view, accent, busy, t } = shared;
+  const chosen = cut.transition ?? null;
+  const room = chosen ? longest(chosen.kind) : 0;
+  const top = Math.max(TRANSITION_SECONDS.min, Math.floor(room * 10 + 1e-6) / 10);
+  return (
+    <EffectInspector
+      {...shared}
+      icon={JOIN_ICON}
+      name={t("clips.editor.join.name", { index: index + 1 })}
+      when={t("clips.editor.join.at", { at: formatTime(view.toView(cut.endSeconds)) })}
+      hint={t(chosen && needsBoth(chosen.kind) ? "clips.editor.join.hint_both" : "clips.editor.join.hint")}
+      span={cut}
+      removable={chosen !== null}
+    >
+      <div className="grid grid-cols-2 gap-2">
+        {TRANSITIONS.map(({ kind, icon, label }) => {
+          const active = kind === (chosen?.kind ?? null);
+          return (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={active}
+              disabled={busy || (kind !== null && longest(kind) === 0)}
+              onClick={() => onChange(kind && { seconds: chosen?.seconds ?? NEW_TRANSITION.seconds, kind })}
+              className={cn(
+                "flex flex-col items-center gap-1.5 rounded border px-1 py-2 text-center font-minecraft text-xs leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                active
+                  ? "border-white/20 bg-white/10 text-white"
+                  : "border-white/10 bg-black/30 text-white/60 enabled:hover:border-white/20 enabled:hover:text-white",
+              )}
+              style={active ? { borderColor: accent } : undefined}
+            >
+              <Icon icon={icon} className="h-4 w-4 shrink-0" style={active ? { color: accent } : undefined} />
+              <span className="w-full break-words">{t(label)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {chosen && room > 0 && (
+        <EffectSlider
+          label={t("clips.editor.join.length")}
+          shown={`${Math.min(chosen.seconds, room).toFixed(1)} s`}
+          value={Math.min(chosen.seconds, top)}
+          min={TRANSITION_SECONDS.min}
+          max={top}
+          step={TRANSITION_SECONDS.step}
+          disabled={busy || top <= TRANSITION_SECONDS.min}
+          onChange={(seconds) => onChange({ ...chosen, seconds })}
+        />
+      )}
+      {chosen && room < TRANSITION_SECONDS.max && (
+        <p className="font-minecraft text-xs leading-relaxed text-amber-300/80">
+          {t(room > 0 ? "clips.editor.join.short" : "clips.editor.join.no_room")}
+        </p>
+      )}
     </EffectInspector>
   );
 }

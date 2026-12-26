@@ -56,11 +56,9 @@ pub fn to_edited_gif(
     progress: impl Fn(u32, u32) -> Result<()>,
 ) -> Result<GifResult> {
     let rendered = Rendered::reserve();
-    let reach = reach(
-        &edit,
-        edit.start_seconds.unwrap_or(0.0),
-        f64::from(MAX_SECONDS) + 1.0,
-    );
+    let start = edit.start_seconds.unwrap_or(0.0);
+    let spare = if edit.transitions.is_empty() { 1.0 } else { 1.0 + crate::join::LONGEST_SECONDS };
+    let reach = reach(&edit, start, f64::from(MAX_SECONDS) + spare);
     let end = match edit.end_seconds {
         Some(end) => end,
         None => crate::trim::read(&edit.source)?.duration_seconds(),

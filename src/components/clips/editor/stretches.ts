@@ -9,7 +9,7 @@ export function ordered<T extends Span>(spans: T[]): T[] {
   return [...spans].sort((a, b) => a.startSeconds - b.startSeconds);
 }
 
-export function freeStretch(spans: Span[], view: TimeView, at: number, start: number, end: number): Span | null {
+export function freeStretch(spans: Span[], view: TimeView, at: number, start: number, end: number, seconds = NEW_SECONDS): Span | null {
   const first = view.toView(start);
   const last = view.toView(end);
   const from = clamp(view.toView(at), first, last - MIN_LENGTH);
@@ -22,7 +22,7 @@ export function freeStretch(spans: Span[], view: TimeView, at: number, start: nu
     else return null;
   }
   if (high - low < MIN_LENGTH) return null;
-  const length = Math.min(NEW_SECONDS, high - low);
+  const length = Math.min(seconds, high - low);
   const begin = clamp(from, low, high - length);
   return { startSeconds: tidy(view.fromView(begin)), endSeconds: tidy(Math.min(end, view.fromView(begin + length))) };
 }

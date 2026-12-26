@@ -137,8 +137,8 @@ export function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(value, Math.max(low, high)));
 }
 
-export function merged(spans: Span[]): Span[] {
-  const out: Span[] = [];
+export function merged<T extends Span>(spans: T[]): T[] {
+  const out: T[] = [];
   for (const span of [...spans].sort((a, b) => a.startSeconds - b.startSeconds)) {
     const last = out[out.length - 1];
     if (last && span.startSeconds <= last.endSeconds) {

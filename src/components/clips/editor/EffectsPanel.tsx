@@ -1,8 +1,10 @@
 import { Icon } from "@iconify/react";
 
-import { SPEED_ICON, ZOOM_ICON } from "./EffectInspector";
+import type { ClipEffectKind } from "../../../services/clip-service";
+import { JOIN_ICON, SPEED_ICON, ZOOM_ICON } from "./EffectInspector";
 import { EffectSlider } from "./EffectSlider";
 import { LONGEST_FADE, type ClipFades } from "./fades";
+import { EFFECTS } from "./looks";
 import type { Translate } from "./shared";
 
 const FADES: { side: keyof ClipFades; label: string }[] = [
@@ -37,16 +39,22 @@ function AddButton({
 
 export function EffectsPanel({
   fades,
+  cuts,
   disabled,
   onZoom,
   onSpeed,
+  onJoin,
+  onLook,
   onFades,
   t,
 }: {
   fades: ClipFades;
+  cuts: number;
   disabled: boolean;
   onZoom: () => void;
   onSpeed: () => void;
+  onJoin: () => void;
+  onLook: (kind: ClipEffectKind) => void;
   onFades: (patch: Partial<ClipFades>) => void;
   t: Translate;
 }) {
@@ -55,6 +63,27 @@ export function EffectsPanel({
       <div className="flex flex-col gap-2">
         <AddButton icon={ZOOM_ICON} label={t("clips.editor.zoom.add")} disabled={disabled} onClick={onZoom} />
         <AddButton icon={SPEED_ICON} label={t("clips.editor.speed.add")} disabled={disabled} onClick={onSpeed} />
+        <AddButton icon={JOIN_ICON} label={t("clips.editor.join.add")} disabled={disabled || cuts === 0} onClick={onJoin} />
+        {cuts === 0 && (
+          <p className="font-minecraft text-xs leading-relaxed text-white/50">{t("clips.editor.join.need_cut")}</p>
+        )}
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="font-minecraft text-xs uppercase tracking-wider text-white/50">{t("clips.editor.look.title")}</span>
+        <div className="grid grid-cols-2 gap-2">
+          {EFFECTS.map(({ kind, icon, label }) => (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => onLook(kind)}
+              disabled={disabled}
+              className="flex flex-col items-center gap-1.5 rounded border border-white/10 bg-black/30 px-1 py-2 text-center font-minecraft text-xs leading-tight text-white/80 transition-colors enabled:hover:border-white/20 enabled:hover:bg-white/5 enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Icon icon={icon} className="h-4 w-4 shrink-0 text-white/60" />
+              <span className="w-full break-words">{t(label)}</span>
+            </button>
+          ))}
+        </div>
       </div>
       {FADES.map(({ side, label }) => (
         <EffectSlider

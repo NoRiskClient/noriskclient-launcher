@@ -917,25 +917,63 @@ export function GapBlock({
 export function JoinMark({
   span,
   color,
+  active,
+  icon,
+  half,
+  label,
   disabled,
   view,
+  onPick,
   onRestore,
   t,
 }: {
   span: Span;
   color: string;
+  active: boolean;
+  icon: string;
+  half: number;
+  label: string;
   disabled: boolean;
   view: TimeView;
+  onPick: () => void;
   onRestore: () => void;
   t: Translate;
 }) {
+  const at = view.percent(span.startSeconds);
+  const reach = view.length > 0 ? (half / view.length) * 100 : 0;
   return (
-    <div
-      className="absolute bottom-0 top-[1.875rem] w-0.5 -translate-x-1/2"
-      style={{ left: `${view.percent(span.startSeconds)}%`, backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
-    >
-      <RestoreButton disabled={disabled} onRestore={onRestore} t={t} />
-    </div>
+    <>
+      {reach > 0 && (
+        <div
+          className="absolute top-[1.875rem] h-16 border-x"
+          style={{ left: `${at - reach}%`, width: `${reach * 2}%`, borderColor: color, backgroundColor: `${color}40` }}
+        />
+      )}
+      <div
+        className="absolute bottom-0 top-[1.875rem] w-0.5 -translate-x-1/2"
+        style={{ left: `${at}%`, backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
+      >
+        <RestoreButton disabled={disabled} onRestore={onRestore} t={t} />
+        <Tooltip
+          content={label}
+          position="top"
+          wrapperClassName="pointer-events-auto absolute left-1/2 top-7 z-10 -translate-x-1/2"
+        >
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={active}
+            disabled={disabled}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onPick}
+            className="flex h-6 w-6 items-center justify-center rounded border bg-black/80 text-white/80 transition-colors enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            style={{ borderColor: active ? color : "rgba(255, 255, 255, 0.3)", color: active ? color : undefined }}
+          >
+            <Icon icon={icon} className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+      </div>
+    </>
   );
 }
 
