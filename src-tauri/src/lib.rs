@@ -231,6 +231,11 @@ use commands::friends_command::{
 #[cfg(desktop)]
 use commands::friends_command::{open_chat_window, open_friends_window};
 
+#[cfg(target_os = "macos")]
+pub fn restart_without_rosetta() {
+    utils::rosetta::restart_natively();
+}
+
 #[cfg(desktop)]
 pub fn handle_sandbox_helper() -> bool {
     minecraft::launch::sandbox_runtime::handle_helper_invocation()

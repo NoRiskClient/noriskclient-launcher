@@ -7,7 +7,7 @@ use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
 use crate::minecraft::downloads::{copied_mods, switched_off_mods};
 use crate::minecraft::downloads::forge_libraries_download::ForgeLibrariesDownload;
-use crate::minecraft::downloads::java_download::JavaDownloadService;
+use crate::minecraft::downloads::java_download::{java_architecture, JavaDownloadService};
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
 use crate::minecraft::downloads::mc_libraries_download::MinecraftLibrariesDownloadService;
@@ -34,7 +34,7 @@ use super::minecraft_auth::Credentials;
 use super::modloader::ModloaderFactory;
 use crate::minecraft::downloads::MinecraftLoggingDownloadService;
 use crate::utils::mc_utils;
-use crate::utils::system_info::Architecture;
+use crate::utils::system_info::{OperatingSystem, ARCHITECTURE, OS};
 use tokio::fs as async_fs;
 
 async fn emit_progress_event(
@@ -311,14 +311,20 @@ pub async fn install_minecraft_version(
                         java_info.architecture
                     );
 
-                    let wrong_arch = java_info.architecture == Architecture::AARCH64
-                        && JavaDownloadService::new()
-                            .needs_x86_64_java(Some(&piston_meta.java_version.component));
+                    let needed_arch = java_architecture(
+                        OS,
+                        ARCHITECTURE,
+                        Some(&piston_meta.java_version.component),
+                    );
+                    let wrong_arch =
+                        OS == OperatingSystem::OSX && java_info.architecture != needed_arch;
 
                     if wrong_arch {
                         info!(
-                            "Custom Java at {} is arm64, but this version needs x86_64 Java. Downloading Java...",
-                            path.display()
+                            "Custom Java at {} is {}, but this version needs {} Java. Downloading Java...",
+                            path.display(),
+                            java_info.architecture,
+                            needed_arch
                         );
                         custom_java_valid = false;
                         std::path::PathBuf::new()

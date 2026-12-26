@@ -3,6 +3,7 @@ use crate::error::{AppError, Result};
 use crate::minecraft::downloads::java_runtime_check::find_damage;
 use crate::minecraft::dto::{JavaDistribution, ZuluApiResponse, ZuluPackage};
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
+use crate::utils::mach_o;
 use crate::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE, OS};
 use flate2::read::GzDecoder;
 use log::{debug, error, info, warn};
@@ -25,8 +26,28 @@ const RENAME_PAUSE: Duration = Duration::from_millis(300);
 
 static INSTALL_LOCK: Mutex<()> = Mutex::const_new(());
 
-// Legacy Java component that requires x86_64 Java on ARM64 Macs
-const LEGACY_JAVA_COMPONENT: &str = "jre-legacy";
+const JAVA_BEFORE_MINECRAFT_1_19: [&str; 3] =
+    ["jre-legacy", "java-runtime-alpha", "java-runtime-beta"];
+
+pub struct JavaRuntime {
+    pub dirs: [PathBuf; 2],
+    pub architecture: Architecture,
+}
+
+pub fn java_architecture(
+    os: OperatingSystem,
+    launcher: Architecture,
+    java_component: Option<&str>,
+) -> Architecture {
+    let has_only_x86_64_natives = os == OperatingSystem::OSX
+        && launcher == Architecture::AARCH64
+        && java_component.is_some_and(|component| JAVA_BEFORE_MINECRAFT_1_19.contains(&component));
+    if has_only_x86_64_natives {
+        Architecture::X64
+    } else {
+        launcher
+    }
+}
 
 #[derive(Clone)]
 pub struct JavaDownloadService {
@@ -42,12 +63,13 @@ impl JavaDownloadService {
         Self { base_path }
     }
 
-    pub fn runtime_dirs(
+    pub fn runtime(
         &self,
         distribution: &JavaDistribution,
         version: u32,
-        force_x86_64: bool,
-    ) -> [PathBuf; 2] {
+        architecture: Architecture,
+    ) -> JavaRuntime {
+        let force_x86_64 = architecture != ARCHITECTURE;
         let runtime_dir = self.base_path.join(format!(
             "{}_{}{}",
             distribution.get_name(),
@@ -55,23 +77,9 @@ impl JavaDownloadService {
             if force_x86_64 { "_x86_64" } else { "" }
         ));
         let replacement_dir = with_suffix(&runtime_dir, "new");
-        [runtime_dir, replacement_dir]
-    }
-
-    // Check if we need to use x86_64 Java based on the Java component
-    pub fn needs_x86_64_java(&self, java_component: Option<&str>) -> bool {
-        // Only needed on Apple Silicon Macs
-        if !cfg!(target_os = "macos") || ARCHITECTURE != Architecture::AARCH64 {
-            return false;
-        }
-
-        // Check if this is a legacy Java component
-        match java_component {
-            Some(component) if component == LEGACY_JAVA_COMPONENT => {
-                info!("⚠️ Legacy Java component '{}' detected on Apple Silicon. Will use x86_64 Java for compatibility.", component);
-                true
-            }
-            _ => false,
+        JavaRuntime {
+            dirs: [runtime_dir, replacement_dir],
+            architecture,
         }
     }
 
@@ -83,11 +91,11 @@ impl JavaDownloadService {
     ) -> Result<PathBuf> {
         info!("Checking Java version: {}", version);
 
-        // Handle architecture override for legacy Java component on ARM64 Mac
-        let force_x86_64 = self.needs_x86_64_java(java_component);
+        let architecture = java_architecture(OS, ARCHITECTURE, java_component);
+        info!("Java component {:?} runs on {} Java", java_component, architecture);
 
-        let runtime_dirs = self.runtime_dirs(distribution, version, force_x86_64);
-        if let Some(java_binary) = self.find_intact_java(&runtime_dirs).await {
+        let runtime = self.runtime(distribution, version, architecture);
+        if let Some(java_binary) = self.find_intact_java(&runtime).await {
             return Ok(java_binary);
         }
 
@@ -95,7 +103,7 @@ impl JavaDownloadService {
         let distribution = distribution.clone();
         tokio::spawn(async move {
             service
-                .install_java(version, &distribution, force_x86_64, &runtime_dirs)
+                .install_java(version, &distribution, &runtime)
                 .await
         })
         .await
@@ -106,29 +114,28 @@ impl JavaDownloadService {
         &self,
         version: u32,
         distribution: &JavaDistribution,
-        force_x86_64: bool,
-        runtime_dirs: &[PathBuf; 2],
+        runtime: &JavaRuntime,
     ) -> Result<PathBuf> {
         let _guard = INSTALL_LOCK.lock().await;
-        if let Some(java_binary) = self.find_intact_java(runtime_dirs).await {
+        if let Some(java_binary) = self.find_intact_java(runtime).await {
             return Ok(java_binary);
         }
 
         info!("Downloading Java {}...", version);
         match self
-            .download_java(version, distribution, force_x86_64, runtime_dirs)
+            .download_java(version, distribution, runtime)
             .await
         {
-            Ok(()) => self.find_intact_java(runtime_dirs).await.ok_or_else(|| {
+            Ok(()) => self.find_intact_java(runtime).await.ok_or_else(|| {
                 AppError::JavaDownload("Failed to find Java binary".to_string())
             }),
-            Err(e) => self.find_unfinished_java(runtime_dirs).await.ok_or(e),
+            Err(e) => self.find_unfinished_java(runtime).await.ok_or(e),
         }
     }
 
-    async fn find_unfinished_java(&self, runtime_dirs: &[PathBuf; 2]) -> Option<PathBuf> {
-        for runtime_dir in runtime_dirs.iter().filter(|dir| dir.exists()) {
-            if let Ok(java_binary) = self.find_undamaged_binary(runtime_dir).await {
+    async fn find_unfinished_java(&self, runtime: &JavaRuntime) -> Option<PathBuf> {
+        for runtime_dir in runtime.dirs.iter().filter(|dir| dir.exists()) {
+            if let Ok(java_binary) = self.find_undamaged_binary(runtime_dir, runtime.architecture).await {
                 warn!("Java could not be downloaded again, using {:?}", java_binary);
                 return Some(java_binary);
             }
@@ -136,13 +143,13 @@ impl JavaDownloadService {
         None
     }
 
-    pub async fn find_intact_java(&self, runtime_dirs: &[PathBuf; 2]) -> Option<PathBuf> {
-        for runtime_dir in runtime_dirs.iter().filter(|dir| dir.exists()) {
+    pub async fn find_intact_java(&self, runtime: &JavaRuntime) -> Option<PathBuf> {
+        for runtime_dir in runtime.dirs.iter().filter(|dir| dir.exists()) {
             if has_unfinished_extraction(runtime_dir) {
                 warn!("The extraction of Java in {:?} never finished", runtime_dir);
                 continue;
             }
-            match self.find_undamaged_binary(runtime_dir).await {
+            match self.find_undamaged_binary(runtime_dir, runtime.architecture).await {
                 Ok(java_binary) => {
                     info!("Found existing Java installation at: {:?}", java_binary);
                     return Some(java_binary);
@@ -153,8 +160,17 @@ impl JavaDownloadService {
         None
     }
 
-    async fn find_undamaged_binary(&self, runtime_dir: &Path) -> Result<PathBuf> {
+    async fn find_undamaged_binary(
+        &self,
+        runtime_dir: &Path,
+        architecture: Architecture,
+    ) -> Result<PathBuf> {
         let java_binary = self.find_java_binary(runtime_dir).await?;
+        if !mach_o::is_built_for(&java_binary, architecture) {
+            return Err(AppError::JavaDownload(format!(
+                "it is not built for {architecture}"
+            )));
+        }
         match find_damage(&java_binary).await {
             Some(damage) => Err(AppError::JavaDownload(damage)),
             None => Ok(java_binary),
@@ -165,9 +181,9 @@ impl JavaDownloadService {
         &self,
         version: u32,
         distribution: &JavaDistribution,
-        force_x86_64: bool,
-        runtime_dirs: &[PathBuf; 2],
+        runtime: &JavaRuntime,
     ) -> Result<()> {
+        let force_x86_64 = runtime.architecture != ARCHITECTURE;
         let arch_suffix = if force_x86_64 { "_x86_64" } else { "" };
         info!(
             "Downloading Java {} for distribution: {}{}",
@@ -187,7 +203,7 @@ impl JavaDownloadService {
             initial_url
         };
 
-        let archive_path = with_suffix(&runtime_dirs[0], OS.get_archive_type()?);
+        let archive_path = with_suffix(&runtime.dirs[0], OS.get_archive_type()?);
 
         // Download Java archive using the centralized utility (fixes issue #1203)
         let mut config = DownloadConfig::new()
@@ -207,7 +223,7 @@ impl JavaDownloadService {
                 })
             })?;
 
-        let installed = self.install_archive(&archive_path, runtime_dirs).await;
+        let installed = self.install_archive(&archive_path, runtime).await;
         if let Err(e) = fs::remove_file(&archive_path).await {
             warn!("Could not remove Java archive {:?}: {}", archive_path, e);
         }
@@ -217,13 +233,13 @@ impl JavaDownloadService {
     pub async fn install_archive(
         &self,
         archive_path: &Path,
-        runtime_dirs: &[PathBuf; 2],
+        runtime: &JavaRuntime,
     ) -> Result<()> {
-        let staging_dir = with_suffix(&runtime_dirs[0], "partial");
+        let staging_dir = with_suffix(&runtime.dirs[0], "partial");
         remove_dir_if_exists(&staging_dir).await?;
 
         let installed = self
-            .extract_and_publish(archive_path, &staging_dir, runtime_dirs)
+            .extract_and_publish(archive_path, &staging_dir, runtime)
             .await;
         if installed.is_err() {
             if let Err(e) = remove_dir_if_exists(&staging_dir).await {
@@ -237,7 +253,7 @@ impl JavaDownloadService {
         &self,
         archive_path: &Path,
         staging_dir: &Path,
-        runtime_dirs: &[PathBuf; 2],
+        runtime: &JavaRuntime,
     ) -> Result<()> {
         info!(
             "Extracting Java archive: {:?} to {:?}",
@@ -254,8 +270,8 @@ impl JavaDownloadService {
         .await
         .map_err(|e| AppError::JavaDownload(format!("Java extraction stopped: {}", e)))??;
 
-        self.find_undamaged_binary(staging_dir).await?;
-        publish(staging_dir, runtime_dirs).await
+        self.find_undamaged_binary(staging_dir, runtime.architecture).await?;
+        publish(staging_dir, runtime).await
     }
 
     async fn find_java_binary(&self, runtime_path: &Path) -> Result<PathBuf> {
@@ -508,8 +524,8 @@ fn has_unfinished_extraction(runtime_dir: &Path) -> bool {
         .is_ok_and(|archive_type| runtime_dir.join(format!("java.{archive_type}")).exists())
 }
 
-async fn publish(staging_dir: &Path, runtime_dirs: &[PathBuf; 2]) -> Result<()> {
-    for runtime_dir in runtime_dirs {
+async fn publish(staging_dir: &Path, runtime: &JavaRuntime) -> Result<()> {
+    for runtime_dir in &runtime.dirs {
         let previous_dir = with_suffix(runtime_dir, "old");
         if let Err(e) = move_aside(runtime_dir, &previous_dir).await {
             warn!("Java in {:?} cannot be replaced now: {}", runtime_dir, e);
