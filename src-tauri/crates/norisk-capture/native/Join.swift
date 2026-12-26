@@ -107,7 +107,8 @@ final class Partner {
         while let next = reel?.next, next.time <= time + slack || reel?.shots.isEmpty == true {
             reel?.shots.append(next)
             if (reel?.shots.count ?? 0) > 4 { reel?.shots.removeFirst() }
-            reel?.next = reel.flatMap { Partner.read($0.output) }
+            let following = reel.flatMap { Partner.read($0.output) }
+            reel?.next = following
         }
         guard let shots = reel?.shots, let shot = shots.last(where: { $0.time <= time + slack }) ?? shots.first else {
             throw failure("The clip has no second picture for the transition.")
