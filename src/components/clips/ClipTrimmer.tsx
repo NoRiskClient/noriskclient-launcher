@@ -167,7 +167,8 @@ export function ClipTrimmer({
   const [dragging, setDragging] = useState<"start" | "end" | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
 
-  const [ratio, setRatio] = useState(16 / 9);
+  const [frame, setFrame] = useState({ width: 1920, height: 1080 });
+  const ratio = frame.width / frame.height;
   const [framing, setFraming] = useState<ClipFraming>(DEFAULT_FRAMING);
   const [output, setOutput] = useState<ClipOutput>(DEFAULT_OUTPUT);
   const [focusDrag, setFocusDrag] = useState<FocusDrag | null>(null);
@@ -1282,7 +1283,7 @@ export function ClipTrimmer({
                             onLoadedMetadata={(event) => {
                               const video = event.currentTarget;
                               if (video.videoWidth > 0 && video.videoHeight > 0) {
-                                setRatio(video.videoWidth / video.videoHeight);
+                                setFrame({ width: video.videoWidth, height: video.videoHeight });
                               }
                             }}
                           />
@@ -1342,7 +1343,7 @@ export function ClipTrimmer({
                             <OverlayBox
                               key={index}
                               overlay={overlay}
-                              ratio={ratio}
+                              frame={frame}
                               active={chosen === index}
                               clean={playing}
                               visible={playhead >= overlay.startSeconds && playhead <= overlay.endSeconds}

@@ -1,4 +1,5 @@
 import type { ClipTextAlign, ClipTextStyle, ClipTextVertical } from "../../../services/clip-service";
+import { REFERENCE_HEIGHT } from "./overlayGeometry.ts";
 import recipes from "./textStyles.json" with { type: "json" };
 
 type Typeface = "small" | "bold" | "hand" | "pixel" | "retro";
@@ -15,7 +16,7 @@ export interface Ink {
   strength?: number;
 }
 
-interface Recipe {
+export interface Recipe {
   font: Typeface;
   fill: Shade[];
   plate?: { colour: Shade; side: number; above: number; round: number };
@@ -125,11 +126,76 @@ export function inkSteps(ink: Ink): [number, number][] {
   return [...around(RING, grow), ...around(RING / 2, grow / 2)];
 }
 
+export interface FrameSize {
+  width: number;
+  height: number;
+}
+
+export function textBox(
+  overlay: { left: number; top: number; width: number; height: number; size: number },
+  frame: FrameSize,
+): { size: number; width: number; height: number } {
+  const unit = Math.fround(frame.height / REFERENCE_HEIGHT);
+  const size = Math.max(4, Math.round(Math.fround(overlay.size * unit)));
+  const across = (from: number, reach: number, whole: number) => {
+    const [first, length] = [from, reach].map((value) => Math.fround(Math.min(1, Math.max(0, value))));
+    return Math.min(whole, Math.ceil((first + length) * whole)) - Math.floor(first * whole);
+  };
+  return {
+    size,
+    width: across(overlay.left, overlay.width, frame.width) / size,
+    height: across(overlay.top, overlay.height, frame.height) / size,
+  };
+}
+
 export interface TextLine {
   text: string;
   width: number;
   left: number;
   top: number;
+}
+
+function wrapRows(letters: { letter: string; step: number }[], width: number): { start: number; seen: number }[] {
+  const hung = (start: number, end: number) => {
+    let seen = end;
+    while (seen > start && letters[seen - 1].letter === " ") seen--;
+    return { start, seen };
+  };
+
+  const rows: { start: number; seen: number }[] = [];
+  let start = 0;
+  let pen = 0;
+  let gap: number | null = null;
+  letters.forEach(({ letter, step }, at) => {
+    if (letter === "\n") {
+      rows.push(pen > width ? hung(start, at) : { start, seen: at });
+      start = at + 1;
+      pen = 0;
+      gap = null;
+      return;
+    }
+    if (letter === " ") {
+      pen += step;
+      gap = at + 1;
+      return;
+    }
+    if (pen > 0 && pen + step > width) {
+      if (gap !== null) {
+        rows.push(hung(start, gap));
+        start = gap;
+        gap = null;
+        pen = letters.slice(start, at).reduce((sum, entry) => sum + entry.step, 0);
+      }
+      if (pen > 0 && pen + step > width) {
+        rows.push({ start, seen: at });
+        start = at;
+        pen = 0;
+      }
+    }
+    pen += step;
+  });
+  rows.push(pen > width ? hung(start, letters.length) : { start, seen: letters.length });
+  return rows;
 }
 
 export function layOutText(
@@ -140,21 +206,14 @@ export function layOutText(
   height: number,
   advance: (character: string) => number,
 ): TextLine[] {
-  const lines = [{ text: "", width: 0 }];
-  for (const character of content.trim()) {
-    if (character === "\n") {
-      lines.push({ text: "", width: 0 });
-      continue;
-    }
-    const step = advance(character);
-    let line = lines[lines.length - 1];
-    if (line.width > 0 && line.width + step > width) {
-      line = { text: "", width: 0 };
-      lines.push(line);
-    }
-    line.text += character;
-    line.width += step;
-  }
+  const letters = [...content.trim()].map((letter) => ({ letter, step: letter === "\n" ? 0 : advance(letter) }));
+  const lines = wrapRows(letters, width).map((row) => {
+    const seen = letters.slice(row.start, row.seen);
+    return {
+      text: seen.map(({ letter }) => letter).join(""),
+      width: seen.reduce((sum, { step }) => sum + step, 0),
+    };
+  });
 
   const shown = lines.slice(0, Math.max(1, Math.floor(height)));
   const spare = Math.max(0, height - shown.length);

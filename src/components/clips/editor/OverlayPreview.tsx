@@ -1,18 +1,12 @@
-import type { ClipOverlay, ClipTextVertical } from "../../../services/clip-service";
+import type { ClipOverlay } from "../../../services/clip-service";
 import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
 import { holdPointer } from "./useWindowDrag";
 import { REFERENCE_HEIGHT, arrowShape, atReference, blurSigma } from "./overlayGeometry";
 import { StyledText } from "./StyledText";
-import { recipeOf } from "./textLook";
+import type { FrameSize } from "./textLook";
 
-const JUSTIFY: Record<ClipTextVertical, string> = {
-  top: "justify-start",
-  center: "justify-center",
-  bottom: "justify-end",
-};
-
-function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number }) {
+function OverlayArt({ overlay, frame }: { overlay: ClipOverlay; frame: FrameSize }) {
   if (overlay.kind === "box") {
     return (
       <span
@@ -22,7 +16,7 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
     );
   }
 
-  const width = Math.max(1, overlay.width * REFERENCE_HEIGHT * ratio);
+  const width = Math.max(1, (overlay.width * REFERENCE_HEIGHT * frame.width) / frame.height);
   const height = Math.max(1, overlay.height * REFERENCE_HEIGHT);
 
   if (overlay.kind === "arrow") {
@@ -53,26 +47,7 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
   }
 
   if (overlay.kind === "text" && overlay.content.trim() !== "") {
-    if (recipeOf(overlay.style)) return <StyledText overlay={overlay} ratio={ratio} />;
-    return (
-      <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 flex flex-col overflow-hidden whitespace-pre-wrap break-all",
-          JUSTIFY[overlay.vertical],
-        )}
-        style={{
-          textAlign: overlay.align,
-          color: toHex(overlay.colour),
-          fontFamily: "SmallCaps, monospace",
-          fontSize: atReference(overlay.size),
-          letterSpacing: "normal",
-          lineHeight: 1,
-        }}
-      >
-        {overlay.content.trim()}
-      </div>
-    );
+    return <StyledText overlay={overlay} frame={frame} />;
   }
 
   return null;
@@ -80,7 +55,7 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
 
 export function OverlayBox({
   overlay,
-  ratio,
+  frame,
   active,
   visible,
   clean,
@@ -91,7 +66,7 @@ export function OverlayBox({
   onGrab,
 }: {
   overlay: ClipOverlay;
-  ratio: number;
+  frame: FrameSize;
   active: boolean;
   visible: boolean;
   clean: boolean;
@@ -150,7 +125,7 @@ export function OverlayBox({
         boxShadow: active && !clean ? `0 0 10px ${color}80` : undefined,
       }}
     >
-      <OverlayArt overlay={overlay} ratio={ratio} />
+      <OverlayArt overlay={overlay} frame={frame} />
 
       {!clean && (
         <span

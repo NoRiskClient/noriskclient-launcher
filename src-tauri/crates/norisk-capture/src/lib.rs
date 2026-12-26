@@ -29,6 +29,7 @@ pub mod preview;
 pub mod render;
 pub mod text_style;
 pub mod watchdog;
+pub mod wrap;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod writer;
 #[cfg(any(windows, target_os = "linux"))]

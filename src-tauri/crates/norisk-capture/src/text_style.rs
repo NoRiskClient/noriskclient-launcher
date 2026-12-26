@@ -222,21 +222,28 @@ fn glyph(face: Typeface, character: char) -> Option<(Typeface, GlyphId)> {
 }
 
 fn lay_out(words: &Wording, face: Typeface, size: f32, width: f32, height: f32) -> Option<Vec<Line>> {
-    let mut lines = vec![(Vec::new(), 0.0f32)];
-    for character in words.content.trim().chars() {
-        if character == '\n' {
-            lines.push((Vec::new(), 0.0));
-            continue;
-        }
-        let (face, id) = glyph(face, character)?;
-        let advance = font(face)?.as_scaled(size).h_advance(id);
-        if lines.last().is_some_and(|(_, pen)| *pen > 0.0 && pen + advance > width) {
-            lines.push((Vec::new(), 0.0));
-        }
-        let (glyphs, pen) = lines.last_mut()?;
-        glyphs.push((face, id, *pen));
-        *pen += advance;
+    let mut letters = Vec::new();
+    let mut glyphs = Vec::new();
+    for letter in words.content.trim().chars() {
+        let (face, id) = glyph(face, letter)?;
+        letters.push((letter, font(face)?.as_scaled(size).h_advance(id)));
+        glyphs.push((face, id));
     }
+    let mut lines: Vec<(Vec<(Typeface, GlyphId, f32)>, f32)> = crate::wrap::rows(&letters, width)
+        .into_iter()
+        .map(|row| {
+            let mut pen = 0.0;
+            let placed = (row.start..row.seen)
+                .map(|at| {
+                    let (face, id) = glyphs[at];
+                    let left = pen;
+                    pen += letters[at].1;
+                    (face, id, left)
+                })
+                .collect();
+            (placed, pen)
+        })
+        .collect();
 
     let fitting = (height / size).floor().max(1.0) as usize;
     lines.truncate(fitting);
