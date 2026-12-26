@@ -108,6 +108,7 @@ export function usePlayback({
 
     let aimed = -1;
     let early: Join | null = null;
+    let waitingAt: number | null = null;
 
     const swell = (meeting: Meeting | null) =>
       meeting ? joinLoudness(meeting.join.kind, meeting.side, meeting.along) : 1;
@@ -125,7 +126,7 @@ export function usePlayback({
       if (!spare) return;
       spare.pause();
       spare.muted = true;
-      spare.style.visibility = "hidden";
+      spare.style.opacity = "0";
     };
     uncover.current = (resume) => {
       if (!cover.current || !spare) return;
@@ -151,7 +152,7 @@ export function usePlayback({
       }
       if (spare.seeking || spare.readyState < 2) return;
       if (!beside()) cast("beside");
-      spare.style.visibility = "visible";
+      spare.style.opacity = "1";
       if (paused) {
         spare.pause();
         return;
@@ -184,7 +185,7 @@ export function usePlayback({
       cover.current = { resumeAt, from: hole.endSeconds, tail: null };
       cast("leading");
       spare.muted = silent(hole.endSeconds);
-      spare.style.visibility = "visible";
+      spare.style.opacity = "1";
       pace(spare, hole.endSeconds);
       void spare.play().catch(refuse);
       element.pause();
@@ -203,7 +204,14 @@ export function usePlayback({
       cast("leading");
     };
 
+    const settleBuffering = () => {
+      if (waitingAt === null || element.currentTime === waitingAt) return;
+      waitingAt = null;
+      setBuffering(false);
+    };
+
     const tick = () => {
+      settleBuffering();
       const { end, removed, ownsSound, onTime } = latest.current;
       const covering = cover.current;
 
@@ -307,9 +315,14 @@ export function usePlayback({
     };
     const onPartner = () => accompany.current();
     const onWaiting = () => {
-      if (!cover.current) setBuffering(true);
+      if (cover.current) return;
+      waitingAt = element.currentTime;
+      setBuffering(true);
     };
-    const onReady = () => setBuffering(false);
+    const onReady = () => {
+      waitingAt = null;
+      setBuffering(false);
+    };
 
     element.addEventListener("play", onPlay);
     element.addEventListener("pause", onPause);

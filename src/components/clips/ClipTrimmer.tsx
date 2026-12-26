@@ -1752,7 +1752,7 @@ export function ClipTrimmer({
                               muted
                               preload="auto"
                               aria-hidden="true"
-                              className="pointer-events-none invisible absolute inset-0 block h-full w-full object-contain"
+                              className="pointer-events-none absolute inset-0 block h-full w-full object-contain opacity-0"
                             />
                           </StageLayer>
 
