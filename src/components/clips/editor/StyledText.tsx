@@ -125,6 +125,7 @@ function Drawn({ height, children }: { height: number; children: ReactNode }) {
   useLayoutEffect(() => {
     const element = room.current;
     if (!element) return;
+    setShown(parseFloat(getComputedStyle(element).height) || 0);
     const watcher = new ResizeObserver(([entry]) => setShown(entry.contentRect.height));
     watcher.observe(element);
     return () => watcher.disconnect();
