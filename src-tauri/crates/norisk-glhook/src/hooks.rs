@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 use crate::capture::{self, Surface};
 use crate::sym::{self, cached, EGL_LIBS, GLX_LIBS};
+use crate::vulkan;
 
 type GlxSwapFn = unsafe extern "C" fn(*mut c_void, c_ulong);
 type EglSwapFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_uint;
@@ -40,12 +41,14 @@ pub fn real_egl_get_proc() -> Option<GetProcFn> {
 
 #[no_mangle]
 pub unsafe extern "C" fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void {
-    if !name.is_null() {
-        if let Some(ptr) = hooked(CStr::from_ptr(name)) {
-            return ptr;
-        }
+    if name.is_null() {
+        return sym::real_dlsym()(handle, name);
     }
-    sym::real_dlsym()(handle, name)
+    let asked = CStr::from_ptr(name);
+    if let Some(ptr) = hooked(asked) {
+        return ptr;
+    }
+    vulkan::wrap(asked, sym::real_dlsym()(handle, name))
 }
 
 unsafe fn forward_get_proc(real: Option<GetProcFn>, name: *const c_char) -> *mut c_void {
