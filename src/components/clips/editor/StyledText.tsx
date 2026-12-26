@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import type { ClipTextOverlay, ClipTextStyle } from "../../../services/clip-service";
 import { logWarn } from "../../../utils/logging-utils";
@@ -118,12 +118,38 @@ const LETTERS: CSSProperties = {
   textRendering: "geometricPrecision",
 };
 
+function Drawn({ height, children }: { height: number; children: ReactNode }) {
+  const room = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(0);
+
+  useLayoutEffect(() => {
+    const element = room.current;
+    if (!element) return;
+    const watcher = new ResizeObserver(([entry]) => setShown(entry.contentRect.height));
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, []);
+
+  return (
+    <span ref={room} className="absolute inset-0 block">
+      {shown > 0 && (
+        <span
+          className="absolute left-0 top-0 block origin-top-left"
+          style={{ fontSize: MEASURED_AT, width: "1em", height: "1em", transform: `scale(${shown / (height * MEASURED_AT)})` }}
+        >
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function StyledText({ overlay, frame }: { overlay: ClipTextOverlay; frame: FrameSize }) {
   const recipe = recipeOf(overlay.style);
   const family = recipe ? familyOf(recipe) : "SmallCaps, monospace";
   const loaded = useFont(family, overlay.content);
   const { content, align, vertical } = overlay;
-  const { size, width, height } = textBox(overlay, frame);
+  const { width, height } = textBox(overlay, frame);
 
   const lines = useMemo(
     () => layOutText(content, align, vertical, width, height, advanceIn(family)),
@@ -134,9 +160,11 @@ export function StyledText({ overlay, frame }: { overlay: ClipTextOverlay; frame
     <div
       aria-hidden="true"
       className={cn("pointer-events-none absolute -inset-0.5", !recipe && "overflow-hidden")}
-      style={{ ...LETTERS, fontFamily: family, fontSize: `${(size * 100) / frame.height}cqh` }}
+      style={{ ...LETTERS, fontFamily: family }}
     >
-      <LineArt lines={lines} style={overlay.style ?? "plain"} colour={overlay.colour} />
+      <Drawn height={height}>
+        <LineArt lines={lines} style={overlay.style ?? "plain"} colour={overlay.colour} />
+      </Drawn>
     </div>
   );
 }
@@ -158,7 +186,9 @@ export function TextStyleSample({ style, colour }: { style: ClipTextStyle; colou
       className="pointer-events-none relative block text-[22px]"
       style={{ ...LETTERS, fontFamily: family, width: `${width}em`, height: "1em" }}
     >
-      <LineArt lines={[{ text: SAMPLE, width, left: 0, top: 0 }]} style={style} colour={colour} />
+      <Drawn height={1}>
+        <LineArt lines={[{ text: SAMPLE, width, left: 0, top: 0 }]} style={style} colour={colour} />
+      </Drawn>
     </span>
   );
 }
