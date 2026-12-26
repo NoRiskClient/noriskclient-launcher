@@ -340,11 +340,11 @@ fn overlay_sizes_mean_the_same_share_of_the_picture_at_every_resolution() {
         end_seconds: 2.0,
     };
     let text = ClipOverlay {
-        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: Default::default() },
+        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: Default::default(), emojis: vec![] },
         ..arrow.clone()
     };
     let styled = ClipOverlay {
-        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: norisk_ipc::TextStyle::Neon },
+        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: norisk_ipc::TextStyle::Neon, emojis: vec![] },
         ..arrow.clone()
     };
     assert!(
@@ -473,6 +473,7 @@ fn a_real_clip_takes_a_blur_an_arrow_and_some_text() {
                 align: norisk_ipc::TextAlign::Center,
                 vertical: norisk_ipc::TextVertical::Center,
                 style: Default::default(),
+                emojis: Vec::new(),
             },
             left: 0.08,
             top: 0.62,

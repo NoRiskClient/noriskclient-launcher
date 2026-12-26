@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use ab_glyph::{Font, FontRef, GlyphId, ScaleFont};
-use norisk_ipc::{OverlayKind, TextAlign, TextStyle, TextVertical};
+use norisk_ipc::{Emoji, OverlayKind, TextAlign, TextStyle, TextVertical};
 use serde::Deserialize;
 
 pub const SMALL: &[u8] = include_bytes!("../../../../public/fonts/smallcaps.ttf");
@@ -22,6 +22,8 @@ const BRIGHT: f64 = 0.4;
 const DARK: f64 = 0.12;
 const GREY: f64 = 0.15;
 const TURN: f64 = 50.0;
+const EMOJI_SIDE: f32 = 0.9;
+const EMOJI_LETTER: char = '\u{fffc}';
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -196,6 +198,7 @@ pub struct Wording<'a> {
     pub colour: u32,
     pub align: TextAlign,
     pub vertical: TextVertical,
+    pub emojis: &'a [Emoji],
 }
 
 pub struct Picture {
@@ -206,8 +209,14 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
+enum Mark {
+    Glyph(Typeface, GlyphId),
+    Emoji(usize),
+}
+
 struct Line {
-    glyphs: Vec<(Typeface, GlyphId, f32)>,
+    marks: Vec<(Mark, f32)>,
     width: f32,
     left: f32,
     top: f32,
@@ -221,24 +230,40 @@ fn glyph(face: Typeface, character: char) -> Option<(Typeface, GlyphId)> {
     Some((Typeface::Small, font(Typeface::Small)?.glyph_id(character)))
 }
 
+fn emoji_at(rest: &str, emojis: &[Emoji]) -> Option<(usize, usize)> {
+    emojis
+        .iter()
+        .enumerate()
+        .filter(|(_, emoji)| !emoji.text.is_empty() && rest.starts_with(emoji.text.as_str()))
+        .map(|(index, emoji)| (index, emoji.text.len()))
+        .max_by_key(|(_, length)| *length)
+}
+
 fn lay_out(words: &Wording, face: Typeface, size: f32, width: f32, height: f32) -> Option<Vec<Line>> {
     let mut letters = Vec::new();
-    let mut glyphs = Vec::new();
-    for letter in words.content.trim().chars() {
+    let mut marks = Vec::new();
+    let mut rest = words.content.trim();
+    while let Some(letter) = rest.chars().next() {
+        if let Some((index, length)) = emoji_at(rest, words.emojis) {
+            letters.push((EMOJI_LETTER, size));
+            marks.push(Mark::Emoji(index));
+            rest = &rest[length..];
+            continue;
+        }
         let (face, id) = glyph(face, letter)?;
         letters.push((letter, font(face)?.as_scaled(size).h_advance(id)));
-        glyphs.push((face, id));
+        marks.push(Mark::Glyph(face, id));
+        rest = &rest[letter.len_utf8()..];
     }
-    let mut lines: Vec<(Vec<(Typeface, GlyphId, f32)>, f32)> = crate::wrap::rows(&letters, width)
+    let mut lines: Vec<(Vec<(Mark, f32)>, f32)> = crate::wrap::rows(&letters, width)
         .into_iter()
         .map(|row| {
             let mut pen = 0.0;
             let placed = (row.start..row.seen)
                 .map(|at| {
-                    let (face, id) = glyphs[at];
                     let left = pen;
                     pen += letters[at].1;
-                    (face, id, left)
+                    (marks[at], left)
                 })
                 .collect();
             (placed, pen)
@@ -257,21 +282,21 @@ fn lay_out(words: &Wording, face: Typeface, size: f32, width: f32, height: f32) 
         lines
             .into_iter()
             .enumerate()
-            .map(|(row, (glyphs, line))| {
+            .map(|(row, (marks, line))| {
                 let spare = (width - line).max(0.0);
                 let left = match words.align {
                     TextAlign::Left => 0.0,
                     TextAlign::Center => spare / 2.0,
                     TextAlign::Right => spare,
                 };
-                Line { glyphs, width: line, left, top: top + size * row as f32 }
+                Line { marks, width: line, left, top: top + size * row as f32 }
             })
             .collect(),
     )
 }
 
 pub fn draw_kind(kind: &OverlayKind, width: usize, height: usize) -> Option<Picture> {
-    let OverlayKind::Text { content, size, colour, align, vertical, style } = kind else {
+    let OverlayKind::Text { content, size, colour, align, vertical, style, emojis } = kind else {
         return None;
     };
     let words = Wording {
@@ -280,12 +305,19 @@ pub fn draw_kind(kind: &OverlayKind, width: usize, height: usize) -> Option<Pict
         colour: *colour,
         align: *align,
         vertical: *vertical,
+        emojis,
     };
     draw(*style, &words, width, height)
 }
 
+fn plain() -> &'static Recipe {
+    static PLAIN: OnceLock<Recipe> = OnceLock::new();
+    PLAIN.get_or_init(|| Recipe { font: Typeface::Small, fill: vec![Shade::Colour], plate: None, inks: Vec::new() })
+}
+
 pub fn draw(style: TextStyle, words: &Wording, width: usize, height: usize) -> Option<Picture> {
-    let recipe = recipe(style)?;
+    let boxed = style == TextStyle::Plain && !words.emojis.is_empty();
+    let recipe = if boxed { plain() } else { recipe(style)? };
     if words.content.trim().is_empty() || width == 0 || height == 0 {
         return None;
     }
@@ -299,6 +331,8 @@ pub fn draw(style: TextStyle, words: &Wording, width: usize, height: usize) -> O
     let right = (lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max) + margin).ceil();
     let top = (lines.first()?.top - margin).floor();
     let bottom = (lines.last()?.top + size + margin).ceil();
+    let (left, top, right, bottom) =
+        if boxed { (0.0, 0.0, width as f32, height as f32) } else { (left, top, right, bottom) };
     let mut sheet = Sheet::new((right - left) as usize, (bottom - top) as usize);
 
     if let Some(plate) = &recipe.plate {
@@ -333,13 +367,55 @@ pub fn draw(style: TextStyle, words: &Wording, width: usize, height: usize) -> O
         mix(first, last, share.clamp(0.0, 1.0) as f64)
     });
 
+    let inset = size * (1.0 - EMOJI_SIDE) / 2.0;
+    let mut pictures: HashMap<usize, Option<EmojiPicture>> = HashMap::new();
+    for line in &lines {
+        for &(mark, x) in &line.marks {
+            let Mark::Emoji(index) = mark else {
+                continue;
+            };
+            let picture = pictures.entry(index).or_insert_with(|| EmojiPicture::read(&words.emojis[index]));
+            if let Some(picture) = picture {
+                sheet.emoji(picture, (line.left + x - left + inset, line.top - top + inset), size * EMOJI_SIDE);
+            }
+        }
+    }
+
     Some(sheet.trimmed(left as i64, top as i64))
+}
+
+struct EmojiPicture {
+    width: usize,
+    height: usize,
+    pixels: Vec<u8>,
+}
+
+impl EmojiPicture {
+    fn read(emoji: &Emoji) -> Option<Self> {
+        crate::picture::pixels_of(&emoji.image)
+            .inspect_err(|e| log::error!("An emoji could not be read, so it is left out: {e:#}"))
+            .ok()
+            .map(|((width, height), pixels)| Self { width, height, pixels })
+    }
+}
+
+fn overlaps(at: usize, start: f32, scale: f32, whole: usize) -> Vec<(usize, f32)> {
+    let middle = (at as f32 + 0.5 - start) * scale;
+    let reach = scale.max(1.0) / 2.0;
+    let (from, to) = (middle - reach, middle + reach);
+    (from.floor().max(0.0) as usize..(to.ceil().max(0.0) as usize).min(whole))
+        .map(|cell| (cell, (to.min(cell as f32 + 1.0) - from.max(cell as f32)) / (to - from)))
+        .filter(|(_, share)| *share > 0.0)
+        .collect()
 }
 
 fn letters(lines: &[Line], size: f32, origin: (f32, f32), width: usize, height: usize) -> Option<Vec<f32>> {
     let mut mask = vec![0.0f32; width * height];
     for line in lines {
-        for &(face, id, x) in &line.glyphs {
+        for &(mark, x) in &line.marks {
+            let Mark::Glyph(face, id) = mark else {
+                continue;
+            };
             let font = font(face)?;
             let baseline = line.top + font.as_scaled(size).ascent();
             let glyph = id.with_scale_and_position(
@@ -487,6 +563,40 @@ impl Sheet {
                 let cover = (mask[at] * strength).clamp(0.0, 1.0);
                 if cover > 0.0 {
                     self.lay(at, colour, cover);
+                }
+            }
+        }
+    }
+
+    fn emoji(&mut self, picture: &EmojiPicture, (left, top): (f32, f32), side: f32) {
+        let scale = picture.width.max(picture.height) as f32 / side;
+        let left = left + (side - picture.width as f32 / scale) / 2.0;
+        let top = top + (side - picture.height as f32 / scale) / 2.0;
+        let cells = |start: f32, whole: usize, end: usize| {
+            let first = (start - 0.5).floor().max(0.0) as usize;
+            let last = ((start + whole as f32 / scale + 0.5).ceil().max(0.0) as usize).min(end);
+            (first..last).map(|at| (at, overlaps(at, start, scale, whole))).collect::<Vec<_>>()
+        };
+        let columns = cells(left, picture.width, self.width);
+        for (y, down) in cells(top, picture.height, self.height) {
+            for (x, across) in &columns {
+                let mut sum = [0.0f32; 4];
+                for (row, tall) in &down {
+                    for (column, wide) in across {
+                        let at = (row * picture.width + column) * 4;
+                        let cover = tall * wide * picture.pixels[at + 3] as f32 / 255.0;
+                        for (slot, part) in sum.iter_mut().zip(&picture.pixels[at..at + 3]) {
+                            *slot += *part as f32 * cover;
+                        }
+                        sum[3] += cover;
+                    }
+                }
+                if sum[3] > 0.0 {
+                    let cover = sum[3].min(1.0);
+                    let under = &mut self.pixels[y * self.width + x];
+                    for (slot, part) in under.iter_mut().zip([sum[0], sum[1], sum[2], 255.0 * cover]) {
+                        *slot = *slot * (1.0 - cover) + part;
+                    }
                 }
             }
         }

@@ -72,7 +72,7 @@ struct Tint {
 }
 
 pub fn is_styled(kind: &OverlayKind) -> bool {
-    matches!(kind, OverlayKind::Text { style, .. } if *style != TextStyle::Plain)
+    matches!(kind, OverlayKind::Text { style, emojis, .. } if *style != TextStyle::Plain || !emojis.is_empty())
 }
 
 impl Stamps {
@@ -250,6 +250,7 @@ fn stamp_of(
             align,
             vertical,
             style: _,
+            emojis: _,
         } => {
             if !text(&mut alpha, width, height, full, content, *size, (*align, *vertical), channel.scale()) {
                 return None;

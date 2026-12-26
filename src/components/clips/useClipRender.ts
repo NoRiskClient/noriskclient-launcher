@@ -19,6 +19,8 @@ import {
 } from "../../services/clip-service";
 import { logError } from "../../utils/logging-utils";
 import { canCopy, madeClip, madeGif, outputLimits, type ClipOutput, type MadeClip } from "./editor/output";
+import { storeEmoji } from "./editor/emojiPicture";
+import { withEmojis } from "./editor/emojis";
 import type { Song } from "./editor/music";
 import type { ClipFades } from "./editor/fades";
 import type { Translate } from "./editor/shared";
@@ -194,7 +196,10 @@ export function useClipRender({ path, onDone, onTrim, t }: Options) {
         const destination =
           kind === "trim"
             ? await onTrim(edit.start, edit.end, edit.levels, edit.videoStart, edit.videoEnd)
-            : await (kind === "gif" ? exportGif : exportVertical)(path, renderOf(edit));
+            : await (kind === "gif" ? exportGif : exportVertical)(
+                path,
+                renderOf({ ...edit, overlays: await withEmojis(edit.overlays, storeEmoji) }),
+              );
         if (job.current !== current) return;
         if (destination === null) {
           finish();

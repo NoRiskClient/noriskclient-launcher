@@ -400,3 +400,17 @@ fn text_without_a_style_stays_plain_and_a_named_style_arrives() {
     assert_eq!(style(text(r#","style":"neon""#).unwrap()), norisk_ipc::TextStyle::Neon);
     assert!(text(r#","style":"../neon""#).is_err());
 }
+
+#[test]
+fn text_carries_its_emojis_and_text_without_any_looks_like_before() {
+    let line = r#"{"kind":"text","content":"GG","size":48,"colour":1,"emojis":[{"text":"\ud83d\udd25","image":"a.png"}]}"#;
+    let kind: norisk_ipc::OverlayKind = serde_json::from_str(line).unwrap();
+    let norisk_ipc::OverlayKind::Text { emojis, .. } = &kind else {
+        panic!("{kind:?} is not text");
+    };
+    assert_eq!((emojis[0].text.as_str(), emojis[0].image.to_str()), ("\u{1f525}", Some("a.png")));
+
+    let bare: norisk_ipc::OverlayKind =
+        serde_json::from_str(r#"{"kind":"text","content":"GG","size":48,"colour":1}"#).unwrap();
+    assert!(!serde_json::to_string(&bare).unwrap().contains("emojis"));
+}

@@ -4,7 +4,20 @@ import type { ClipTextOverlay, ClipTextStyle } from "../../../services/clip-serv
 import { logWarn } from "../../../utils/logging-utils";
 import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
-import { GRADIENT, familyOf, inkSteps, layOutText, recipeOf, shadeOf, textBox, type FrameSize, type Recipe, type TextLine } from "./textLook";
+import { emojiPicture } from "./emojiPicture";
+import {
+  EMOJI_SIDE,
+  GRADIENT,
+  familyOf,
+  inkSteps,
+  layOutText,
+  recipeOf,
+  shadeOf,
+  textBox,
+  type FrameSize,
+  type Recipe,
+  type TextLine,
+} from "./textLook";
 
 const MEASURED_AT = 200;
 const OVERHANG = 0.4;
@@ -42,11 +55,21 @@ function LineArt({ lines, style, colour }: { lines: TextLine[]; style: ClipTextS
   const recipe = recipeOf(style);
   const { plate, inks, fill } = recipe ?? PLAIN;
   const tone = (shade: (typeof fill)[number]) => toHex(shadeOf(colour, shade));
-  const at = (line: TextLine): CSSProperties => ({
+  const at = ({ left, top }: { left: number; top: number }): CSSProperties => ({
     position: "absolute",
-    left: `${line.left}em`,
-    top: `${line.top}em`,
+    left: `${left}em`,
+    top: `${top}em`,
   });
+  const placed = lines.flatMap((line) =>
+    line.parts.map(({ text, emoji, left }) => ({
+      text,
+      picture: emoji ? emojiPicture(text) : null,
+      left: line.left + left,
+      top: line.top,
+    })),
+  );
+  const words = placed.filter(({ picture }) => picture === null);
+  const inset = (1 - EMOJI_SIDE) / 2;
 
   return (
     <>
@@ -76,22 +99,22 @@ function LineArt({ lines, style, colour }: { lines: TextLine[]; style: ClipTextS
             key={`ink-${index}`}
             style={{ position: "absolute", inset: 0, color: "transparent", opacity: ink.strength, textShadow: shadow }}
           >
-            {lines.map((line, row) => (
-              <span key={row} style={at(line)}>
-                {line.text}
+            {words.map((part, index) => (
+              <span key={index} style={at(part)}>
+                {part.text}
               </span>
             ))}
           </span>
         );
       })}
-      {lines.map((line, row) => (
+      {words.map((part, index) => (
         <span
-          key={`fill-${row}`}
+          key={`fill-${index}`}
           style={
             fill.length === 1
-              ? { ...at(line), color: tone(fill[0]) }
+              ? { ...at(part), color: tone(fill[0]) }
               : {
-                  ...at(line),
+                  ...at(part),
                   margin: `-${OVERHANG}em`,
                   padding: `${OVERHANG}em`,
                   color: "transparent",
@@ -101,9 +124,25 @@ function LineArt({ lines, style, colour }: { lines: TextLine[]; style: ClipTextS
                 }
           }
         >
-          {line.text}
+          {part.text}
         </span>
       ))}
+      {placed.map(({ picture, left, top }, index) =>
+        picture ? (
+          <img
+            key={`emoji-${index}`}
+            src={picture}
+            alt=""
+            draggable={false}
+            className="max-w-none"
+            style={{
+              ...at({ left: left + inset, top: top + inset }),
+              width: `${EMOJI_SIDE}em`,
+              height: `${EMOJI_SIDE}em`,
+            }}
+          />
+        ) : null,
+      )}
     </>
   );
 }
@@ -188,7 +227,7 @@ export function TextStyleSample({ style, colour }: { style: ClipTextStyle; colou
       style={{ ...LETTERS, fontFamily: family, width: `${width}em`, height: "1em" }}
     >
       <Drawn height={1}>
-        <LineArt lines={[{ text: SAMPLE, width, left: 0, top: 0 }]} style={style} colour={colour} />
+        <LineArt lines={[{ text: SAMPLE, parts: [{ text: SAMPLE, emoji: false, left: 0 }], width, left: 0, top: 0 }]} style={style} colour={colour} />
       </Drawn>
     </span>
   );

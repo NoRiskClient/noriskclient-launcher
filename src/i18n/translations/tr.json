@@ -3322,6 +3322,7 @@
   "clips.editor.overlay.text": "Metin",
   "clips.editor.overlay.text_default": "Senin yazın",
   "clips.editor.overlay.text_placeholder": "Ne yazsın?",
+  "clips.editor.overlay.emojis": "Emojiler",
   "clips.editor.overlay.size": "Boyut",
   "clips.editor.overlay.style": "Stil",
   "clips.editor.overlay.style.plain": "Sade",

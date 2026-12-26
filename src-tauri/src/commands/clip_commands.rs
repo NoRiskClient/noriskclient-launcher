@@ -566,11 +566,19 @@ const ARROW_THICKNESS: (u32, u32) = (1, 32);
 const TEXT_SIZE: (u32, u32) = (8, 240);
 
 fn with_picture(mut overlay: norisk_ipc::ClipOverlay) -> crate::error::Result<norisk_ipc::ClipOverlay> {
-    use crate::utils::clip_media::{found, media_dir, FoundMedia, MediaKind};
+    use crate::utils::clip_media::{found, media_dir, stored, FoundMedia, MediaKind};
 
-    if let norisk_ipc::OverlayKind::Sticker { image, motion } = &mut overlay.kind {
-        FoundMedia { path: *image, motion: *motion } =
-            found(&media_dir(), &image.to_string_lossy(), MediaKind::Picture)?;
+    match &mut overlay.kind {
+        norisk_ipc::OverlayKind::Sticker { image, motion } => {
+            FoundMedia { path: *image, motion: *motion } =
+                found(&media_dir(), &image.to_string_lossy(), MediaKind::Picture)?;
+        }
+        norisk_ipc::OverlayKind::Text { emojis, .. } => {
+            for emoji in emojis {
+                emoji.image = stored(&media_dir(), &emoji.image.to_string_lossy(), MediaKind::Picture)?;
+            }
+        }
+        _ => {}
     }
     Ok(overlay)
 }
@@ -592,13 +600,14 @@ fn tidy_overlay(
             thickness: thickness.clamp(ARROW_THICKNESS.0, ARROW_THICKNESS.1),
             towards,
         },
-        OverlayKind::Text { content, size, colour, align, vertical, style } => OverlayKind::Text {
+        OverlayKind::Text { content, size, colour, align, vertical, style, emojis } => OverlayKind::Text {
             content,
             size: size.clamp(TEXT_SIZE.0, TEXT_SIZE.1),
             colour,
             align,
             vertical,
             style,
+            emojis,
         },
         other => other,
     };
@@ -818,6 +827,14 @@ pub async fn clip_media_sticker(name: String) -> Result<crate::utils::clip_media
     Ok(tokio::task::spawn_blocking(move || sticker(&media_dir(), &name))
         .await
         .map_err(|e| crate::error::AppError::Other(format!("adding the sticker failed: {e}")))??)
+}
+
+#[tauri::command]
+pub async fn clip_media_emoji(picture: String) -> Result<String, CommandError> {
+    use crate::utils::clip_media::{emoji, media_dir};
+    Ok(tokio::task::spawn_blocking(move || emoji(&media_dir(), &picture))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("adding the emoji failed: {e}")))??)
 }
 
 #[tauri::command]

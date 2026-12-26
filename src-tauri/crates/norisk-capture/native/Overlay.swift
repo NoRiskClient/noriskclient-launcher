@@ -63,7 +63,7 @@ struct Painter {
                 let alpha = arrow(columns: rect.width, rows: rect.height, thickness: thickness, towards: overlay["towards"] as? String ?? "bottom_right")
                 guard let stamp = stamp(alpha, colour: colour, width: rect.width, height: rect.height, at: area) else { return nil }
                 return Layer(from: from, to: to) { image, _ in stamp.composited(over: image) }
-            case "text" where (overlay["style"] as? String ?? "plain") != "plain":
+            case "text" where (overlay["style"] as? String ?? "plain") != "plain" || !(overlay["emojis"] as? [Any] ?? []).isEmpty:
                 guard let stamp = styledText(overlay, size: scaled((overlay["size"] as? NSNumber)?.intValue ?? 48), rect: rect, frameHeight: height)
                 else { return nil }
                 return Layer(from: from, to: to) { image, _ in stamp.composited(over: image).cropped(to: image.extent) }
@@ -217,7 +217,7 @@ func picture(_ pixels: Data, width: Int, height: Int, left: CGFloat, bottom: CGF
 
 func styledText(_ overlay: [String: Any], size: Int, rect: PixelRect, frameHeight: Int) -> CIImage? {
     var wanted: [String: Any] = ["kind": "text", "size": size]
-    for key in ["content", "colour", "align", "vertical", "style"] {
+    for key in ["content", "colour", "align", "vertical", "style", "emojis"] {
         if let value = overlay[key] { wanted[key] = value }
     }
     guard let paint = textPainter, let data = try? JSONSerialization.data(withJSONObject: wanted),

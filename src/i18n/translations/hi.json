@@ -3328,6 +3328,7 @@
   "clips.editor.overlay.text": "टेक्स्ट",
   "clips.editor.overlay.text_default": "तुम्हारा टेक्स्ट",
   "clips.editor.overlay.text_placeholder": "इसमें क्या लिखा हो?",
+  "clips.editor.overlay.emojis": "इमोजी",
   "clips.editor.overlay.size": "आकार",
   "clips.editor.overlay.style": "स्टाइल",
   "clips.editor.overlay.style.plain": "सादा",

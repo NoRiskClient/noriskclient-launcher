@@ -93,13 +93,14 @@ pub fn at_frame_height(overlay: &norisk_ipc::ClipOverlay, frame_height: u32) -> 
             thickness: scaled(*thickness),
             towards: *towards,
         },
-        OverlayKind::Text { content, size, colour, align, vertical, style } => OverlayKind::Text {
+        OverlayKind::Text { content, size, colour, align, vertical, style, emojis } => OverlayKind::Text {
             content: content.clone(),
             size: scaled(*size),
             colour: *colour,
             align: *align,
             vertical: *vertical,
             style: *style,
+            emojis: emojis.clone(),
         },
         other => other.clone(),
     };

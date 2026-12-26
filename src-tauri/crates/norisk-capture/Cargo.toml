@@ -12,6 +12,7 @@ norisk-wgc = { path = "../norisk-wgc" }
 ab_glyph = "0.2.32"
 anyhow = "1.0"
 log = "0.4"
+png = "0.17"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
@@ -32,7 +33,6 @@ tokio = { version = "1.0", default-features = false, features = ["rt-multi-threa
 gstreamer = "0.21"
 libpulse-binding = { version = "2.28", default-features = false }
 gif = "0.13"
-png = "0.17"
 gstreamer-app = "0.21"
 x11rb = { version = "0.13", features = ["randr"] }
 norisk-frameshm = { path = "../norisk-frameshm" }
@@ -47,7 +47,6 @@ nnnoiseless = { version = "0.5.2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 gif = "0.13"
-png = "0.17"
 windows-core = "0.58"
 
 [target.'cfg(windows)'.dependencies.windows]

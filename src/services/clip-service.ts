@@ -204,6 +204,11 @@ export type ClipTextStyle =
   | "hand"
   | "retro";
 
+export interface ClipEmoji {
+  text: string;
+  image: string;
+}
+
 export interface ClipTextOverlay extends ClipOverlayBounds {
   kind: "text";
   content: string;
@@ -212,6 +217,7 @@ export interface ClipTextOverlay extends ClipOverlayBounds {
   align: ClipTextAlign;
   vertical: ClipTextVertical;
   style?: ClipTextStyle;
+  emojis?: ClipEmoji[];
 }
 
 export interface ClipStickerOverlay extends ClipOverlayBounds {
@@ -397,6 +403,10 @@ export async function pickClipMedia(kind: ClipMediaKind, filter: string): Promis
 
 export async function addClipSticker(name: string): Promise<ClipMediaFile> {
   return invoke<ClipMediaFile>("clip_media_sticker", { name });
+}
+
+export async function keepClipEmoji(picture: string): Promise<string> {
+  return invoke<string>("clip_media_emoji", { picture });
 }
 
 export async function findClipMedia(kind: ClipMediaKind, file: string): Promise<FoundClipMedia | null> {

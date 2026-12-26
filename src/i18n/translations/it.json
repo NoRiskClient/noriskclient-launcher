@@ -3323,6 +3323,7 @@
   "clips.editor.overlay.text": "Testo",
   "clips.editor.overlay.text_default": "Il tuo testo",
   "clips.editor.overlay.text_placeholder": "Cosa deve dire?",
+  "clips.editor.overlay.emojis": "Emoji",
   "clips.editor.overlay.size": "Dimensione",
   "clips.editor.overlay.style": "Stile",
   "clips.editor.overlay.style.plain": "Semplice",

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@iconify/react";
 
 import { SearchStyleInput } from "../../ui/Input";
@@ -12,6 +12,8 @@ import { ColorPickerModal } from "../../modals/ColorPickerModal";
 import { useGlobalModal } from "../../../hooks/useGlobalModal";
 import { OVERLAY_ICON, OVERLAY_NAME, formatTime, toHex, overlayTint, type TimeView, type Translate } from "./shared";
 import { CARD, PANEL_HEAD } from "./EditorLayout";
+import { emojiPicture } from "./emojiPicture";
+import { QUICK_EMOJIS } from "./emojis";
 import { TextStyleSample } from "./StyledText";
 import { TEXT_STYLES } from "./textLook";
 
@@ -92,6 +94,63 @@ function GridButton({
     >
       {children}
     </button>
+  );
+}
+
+function EmojiChoice({
+  field,
+  value,
+  disabled,
+  onChange,
+  t,
+}: {
+  field: RefObject<HTMLInputElement | null>;
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  t: Translate;
+}) {
+  const caret = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (caret.current === null) return;
+    field.current?.focus();
+    field.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [field, value]);
+
+  const insert = (emoji: string) => {
+    const from = field.current?.selectionStart ?? value.length;
+    const to = field.current?.selectionEnd ?? from;
+    caret.current = from + emoji.length;
+    onChange(value.slice(0, from) + emoji + value.slice(to));
+  };
+
+  return (
+    <div role="group" aria-label={t("clips.editor.overlay.emojis")} className="grid grid-cols-8 gap-1">
+      {QUICK_EMOJIS.map((emoji) => {
+        const picture = emojiPicture(emoji);
+        return (
+          <button
+            key={emoji}
+            type="button"
+            aria-label={emoji}
+            disabled={disabled}
+            onClick={() => insert(emoji)}
+            className={cn(
+              "flex aspect-square items-center justify-center rounded border border-white/10 bg-black/30 p-1 transition-colors",
+              disabled ? "cursor-not-allowed opacity-40" : "hover:border-white/20 hover:bg-white/10",
+            )}
+          >
+            {picture ? (
+              <img src={picture} alt="" draggable={false} className="pointer-events-none h-full w-full" />
+            ) : (
+              emoji
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -382,6 +441,7 @@ export function OverlayInspector({
   dropOverlay: (index: number) => void;
   t: Translate;
 }) {
+  const textField = useRef<HTMLInputElement>(null);
   return (
     <aside className={CARD}>
       <PanelTitle color={accent}>{t("clips.editor.inspector")}</PanelTitle>
@@ -495,6 +555,7 @@ export function OverlayInspector({
               <>
                 <Field label={t("clips.editor.overlay.text")}>
                   <SearchStyleInput
+                    ref={textField}
                     icon="solar:text-bold"
                     value={picked.content}
                     disabled={busy}
@@ -502,6 +563,13 @@ export function OverlayInspector({
                     aria-label={t("clips.editor.overlay.text")}
                     className="min-w-0 text-sm"
                     onChange={(event) => editOverlay(chosen, { content: event.target.value })}
+                  />
+                  <EmojiChoice
+                    field={textField}
+                    value={picked.content}
+                    disabled={busy}
+                    onChange={(content) => editOverlay(chosen, { content })}
+                    t={t}
                   />
                   {picked.content.trim() === "" && (
                     <p className="flex items-start gap-1.5 font-minecraft text-xs leading-snug text-amber-300">

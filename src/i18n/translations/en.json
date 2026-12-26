@@ -2904,6 +2904,7 @@
   "clips.editor.overlay.text": "Text",
   "clips.editor.overlay.text_default": "Your text",
   "clips.editor.overlay.text_placeholder": "What should it say?",
+  "clips.editor.overlay.emojis": "Emojis",
   "clips.editor.overlay.size": "Size",
   "clips.editor.overlay.style": "Style",
   "clips.editor.overlay.style.plain": "Simple",

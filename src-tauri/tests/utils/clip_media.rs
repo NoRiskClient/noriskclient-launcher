@@ -259,3 +259,22 @@ fn tidying_removes_only_old_files_no_draft_mentions() {
     assert!(!fresh.path.exists());
     tidy(&dir.join("nowhere"), &drafts);
 }
+
+#[test]
+fn an_emoji_is_kept_once_and_only_as_a_real_picture() {
+    use base64::Engine;
+    let pack = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+    let dir = temp_dir("emoji");
+    let picture = DynamicImage::ImageRgba8(RgbaImage::from_pixel(16, 16, Rgba([255, 0, 0, 128])));
+    let sent = pack(&encoded(&picture, ImageFormat::Png));
+
+    let file = emoji(&dir, &sent).unwrap();
+    assert_eq!(emoji(&dir, &sent).unwrap(), file);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    assert!(stored(&dir, &file, MediaKind::Picture).is_ok());
+
+    assert!(emoji(&dir, "not base64!").is_err());
+    assert_eq!(problem_of(emoji(&dir, &pack(&wav()))).0, "clips.editor.media.not_a_picture");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}

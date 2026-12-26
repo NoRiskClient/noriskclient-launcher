@@ -34,6 +34,7 @@ fn painted(content: &str, align: TextAlign, vertical: TextVertical, rect: Rect, 
         align,
         vertical,
         style: TextStyle::Plain,
+        emojis: Vec::new(),
     };
     let mut stamps = Stamps::default();
     let mut luma = vec![0u8; 640 * 360];
@@ -64,7 +65,7 @@ fn styled_text_breaks_at_the_same_place() {
     for style in [TextStyle::Label, TextStyle::Caption, TextStyle::Box] {
         for align in [TextAlign::Left, TextAlign::Center, TextAlign::Right] {
             let picture = |content| {
-                let words = Wording { content, size: 40, colour: 0xffcc00, align, vertical: TextVertical::Center };
+                let words = Wording { content, size: 40, colour: 0xffcc00, align, vertical: TextVertical::Center, emojis: &[] };
                 let picture = draw(style, &words, 200, 200).unwrap();
                 (picture.left, picture.top, picture.width, picture.pixels)
             };

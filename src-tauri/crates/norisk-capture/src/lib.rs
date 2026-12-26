@@ -45,6 +45,7 @@ pub mod trim;
 pub mod preview;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod render;
+pub mod picture;
 pub mod text_style;
 pub mod watchdog;
 pub mod wrap;

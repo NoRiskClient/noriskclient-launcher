@@ -98,6 +98,19 @@ pub fn sticker(dir: &Path, name: &str) -> Result<MediaFile> {
     Ok(MediaFile { path: plain(dir.join(&file)), file, label: name.to_string(), size: Some(size), motion: None })
 }
 
+pub fn emoji(dir: &Path, picture: &str) -> Result<String> {
+    use base64::Engine;
+
+    if picture.len() as u64 > MAX_PICTURE_BYTES {
+        return Err(problem("clips.editor.media.not_a_picture"));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(picture)
+        .map_err(|e| AppError::Other(format!("the emoji did not arrive whole: {e}")))?;
+    let (png, _) = as_png(&bytes)?;
+    keep(dir, &png, "png")
+}
+
 fn problem(key: &'static str) -> AppError {
     AppError::ClipMedia { key, limit: None }
 }

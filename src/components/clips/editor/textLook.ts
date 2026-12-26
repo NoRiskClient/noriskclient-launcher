@@ -1,5 +1,6 @@
 import type { ClipTextAlign, ClipTextStyle, ClipTextVertical } from "../../../services/clip-service";
 import { REFERENCE_HEIGHT } from "./overlayGeometry.ts";
+import { tokensOf } from "./emojis.ts";
 import recipes from "./textStyles.json" with { type: "json" };
 
 type Typeface = "small" | "bold" | "hand" | "pixel" | "retro";
@@ -43,6 +44,8 @@ const BRIGHT = 0.4;
 const DARK = 0.12;
 const GREY = 0.15;
 const TURN = 50;
+
+export const EMOJI_SIDE = 0.9;
 
 export const GRADIENT = [0.2, 0.8];
 
@@ -148,8 +151,15 @@ export function textBox(
   };
 }
 
+export interface TextPart {
+  text: string;
+  emoji: boolean;
+  left: number;
+}
+
 export interface TextLine {
   text: string;
+  parts: TextPart[];
   width: number;
   left: number;
   top: number;
@@ -206,13 +216,22 @@ export function layOutText(
   height: number,
   advance: (character: string) => number,
 ): TextLine[] {
-  const letters = [...content.trim()].map((letter) => ({ letter, step: letter === "\n" ? 0 : advance(letter) }));
+  const letters = tokensOf(content.trim()).map(({ text, emoji }) => ({
+    letter: text,
+    emoji,
+    step: emoji ? 1 : text === "\n" ? 0 : advance(text),
+  }));
   const lines = wrapRows(letters, width).map((row) => {
     const seen = letters.slice(row.start, row.seen);
-    return {
-      text: seen.map(({ letter }) => letter).join(""),
-      width: seen.reduce((sum, { step }) => sum + step, 0),
-    };
+    const parts: TextPart[] = [];
+    let width = 0;
+    for (const { letter, emoji, step } of seen) {
+      const last = parts[parts.length - 1];
+      if (last && !last.emoji && !emoji) last.text += letter;
+      else parts.push({ text: letter, emoji, left: width });
+      width += step;
+    }
+    return { text: seen.map(({ letter }) => letter).join(""), parts, width };
   });
 
   const shown = lines.slice(0, Math.max(1, Math.floor(height)));

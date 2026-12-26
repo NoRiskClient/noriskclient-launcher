@@ -513,12 +513,20 @@ pub enum OverlayKind {
         vertical: TextVertical,
         #[serde(default)]
         style: TextStyle,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        emojis: Vec<Emoji>,
     },
     Sticker {
         image: PathBuf,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         motion: Option<Motion>,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Emoji {
+    pub text: String,
+    pub image: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -2,7 +2,7 @@
 
 use norisk_capture::overlay::{halve, is_styled, Channel, Plane, Rect, Stamps};
 use norisk_capture::text_style::*;
-use norisk_ipc::{OverlayKind, TextAlign, TextStyle, TextVertical};
+use norisk_ipc::{Emoji, OverlayKind, TextAlign, TextStyle, TextVertical};
 
 const STYLES: [TextStyle; 11] = [
     TextStyle::Outline,
@@ -25,6 +25,7 @@ fn words(content: &str, size: u32, colour: u32) -> Wording<'_> {
         colour,
         align: TextAlign::Center,
         vertical: TextVertical::Center,
+        emojis: &[],
     }
 }
 
@@ -36,6 +37,7 @@ fn kind(content: &str, style: TextStyle) -> OverlayKind {
         align: TextAlign::Center,
         vertical: TextVertical::Center,
         style,
+        emojis: Vec::new(),
     }
 }
 
@@ -209,4 +211,74 @@ fn colour_and_brightness_of_a_style_line_up() {
         data.chunks_exact(width).filter_map(|row| row.iter().position(|v| *v != plain)).min().unwrap()
     };
     assert_eq!(left(&luma, 160, 235) / 2, left(&blue, 80, 20));
+}
+
+fn emoji(name: &str, text: &str, colour: [u8; 4]) -> Emoji {
+    let image = std::env::temp_dir().join(format!("nrc-emoji-{}-{name}.png", std::process::id()));
+    let mut encoder = png::Encoder::new(std::fs::File::create(&image).unwrap(), 180, 180);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.write_header().unwrap().write_image_data(&colour.repeat(180 * 180)).unwrap();
+    Emoji { text: text.into(), image }
+}
+
+fn columns_of(picture: &Picture, colour: [u8; 3]) -> Vec<i64> {
+    (0..picture.width)
+        .filter(|x| {
+            (0..picture.height).any(|y| {
+                let at = (y * picture.width + x) * 4;
+                picture.pixels[at + 3] == 255 && picture.pixels[at..at + 3] == colour
+            })
+        })
+        .map(|x| x as i64 + picture.left)
+        .collect()
+}
+
+#[test]
+fn an_emoji_keeps_its_own_colour_and_takes_one_letter_of_room() {
+    let emojis = [emoji("red", "\u{1f525}", [255, 0, 0, 255]), emoji("blue", "\u{1f480}", [0, 0, 255, 255])];
+    for style in STYLES.into_iter().chain([TextStyle::Plain]) {
+        let mut text = words("\u{1f525}\u{1f480}", 100, 0xffcc00);
+        text.emojis = &emojis;
+        let picture = draw(style, &text, 400, 200).unwrap();
+        let (red, blue) = (columns_of(&picture, [255, 0, 0]), columns_of(&picture, [0, 0, 255]));
+        assert_eq!((red[0], red[red.len() - 1]), (105, 194), "{style:?}");
+        assert_eq!((blue[0], blue[blue.len() - 1]), (205, 294), "{style:?}");
+    }
+    for emoji in emojis {
+        std::fs::remove_file(emoji.image).unwrap();
+    }
+}
+
+#[test]
+fn the_longest_emoji_wins_and_a_missing_picture_only_leaves_a_gap() {
+    let short = emoji("short", "\u{1f44d}", [255, 0, 0, 255]);
+    let long = emoji("long", "\u{1f44d}\u{1f3fd}", [0, 0, 255, 255]);
+    let emojis = [short.clone(), long.clone()];
+    let mut text = words("\u{1f44d}\u{1f3fd}", 100, 0xffffff);
+    text.emojis = &emojis;
+    let picture = draw(TextStyle::Plain, &text, 400, 200).unwrap();
+    assert!(columns_of(&picture, [255, 0, 0]).is_empty());
+    assert_eq!(columns_of(&picture, [0, 0, 255]).len(), 90);
+
+    let gone = [Emoji { text: "\u{1f44d}".into(), image: "/nowhere/nrc.png".into() }];
+    let mut text = words("A\u{1f44d}", 100, 0xffffff);
+    text.emojis = &gone;
+    assert!(draw(TextStyle::Plain, &text, 400, 200).is_some());
+    std::fs::remove_file(short.image).unwrap();
+    std::fs::remove_file(long.image).unwrap();
+}
+
+#[test]
+fn plain_text_with_an_emoji_stays_inside_its_box() {
+    let emojis = [emoji("box", "\u{1f525}", [255, 0, 0, 255])];
+    let mut text = words("\u{1f525}\u{1f525}\u{1f525}", 100, 0xffffff);
+    text.emojis = &emojis;
+    let picture = draw(TextStyle::Plain, &text, 60, 40).unwrap();
+    assert!(picture.left >= 0 && picture.left + picture.width as i64 <= 60);
+    assert!(picture.top >= 0 && picture.top + picture.height as i64 <= 40);
+    let OverlayKind::Text { content, size, colour, align, vertical, style, .. } = kind("A", TextStyle::Plain) else {
+        unreachable!()
+    };
+    assert!(is_styled(&OverlayKind::Text { content, size, colour, align, vertical, style, emojis: emojis.to_vec() }));
+    std::fs::remove_file(&emojis[0].image).unwrap();
 }

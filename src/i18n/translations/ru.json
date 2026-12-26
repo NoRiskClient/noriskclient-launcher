@@ -3364,6 +3364,7 @@
   "clips.editor.overlay.text": "Текст",
   "clips.editor.overlay.text_default": "Твой текст",
   "clips.editor.overlay.text_placeholder": "Что здесь написать?",
+  "clips.editor.overlay.emojis": "Эмодзи",
   "clips.editor.overlay.size": "Размер",
   "clips.editor.overlay.style": "Стиль",
   "clips.editor.overlay.style.plain": "Простой",
