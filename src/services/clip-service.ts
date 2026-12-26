@@ -377,7 +377,17 @@ export interface ClipMediaFile {
   label: string;
   path: string;
   size?: [number, number];
+  motion?: ClipMotion;
 }
+
+export interface ClipMotion {
+  columns: number;
+  width: number;
+  height: number;
+  delays: number[];
+}
+
+export type FoundClipMedia = Pick<ClipMediaFile, "path" | "motion">;
 
 export async function pickClipMedia(kind: ClipMediaKind, filter: string): Promise<ClipMediaFile | null> {
   return invoke<ClipMediaFile | null>("clip_media_pick", { kind, filter });
@@ -387,8 +397,8 @@ export async function addClipSticker(name: string): Promise<ClipMediaFile> {
   return invoke<ClipMediaFile>("clip_media_sticker", { name });
 }
 
-export async function findClipMedia(kind: ClipMediaKind, file: string): Promise<string | null> {
-  return invoke<string | null>("clip_media_find", { kind, file });
+export async function findClipMedia(kind: ClipMediaKind, file: string): Promise<FoundClipMedia | null> {
+  return invoke<FoundClipMedia | null>("clip_media_find", { kind, file });
 }
 
 export async function getClipDetails(path: string): Promise<ClipDetails | null> {

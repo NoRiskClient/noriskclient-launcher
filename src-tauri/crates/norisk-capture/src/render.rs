@@ -389,8 +389,17 @@ fn render_with(
     let mut zoomer = crate::zoom::Zoomer::new(&request.zooms);
     let mut emit = |frame: Frame, pts: i64, shown: i64| -> Result<()> {
         unsafe { (*frame.0).pts = pts };
+        let seconds = (pts - clip.first_pts) as f64 / TIME_BASE_DEN as f64;
+        for (number, overlay) in overlays.iter().enumerate() {
+            if !crate::overlay::covers(overlay, seconds) {
+                continue;
+            }
+            let appears = ticks_at(clip.first_pts, overlay.start_seconds, TIME_BASE_DEN as i64);
+            let begun = pace.squeeze(appears.max(picture_start));
+            stamps.turn(number, &overlay.kind, (shown - begun) as f64 / TIME_BASE_DEN as f64);
+        }
         paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
-        let frame = zoomer.apply(frame, (pts - clip.first_pts) as f64 / TIME_BASE_DEN as f64)?;
+        let frame = zoomer.apply(frame, seconds)?;
         unsafe { (*frame.0).pts = shown };
         let (frame, crop) = framing.apply(frame)?;
         fades.dim(&frame, shown - want_start)?;

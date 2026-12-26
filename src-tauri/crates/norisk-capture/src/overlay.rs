@@ -44,10 +44,22 @@ struct Stamp {
     shade: Shade,
 }
 
+impl Stamp {
+    fn bytes(&self) -> usize {
+        match &self.shade {
+            Shade::Flat(_) => self.alpha.len(),
+            Shade::Each(values) => self.alpha.len() + values.len(),
+        }
+    }
+}
+
+const MOVING_BYTES: usize = 128 * 1024 * 1024;
+
 #[derive(Default)]
 pub struct Stamps {
-    made: std::collections::HashMap<(usize, Channel, usize, usize), Option<Stamp>>,
-    pictures: std::collections::HashMap<std::path::PathBuf, crate::sticker::Picture>,
+    made: std::collections::HashMap<(usize, usize, Channel, usize, usize), Option<Stamp>>,
+    pictures: std::collections::HashMap<std::path::PathBuf, crate::sticker::Art>,
+    frames: std::collections::HashMap<usize, (usize, crate::sticker::Cell)>,
     styled: std::collections::HashMap<(usize, Rect), Option<[Tint; 3]>>,
 }
 
@@ -66,13 +78,31 @@ impl Stamps {
     pub fn with_pictures(overlays: &[ClipOverlay]) -> anyhow::Result<Self> {
         let mut stamps = Self::default();
         for overlay in overlays {
-            if let OverlayKind::Sticker { image } = &overlay.kind {
+            if let OverlayKind::Sticker { image, motion } = &overlay.kind {
                 if !stamps.pictures.contains_key(image) {
-                    stamps.pictures.insert(image.clone(), crate::sticker::load(image)?);
+                    stamps.pictures.insert(image.clone(), crate::sticker::load(image, motion.as_ref())?);
                 }
             }
         }
         Ok(stamps)
+    }
+
+    pub fn turn(&mut self, index: usize, kind: &OverlayKind, seconds: f64) {
+        let OverlayKind::Sticker { image, .. } = kind else {
+            return;
+        };
+        let Some(crate::sticker::Art::Moving(sheet)) = self.pictures.get(image) else {
+            return;
+        };
+        let frame = sheet.frame_at(seconds);
+        if self.frames.get(&index).is_some_and(|(shown, _)| *shown == frame) {
+            return;
+        }
+        self.frames.insert(index, (frame, sheet.cell(frame)));
+        if self.made.values().flatten().map(Stamp::bytes).sum::<usize>() > MOVING_BYTES {
+            let frames = &self.frames;
+            self.made.retain(|(number, ..), _| !frames.contains_key(number));
+        }
     }
 
     pub fn apply(&mut self, index: usize, plane: &mut Plane, rect: Rect, kind: &OverlayKind) {
@@ -83,14 +113,18 @@ impl Stamps {
             blur(plane, rect, *strength);
             return;
         }
+        let moving = self.frames.get(&index);
         let stamp = self
             .made
-            .entry((index, plane.channel, rect.width, rect.height))
+            .entry((index, moving.map_or(0, |(frame, _)| *frame), plane.channel, rect.width, rect.height))
             .or_insert_with(|| match kind {
-                OverlayKind::Sticker { image } => self.pictures.get(image).map(|picture| {
-                    let (alpha, values) = picture.pressed(rect.width, rect.height, plane.channel);
-                    Stamp { alpha, shade: Shade::Each(values) }
-                }),
+                OverlayKind::Sticker { image, .. } => {
+                    let (alpha, values) = match self.pictures.get(image)? {
+                        crate::sticker::Art::Still(picture) => picture.pressed(rect.width, rect.height, plane.channel),
+                        crate::sticker::Art::Moving(_) => moving?.1.pressed(rect.width, rect.height, plane.channel),
+                    };
+                    Some(Stamp { alpha, shade: Shade::Each(values) })
+                }
                 _ => stamp_of(kind, rect.width, rect.height, plane.channel),
             });
         if let Some(stamp) = stamp {

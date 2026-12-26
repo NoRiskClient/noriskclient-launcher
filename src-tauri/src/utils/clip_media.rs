@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 #[cfg(not(any(test, feature = "test-api")))]
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::utils::clip_gif;
 use crate::utils::file_names::plain;
 
 pub const MAX_SONG_BYTES: u64 = 200 * 1024 * 1024;
@@ -19,6 +20,7 @@ pub const UNUSED_SHELTER: Duration = Duration::from_secs(2 * 24 * 60 * 60);
 const NAME_LENGTH: usize = 32;
 const LABEL_LENGTH: usize = 80;
 const HEAD_BYTES: usize = 32;
+const MOVING: &str = "moving.png";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,14 +33,14 @@ impl MediaKind {
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
             Self::Song => &["mp3", "m4a", "aac", "wav", "flac"],
-            Self::Picture => &["png", "jpg", "jpeg", "webp"],
+            Self::Picture => &["png", "jpg", "jpeg", "webp", "gif"],
         }
     }
 
     fn stored_as(self) -> &'static [&'static str] {
         match self {
             Self::Song => self.extensions(),
-            Self::Picture => &["png"],
+            Self::Picture => &["png", MOVING],
         }
     }
 
@@ -58,6 +60,15 @@ pub struct MediaFile {
     pub path: PathBuf,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<(u32, u32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<norisk_ipc::Motion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundMedia {
+    pub path: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<norisk_ipc::Motion>,
 }
 
 const STICKERS: [(&str, &[u8]); 12] = [
@@ -84,7 +95,7 @@ pub fn sticker(dir: &Path, name: &str) -> Result<MediaFile> {
         .map(|picture| (picture.width(), picture.height()))
         .map_err(|e| AppError::Other(format!("the sticker {name} is damaged: {e}")))?;
     let file = keep(dir, bytes, "png")?;
-    Ok(MediaFile { path: plain(dir.join(&file)), file, label: name.to_string(), size: Some(size) })
+    Ok(MediaFile { path: plain(dir.join(&file)), file, label: name.to_string(), size: Some(size), motion: None })
 }
 
 fn problem(key: &'static str) -> AppError {
@@ -104,17 +115,27 @@ pub fn media_dir() -> PathBuf {
 pub fn import(dir: &Path, source: &Path, kind: MediaKind) -> Result<MediaFile> {
     let label = label_of(source);
     let bytes = read_limited(source, kind.limit())?;
-    let (file, size) = match kind {
+    let (file, size, motion) = match kind {
         MediaKind::Song => {
             let extension = song_type(&bytes).ok_or_else(|| problem("clips.editor.media.not_a_song"))?;
-            (keep(dir, &bytes, extension)?, None)
+            (keep(dir, &bytes, extension)?, None, None)
+        }
+        MediaKind::Picture if clip_gif::is_gif(&bytes) => {
+            let sheet = clip_gif::unpack(&bytes)?;
+            if sheet.motion.delays.len() == 1 {
+                let size = sheet.picture.dimensions();
+                (keep(dir, &png_of(sheet.picture)?, "png")?, Some(size), None)
+            } else {
+                let size = (sheet.motion.width, sheet.motion.height);
+                (keep(dir, &clip_gif::write(&sheet)?, MOVING)?, Some(size), Some(sheet.motion))
+            }
         }
         MediaKind::Picture => {
             let (png, size) = as_png(&bytes)?;
-            (keep(dir, &png, "png")?, Some(size))
+            (keep(dir, &png, "png")?, Some(size), None)
         }
     };
-    Ok(MediaFile { path: plain(dir.join(&file)), file, label, size })
+    Ok(MediaFile { path: plain(dir.join(&file)), file, label, size, motion })
 }
 
 pub fn stored(dir: &Path, file: &str, kind: MediaKind) -> Result<PathBuf> {
@@ -132,6 +153,15 @@ pub fn stored(dir: &Path, file: &str, kind: MediaKind) -> Result<PathBuf> {
         }));
     }
     Ok(plain(path))
+}
+
+pub fn found(dir: &Path, file: &str, kind: MediaKind) -> Result<FoundMedia> {
+    let path = stored(dir, file, kind)?;
+    if !file.ends_with(MOVING) {
+        return Ok(FoundMedia { path, motion: None });
+    }
+    let motion = clip_gif::motion_of(&path).ok_or_else(|| problem("clips.editor.media.picture_gone"))?;
+    Ok(FoundMedia { path, motion: Some(motion) })
 }
 
 pub fn tidy(dir: &Path, drafts: &Path) {
@@ -275,11 +305,15 @@ fn as_png(bytes: &[u8]) -> Result<(Vec<u8>, (u32, u32))> {
     }
 
     let size = (picture.width(), picture.height());
+    Ok((png_of(picture.into_rgba8())?, size))
+}
+
+fn png_of(picture: image::RgbaImage) -> Result<Vec<u8>> {
     let mut png = Vec::new();
-    DynamicImage::ImageRgba8(picture.into_rgba8())
-        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
-        .map_err(unusable)?;
-    Ok((png, size))
+    picture
+        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|e| AppError::Other(format!("could not pack the picture: {e}")))?;
+    Ok(png)
 }
 
 fn shrunk(picture: image::DynamicImage) -> image::DynamicImage {
