@@ -271,23 +271,67 @@ func arrow(columns: Int, rows: Int, thickness: Double, towards: String) -> [UInt
     return alpha
 }
 
+struct TextRow { let start: Int, seen: Int }
+
+func wrappedRows(_ letters: [(letter: Character, advance: Double)], width: Double) -> [TextRow] {
+    func hung(_ start: Int, _ end: Int) -> TextRow {
+        var seen = end
+        while seen > start, letters[seen - 1].letter == " " { seen -= 1 }
+        return TextRow(start: start, seen: seen)
+    }
+    var rows: [TextRow] = []
+    var start = 0, pen = 0.0
+    var gap: Int?
+    for (at, entry) in letters.enumerated() {
+        if entry.letter == "\n" || entry.letter == "\r\n" {
+            rows.append(pen > width ? hung(start, at) : TextRow(start: start, seen: at))
+            start = at + 1; pen = 0; gap = nil
+            continue
+        }
+        if entry.letter == " " {
+            pen += entry.advance
+            gap = at + 1
+            continue
+        }
+        if pen > 0, pen + entry.advance > width {
+            if let word = gap {
+                rows.append(hung(start, word))
+                start = word; gap = nil
+                pen = letters[word..<at].reduce(0.0) { $0 + $1.advance }
+            }
+            if pen > 0, pen + entry.advance > width {
+                rows.append(TextRow(start: start, seen: at))
+                start = at; pen = 0
+            }
+        }
+        pen += entry.advance
+    }
+    rows.append(pen > width ? hung(start, letters.count) : TextRow(start: start, seen: letters.count))
+    return rows
+}
+
 func text(_ content: String, size: Int, colour: UInt32, align: String, vertical: String, width: Int, height: Int) -> CGImage? {
     let content = content.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !content.isEmpty, let base = overlayFont else { return nil }
     let font = CTFontCreateCopyWithAttributes(base, CGFloat(max(1, min(512, max(4, size)))) / (CTFontGetAscent(base) + CTFontGetDescent(base)), nil, nil)
     let ascent = Double(CTFontGetAscent(font)), glyphHeight = ascent + Double(CTFontGetDescent(font))
     let lineHeight = glyphHeight + Double(CTFontGetLeading(font))
-    var lines: [(glyphs: [CGGlyph], positions: [Double], width: Double)] = [([], [], 0)]
+    var letters: [(letter: Character, advance: Double)] = [], glyphs: [CGGlyph] = []
     for character in content {
-        if character == "\n" || character == "\r\n" { lines.append(([], [], 0)); continue }
-        var units = Array(String(character).utf16), glyphs = [CGGlyph](repeating: 0, count: units.count)
-        CTFontGetGlyphsForCharacters(font, &units, &glyphs, units.count)
-        var glyph = glyphs[0], advance = CGSize.zero
+        var units = Array(String(character).utf16), found = [CGGlyph](repeating: 0, count: units.count)
+        CTFontGetGlyphsForCharacters(font, &units, &found, units.count)
+        var glyph = found[0], advance = CGSize.zero
         CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
-        if let pen = lines.last?.width, pen > 0, pen + Double(advance.width) > Double(width) { lines.append(([], [], 0)) }
-        lines[lines.count - 1].glyphs.append(glyph)
-        lines[lines.count - 1].positions.append(lines[lines.count - 1].width)
-        lines[lines.count - 1].width += Double(advance.width)
+        letters.append((character, Double(advance.width)))
+        glyphs.append(glyph)
+    }
+    var lines: [(glyphs: [CGGlyph], positions: [Double], width: Double)] = wrappedRows(letters, width: Double(width)).map { row in
+        var positions: [Double] = [], pen = 0.0
+        for at in row.start..<row.seen {
+            positions.append(pen)
+            pen += letters[at].advance
+        }
+        return (Array(glyphs[row.start..<row.seen]), positions, pen)
     }
     let fitting = Int(max(0, ((Double(height) - glyphHeight) / lineHeight).rounded(.down))) + 1
     lines = Array(lines.prefix(fitting))

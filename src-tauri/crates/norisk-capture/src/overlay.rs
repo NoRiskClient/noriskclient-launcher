@@ -60,6 +60,7 @@ pub struct Stamps {
     made: std::collections::HashMap<(usize, usize, Channel, usize, usize), Option<Stamp>>,
     pictures: std::collections::HashMap<std::path::PathBuf, crate::sticker::Art>,
     frames: std::collections::HashMap<usize, (usize, crate::sticker::Cell)>,
+    boxes: std::collections::HashMap<usize, (usize, usize)>,
     styled: std::collections::HashMap<(usize, Rect), Option<[Tint; 3]>>,
 }
 
@@ -114,6 +115,14 @@ impl Stamps {
             return;
         }
         let moving = self.frames.get(&index);
+        if plane.channel == Channel::Luma {
+            self.boxes.insert(index, (rect.width, rect.height));
+        }
+        let full = match (plane.channel, self.boxes.get(&index)) {
+            (Channel::Luma, _) => (rect.width, rect.height),
+            (_, Some(full)) => *full,
+            _ => (rect.width * 2, rect.height * 2),
+        };
         let stamp = self
             .made
             .entry((index, moving.map_or(0, |(frame, _)| *frame), plane.channel, rect.width, rect.height))
@@ -125,7 +134,7 @@ impl Stamps {
                     };
                     Some(Stamp { alpha, shade: Shade::Each(values) })
                 }
-                _ => stamp_of(kind, rect.width, rect.height, plane.channel),
+                _ => stamp_of(kind, rect.width, rect.height, full, plane.channel),
             });
         if let Some(stamp) = stamp {
             press(plane, rect, stamp);
@@ -212,7 +221,13 @@ pub fn rect_in(overlay: &ClipOverlay, width: usize, height: usize) -> Option<Rec
     })
 }
 
-fn stamp_of(kind: &OverlayKind, width: usize, height: usize, channel: Channel) -> Option<Stamp> {
+fn stamp_of(
+    kind: &OverlayKind,
+    width: usize,
+    height: usize,
+    full: (usize, usize),
+    channel: Channel,
+) -> Option<Stamp> {
     let mut alpha = vec![0u8; width * height];
     let colour = match kind {
         OverlayKind::Blur { .. } | OverlayKind::Sticker { .. } => return None,
@@ -236,7 +251,7 @@ fn stamp_of(kind: &OverlayKind, width: usize, height: usize, channel: Channel) -
             vertical,
             style: _,
         } => {
-            if !text(&mut alpha, width, height, content, *size, (*align, *vertical), channel.scale()) {
+            if !text(&mut alpha, width, height, full, content, *size, (*align, *vertical), channel.scale()) {
                 return None;
             }
             *colour
@@ -333,6 +348,7 @@ fn text(
     alpha: &mut [u8],
     width: usize,
     height: usize,
+    (full_width, full_height): (usize, usize),
     content: &str,
     size: u32,
     (align, vertical): (TextAlign, TextVertical),
@@ -353,29 +369,36 @@ fn text(
         return false;
     }
 
-    let scaled = font.as_scaled(ab_glyph::PxScale::from(
-        (size.clamp(4, 512) as f32 * scale).max(1.0),
-    ));
+    let size = size.clamp(4, 512) as f32;
+    let whole = font.as_scaled(ab_glyph::PxScale::from(size));
+    let scaled = font.as_scaled(ab_glyph::PxScale::from((size * scale).max(1.0)));
     let line_height = scaled.height() + scaled.line_gap();
     let glyph_height = scaled.ascent() - scaled.descent();
 
-    let mut lines: Vec<(Vec<(ab_glyph::GlyphId, f32)>, f32)> = vec![(Vec::new(), 0.0)];
-    for character in content.chars() {
-        if character == '\n' {
-            lines.push((Vec::new(), 0.0));
-            continue;
-        }
-        let glyph_id = font.glyph_id(character);
-        let advance = scaled.h_advance(glyph_id);
-        if lines.last().is_some_and(|(_, pen)| *pen > 0.0 && pen + advance > width as f32) {
-            lines.push((Vec::new(), 0.0));
-        }
-        let (glyphs, pen) = lines.last_mut().expect("there is always a line");
-        glyphs.push((glyph_id, *pen));
-        *pen += advance;
-    }
+    let letters: Vec<(char, f32)> = content
+        .chars()
+        .map(|letter| (letter, whole.h_advance(font.glyph_id(letter))))
+        .collect();
+    let mut lines: Vec<(Vec<(ab_glyph::GlyphId, f32)>, f32)> = crate::wrap::rows(&letters, full_width as f32)
+        .into_iter()
+        .map(|row| {
+            let mut pen = 0.0;
+            let glyphs = letters[row.start..row.seen]
+                .iter()
+                .map(|(letter, _)| {
+                    let glyph_id = font.glyph_id(*letter);
+                    let at = pen;
+                    pen += scaled.h_advance(glyph_id);
+                    (glyph_id, at)
+                })
+                .collect();
+            (glyphs, pen)
+        })
+        .collect();
 
-    let fitting = ((height as f32 - glyph_height) / line_height).floor().max(0.0) as usize + 1;
+    let whole_glyph = whole.ascent() - whole.descent();
+    let whole_line = whole.height() + whole.line_gap();
+    let fitting = ((full_height as f32 - whole_glyph) / whole_line).floor().max(0.0) as usize + 1;
     lines.truncate(fitting.min(lines.len()));
     let block = glyph_height + line_height * (lines.len() - 1) as f32;
     let spare_height = (height as f32 - block).max(0.0);

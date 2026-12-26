@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import type { ClipTextOverlay, ClipTextStyle } from "../../../services/clip-service";
 import { logWarn } from "../../../utils/logging-utils";
-import { REFERENCE_HEIGHT, atReference } from "./overlayGeometry";
+import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
-import { GRADIENT, familyOf, inkSteps, layOutText, recipeOf, shadeOf, type TextLine } from "./textLook";
+import { GRADIENT, familyOf, inkSteps, layOutText, recipeOf, shadeOf, textBox, type FrameSize, type Recipe, type TextLine } from "./textLook";
 
 const MEASURED_AT = 200;
 const OVERHANG = 0.4;
@@ -36,11 +36,11 @@ function useFont(family: string, text: string): number {
   return loaded;
 }
 
+const PLAIN: Recipe = { font: "small", fill: ["colour"], inks: [] };
+
 function LineArt({ lines, style, colour }: { lines: TextLine[]; style: ClipTextStyle; colour: number }) {
   const recipe = recipeOf(style);
-  if (!recipe) return null;
-
-  const { plate, inks, fill } = recipe;
+  const { plate, inks, fill } = recipe ?? PLAIN;
   const tone = (shade: (typeof fill)[number]) => toHex(shadeOf(colour, shade));
   const at = (line: TextLine): CSSProperties => ({
     position: "absolute",
@@ -118,13 +118,12 @@ const LETTERS: CSSProperties = {
   textRendering: "geometricPrecision",
 };
 
-export function StyledText({ overlay, ratio }: { overlay: ClipTextOverlay; ratio: number }) {
+export function StyledText({ overlay, frame }: { overlay: ClipTextOverlay; frame: FrameSize }) {
   const recipe = recipeOf(overlay.style);
   const family = recipe ? familyOf(recipe) : "SmallCaps, monospace";
   const loaded = useFont(family, overlay.content);
-  const { content, align, vertical, size } = overlay;
-  const width = (overlay.width * REFERENCE_HEIGHT * ratio) / size;
-  const height = (overlay.height * REFERENCE_HEIGHT) / size;
+  const { content, align, vertical } = overlay;
+  const { size, width, height } = textBox(overlay, frame);
 
   const lines = useMemo(
     () => layOutText(content, align, vertical, width, height, advanceIn(family)),
@@ -134,8 +133,8 @@ export function StyledText({ overlay, ratio }: { overlay: ClipTextOverlay; ratio
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute -inset-0.5"
-      style={{ ...LETTERS, fontFamily: family, fontSize: atReference(size) }}
+      className={cn("pointer-events-none absolute -inset-0.5", !recipe && "overflow-hidden")}
+      style={{ ...LETTERS, fontFamily: family, fontSize: `${(size * 100) / frame.height}cqh` }}
     >
       <LineArt lines={lines} style={overlay.style ?? "plain"} colour={overlay.colour} />
     </div>
@@ -159,11 +158,7 @@ export function TextStyleSample({ style, colour }: { style: ClipTextStyle; colou
       className="pointer-events-none relative block text-[22px]"
       style={{ ...LETTERS, fontFamily: family, width: `${width}em`, height: "1em" }}
     >
-      {recipe ? (
-        <LineArt lines={[{ text: SAMPLE, width, left: 0, top: 0 }]} style={style} colour={colour} />
-      ) : (
-        <span style={{ color: toHex(colour) }}>{SAMPLE}</span>
-      )}
+      <LineArt lines={[{ text: SAMPLE, width, left: 0, top: 0 }]} style={style} colour={colour} />
     </span>
   );
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { TEXT_STYLES, familyOf, inkSteps, layOutText, recipeOf, shadeOf } from "../../src/components/clips/editor/textLook.ts";
+import { TEXT_STYLES, familyOf, inkSteps, layOutText, recipeOf, shadeOf, textBox } from "../../src/components/clips/editor/textLook.ts";
 
 const LANGUAGES = ["de", "en", "es", "fr", "hi", "it", "pl", "pt", "ru", "tr"];
 
@@ -60,4 +60,30 @@ test("an outline goes all the way round and a sweep ends at its offset", () => {
   assert.ok(ring.some(([x]) => x > 0.099) && ring.some(([x]) => x < -0.099));
   assert.deepEqual(inkSteps({ colour: "deep", right: 0.2, down: 0.1, sweep: true }).at(-1), [0.2, 0.1]);
   assert.deepEqual(inkSteps({ colour: "deep", right: 0.2 }), [[0.2, 0]]);
+});
+
+test("a full line breaks at its last space, as it does in the engine", () => {
+  const cases: { text: string; width: number; lines: string[] }[] = JSON.parse(
+    readFileSync(new URL("./text-wrap.json", import.meta.url), "utf8"),
+  );
+  for (const { text, width, lines } of cases) {
+    const shown = layOutText(text, "left", "top", width, 99, () => 1).map((line) => line.text);
+    assert.deepEqual(shown, lines, `${JSON.stringify(text)} at ${width}`);
+  }
+});
+
+test("the space at a break does not count for the alignment", () => {
+  const [first] = layOutText("one two", "right", "top", 6, 5, () => 1);
+  assert.deepEqual([first.left, first.width], [3, 3]);
+  const [centred] = layOutText("one two", "center", "top", 6, 5, () => 1);
+  assert.equal(centred.left, 1.5);
+});
+
+test("the preview measures its box in the pixels of the saved picture", () => {
+  const overlay = { left: 0.02, top: 0.02, width: 0.31, height: 0.22, size: 80 };
+  const box = textBox(overlay, { width: 1280, height: 720 });
+  assert.equal(box.size, 53);
+  assert.equal(Math.round(box.width * box.size), 398);
+  assert.equal(Math.round(box.height * box.size), 159);
+  assert.equal(textBox({ ...overlay, size: 48 }, { width: 1920, height: 1080 }).size, 48);
 });

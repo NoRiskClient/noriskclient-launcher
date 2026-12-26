@@ -1,4 +1,4 @@
-import type { ClipMotion, ClipOverlay, ClipTextVertical } from "../../../services/clip-service";
+import type { ClipMotion, ClipOverlay } from "../../../services/clip-service";
 import { Icon } from "@iconify/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { cn } from "../../../lib/utils";
@@ -7,24 +7,18 @@ import { holdPointer } from "./useWindowDrag";
 import { MovingSticker, useSheet, type StickerClock } from "./MovingSticker";
 import { REFERENCE_HEIGHT, arrowShape, atReference, blurSigma } from "./overlayGeometry";
 import { StyledText } from "./StyledText";
-import { recipeOf } from "./textLook";
-
-const JUSTIFY: Record<ClipTextVertical, string> = {
-  top: "justify-start",
-  center: "justify-center",
-  bottom: "justify-end",
-};
+import type { FrameSize } from "./textLook";
 
 function OverlayArt({
   overlay,
-  ratio,
+  frame,
   picture,
   sheet,
   motion,
   clock,
 }: {
   overlay: ClipOverlay;
-  ratio: number;
+  frame: FrameSize;
   picture?: string | null;
   sheet: HTMLCanvasElement | null;
   motion?: ClipMotion;
@@ -60,7 +54,7 @@ function OverlayArt({
     );
   }
 
-  const width = Math.max(1, overlay.width * REFERENCE_HEIGHT * ratio);
+  const width = Math.max(1, (overlay.width * REFERENCE_HEIGHT * frame.width) / frame.height);
   const height = Math.max(1, overlay.height * REFERENCE_HEIGHT);
 
   if (overlay.kind === "arrow") {
@@ -91,26 +85,7 @@ function OverlayArt({
   }
 
   if (overlay.kind === "text" && overlay.content.trim() !== "") {
-    if (recipeOf(overlay.style)) return <StyledText overlay={overlay} ratio={ratio} />;
-    return (
-      <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 flex flex-col overflow-hidden whitespace-pre-wrap break-all",
-          JUSTIFY[overlay.vertical],
-        )}
-        style={{
-          textAlign: overlay.align,
-          color: toHex(overlay.colour),
-          fontFamily: "SmallCaps, monospace",
-          fontSize: atReference(overlay.size),
-          letterSpacing: "normal",
-          lineHeight: 1,
-        }}
-      >
-        {overlay.content.trim()}
-      </div>
-    );
+    return <StyledText overlay={overlay} frame={frame} />;
   }
 
   return null;
@@ -118,7 +93,7 @@ function OverlayArt({
 
 export function OverlayBox({
   overlay,
-  ratio,
+  frame,
   picture,
   motion,
   clock,
@@ -132,7 +107,7 @@ export function OverlayBox({
   onGrab,
 }: {
   overlay: ClipOverlay;
-  ratio: number;
+  frame: FrameSize;
   picture?: string | null;
   motion?: ClipMotion;
   clock: StickerClock;
@@ -198,7 +173,7 @@ export function OverlayBox({
     >
       <OverlayArt
         overlay={overlay}
-        ratio={ratio}
+        frame={frame}
         picture={lost ? null : picture}
         sheet={sheet}
         motion={motion}
