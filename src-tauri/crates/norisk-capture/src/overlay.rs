@@ -1,8 +1,10 @@
-use norisk_ipc::{ClipOverlay, Corner, OverlayKind, TextAlign, TextVertical};
+use norisk_ipc::{ClipOverlay, Corner, OverlayKind, TextAlign, TextStyle, TextVertical};
+
+use crate::text_style::{self, Picture};
 
 pub const BLUR_PASSES: usize = 3;
 
-pub const FONT: &[u8] = include_bytes!("../../../../public/fonts/smallcaps.ttf");
+pub const FONT: &[u8] = text_style::SMALL;
 
 pub static PARSED: std::sync::OnceLock<Option<ab_glyph::FontRef<'static>>> =
     std::sync::OnceLock::new();
@@ -46,6 +48,18 @@ struct Stamp {
 pub struct Stamps {
     made: std::collections::HashMap<(usize, Channel, usize, usize), Option<Stamp>>,
     pictures: std::collections::HashMap<std::path::PathBuf, crate::sticker::Picture>,
+    styled: std::collections::HashMap<(usize, Rect), Option<[Tint; 3]>>,
+}
+
+struct Tint {
+    left: i64,
+    top: i64,
+    width: usize,
+    pixels: Vec<(u8, u8)>,
+}
+
+pub fn is_styled(kind: &OverlayKind) -> bool {
+    matches!(kind, OverlayKind::Text { style, .. } if *style != TextStyle::Plain)
 }
 
 impl Stamps {
@@ -83,6 +97,23 @@ impl Stamps {
             press(plane, rect, stamp);
         }
     }
+
+    pub fn apply_styled(&mut self, index: usize, plane: &mut Plane, rect: Rect, kind: &OverlayKind) {
+        let tints = self
+            .styled
+            .entry((index, rect))
+            .or_insert_with(|| Some(tints_of(&text_style::draw_kind(kind, rect.width, rect.height)?, rect)));
+        if let Some([luma, blue, red]) = tints {
+            tint(
+                plane,
+                match plane.channel {
+                    Channel::Luma => luma,
+                    Channel::Blue => blue,
+                    Channel::Red => red,
+                },
+            );
+        }
+    }
 }
 
 pub fn to_yuv(colour: u32) -> (u8, u8, u8) {
@@ -110,7 +141,7 @@ pub struct Plane<'a> {
     pub channel: Channel,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rect {
     pub left: usize,
     pub top: usize,
@@ -169,6 +200,7 @@ fn stamp_of(kind: &OverlayKind, width: usize, height: usize, channel: Channel) -
             colour,
             align,
             vertical,
+            style: _,
         } => {
             if !text(&mut alpha, width, height, content, *size, (*align, *vertical), channel.scale()) {
                 return None;
@@ -180,6 +212,60 @@ fn stamp_of(kind: &OverlayKind, width: usize, height: usize, channel: Channel) -
         alpha,
         shade: Shade::Flat(channel.value_of(colour)),
     })
+}
+
+fn tints_of(picture: &Picture, rect: Rect) -> [Tint; 3] {
+    let left = rect.left as i64 + picture.left;
+    let top = rect.top as i64 + picture.top;
+    [Channel::Luma, Channel::Blue, Channel::Red].map(|channel| {
+        let cell = if channel == Channel::Luma { 1 } else { 2 };
+        let (first, last) = (left.div_euclid(cell), (left + picture.width as i64 - 1).div_euclid(cell));
+        let (upper, lower) = (top.div_euclid(cell), (top + picture.height as i64 - 1).div_euclid(cell));
+        let mut pixels = Vec::with_capacity(((last - first + 1) * (lower - upper + 1)) as usize);
+        for y in upper..=lower {
+            for x in first..=last {
+                let mut sum = [0u32; 4];
+                for (down, right) in (0..cell).flat_map(|down| (0..cell).map(move |right| (down, right))) {
+                    let (from_x, from_y) = (x * cell + right - left, y * cell + down - top);
+                    if from_x < 0 || from_y < 0 || from_x >= picture.width as i64 || from_y >= picture.height as i64 {
+                        continue;
+                    }
+                    let at = (from_y as usize * picture.width + from_x as usize) * 4;
+                    for (slot, part) in sum.iter_mut().zip(&picture.pixels[at..at + 4]) {
+                        *slot += *part as u32;
+                    }
+                }
+                let cells = (cell * cell) as u32;
+                let alpha = (sum[3] + cells / 2) / cells;
+                let plain = |part: u32| (part * 255 + sum[3] / 2).checked_div(sum[3]).unwrap_or(0).min(255);
+                let colour = plain(sum[0]) << 16 | plain(sum[1]) << 8 | plain(sum[2]);
+                pixels.push((channel.value_of(colour), alpha as u8));
+            }
+        }
+        Tint { left: first, top: upper, width: (last - first + 1) as usize, pixels }
+    })
+}
+
+fn tint(plane: &mut Plane, stamp: &Tint) {
+    let first = stamp.left.max(0);
+    let last = (stamp.left + stamp.width as i64).min(plane.width as i64);
+    if last <= first {
+        return;
+    }
+    let skipped = (first - stamp.left) as usize;
+    let count = (last - first) as usize;
+    for (row, cover) in stamp.pixels.chunks_exact(stamp.width).enumerate() {
+        let y = stamp.top + row as i64;
+        if y < 0 || y >= plane.height as i64 {
+            continue;
+        }
+        let start = y as usize * plane.stride + first as usize;
+        let row = &mut plane.data[start..start + count];
+        for (slot, &(value, alpha)) in row.iter_mut().zip(&cover[skipped..skipped + count]) {
+            let (value, alpha) = (value as u32, alpha as u32);
+            *slot = ((*slot as u32 * (255 - alpha) + value * alpha + 127) / 255) as u8;
+        }
+    }
 }
 
 fn press(plane: &mut Plane, rect: Rect, stamp: &Stamp) {

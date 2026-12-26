@@ -347,3 +347,19 @@ fn separate_tracks_are_only_kept_when_asked_for() {
         norisk_ipc::decode_line(r#"{"source":"a.mp4","destination":"b.mp4","keep_tracks":true}"#).unwrap();
     assert!(asked.keep_tracks);
 }
+
+#[test]
+fn text_without_a_style_stays_plain_and_a_named_style_arrives() {
+    let text = |style: &str| {
+        let line = format!(r#"{{"kind":"text","content":"GG","size":48,"colour":16777215{style}}}"#);
+        serde_json::from_str::<norisk_ipc::OverlayKind>(&line)
+    };
+    let style = |kind| match kind {
+        norisk_ipc::OverlayKind::Text { style, .. } => style,
+        other => panic!("{other:?} is not text"),
+    };
+
+    assert_eq!(style(text("").unwrap()), norisk_ipc::TextStyle::Plain);
+    assert_eq!(style(text(r#","style":"neon""#).unwrap()), norisk_ipc::TextStyle::Neon);
+    assert!(text(r#","style":"../neon""#).is_err());
+}

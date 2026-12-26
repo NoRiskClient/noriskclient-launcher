@@ -93,12 +93,13 @@ pub fn at_frame_height(overlay: &norisk_ipc::ClipOverlay, frame_height: u32) -> 
             thickness: scaled(*thickness),
             towards: *towards,
         },
-        OverlayKind::Text { content, size, colour, align, vertical } => OverlayKind::Text {
+        OverlayKind::Text { content, size, colour, align, vertical, style } => OverlayKind::Text {
             content: content.clone(),
             size: scaled(*size),
             colour: *colour,
             align: *align,
             vertical: *vertical,
+            style: *style,
         },
         other => other.clone(),
     };
@@ -520,7 +521,7 @@ fn paint(
     overlays: &[norisk_ipc::ClipOverlay],
     stamps: &mut crate::overlay::Stamps,
 ) -> Result<()> {
-    use crate::overlay::{covers, halve, rect_in, Plane};
+    use crate::overlay::{covers, halve, is_styled, rect_in, Plane};
 
     if overlays.is_empty() {
         return Ok(());
@@ -551,6 +552,7 @@ fn paint(
             let Some(rect) = rect_in(overlay, width, height) else {
                 continue;
             };
+            let styled = is_styled(&overlay.kind);
 
             let stride = (*frame.0).linesize[0].max(0) as usize;
             if (*frame.0).data[0].is_null() || stride < width {
@@ -563,7 +565,11 @@ fn paint(
                 height,
                 channel: crate::overlay::Channel::Luma,
             };
-            stamps.apply(number, &mut luma, rect, &overlay.kind);
+            if styled {
+                stamps.apply_styled(number, &mut luma, rect, &overlay.kind);
+            } else {
+                stamps.apply(number, &mut luma, rect, &overlay.kind);
+            }
 
             let chroma = halve(rect, chroma_width, chroma_height);
             for index in 1..3 {
@@ -585,7 +591,11 @@ fn paint(
                         crate::overlay::Channel::Red
                     },
                 };
-                stamps.apply(number, &mut plane, chroma, &overlay.kind);
+                if styled {
+                    stamps.apply_styled(number, &mut plane, rect, &overlay.kind);
+                } else {
+                    stamps.apply(number, &mut plane, chroma, &overlay.kind);
+                }
             }
         }
     }

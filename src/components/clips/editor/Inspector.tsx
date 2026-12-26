@@ -5,13 +5,15 @@ import { SearchStyleInput } from "../../ui/Input";
 import { Button } from "../../ui/buttons/Button";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { Tooltip } from "../../ui/Tooltip";
-import type { ClipCorner, ClipOverlay, ClipTextAlign, ClipTextVertical } from "../../../services/clip-service";
+import type { ClipCorner, ClipOverlay, ClipTextAlign, ClipTextStyle, ClipTextVertical } from "../../../services/clip-service";
 import { ClipIconButton } from "../ClipIconButton";
 import { cn } from "../../../lib/utils";
 import { ColorPickerModal } from "../../modals/ColorPickerModal";
 import { useGlobalModal } from "../../../hooks/useGlobalModal";
 import { OVERLAY_ICON, OVERLAY_NAME, formatTime, toHex, overlayTint, type TimeView, type Translate } from "./shared";
 import { CARD, PANEL_HEAD } from "./EditorLayout";
+import { TextStyleSample } from "./StyledText";
+import { TEXT_STYLES } from "./textLook";
 
 const OVERLAY_COLOUR_MODAL = "clip-overlay-colour";
 
@@ -306,6 +308,55 @@ function PlacementChoice({
   );
 }
 
+function StyleChoice({
+  value,
+  colour,
+  color,
+  disabled,
+  onChange,
+  t,
+}: {
+  value: ClipTextStyle;
+  colour: number;
+  color: string;
+  disabled: boolean;
+  onChange: (style: ClipTextStyle) => void;
+  t: Translate;
+}) {
+  return (
+    <Field label={t("clips.editor.overlay.style")}>
+      <div className="grid grid-cols-3 gap-1.5">
+        {TEXT_STYLES.map((style) => {
+          const name = t(`clips.editor.overlay.style.${style}`);
+          const active = value === style;
+          return (
+            <Tooltip key={style} content={name} position="top" wrapperClassName="flex min-w-0">
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={name}
+                aria-pressed={active}
+                onClick={() => onChange(style)}
+                className={cn(
+                  "flex h-11 w-full items-center justify-center overflow-hidden rounded border transition-colors",
+                  active ? "border-white" : "border-white/10",
+                  disabled ? "cursor-not-allowed opacity-40" : !active && "hover:border-white/50",
+                )}
+                style={{
+                  background: "linear-gradient(160deg, #7fa8c4 0%, #6d8f5e 55%, #4a5f3c 100%)",
+                  boxShadow: active ? `0 0 0 1px ${color}` : undefined,
+                }}
+              >
+                <TextStyleSample style={style} colour={colour} />
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}
+
 export function OverlayInspector({
   picked,
   pictureMissing,
@@ -459,6 +510,14 @@ export function OverlayInspector({
                     </p>
                   )}
                 </Field>
+                <StyleChoice
+                  value={picked.style ?? "plain"}
+                  colour={picked.colour}
+                  color={accent}
+                  disabled={busy}
+                  onChange={(style) => editOverlay(chosen, { style })}
+                  t={t}
+                />
                 <PlacementChoice
                   label={t("clips.editor.overlay.align")}
                   align={picked.align}

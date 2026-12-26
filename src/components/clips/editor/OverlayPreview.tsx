@@ -5,6 +5,8 @@ import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
 import { holdPointer } from "./useWindowDrag";
 import { REFERENCE_HEIGHT, arrowShape, atReference, blurSigma } from "./overlayGeometry";
+import { StyledText } from "./StyledText";
+import { recipeOf } from "./textLook";
 
 const JUSTIFY: Record<ClipTextVertical, string> = {
   top: "justify-start",
@@ -71,6 +73,7 @@ function OverlayArt({ overlay, ratio, picture }: { overlay: ClipOverlay; ratio: 
   }
 
   if (overlay.kind === "text" && overlay.content.trim() !== "") {
+    if (recipeOf(overlay.style)) return <StyledText overlay={overlay} ratio={ratio} />;
     return (
       <div
         aria-hidden="true"

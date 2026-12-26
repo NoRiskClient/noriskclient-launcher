@@ -190,6 +190,20 @@ export type ClipTextAlign = "left" | "center" | "right";
 
 export type ClipTextVertical = "top" | "center" | "bottom";
 
+export type ClipTextStyle =
+  | "plain"
+  | "outline"
+  | "shadow"
+  | "box"
+  | "label"
+  | "neon"
+  | "pixel"
+  | "block"
+  | "gradient"
+  | "caption"
+  | "hand"
+  | "retro";
+
 export interface ClipTextOverlay extends ClipOverlayBounds {
   kind: "text";
   content: string;
@@ -197,6 +211,7 @@ export interface ClipTextOverlay extends ClipOverlayBounds {
   colour: number;
   align: ClipTextAlign;
   vertical: ClipTextVertical;
+  style?: ClipTextStyle;
 }
 
 export interface ClipStickerOverlay extends ClipOverlayBounds {
