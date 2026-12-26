@@ -17,16 +17,17 @@ struct PixelRect { let left: Int, top: Int, width: Int, height: Int }
 
 struct Layer {
     let from: Double, to: Double
-    let draw: (CIImage) -> CIImage
+    let draw: (CIImage, Double) -> CIImage
 }
 
 struct Painter {
     let width: Int, height: Int
     let blanked: [Span]
     let layers: [Layer]
+    let shownFor: (_ time: Double, _ from: Double) -> Double
 
-    init(overlays value: Any?, blanked: [Span], width: Int, height: Int) {
-        self.width = width; self.height = height; self.blanked = blanked
+    init(overlays value: Any?, blanked: [Span], width: Int, height: Int, shownFor: @escaping (_ time: Double, _ from: Double) -> Double) {
+        self.width = width; self.height = height; self.blanked = blanked; self.shownFor = shownFor
         let unit = Double(height) / 1080
         let scaled = { (value: Int) in max(1, Int((Double(value) * unit).rounded())) }
         layers = (value as? [[String: Any]] ?? []).compactMap { overlay in
@@ -39,19 +40,19 @@ struct Painter {
             switch kind {
             case "blur":
                 let radius = min(64, max(1, scaled((overlay["strength"] as? NSNumber)?.intValue ?? 12)))
-                return Layer(from: from, to: to) { image in
+                return Layer(from: from, to: to) { image, _ in
                     var blurred = image.cropped(to: area).clampedToExtent()
                     for _ in 0..<3 { blurred = blurred.applyingFilter("CIBoxBlur", parameters: [kCIInputRadiusKey: 2 * radius + 2]) }
                     return blurred.cropped(to: area).composited(over: image)
                 }
             case "box":
                 let fill = CIImage(color: ciColour(colour)).cropped(to: area)
-                return Layer(from: from, to: to) { fill.composited(over: $0) }
+                return Layer(from: from, to: to) { image, _ in fill.composited(over: image) }
             case "arrow":
                 let thickness = Double(scaled((overlay["thickness"] as? NSNumber)?.intValue ?? 8))
                 let alpha = arrow(columns: rect.width, rows: rect.height, thickness: thickness, towards: overlay["towards"] as? String ?? "bottom_right")
                 guard let stamp = stamp(alpha, colour: colour, width: rect.width, height: rect.height, at: area) else { return nil }
-                return Layer(from: from, to: to) { stamp.composited(over: $0) }
+                return Layer(from: from, to: to) { image, _ in stamp.composited(over: image) }
             case "text":
                 guard let content = overlay["content"] as? String,
                       let image = text(content, size: scaled((overlay["size"] as? NSNumber)?.intValue ?? 48), colour: colour,
@@ -59,13 +60,16 @@ struct Painter {
                                        width: rect.width, height: rect.height)
                 else { return nil }
                 let stamp = CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: area.minX, y: area.minY))
-                return Layer(from: from, to: to) { stamp.composited(over: $0) }
+                return Layer(from: from, to: to) { image, _ in stamp.composited(over: image) }
             case "sticker":
-                guard let path = overlay["image"] as? String, let picture = sticker(at: path),
-                      let image = contained(picture, width: rect.width, height: rect.height)
-                else { return nil }
+                guard let path = overlay["image"] as? String, let picture = sticker(at: path) else { return nil }
+                if let motion = Motion(overlay["motion"]) {
+                    guard let sheet = MovingSticker(picture, motion: motion, area: area) else { return nil }
+                    return Layer(from: from, to: to) { image, seconds in sheet.stamp(at: seconds)?.composited(over: image) ?? image }
+                }
+                guard let image = contained(picture, width: rect.width, height: rect.height) else { return nil }
                 let stamp = CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: area.minX, y: area.minY))
-                return Layer(from: from, to: to) { stamp.composited(over: $0) }
+                return Layer(from: from, to: to) { image, _ in stamp.composited(over: image) }
             default:
                 return nil
             }
@@ -75,7 +79,7 @@ struct Painter {
     func paint(_ source: CIImage, at time: Double) -> CIImage {
         var image = blanked.contains(where: { time >= $0.from && time < $0.to })
             ? CIImage(color: .black).cropped(to: source.extent) : source
-        for layer in layers where time >= layer.from && time < layer.to { image = layer.draw(image) }
+        for layer in layers where time >= layer.from && time < layer.to { image = layer.draw(image, shownFor(time, layer.from)) }
         return image
     }
 }
@@ -96,6 +100,58 @@ func sticker(at path: String) -> CGImage? {
           let picture = CGImageSourceCreateImageAtIndex(source, 0, nil), picture.width > 0, picture.height > 0
     else { return nil }
     return picture
+}
+
+struct Motion {
+    let columns: Int, width: Int, height: Int
+    let delays: [Int]
+
+    init?(_ value: Any?) {
+        guard let value = value as? [String: Any], let columns = (value["columns"] as? NSNumber)?.intValue,
+              let width = (value["width"] as? NSNumber)?.intValue, let height = (value["height"] as? NSNumber)?.intValue,
+              let delays = (value["delays"] as? [NSNumber])?.map({ $0.intValue }),
+              columns > 0, width > 0, height > 0, !delays.isEmpty, delays.allSatisfy({ $0 > 0 })
+        else { return nil }
+        self.columns = columns; self.width = width; self.height = height; self.delays = delays
+    }
+
+    func fits(_ sheet: CGImage) -> Bool {
+        let rows = (delays.count + columns - 1) / columns
+        return width <= sheet.width / columns && height <= sheet.height / rows
+    }
+
+    func frame(at seconds: Double) -> Int {
+        var left = Int((max(0, seconds) * 1000).rounded()) % delays.reduce(0, +)
+        for (frame, delay) in delays.enumerated() {
+            if left < delay { return frame }
+            left -= delay
+        }
+        return 0
+    }
+}
+
+final class MovingSticker: @unchecked Sendable {
+    private let sheet: CGImage, motion: Motion, area: CGRect
+    private let lock = NSLock()
+    private var shown: (frame: Int, stamp: CIImage?)?
+
+    init?(_ picture: CGImage, motion: Motion, area: CGRect) {
+        guard motion.fits(picture), let sheet = contained(picture, width: picture.width, height: picture.height) else { return nil }
+        self.sheet = sheet; self.motion = motion; self.area = area
+    }
+
+    func stamp(at seconds: Double) -> CIImage? {
+        let frame = motion.frame(at: seconds)
+        lock.lock()
+        defer { lock.unlock() }
+        if let shown, shown.frame == frame { return shown.stamp }
+        let cell = CGRect(x: frame % motion.columns * motion.width, y: frame / motion.columns * motion.height,
+                          width: motion.width, height: motion.height)
+        let picture = sheet.cropping(to: cell).flatMap { contained($0, width: Int(area.width), height: Int(area.height)) }
+        let stamp = picture.map { CIImage(cgImage: $0).transformed(by: CGAffineTransform(translationX: area.minX, y: area.minY)) }
+        shown = (frame: frame, stamp: stamp)
+        return stamp
+    }
 }
 
 func contained(_ picture: CGImage, width: Int, height: Int) -> CGImage? {

@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 
-import { findClipMedia, pickClipMedia, type ClipMediaFile, type ClipMediaKind } from "../../services/clip-service";
+import {
+  findClipMedia,
+  pickClipMedia,
+  type ClipMediaFile,
+  type ClipMediaKind,
+  type ClipMotion,
+  type FoundClipMedia,
+} from "../../services/clip-service";
 import { logError } from "../../utils/logging-utils";
 import type { Translate } from "./editor/shared";
 import { clipFailure } from "./useClipEngineEvents";
 
 export function useClipMedia(files: { kind: ClipMediaKind; file: string }[], t: Translate) {
   const [paths, setPaths] = useState<Record<string, string | null>>({});
+  const [motions, setMotions] = useState<Record<string, ClipMotion>>({});
   const [picking, setPicking] = useState(false);
   const wanted = JSON.stringify(files.filter(({ file }) => !(file in paths)));
+
+  const keep = useCallback((file: string, media: FoundClipMedia | null) => {
+    const motion = media?.motion;
+    if (motion) setMotions((current) => ({ ...current, [file]: motion }));
+    setPaths((current) => ({ ...current, [file]: media?.path ?? null }));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -19,14 +33,14 @@ export function useClipMedia(files: { kind: ClipMediaKind; file: string }[], t: 
           logError(`Could not look for ${file}: ${e}`);
           return null;
         })
-        .then((path) => {
-          if (alive) setPaths((current) => ({ ...current, [file]: path }));
+        .then((media) => {
+          if (alive) keep(file, media);
         });
     }
     return () => {
       alive = false;
     };
-  }, [wanted]);
+  }, [keep, wanted]);
 
   const adopt = useCallback(
     async (work: () => Promise<ClipMediaFile | null>, use: (picked: ClipMediaFile) => void) => {
@@ -34,7 +48,7 @@ export function useClipMedia(files: { kind: ClipMediaKind; file: string }[], t: 
       try {
         const picked = await work();
         if (!picked) return;
-        setPaths((current) => ({ ...current, [picked.file]: picked.path }));
+        keep(picked.file, picked);
         use(picked);
       } catch (e) {
         logError(`Could not use that file: ${JSON.stringify(e)}`);
@@ -43,7 +57,7 @@ export function useClipMedia(files: { kind: ClipMediaKind; file: string }[], t: 
         setPicking(false);
       }
     },
-    [t],
+    [keep, t],
   );
 
   const pick = useCallback(
@@ -52,5 +66,5 @@ export function useClipMedia(files: { kind: ClipMediaKind; file: string }[], t: 
     [adopt],
   );
 
-  return { paths, picking, pick, adopt };
+  return { paths, motions, picking, pick, adopt };
 }

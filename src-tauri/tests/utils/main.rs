@@ -6,6 +6,7 @@ mod background_updater;
 mod backup_utils;
 #[cfg(target_os = "linux")]
 mod capture_runtime;
+mod clip_gif;
 mod clip_library;
 mod clip_media;
 mod content_copy;

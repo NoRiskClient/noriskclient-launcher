@@ -250,6 +250,10 @@ function shownFrame(seconds: number, fps: number): number {
   return Math.max(0, Math.floor(seconds * fps + FRAME_SLACK));
 }
 
+export function frameStart(seconds: number, fps: number): number {
+  return shownFrame(seconds, fps) / fps;
+}
+
 function firstFrameFrom(seconds: number, fps: number): number {
   return Math.max(0, Math.ceil(seconds * fps - FRAME_SLACK));
 }

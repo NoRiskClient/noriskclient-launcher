@@ -510,7 +510,47 @@ pub enum OverlayKind {
         #[serde(default)]
         vertical: TextVertical,
     },
-    Sticker { image: PathBuf },
+    Sticker {
+        image: PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        motion: Option<Motion>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Motion {
+    pub columns: u32,
+    pub width: u32,
+    pub height: u32,
+    pub delays: Vec<u32>,
+}
+
+impl Motion {
+    pub fn fits(&self, sheet: (u32, u32)) -> bool {
+        let rows = (self.delays.len() as u64).div_ceil(u64::from(self.columns.max(1)));
+        self.columns > 0
+            && self.width > 0
+            && self.height > 0
+            && !self.delays.is_empty()
+            && !self.delays.contains(&0)
+            && u64::from(self.width) * u64::from(self.columns) <= u64::from(sheet.0)
+            && u64::from(self.height) * rows <= u64::from(sheet.1)
+    }
+
+    pub fn frame_at(&self, seconds: f64) -> usize {
+        let length: u64 = self.delays.iter().copied().map(u64::from).sum();
+        if length == 0 {
+            return 0;
+        }
+        let mut left = (seconds.max(0.0) * 1000.0).round() as u64 % length;
+        for (frame, delay) in self.delays.iter().enumerate() {
+            if left < u64::from(*delay) {
+                return frame;
+            }
+            left -= u64::from(*delay);
+        }
+        0
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

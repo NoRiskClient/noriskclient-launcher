@@ -1,9 +1,10 @@
-import type { ClipOverlay, ClipTextVertical } from "../../../services/clip-service";
+import type { ClipMotion, ClipOverlay, ClipTextVertical } from "../../../services/clip-service";
 import { Icon } from "@iconify/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
 import { holdPointer } from "./useWindowDrag";
+import { MovingSticker, useSheet, type StickerClock } from "./MovingSticker";
 import { REFERENCE_HEIGHT, arrowShape, atReference, blurSigma } from "./overlayGeometry";
 
 const JUSTIFY: Record<ClipTextVertical, string> = {
@@ -12,7 +13,21 @@ const JUSTIFY: Record<ClipTextVertical, string> = {
   bottom: "justify-end",
 };
 
-function OverlayArt({ overlay, ratio, picture }: { overlay: ClipOverlay; ratio: number; picture?: string | null }) {
+function OverlayArt({
+  overlay,
+  ratio,
+  picture,
+  sheet,
+  motion,
+  clock,
+}: {
+  overlay: ClipOverlay;
+  ratio: number;
+  picture?: string | null;
+  sheet: HTMLCanvasElement | null;
+  motion?: ClipMotion;
+  clock: StickerClock;
+}) {
   if (overlay.kind === "sticker") {
     if (picture === null) {
       return (
@@ -20,6 +35,9 @@ function OverlayArt({ overlay, ratio, picture }: { overlay: ClipOverlay; ratio: 
           <Icon icon="solar:danger-triangle-bold" className="h-6 w-6 text-amber-300" />
         </span>
       );
+    }
+    if (motion) {
+      return sheet && <MovingSticker sheet={sheet} motion={motion} clock={clock} from={overlay.startSeconds} />;
     }
     return picture ? (
       <img
@@ -99,6 +117,8 @@ export function OverlayBox({
   overlay,
   ratio,
   picture,
+  motion,
+  clock,
   active,
   visible,
   clean,
@@ -111,6 +131,8 @@ export function OverlayBox({
   overlay: ClipOverlay;
   ratio: number;
   picture?: string | null;
+  motion?: ClipMotion;
+  clock: StickerClock;
   active: boolean;
   visible: boolean;
   clean: boolean;
@@ -120,8 +142,9 @@ export function OverlayBox({
   onPick: () => void;
   onGrab: (mode: "move" | "resize", event: { clientX: number; clientY: number }) => void;
 }) {
-  const blank =
-    overlay.kind === "text" ? overlay.content.trim() === "" : overlay.kind === "sticker" && picture === null;
+  const { sheet, broken } = useSheet(motion ? picture : null);
+  const lost = picture === null || broken;
+  const blank = overlay.kind === "text" ? overlay.content.trim() === "" : overlay.kind === "sticker" && lost;
   if (clean && (!visible || blank)) return null;
 
   return (
@@ -170,7 +193,14 @@ export function OverlayBox({
         boxShadow: active && !clean ? `0 0 10px ${color}80` : undefined,
       }}
     >
-      <OverlayArt overlay={overlay} ratio={ratio} picture={picture} />
+      <OverlayArt
+        overlay={overlay}
+        ratio={ratio}
+        picture={lost ? null : picture}
+        sheet={sheet}
+        motion={motion}
+        clock={clock}
+      />
 
       {!clean && (
         <span

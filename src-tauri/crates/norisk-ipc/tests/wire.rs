@@ -271,6 +271,33 @@ fn senseless_song_settings_are_tamed() {
 fn a_sticker_reads_like_every_other_overlay() {
     let text = r#"{"kind":"sticker","image":"a.png","left":0.1,"top":0.2,"width":0.3,"height":0.4,"startSeconds":1.0,"endSeconds":2.0}"#;
     let overlay: norisk_ipc::ClipOverlay = serde_json::from_str(text).unwrap();
-    assert_eq!(overlay.kind, norisk_ipc::OverlayKind::Sticker { image: "a.png".into() });
+    assert_eq!(overlay.kind, norisk_ipc::OverlayKind::Sticker { image: "a.png".into(), motion: None });
     assert!(serde_json::to_string(&overlay).unwrap().contains(r#""kind":"sticker""#));
+    assert!(!serde_json::to_string(&overlay).unwrap().contains("motion"));
+}
+
+#[test]
+fn a_moving_sticker_carries_its_timing() {
+    let motion = norisk_ipc::Motion { columns: 2, width: 30, height: 20, delays: vec![100, 50, 200] };
+    let kind = norisk_ipc::OverlayKind::Sticker { image: "a.png".into(), motion: Some(motion.clone()) };
+    let text = serde_json::to_string(&kind).unwrap();
+    assert!(text.contains(r#""motion":{"columns":2,"width":30,"height":20,"delays":[100,50,200]}"#), "{text}");
+    assert_eq!(serde_json::from_str::<norisk_ipc::OverlayKind>(&text).unwrap(), kind);
+
+    let shown = |ms: u32| motion.frame_at(f64::from(ms) / 1000.0);
+    assert_eq!([0, 99, 100, 149, 150, 349, 350, 449, 450].map(shown), [0, 0, 1, 1, 2, 2, 0, 0, 1]);
+    assert_eq!([-1.0, f64::NAN, f64::NEG_INFINITY].map(|at| motion.frame_at(at)), [0; 3]);
+    motion.frame_at(f64::INFINITY);
+
+    assert!(motion.fits((60, 40)));
+    assert!(!motion.fits((59, 40)) && !motion.fits((60, 39)));
+    for broken in [
+        norisk_ipc::Motion { columns: 0, ..motion.clone() },
+        norisk_ipc::Motion { width: 0, ..motion.clone() },
+        norisk_ipc::Motion { columns: u32::MAX, width: u32::MAX, ..motion.clone() },
+        norisk_ipc::Motion { delays: vec![], ..motion.clone() },
+        norisk_ipc::Motion { delays: vec![100, 0], ..motion.clone() },
+    ] {
+        assert!(!broken.fits((4096, 4096)), "{broken:?}");
+    }
 }

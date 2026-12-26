@@ -394,6 +394,9 @@ export function ClipTrimmer({
   );
   const pictureOf = (overlay: ClipOverlay | null) =>
     overlay?.kind === "sticker" ? media.paths[overlay.image] : undefined;
+  const motionOf = (overlay: ClipOverlay) =>
+    overlay.kind === "sticker" ? media.motions[overlay.image] : undefined;
+  const stickerClock = useMemo(() => ({ live, view, fps, from: shot.from }), [fps, live, shot.from, view]);
   const lostSticker = overlays.findIndex((overlay) => pictureOf(overlay) === null);
   const addPicture = useCallback(
     (made: ClipMediaFile) => addOverlay({ kind: "sticker", image: made.file }, stickerBox(made.size, ratio)),
@@ -1437,6 +1440,8 @@ export function ClipTrimmer({
                               overlay={overlay}
                               ratio={ratio}
                               picture={pictureOf(overlay)}
+                              motion={motionOf(overlay)}
+                              clock={stickerClock}
                               active={chosen === index}
                               clean={playing}
                               visible={playhead >= overlay.startSeconds && playhead <= overlay.endSeconds}

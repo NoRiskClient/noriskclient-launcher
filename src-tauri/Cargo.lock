@@ -4856,6 +4856,7 @@ dependencies = [
  "objc2",
  "once_cell",
  "p256 0.13.2",
+ "png 0.17.16",
  "quick-xml 0.31.0",
  "rand 0.8.5",
  "regex",

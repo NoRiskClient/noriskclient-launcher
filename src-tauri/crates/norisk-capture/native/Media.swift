@@ -271,12 +271,14 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         width = backdrop?.width ?? crop.width; height = backdrop?.height ?? crop.height
         let fps = try await sourceVideo.load(.nominalFrameRate)
         for overlay in message["overlays"] as? [[String: Any]] ?? [] where overlay["kind"] as? String == "sticker" {
-            guard let path = overlay["image"] as? String, sticker(at: path) != nil else {
+            guard let path = overlay["image"] as? String, let picture = sticker(at: path),
+                  overlay["motion"] == nil || Motion(overlay["motion"])?.fits(picture) == true else {
                 throw CaptureFailure(code: "media_unreadable", message: "A sticker could not be opened.")
             }
         }
         let painter = Painter(overlays: message["overlays"], blanked: spans(message["blanked"]),
-                              width: Int(sourceBounds.width), height: Int(sourceBounds.height))
+                              width: Int(sourceBounds.width), height: Int(sourceBounds.height),
+                              shownFor: { time, from in timeline.out(time) - timeline.out(max(from, pictureStart)) })
         let frame = CGRect(x: crop.left, y: Int(sourceBounds.height) - crop.top - crop.height, width: crop.width, height: crop.height)
         let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
         let vc = try await AVMutableVideoComposition.videoComposition(with: composition) { request in

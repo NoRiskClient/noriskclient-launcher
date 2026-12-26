@@ -552,10 +552,11 @@ const ARROW_THICKNESS: (u32, u32) = (1, 32);
 const TEXT_SIZE: (u32, u32) = (8, 240);
 
 fn with_picture(mut overlay: norisk_ipc::ClipOverlay) -> crate::error::Result<norisk_ipc::ClipOverlay> {
-    use crate::utils::clip_media::{media_dir, stored, MediaKind};
+    use crate::utils::clip_media::{found, media_dir, FoundMedia, MediaKind};
 
-    if let norisk_ipc::OverlayKind::Sticker { image } = &mut overlay.kind {
-        *image = stored(&media_dir(), &image.to_string_lossy(), MediaKind::Picture)?;
+    if let norisk_ipc::OverlayKind::Sticker { image, motion } = &mut overlay.kind {
+        FoundMedia { path: *image, motion: *motion } =
+            found(&media_dir(), &image.to_string_lossy(), MediaKind::Picture)?;
     }
     Ok(overlay)
 }
@@ -808,9 +809,9 @@ pub async fn clip_media_sticker(name: String) -> Result<crate::utils::clip_media
 pub async fn clip_media_find(
     kind: crate::utils::clip_media::MediaKind,
     file: String,
-) -> Option<std::path::PathBuf> {
-    use crate::utils::clip_media::{media_dir, stored};
-    stored(&media_dir(), &file, kind).ok()
+) -> Option<crate::utils::clip_media::FoundMedia> {
+    use crate::utils::clip_media::{found, media_dir};
+    found(&media_dir(), &file, kind).ok()
 }
 
 #[tauri::command]
