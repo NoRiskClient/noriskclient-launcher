@@ -4,6 +4,7 @@ import {
   EFFECTS,
   ageAt,
   chance,
+  clearestMoment,
   grainAt,
   levelOf,
   shakeAt,
@@ -19,6 +20,15 @@ test("the dice fall the same way as in the saved clip", () => {
   assert.equal(Math.round(chance(0, 1) * 1e6), 768275);
   assert.equal(Math.round(chance(7, 3) * 1e6), 622061);
   assert.equal(Math.round(chance(123456, 77) * 1e6), 181369);
+});
+
+test("a new effect is looked at where it can be seen", () => {
+  assert.equal(clearestMoment(effect("mono"), 3), 3);
+  assert.equal(clearestMoment(effect("mono"), 2), 2.2);
+  assert.equal(clearestMoment(effect("mono"), 4), 2.2);
+  assert.equal(clearestMoment(effect("flash"), 2), 2);
+  assert.equal(clearestMoment(effect("flash"), 4), 2);
+  for (const { kind } of EFFECTS) assert.ok(levelOf(effect(kind), clearestMoment(effect(kind), 1)) > 0.95);
 });
 
 test("effects ease in and out and do nothing outside their stretch", () => {
