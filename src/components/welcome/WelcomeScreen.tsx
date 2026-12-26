@@ -6,6 +6,7 @@ import { useThemeStore } from "../../store/useThemeStore";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { useWelcomeStore } from "../../store/welcome-store";
 import { useAddMinecraftAccount } from "../../hooks/useAddMinecraftAccount";
+import { paintsOnCpu } from "../../utils/platform";
 
 /** Selling points on the hero half. Icons come from the offline bundle. */
 const HIGHLIGHTS = [
@@ -26,7 +27,7 @@ const HIGHLIGHTS = [
 export function WelcomeScreen() {
   const { t } = useTranslation();
   const accent = useThemeStore((s) => s.accentColor).value;
-  const animationsEnabled = useThemeStore((s) => s.isBackgroundAnimationEnabled);
+  const animationsEnabled = useThemeStore((s) => s.isBackgroundAnimationEnabled) && !paintsOnCpu();
   const isLoading = useMinecraftAuthStore((s) => s.isLoading);
   const skip = useWelcomeStore((s) => s.skip);
   const { startLogin } = useAddMinecraftAccount();
@@ -122,7 +123,7 @@ export function WelcomeScreen() {
             style={{
               backgroundImage: "url(/welcome-background.jpg)",
               backgroundPosition: "46% 52%",
-              animation: "welcome-drift 18s ease-in-out infinite",
+              animation: animationsEnabled ? "welcome-drift 18s ease-in-out infinite" : "none",
             }}
           />
         </div>
