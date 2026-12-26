@@ -301,20 +301,8 @@ impl JavaDownloadService {
         for java_binary in java_binary_paths {
             debug!("Checking for Java binary at: {:?}", java_binary);
             if java_binary.exists() {
-                // Check if the binary has execution permissions on linux and macOS
                 #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-
-                    let metadata = fs::metadata(&java_binary).await?;
-
-                    if !metadata.permissions().mode() & 0o111 != 0 {
-                        // try to change permissions
-                        let mut permissions = metadata.permissions();
-                        permissions.set_mode(0o111);
-                        fs::set_permissions(&java_binary, permissions).await?;
-                    }
-                }
+                make_readable_and_executable(&java_binary).await?;
 
                 debug!("Found Java binary at: {:?}", java_binary);
                 return Ok(java_binary);
@@ -352,17 +340,8 @@ impl JavaDownloadService {
                         dirs_to_search.push(path);
                     } else if path.file_name().and_then(|n| n.to_str()) == Some(binary_name) {
                         debug!("Found Java binary recursively at: {:?}", path);
-                        // Found the Java binary
                         #[cfg(unix)]
-                        {
-                            use std::os::unix::fs::PermissionsExt;
-                            let metadata = fs::metadata(&path).await?;
-                            if metadata.permissions().mode() & 0o111 == 0 {
-                                let mut permissions = metadata.permissions();
-                                permissions.set_mode(metadata.permissions().mode() | 0o111);
-                                fs::set_permissions(&path, permissions).await?;
-                            }
-                        }
+                        make_readable_and_executable(&path).await?;
                         return Ok(path);
                     }
                 }
@@ -517,6 +496,19 @@ fn sync_files(dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+async fn make_readable_and_executable(binary: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut permissions = fs::metadata(binary).await?.permissions();
+    let mode = permissions.mode();
+    if mode & 0o555 == 0o555 {
+        return Ok(());
+    }
+    permissions.set_mode(mode | 0o555);
+    fs::set_permissions(binary, permissions).await
 }
 
 fn has_unfinished_extraction(runtime_dir: &Path) -> bool {

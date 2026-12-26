@@ -12,6 +12,7 @@ use noriskclient_launcher_v3_lib::minecraft::dto::JavaDistribution;
 use noriskclient_launcher_v3_lib::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE};
 use std::collections::HashMap;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const MODULES: &str = "lib/modules";
@@ -286,6 +287,8 @@ fn cpus_of_this_and_the_other_architecture() -> (u32, u32) {
 async fn a_java_for_another_processor_is_replaced() {
     let (own, other) = cpus_of_this_and_the_other_architecture();
     let java = Installation::installed_by_an_older_launcher(&java_21_with(mac_binary(other)));
+    let only_executable = std::fs::Permissions::from_mode(0o111);
+    std::fs::set_permissions(java.file("bin/java"), only_executable).unwrap();
 
     assert_eq!(java.find().await, None);
 
