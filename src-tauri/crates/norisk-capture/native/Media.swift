@@ -892,7 +892,7 @@ func score(_ music: [String: Any], under audio: [AVAssetTrack], levels: [Level],
     }
     let length: Double = timeline.out(timeline.end)
     let from: Double = max(0, music.number("fromSeconds") ?? 0)
-    try await place(source, into: track, from: from, to: from + length, at: 0)
+    try await place(source, into: track, from: from, to: from + length, at: 0, rate: 1)
     let gain: Float = Float(min(100, max(0, music.number("volume") ?? 100))) / 100
     let fade: Double = min(10, max(0, music.number("fadeSeconds") ?? 0))
     if track.segments.isEmpty { scene.removeTrack(track) }
