@@ -1568,6 +1568,7 @@ export function ClipTrimmer({
                     <OverlayInspector
                       picked={picked}
                       chosen={chosen}
+                      view={view}
                       accent={accentColor.value}
                       busy={busy}
                       editOverlay={editOverlay}
