@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import type { ClipEffect, ClipRemoved, ClipSpeed, ClipTransition, ClipZoom, Span } from "../../../services/clip-service";
 import { cn } from "../../../lib/utils";
+import { Button } from "../../ui/buttons/Button";
 import { ClipIconButton } from "../ClipIconButton";
 import { CARD } from "./EditorLayout";
 import { EffectSlider } from "./EffectSlider";
@@ -185,11 +186,13 @@ export function LookInspector({
 export function JoinInspector({
   cut,
   longest,
+  spread,
   onChange,
   ...shared
 }: Shared & {
   cut: ClipRemoved;
   longest: (kind: ClipTransition["kind"]) => number;
+  spread: { ready: boolean; onSpread: () => void } | null;
   onChange: (transition: ClipTransition | null) => void;
 }) {
   const { index, view, accent, busy, t } = shared;
@@ -246,6 +249,11 @@ export function JoinInspector({
         <p className="font-minecraft text-xs leading-relaxed text-amber-300/80">
           {t(room > 0 ? "clips.editor.join.short" : "clips.editor.join.no_room")}
         </p>
+      )}
+      {spread && (
+        <Button variant="secondary" size="xs" className="self-start" onClick={spread.onSpread} disabled={busy || !spread.ready}>
+          {t("clips.editor.join.everywhere")}
+        </Button>
       )}
     </EffectInspector>
   );

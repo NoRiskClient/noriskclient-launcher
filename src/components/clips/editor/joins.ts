@@ -84,6 +84,35 @@ export function longestTransition(
   return half < SHORTEST_HALF ? 0 : Math.min(TRANSITION_SECONDS.max, half * 2);
 }
 
+export interface SpreadTransition {
+  cuts: ClipRemoved[];
+  changed: number;
+  skipped: number;
+}
+
+export function spreadTransition(
+  cuts: ClipRemoved[],
+  transition: ClipTransition | null,
+  view: TimeView,
+  speeds: ClipSpeed[],
+  start: number,
+  end: number,
+): SpreadTransition {
+  let [changed, skipped] = [0, 0];
+  const next = cuts.map((cut, index): ClipRemoved => {
+    const { startSeconds, endSeconds, transition: old } = cut;
+    if (startSeconds <= start || endSeconds >= end) return cut;
+    if (old?.kind === transition?.kind && old?.seconds === transition?.seconds) return cut;
+    if (transition && longestTransition(cuts, index, transition.kind, view, speeds, start, end) === 0) {
+      skipped += 1;
+      return cut;
+    }
+    changed += 1;
+    return transition ? { startSeconds, endSeconds, transition: { ...transition } } : { startSeconds, endSeconds };
+  });
+  return { cuts: next, changed, skipped };
+}
+
 export function findJoins(
   cuts: ClipRemoved[],
   view: TimeView,

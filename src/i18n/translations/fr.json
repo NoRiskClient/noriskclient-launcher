@@ -3267,6 +3267,8 @@
   "clips.editor.join.length": "Durée",
   "clips.editor.join.short": "Impossible de faire plus long ici : les morceaux autour de la coupe sont courts.",
   "clips.editor.join.no_room": "Il n'y a pas assez de place ici, la coupe reste nette.",
+  "clips.editor.join.everywhere": "Appliquer à toutes les coupes",
+  "clips.editor.join.everywhere_short": "Les coupes sans assez de place restent comme elles sont.",
   "clips.editor.join.none": "Coupe nette",
   "clips.editor.join.crossfade": "Fondu",
   "clips.editor.join.black": "Par le noir",

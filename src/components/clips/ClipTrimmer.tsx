@@ -77,7 +77,7 @@ import {
   ZOOM_ICON,
   ZoomInspector,
 } from "./editor/EffectInspector";
-import { NEW_TRANSITION, TRANSITIONS, findJoins, longestTransition, meetingAt, needsBoth } from "./editor/joins";
+import { NEW_TRANSITION, TRANSITIONS, findJoins, longestTransition, meetingAt, needsBoth, spreadTransition } from "./editor/joins";
 import { EASE_SECONDS, EFFECTS, clearestMoment, effectInfo } from "./editor/looks";
 import { JoinCover, StageLayer } from "./editor/StageLayer";
 import { shownBy, type Pair, type Scene } from "./editor/stage";
@@ -267,6 +267,7 @@ export function ClipTrimmer({
     hushed,
     unremove,
     setTransition,
+    setCuts,
     unblank,
     unmute,
   } = cuts;
@@ -990,6 +991,27 @@ export function ClipTrimmer({
     },
     [jump, playing, removed],
   );
+
+  const joinSpread = useMemo(() => {
+    const cut = removed[joined];
+    const inside = removed.filter(({ startSeconds, endSeconds }) => startSeconds > result.from && endSeconds < result.to);
+    if (!cut || inside.length < 2) return null;
+    const { cuts: next, changed, skipped } = spreadTransition(
+      removed,
+      cut.transition ?? null,
+      view,
+      speedEdit.list,
+      result.from,
+      result.to,
+    );
+    return {
+      ready: changed > 0,
+      onSpread: () => {
+        setCuts(next);
+        if (skipped > 0) toast(t("clips.editor.join.everywhere_short"), { id: "clip-effect-hint" });
+      },
+    };
+  }, [joined, removed, result.from, result.to, setCuts, speedEdit.list, t, view]);
 
   const addJoin = useCallback(() => {
     const at = view.toView(live.get());
@@ -1914,6 +1936,7 @@ export function ClipTrimmer({
                       view={view}
                       accent={accentColor.value}
                       busy={busy}
+                      spread={joinSpread}
                       onChange={(transition: ClipTransition | null) =>
                         setTransition(removed[joined].startSeconds, transition)
                       }

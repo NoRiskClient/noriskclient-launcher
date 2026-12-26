@@ -3304,6 +3304,8 @@
   "clips.editor.join.length": "Jak długo",
   "clips.editor.join.short": "Tu nie może być dłużej, bo kawałki przy cięciu są krótkie.",
   "clips.editor.join.no_room": "Tu jest za mało miejsca, więc zostaje zwykłe cięcie.",
+  "clips.editor.join.everywhere": "Użyj przy każdym cięciu",
+  "clips.editor.join.everywhere_short": "Cięcia, przy których jest za mało miejsca, zostają bez zmian.",
   "clips.editor.join.none": "Zwykłe cięcie",
   "clips.editor.join.crossfade": "Płynnie",
   "clips.editor.join.black": "Przez czerń",

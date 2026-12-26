@@ -162,6 +162,7 @@ export function useCuts({ playhead, separate, start, end, shot, windows }: Timin
     hushed,
     unremove,
     setTransition,
+    setCuts: setRemoved,
     unblank,
     unmute,
     snapshot,

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   edgeOf,
   findJoins,
@@ -12,6 +13,7 @@ import {
   needsBoth,
   partnerTime,
   sideLook,
+  spreadTransition,
   voicesAt,
 } from "../../src/components/clips/editor/joins.ts";
 import { timeView } from "../../src/components/clips/editor/shared.ts";
@@ -165,4 +167,39 @@ test("joining two cuts keeps a transition", () => {
     { startSeconds: 4, endSeconds: 6, transition },
   ]);
   assert.deepEqual(joined, [{ startSeconds: 2, endSeconds: 6, transition }]);
+});
+
+test("one transition goes onto every cut that has room for it", () => {
+  const flash = { kind: "flash" as const, seconds: 0.5 };
+  const slide = { kind: "slide" as const, seconds: 1 };
+  const cuts: ClipRemoved[] = [
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 4, endSeconds: 6, transition: slide },
+    { startSeconds: 9, endSeconds: 9.04, transition: flash },
+    { startSeconds: 12, endSeconds: 14 },
+  ];
+  const { view } = setup(cuts);
+  const spread = (transition: ClipRemoved["transition"] | null) =>
+    spreadTransition(cuts, transition ?? null, view, [], 0, 20);
+
+  const wide = spread(slide);
+  assert.deepEqual(wide.cuts.map(({ transition }) => transition?.kind), [undefined, "slide", "flash", "slide"]);
+  assert.deepEqual([wide.changed, wide.skipped], [1, 1]);
+  assert.equal(spreadTransition(wide.cuts, slide, view, [], 0, 20).changed, 0);
+
+  const black = spread({ kind: "black", seconds: 1.4 });
+  assert.deepEqual(black.cuts.slice(1).map(({ transition }) => transition), Array(3).fill({ kind: "black", seconds: 1.4 }));
+  assert.deepEqual([black.changed, black.skipped], [3, 0]);
+
+  const hard = spread(null);
+  assert.ok(hard.cuts.every((cut) => !("transition" in cut)));
+  assert.deepEqual([hard.changed, hard.skipped], [2, 0]);
+  assert.deepEqual(hard.cuts.map(({ startSeconds }) => startSeconds), [0, 4, 9, 12]);
+});
+
+test("the button for every cut has a name in every language", () => {
+  for (const language of ["de", "en", "es", "fr", "hi", "it", "pl", "pt", "ru", "tr"]) {
+    const texts = JSON.parse(readFileSync(new URL(`../../src/i18n/translations/${language}.json`, import.meta.url), "utf8"));
+    assert.ok(texts["clips.editor.join.everywhere"] && texts["clips.editor.join.everywhere_short"], language);
+  }
 });

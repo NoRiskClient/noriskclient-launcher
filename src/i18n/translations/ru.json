@@ -3306,6 +3306,8 @@
   "clips.editor.join.length": "Как долго",
   "clips.editor.join.short": "Здесь нельзя дольше: куски рядом со склейкой короткие.",
   "clips.editor.join.no_room": "Здесь слишком мало места, поэтому останется резкая склейка.",
+  "clips.editor.join.everywhere": "Применить ко всем склейкам",
+  "clips.editor.join.everywhere_short": "Склейки, где слишком мало места, останутся как есть.",
   "clips.editor.join.none": "Резкая склейка",
   "clips.editor.join.crossfade": "Плавно",
   "clips.editor.join.black": "Через чёрный",

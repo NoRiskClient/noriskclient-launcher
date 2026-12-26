@@ -2846,6 +2846,8 @@
   "clips.editor.join.length": "Wie lang",
   "clips.editor.join.short": "Länger geht es hier nicht, weil die Stücke rund um den Schnitt kurz sind.",
   "clips.editor.join.no_room": "Hier ist zu wenig Platz dafür, darum bleibt es ein harter Schnitt.",
+  "clips.editor.join.everywhere": "Auf alle Schnitte anwenden",
+  "clips.editor.join.everywhere_short": "Schnitte mit zu wenig Platz bleiben, wie sie sind.",
   "clips.editor.join.none": "Harter Schnitt",
   "clips.editor.join.crossfade": "Weich",
   "clips.editor.join.black": "Über Schwarz",

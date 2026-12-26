@@ -3267,6 +3267,8 @@
   "clips.editor.join.length": "Duração",
   "clips.editor.join.short": "Aqui não pode durar mais, porque os pedaços à volta do corte são curtos.",
   "clips.editor.join.no_room": "Aqui há pouco espaço, por isso fica um corte seco.",
+  "clips.editor.join.everywhere": "Usar em todos os cortes",
+  "clips.editor.join.everywhere_short": "Os cortes com pouco espaço ficam como estão.",
   "clips.editor.join.none": "Corte seco",
   "clips.editor.join.crossfade": "Fundir",
   "clips.editor.join.black": "Pelo preto",

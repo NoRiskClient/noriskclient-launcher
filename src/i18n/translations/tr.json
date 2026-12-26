@@ -3264,6 +3264,8 @@
   "clips.editor.join.length": "Ne kadar sürsün",
   "clips.editor.join.short": "Kesimin çevresindeki parçalar kısa olduğu için burada daha uzun olamaz.",
   "clips.editor.join.no_room": "Burada bunun için yeterli yer yok, bu yüzden sert kesim olarak kalır.",
+  "clips.editor.join.everywhere": "Tüm kesimlere uygula",
+  "clips.editor.join.everywhere_short": "Yeterli yeri olmayan kesimler olduğu gibi kalır.",
   "clips.editor.join.none": "Sert kesim",
   "clips.editor.join.crossfade": "Karışarak geç",
   "clips.editor.join.black": "Siyahtan geç",

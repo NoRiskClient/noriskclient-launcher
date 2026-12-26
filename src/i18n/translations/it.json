@@ -3265,6 +3265,8 @@
   "clips.editor.join.length": "Quanto dura",
   "clips.editor.join.short": "Qui non può durare di più, perché i pezzi intorno al taglio sono corti.",
   "clips.editor.join.no_room": "Qui c'è troppo poco spazio, quindi resta un taglio netto.",
+  "clips.editor.join.everywhere": "Usa per tutti i tagli",
+  "clips.editor.join.everywhere_short": "I tagli con troppo poco spazio restano come sono.",
   "clips.editor.join.none": "Taglio netto",
   "clips.editor.join.crossfade": "Morbido",
   "clips.editor.join.black": "Passa dal nero",

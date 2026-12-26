@@ -3270,6 +3270,8 @@
   "clips.editor.join.length": "कितनी देर",
   "clips.editor.join.short": "यहाँ इससे लंबा नहीं हो सकता, क्योंकि कट के आसपास के हिस्से छोटे हैं।",
   "clips.editor.join.no_room": "यहाँ इसके लिए जगह कम है, इसलिए सीधा कट ही रहेगा।",
+  "clips.editor.join.everywhere": "सभी कट पर लगाएँ",
+  "clips.editor.join.everywhere_short": "जिन कट में जगह कम है, वे वैसे ही रहेंगे।",
   "clips.editor.join.none": "सीधा कट",
   "clips.editor.join.crossfade": "घुलना",
   "clips.editor.join.black": "काले से होकर",

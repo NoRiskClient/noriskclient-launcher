@@ -2846,6 +2846,8 @@
   "clips.editor.join.length": "How long",
   "clips.editor.join.short": "It can't be longer here because the parts around the cut are short.",
   "clips.editor.join.no_room": "There's too little room for this here, so it stays a hard cut.",
+  "clips.editor.join.everywhere": "Use for every cut",
+  "clips.editor.join.everywhere_short": "Cuts with too little room stay as they are.",
   "clips.editor.join.none": "Hard cut",
   "clips.editor.join.crossfade": "Blend",
   "clips.editor.join.black": "Through black",
