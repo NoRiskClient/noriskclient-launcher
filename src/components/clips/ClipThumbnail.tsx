@@ -5,6 +5,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { saveClipThumbnail, type ClipEntry } from "../../services/clip-service";
 import { mediaSrc } from "../../utils/media-src";
 import { isLinux } from "../../utils/platform";
+import { stillVideo } from "./stillVideo";
 
 const WIDTH = 640;
 
@@ -29,11 +30,7 @@ function isBlank(context: CanvasRenderingContext2D, width: number, height: numbe
 
 function grabStill(src: string): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
-        const video = document.createElement("video");
-        video.src = src;
-        video.muted = true;
-        video.preload = "auto";
-        video.crossOrigin = "anonymous";
+        const video = stillVideo(src);
 
         const fail = (why: string) => {
             cleanup();
@@ -45,6 +42,7 @@ function grabStill(src: string): Promise<Uint8Array> {
             video.removeEventListener("seeked", onSeeked);
             video.removeEventListener("error", onError);
             video.src = "";
+            video.remove();
         };
 
         const onError = () => fail("the clip could not be decoded");
