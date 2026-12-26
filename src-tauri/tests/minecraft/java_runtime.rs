@@ -5,10 +5,14 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use flate2::{write::GzEncoder, Compression};
-use noriskclient_launcher_v3_lib::minecraft::downloads::java_download::{resolve_zulu_url, JavaDownloadService};
+use noriskclient_launcher_v3_lib::minecraft::downloads::java_download::{
+    java_architecture, resolve_zulu_url, JavaDownloadService, JavaRuntime,
+};
 use noriskclient_launcher_v3_lib::minecraft::dto::JavaDistribution;
+use noriskclient_launcher_v3_lib::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE};
 use std::collections::HashMap;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const MODULES: &str = "lib/modules";
@@ -18,15 +22,15 @@ const OLD_ARCHIVE: &str = "java.tar.gz";
 struct Installation {
     base: tempfile::TempDir,
     service: JavaDownloadService,
-    dirs: [PathBuf; 2],
+    runtime: JavaRuntime,
 }
 
 impl Installation {
     fn empty() -> Self {
         let base = tempfile::tempdir().unwrap();
         let service = JavaDownloadService::with_path(base.path().to_path_buf());
-        let dirs = service.runtime_dirs(&JavaDistribution::Zulu, 21, false);
-        Self { base, service, dirs }
+        let runtime = service.runtime(&JavaDistribution::Zulu, 21, ARCHITECTURE);
+        Self { base, service, runtime }
     }
 
     fn installed_by_an_older_launcher(files: &[(&str, Vec<u8>)]) -> Self {
@@ -42,15 +46,15 @@ impl Installation {
     async fn install(&self, name: &str, content: &[u8]) -> bool {
         let archive = self.base.path().join(name);
         std::fs::write(&archive, content).unwrap();
-        self.service.install_archive(&archive, &self.dirs).await.is_ok()
+        self.service.install_archive(&archive, &self.runtime).await.is_ok()
     }
 
     async fn find(&self) -> Option<PathBuf> {
-        self.service.find_intact_java(&self.dirs).await
+        self.service.find_intact_java(&self.runtime).await
     }
 
     fn file(&self, relative: &str) -> PathBuf {
-        self.dirs[0].join(relative)
+        self.runtime.dirs[0].join(relative)
     }
 
     fn leftovers(&self) -> Vec<String> {
@@ -206,7 +210,7 @@ async fn a_java_that_cannot_be_moved_gets_a_replacement_next_to_it() {
 
     assert!(java.install("java.tar.gz", &tar_gz(&java_21())).await);
 
-    assert_eq!(java.find().await, Some(java.dirs[1].join("bin/java")));
+    assert_eq!(java.find().await, Some(java.runtime.dirs[1].join("bin/java")));
 }
 
 async fn zulu_api(plain: StatusCode, javafx: StatusCode) -> String {
@@ -245,4 +249,85 @@ async fn an_outage_of_zulu_does_not_install_a_java_without_javafx() {
 async fn a_java_zulu_does_not_have_is_an_error() {
     let api = zulu_api(StatusCode::NOT_FOUND, StatusCode::NOT_FOUND).await;
     assert!(resolve_zulu_url(&api).await.is_err());
+}
+
+const CPU_X86_64: u32 = 0x0100_0007;
+const CPU_ARM64: u32 = 0x0100_000C;
+
+fn mac_binary(cpu: u32) -> Vec<u8> {
+    [0xFEED_FACF, cpu].iter().flat_map(|field| u32::to_le_bytes(*field)).collect()
+}
+
+fn universal_mac_binary(cpus: &[u32]) -> Vec<u8> {
+    let mut file = Vec::new();
+    for field in [0xCAFE_BABE, cpus.len() as u32] {
+        file.extend(u32::to_be_bytes(field));
+    }
+    for cpu in cpus {
+        file.extend(u32::to_be_bytes(*cpu));
+        file.extend([0; 16]);
+    }
+    file
+}
+
+fn java_21_with(binary: Vec<u8>) -> Vec<(&'static str, Vec<u8>)> {
+    let mut files = java_21();
+    files[0].1 = binary;
+    files
+}
+
+fn cpus_of_this_and_the_other_architecture() -> (u32, u32) {
+    match ARCHITECTURE {
+        Architecture::AARCH64 => (CPU_ARM64, CPU_X86_64),
+        _ => (CPU_X86_64, CPU_ARM64),
+    }
+}
+
+#[tokio::test]
+async fn a_java_for_another_processor_is_replaced() {
+    let (own, other) = cpus_of_this_and_the_other_architecture();
+    let java = Installation::installed_by_an_older_launcher(&java_21_with(mac_binary(other)));
+    let only_executable = std::fs::Permissions::from_mode(0o111);
+    std::fs::set_permissions(java.file("bin/java"), only_executable).unwrap();
+
+    assert_eq!(java.find().await, None);
+
+    let archive = tar_gz(&java_21_with(mac_binary(own)));
+    assert!(java.install("java.tar.gz", &archive).await);
+    assert_eq!(java.find().await, Some(java.file("bin/java")));
+    assert_eq!(std::fs::read(java.file("bin/java")).unwrap(), mac_binary(own));
+}
+
+#[tokio::test]
+async fn a_java_for_this_processor_is_kept() {
+    let (own, _) = cpus_of_this_and_the_other_architecture();
+    for binary in [mac_binary(own), universal_mac_binary(&[CPU_X86_64, CPU_ARM64])] {
+        let java = Installation::installed_by_an_older_launcher(&java_21_with(binary));
+
+        assert_eq!(java.find().await, Some(java.file("bin/java")));
+    }
+}
+
+#[test]
+fn apple_silicon_uses_intel_java_only_before_minecraft_1_19() {
+    let on_apple_silicon =
+        |component| java_architecture(OperatingSystem::OSX, Architecture::AARCH64, Some(component));
+
+    for component in ["jre-legacy", "java-runtime-alpha", "java-runtime-beta"] {
+        assert_eq!(on_apple_silicon(component), Architecture::X64, "{component}");
+    }
+    for component in ["java-runtime-gamma", "java-runtime-delta", "java-runtime-epsilon"] {
+        assert_eq!(on_apple_silicon(component), Architecture::AARCH64, "{component}");
+    }
+}
+
+#[test]
+fn other_computers_use_java_for_their_own_processor() {
+    for (os, launcher) in [
+        (OperatingSystem::OSX, Architecture::X64),
+        (OperatingSystem::WINDOWS, Architecture::X64),
+        (OperatingSystem::LINUX, Architecture::AARCH64),
+    ] {
+        assert_eq!(java_architecture(os, launcher, Some("jre-legacy")), launcher);
+    }
 }

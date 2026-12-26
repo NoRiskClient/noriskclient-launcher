@@ -94,6 +94,7 @@ pub mod bounded_log_writer;
 #[cfg(desktop)]
 pub mod log_view;
 pub mod metered_network;
+pub mod mach_o;
 pub mod mc_utils; // Utilities for Minecraft-related operations
 pub mod mcreal_image_cache;
 pub mod player_names;
@@ -116,6 +117,8 @@ pub mod streaming_detect;
 pub mod server_ping; // Server-Ping-Modul für die Kommunikation mit Minecraft-Servern
 #[cfg(desktop)]
 pub mod shaderpack_utils; // ShaderPack-Utils für das Scannen und Verwalten von ShaderPacks
+#[cfg(target_os = "macos")]
+pub mod rosetta;
 pub mod system_info; // <-- Hinzufügen
 #[cfg(desktop)]
 pub mod background_updater;
