@@ -73,7 +73,7 @@ import {
   ZoomInspector,
 } from "./editor/EffectInspector";
 import { NEW_TRANSITION, TRANSITIONS, findJoins, longestTransition, meetingAt, needsBoth } from "./editor/joins";
-import { EFFECTS, effectInfo } from "./editor/looks";
+import { EASE_SECONDS, EFFECTS, clearestMoment, effectInfo } from "./editor/looks";
 import { JoinCover, StageLayer } from "./editor/StageLayer";
 import { shownBy, type Pair, type Scene } from "./editor/stage";
 import { ZoomGuide, ZoomLayer } from "./editor/ZoomPreview";
@@ -1438,9 +1438,14 @@ export function ClipTrimmer({
                           onJoin={addJoin}
                           onLook={(kind) => {
                             const { strength, seconds } = effectInfo(kind);
-                            if (!effectEdit.add({ kind, strength }, seconds)) {
+                            const added = effectEdit.add({ kind, strength }, seconds, kind === "flash" ? 0 : EASE_SECONDS);
+                            if (!added) {
                               toast(t("clips.editor.effects.no_room"), { id: "clip-effect-hint" });
+                              return;
                             }
+                            const now = live.get();
+                            const clearest = clearestMoment(added, now);
+                            if (!playing && clearest !== now) jump(view.fromView(view.toView(clearest)));
                           }}
                           onFades={(patch) => setFades((current) => ({ ...current, ...patch }))}
                           t={t}

@@ -20,7 +20,7 @@ export function effectInfo(kind: ClipEffectKind) {
   return EFFECTS.find((effect) => effect.kind === kind) ?? EFFECTS[0];
 }
 
-const EASE_SECONDS = 0.2;
+export const EASE_SECONDS = 0.2;
 const SHAKE_REACH = 0.035;
 const FILM_STEPS = 12;
 const GLITCH_STEPS = 10;
@@ -45,6 +45,12 @@ export function levelOf(effect: ClipEffect, seconds: number): number {
   if (effect.kind === "flash") return strength * (1 - (seconds - startSeconds) / length) ** 2;
   const ease = Math.min(EASE_SECONDS, length / 2);
   return strength * smooth(Math.min(seconds - startSeconds, endSeconds - seconds) / ease);
+}
+
+export function clearestMoment(effect: ClipEffect, seconds: number): number {
+  if (levelOf(effect, seconds) >= effect.strength * 0.95) return seconds;
+  if (effect.kind === "flash") return effect.startSeconds;
+  return effect.startSeconds + Math.min(EASE_SECONDS, (effect.endSeconds - effect.startSeconds) / 2);
 }
 
 export function strongest(effects: ClipEffect[], kind: ClipEffectKind, seconds: number): number {

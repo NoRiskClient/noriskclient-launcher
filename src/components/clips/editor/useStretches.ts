@@ -57,16 +57,17 @@ export function useStretches<T extends Span>({
   );
 
   const add = useCallback(
-    (seed: Omit<T, keyof Span>, seconds?: number): boolean => {
+    (seed: Omit<T, keyof Span>, seconds?: number, lead = 0): T | null => {
       const kind = group(seed as unknown as Span);
       const alike = latest.current.filter((entry) => group(entry) === kind);
-      const free = freeStretch(alike, view, at(), start, end, seconds);
-      if (!free) return false;
+      const place = (from: number) => freeStretch(alike, view, from, start, end, seconds);
+      const free = place(at() - lead) ?? place(at());
+      if (!free) return null;
       const made = { ...seed, ...free } as T;
       const next = ordered([...latest.current, made]);
       commit(next);
       setChosen(next.indexOf(made));
-      return true;
+      return made;
     },
     [at, commit, end, group, start, view],
   );
