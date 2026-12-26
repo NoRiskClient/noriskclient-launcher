@@ -257,6 +257,8 @@ export function ModrinthSearchV2({
   const searchVersionRef = useRef(0);
   const debouncedSearchTerm = useDebounce(searchTerm, 250);
 
+  useEffect(() => () => { searchVersionRef.current++; }, []);
+
   useEffect(() => {
     setInternalProfiles(initialProfiles);
     // If a selectedProfileId is passed as a prop, find and set it.
