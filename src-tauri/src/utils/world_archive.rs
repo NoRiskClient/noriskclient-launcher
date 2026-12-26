@@ -66,14 +66,21 @@ pub fn unpack_world(archive: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
-fn world_root(zip: &ZipArchive<File>) -> Result<PathBuf> {
-    let mut roots: Vec<PathBuf> = zip
-        .file_names()
+pub fn contains_world(archive: &Path) -> Result<bool> {
+    let zip = ZipArchive::new(File::open(archive)?)?;
+    Ok(!world_folders(&zip).is_empty())
+}
+
+fn world_folders(zip: &ZipArchive<File>) -> Vec<PathBuf> {
+    zip.file_names()
         .filter_map(|name| safe_relative_path(name).ok())
         .filter(|path| path.file_name().is_some_and(|name| name == LEVEL_FILE))
         .filter_map(|path| path.parent().map(Path::to_path_buf))
-        .collect();
+        .collect()
+}
 
+fn world_root(zip: &ZipArchive<File>) -> Result<PathBuf> {
+    let mut roots = world_folders(zip);
     match roots.len() {
         1 => Ok(roots.remove(0)),
         0 => Err(AppError::InvalidInput("The zip file contains no Minecraft world.".to_string())),
