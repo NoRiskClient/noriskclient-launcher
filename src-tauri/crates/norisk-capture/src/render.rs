@@ -10,6 +10,8 @@ use crate::buffer::{Clip, Packet};
 use crate::codec::{planar_420, shown_at, Decoder, Frame};
 use crate::av::av_error;
 use crate::av::TIME_BASE_DEN;
+use crate::music::MediaFault;
+use crate::pace::Pace;
 use crate::writer::{write_mp4_with, TrackInfo};
 
 pub type Ratio = (i64, i64);
@@ -23,15 +25,29 @@ pub struct VerticalResult {
     pub size_bytes: u64,
 }
 
-pub fn centre_crop(width: u32, height: u32, ratio: Ratio) -> (u32, u32, u32, u32) {
+pub type Crop = (u32, u32, u32, u32);
+
+pub const CENTRE: (f32, f32) = (0.5, 0.5);
+
+pub fn focus_of(request: &norisk_ipc::ExportVerticalRequest) -> (f32, f32) {
+    let share = |given: Option<f32>| given.filter(|share| share.is_finite()).map_or(0.5, |share| share.clamp(0.0, 1.0));
+    (share(request.focus_x), share(request.focus_y))
+}
+
+pub fn centre_crop(width: u32, height: u32, ratio: Ratio) -> Crop {
+    crop_at(width, height, ratio, CENTRE)
+}
+
+pub fn crop_at(width: u32, height: u32, ratio: Ratio, focus: (f32, f32)) -> Crop {
     let (across, down) = ratio;
+    let before = |spare: i64, focus: f32| (spare as f64 * f64::from(focus)) as i64 & !1;
     let (width, height) = (width as i64, height as i64);
 
     if (height * across / down) & !1 >= width {
         let keep_width = width & !1;
         let keep_height = (keep_width * down / across).min(height) & !1;
         let spare = height - keep_height;
-        let top = (spare / 2) & !1;
+        let top = before(spare, focus.1);
         return (
             0,
             (width - keep_width) as u32,
@@ -43,7 +59,7 @@ pub fn centre_crop(width: u32, height: u32, ratio: Ratio) -> (u32, u32, u32, u32
     let keep_height = height & !1;
     let keep_width = (keep_height * across / down) & !1;
     let spare = width - keep_width;
-    let left = (spare / 2) & !1;
+    let left = before(spare, focus.0);
 
     (
         left as u32,
@@ -77,12 +93,14 @@ pub fn at_frame_height(overlay: &norisk_ipc::ClipOverlay, frame_height: u32) -> 
             thickness: scaled(*thickness),
             towards: *towards,
         },
-        OverlayKind::Text { content, size, colour, align, vertical } => OverlayKind::Text {
+        OverlayKind::Text { content, size, colour, align, vertical, style, emojis } => OverlayKind::Text {
             content: content.clone(),
             size: scaled(*size),
             colour: *colour,
             align: *align,
             vertical: *vertical,
+            style: *style,
+            emojis: emojis.clone(),
         },
         other => other.clone(),
     };
@@ -116,7 +134,22 @@ impl Gaps {
         Gaps(merged)
     }
 
-    fn squeeze(&self, pts: i64) -> i64 {
+    pub fn kept(&self, start: i64, end: i64) -> Vec<(i64, i64)> {
+        let mut pieces = Vec::with_capacity(self.0.len() + 1);
+        let mut at = start;
+        for &(from, to) in &self.0 {
+            if from > at {
+                pieces.push((at, from.min(end)));
+            }
+            at = at.max(to);
+        }
+        if end > at {
+            pieces.push((at, end));
+        }
+        pieces
+    }
+
+    pub fn squeeze(&self, pts: i64) -> i64 {
         let mut removed = 0i64;
         for &(from, to) in &self.0 {
             if pts < from {
@@ -149,12 +182,135 @@ impl Gaps {
     }
 }
 
+struct Held {
+    frame: Frame,
+    pts: i64,
+    shown: i64,
+    rate: f64,
+}
+
+struct Slowed {
+    step: i64,
+    held: Option<Held>,
+    last: Option<i64>,
+}
+
+impl Slowed {
+    fn new(fps: u32) -> Self {
+        Self { step: i64::from(TIME_BASE_DEN) / i64::from(fps.max(1)), held: None, last: None }
+    }
+
+    fn fill(&mut self, until: i64, emit: &mut impl FnMut(Frame, i64, i64) -> Result<()>) -> Result<()> {
+        let Some(held) = self.held.take() else {
+            return Ok(());
+        };
+        for shown in crate::pace::repeats(held.shown, until, self.step) {
+            let pts = held.pts + ((shown - held.shown) as f64 * held.rate) as i64;
+            emit(held.frame.share()?, pts, shown)?;
+            self.last = Some(shown);
+        }
+        Ok(())
+    }
+
+    fn wanted(&mut self, frame: &Frame, pts: i64, shown: i64, rate: f64) -> Result<bool> {
+        if rate > 1.0 && self.last.is_some_and(|last| shown - last < self.step * 3 / 4) {
+            return Ok(false);
+        }
+        self.last = Some(shown);
+        if rate < 1.0 {
+            self.held = Some(Held { frame: frame.share()?, pts, shown, rate });
+        }
+        Ok(true)
+    }
+}
+
+enum Framing {
+    Cut(Crop),
+    Backdrop(crate::backdrop::Backdrop),
+}
+
+impl Framing {
+    fn new(
+        request: &norisk_ipc::ExportVerticalRequest,
+        width: u32,
+        height: u32,
+        ratio: Ratio,
+    ) -> Result<Self> {
+        if request.backdrop && request.shape.ratio().is_some() {
+            return Ok(Framing::Backdrop(crate::backdrop::Backdrop::new(width, height, ratio)?));
+        }
+        let crop = crop_at(width, height, ratio, focus_of(request));
+        let (left, right, top, bottom) = crop;
+        if left + right >= width || top + bottom >= height {
+            bail!("a {width}x{height} clip has no {}:{} part to cut", ratio.0, ratio.1);
+        }
+        Ok(Framing::Cut(crop))
+    }
+
+    fn size(&self, width: u32, height: u32) -> (u32, u32) {
+        match self {
+            Framing::Cut((left, right, top, bottom)) => (width - left - right, height - top - bottom),
+            Framing::Backdrop(backdrop) => (backdrop.width, backdrop.height),
+        }
+    }
+
+    fn visible(&self, width: u32, height: u32) -> (f64, f64, f64, f64) {
+        let (width, height) = (f64::from(width), f64::from(height));
+        match self {
+            Framing::Cut((left, right, top, bottom)) => (
+                f64::from(*left) / width,
+                f64::from(*top) / height,
+                1.0 - f64::from(left + right) / width,
+                1.0 - f64::from(top + bottom) / height,
+            ),
+            Framing::Backdrop(_) => (0.0, 0.0, 1.0, 1.0),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Framing::Cut((left, right, top, bottom)) => {
+                format!("dropping {left}+{right} across, {top}+{bottom} down")
+            }
+            Framing::Backdrop(_) => "the whole picture on a blurred background".into(),
+        }
+    }
+
+    fn apply(&mut self, frame: Frame) -> Result<(Frame, Crop)> {
+        match self {
+            Framing::Cut(crop) => Ok((frame, *crop)),
+            Framing::Backdrop(backdrop) => Ok((backdrop.apply(&frame)?, (0, 0, 0, 0))),
+        }
+    }
+}
+
 pub fn render(
     request: &norisk_ipc::ExportVerticalRequest,
-    progress: impl Fn(u32, u32),
+    progress: impl Fn(u32, u32) -> Result<()>,
+) -> Result<VerticalResult> {
+    let mut share = 1.0;
+    for _ in 1..FIT_ATTEMPTS {
+        match render_once(request, &progress, share) {
+            Err(e) => match e.downcast_ref::<TooLarge>() {
+                Some(&TooLarge { bytes, limit, floor: false }) => {
+                    log::info!("{bytes} bytes do not fit into {limit}; rendering again with fewer");
+                    share *= limit as f64 / bytes as f64 * FIT_SLACK;
+                }
+                _ => return Err(e),
+            },
+            done => return done,
+        }
+    }
+    render_once(request, &progress, share)
+}
+
+fn render_once(
+    request: &norisk_ipc::ExportVerticalRequest,
+    progress: &impl Fn(u32, u32) -> Result<()>,
+    share: f64,
 ) -> Result<VerticalResult> {
     let mut used = None;
-    match render_with(request, &progress, &RENDER_ENCODERS, &mut used) {
+    match render_with(request, progress, share, &RENDER_ENCODERS, &mut used) {
         Err(e)
             if e.downcast_ref::<EncoderFault>().is_some()
                 && used.is_some_and(|name| HARDWARE_ENCODERS.contains(&name)) =>
@@ -163,7 +319,7 @@ pub fn render(
                 "Rendering with {} failed ({e:#}); rendering again on the processor",
                 used.map(|name| name.to_string_lossy()).unwrap_or_default()
             );
-            render_with(request, &progress, &[CPU_ENCODER], &mut used)
+            render_with(request, progress, share, &[CPU_ENCODER], &mut used)
         }
         done => done,
     }
@@ -171,7 +327,8 @@ pub fn render(
 
 fn render_with(
     request: &norisk_ipc::ExportVerticalRequest,
-    progress: &impl Fn(u32, u32),
+    progress: &impl Fn(u32, u32) -> Result<()>,
+    share: f64,
     encoders: &[&'static std::ffi::CStr],
     used: &mut Option<&'static std::ffi::CStr>,
 ) -> Result<VerticalResult> {
@@ -179,31 +336,13 @@ fn render_with(
     let clip = crate::trim::read(&request.source)?;
     let ratio = crop_ratio(request.shape, clip.track.width, clip.track.height);
 
-    let (left, right, top, bottom) = centre_crop(clip.track.width, clip.track.height, ratio);
-    let width = clip.track.width.saturating_sub(left + right);
-    let height = clip.track.height.saturating_sub(top + bottom);
-
-    if width == 0 || height == 0 {
-        bail!(
-            "a {}x{} clip has no {}:{} middle to cut",
-            clip.track.width,
-            clip.track.height,
-            ratio.0,
-            ratio.1
-        );
-    }
-    if (left, right, top, bottom) == (0, 0, 0, 0) {
-        log::info!(
-            "{width}x{height} is already {}:{}; only re-encoding",
-            ratio.0,
-            ratio.1
-        );
-    }
-
+    let mut framing = Framing::new(request, clip.track.width, clip.track.height, ratio)?;
+    let (width, height) = framing.size(clip.track.width, clip.track.height);
     log::info!(
-        "Cutting {}x{} down to {width}x{height} (dropping {left}+{right} across, {top}+{bottom} down)",
+        "Rendering {}x{} as {width}x{height} ({})",
         clip.track.width,
         clip.track.height,
+        framing.describe(),
     );
 
     let duration = clip.duration_seconds();
@@ -223,15 +362,15 @@ fn render_with(
     );
 
     let feed = to_decode(&clip.video, picture_start, picture_end);
-    let crop = (left, right, top, bottom);
-    let mut decoder = Decoder::open(&clip.track)?;
-    let bitrate = request
-        .bitrate_kbps
-        .map_or(DEFAULT_BITRATE, |kbps| i64::from(kbps.clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)) * 1000);
-    let (mut encoder, name) = Encoder::open(width, height, clip.track.fps, bitrate, encoders)?;
-    *used = Some(name);
-
-    let gaps = Gaps::new(&request.removed, clip.first_pts, want_start, want_end);
+    let pace = Pace::new(request, clip.first_pts, want_start, want_end);
+    let length = pace.squeeze(want_end) - want_start;
+    let seconds = length as f64 / TIME_BASE_DEN as f64;
+    let fades = crate::fade::Fades::new(request, length);
+    let music = request
+        .music
+        .as_ref()
+        .map(|music| crate::music::bed(music, seconds))
+        .transpose()?;
     let overlays: Vec<norisk_ipc::ClipOverlay> = request
         .blanked
         .iter()
@@ -246,25 +385,90 @@ fn render_with(
         })
         .chain(request.overlays.iter().map(|overlay| at_frame_height(overlay, clip.track.height)))
         .collect();
+    let stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
+    let mut decoder = Decoder::open(&clip.track)?;
+    let kbps = match request.max_bytes {
+        Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
+        None => request.bitrate_kbps.unwrap_or(DEFAULT_BITRATE_KBPS),
+    }
+    .clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS);
+    let bitrate = i64::from(kbps) * 1000;
+    let (mut encoder, name) = Encoder::open(width, height, clip.track.fps, bitrate, encoders)?;
+    *used = Some(name);
+
     let total = feed.len() as u32;
     let mut packets: Vec<Packet> = Vec::with_capacity(feed.len());
     let mut last = None;
     let mut sent = 0usize;
-    let mut stamps = crate::overlay::Stamps::default();
+    let visible = framing.visible(clip.track.width, clip.track.height);
+    let joins: Vec<_> = crate::join::joins(request, &pace, clip.first_pts, want_start, want_end)
+        .into_iter()
+        .filter(|join| join.from > picture_start && join.to < picture_end)
+        .collect();
+    let mut partner = crate::join::Partner::new(&clip);
+    let mut composer = Composer {
+        origin: clip.first_pts,
+        begins: picture_start,
+        pace: &pace,
+        overlays: &overlays,
+        blanks: request.blanked.len(),
+        visible,
+        stamps,
+        zoomer: crate::zoom::Zoomer::new(&request.zooms),
+        looks: crate::look::Looks::new(&request.effects),
+    };
+    let mut emit = |frame: Frame, pts: i64, shown: i64| -> Result<()> {
+        let meeting = joins.iter().find_map(|join| Some((join, join.along(shown)?)));
+        let frame = match meeting {
+            Some((join, along)) if crate::join::needs_both(join.kind) => {
+                use crate::join::Side;
+                let (side, wanted) = join.partner(shown);
+                let other = partner.frame(join, side, wanted)?;
+                let centre = (visible.0 + visible.2 / 2.0, visible.1 + visible.3 / 2.0);
+                let mut side_of = |frame: Frame, side: Side, pts: i64| {
+                    composer.compose(frame, pts, shown, join.window(side, along, centre))
+                };
+                let (before, after) = match side {
+                    Side::After => (
+                        side_of(frame, Side::Before, pts)?,
+                        side_of(other, side, join.edge(side))?,
+                    ),
+                    Side::Before => (
+                        side_of(other, side, join.edge(side))?,
+                        side_of(frame, Side::After, pts)?,
+                    ),
+                };
+                let room = crate::join::Visible { left: visible.0, width: visible.2 };
+                crate::join::blended(join, along, before, after, &room)?
+            }
+            Some((join, along)) => {
+                let frame = composer.compose(frame, pts, shown, None)?;
+                crate::join::covered(join, along, &frame)?;
+                frame
+            }
+            None => composer.compose(frame, pts, shown, None)?,
+        };
+        unsafe { (*frame.0).pts = shown };
+        let (frame, crop) = framing.apply(frame)?;
+        fades.dim(&frame, shown - want_start)?;
+        packets.extend(encoder.push(frame, crop).context(EncoderFault)?);
+        sent += 1;
+        Ok(())
+    };
+    let mut slowed = Slowed::new(clip.track.fps);
     let mut take = |frame: Frame| -> Result<()> {
         let Some(pts) = place(shown_at(&frame), picture_start, picture_end, last) else {
             return Ok(());
         };
         last = Some(pts);
-        let Some(shown) = gaps.shift(pts) else {
+        let Some(shown) = pace.shift(pts) else {
             return Ok(());
         };
         planar_420(&frame, "rendering")?;
-        unsafe { (*frame.0).pts = pts };
-        paint(&frame, clip.first_pts, &overlays, &mut stamps)?;
-        unsafe { (*frame.0).pts = shown };
-        packets.extend(encoder.push(frame, crop).context(EncoderFault)?);
-        sent += 1;
+        slowed.fill(shown, &mut emit)?;
+        if slowed.wanted(&frame, pts, shown, pace.rate_at(pts))? {
+            emit(frame, pts, shown)?;
+        }
         Ok(())
     };
 
@@ -272,13 +476,14 @@ fn render_with(
         for frame in decoder.push(packet)? {
             take(frame)?;
         }
-        progress(index as u32 + 1, total);
+        progress(index as u32 + 1, total)?;
     }
     for frame in decoder.finish()? {
         take(frame)?;
     }
+    slowed.fill(pace.squeeze(picture_end), &mut emit)?;
     packets.extend(encoder.finish().context(EncoderFault)?);
-    progress(total, total);
+    progress(total, total)?;
 
     if sent == 0 {
         bail!("no frames fall inside {start_seconds:.1}s to {end_seconds:.1}s");
@@ -289,23 +494,19 @@ fn render_with(
             .context(EncoderFault));
     }
 
-    let audio: Vec<_> = crate::trim::windowed_audio(
-        &clip.audio,
-        &request.levels,
-        clip.first_pts,
-        want_start,
-        want_end,
-    )
-    .into_iter()
-    .enumerate()
-    .map(|(index, source)| crate::trim::AudioSource {
-        packets: gaps.close(&source.packets),
-        quiet: hushed(&request.muted, index as u32, clip.first_pts, &gaps),
-        format: source.format,
-    })
-    .collect();
-    let audio = crate::trim::build_audio(&audio, &request.levels)?;
+    let audio = if request.keep_tracks && clip.audio.len() > 1 {
+        crate::sound::separate(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, &joins, music)?
+    } else if fades.any() || !pace.even() || !joins.is_empty() {
+        crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, &joins, music)?
+    } else {
+        recorded_audio(&clip, request, (want_start, want_end), &pace.gaps, music)?
+    };
     let bytes = crate::trim::total_bytes(&packets, &audio);
+    let samples = packets.len() + audio.iter().map(|track| track.packets.len()).sum::<usize>();
+    let expected = bytes + samples as u64 * INDEX_BYTES_PER_SAMPLE + HEADER_BYTES;
+    if let Some(limit) = request.max_bytes.filter(|limit| expected > *limit) {
+        return Err(TooLarge { bytes: expected, limit, floor: kbps == MIN_BITRATE_KBPS }.into());
+    }
     let end_pts = crate::trim::furthest_pts(&packets, &audio, want_end);
 
     let cut = Clip {
@@ -337,6 +538,29 @@ fn render_with(
     })
 }
 
+fn recorded_audio(
+    clip: &crate::trim::SourceClip,
+    request: &norisk_ipc::ExportVerticalRequest,
+    (start, end): (i64, i64),
+    gaps: &Gaps,
+    music: Option<Vec<f32>>,
+) -> Result<Vec<crate::writer::AudioTrack>> {
+    let audio: Vec<_> =
+        crate::trim::windowed_audio(&clip.audio, &request.levels, clip.first_pts, start, end)
+            .into_iter()
+            .enumerate()
+            .map(|(index, source)| crate::trim::AudioSource {
+                packets: gaps.close(&source.packets),
+                quiet: hushed(&request.muted, index as u32, clip.first_pts, gaps),
+                format: source.format,
+            })
+            .collect();
+    match music {
+        Some(bed) => crate::music::under(&audio, &request.levels, bed, start),
+        None => crate::trim::build_audio(&audio, &request.levels),
+    }
+}
+
 pub fn hushed(muted: &[norisk_ipc::TrackCut], stream: u32, origin: i64, gaps: &Gaps) -> Vec<(i64, i64)> {
     let at = |seconds: f64| ticks_at(origin, seconds, TIME_BASE_DEN as i64);
     muted
@@ -348,13 +572,76 @@ pub fn hushed(muted: &[norisk_ipc::TrackCut], stream: u32, origin: i64, gaps: &G
         .collect()
 }
 
+struct Composer<'a> {
+    origin: i64,
+    begins: i64,
+    pace: &'a Pace,
+    overlays: &'a [norisk_ipc::ClipOverlay],
+    blanks: usize,
+    visible: (f64, f64, f64, f64),
+    stamps: crate::overlay::Stamps,
+    zoomer: crate::zoom::Zoomer,
+    looks: crate::look::Looks,
+}
+
+impl Composer<'_> {
+    fn compose(
+        &mut self,
+        frame: Frame,
+        pts: i64,
+        shown: i64,
+        closer: Option<crate::zoom::Window>,
+    ) -> Result<Frame> {
+        use norisk_ipc::OverlayKind;
+
+        let seconds = (pts - self.origin) as f64 / TIME_BASE_DEN as f64;
+        unsafe { (*frame.0).pts = pts };
+        for (number, overlay) in self.overlays.iter().enumerate() {
+            if !crate::overlay::covers(overlay, seconds) {
+                continue;
+            }
+            let appears = ticks_at(self.origin, overlay.start_seconds, TIME_BASE_DEN as i64);
+            let begun = self.pace.squeeze(appears.max(self.begins));
+            self.stamps.turn(number, &overlay.kind, (shown - begun) as f64 / TIME_BASE_DEN as f64);
+        }
+        let window = [self.looks.shake(seconds), closer]
+            .into_iter()
+            .flatten()
+            .fold(self.zoomer.window(seconds), |outer, inner| Some(inner.within(outer)));
+        let frame = if self.looks.any(seconds) {
+            let hiding = self.looks.tears(seconds);
+            let blanks = self.blanks;
+            paint(&frame, self.origin, self.overlays, &mut self.stamps, |number, kind| {
+                number < blanks || (hiding && matches!(kind, OverlayKind::Blur { .. } | OverlayKind::Box { .. }))
+            })?;
+            let (left, top, width, height) = self.visible;
+            let shown = window.map_or(self.visible, |window| {
+                (
+                    window.left + window.size * left,
+                    window.top + window.size * top,
+                    window.size * width,
+                    window.size * height,
+                )
+            });
+            let frame = self.looks.apply(frame, seconds, shown)?;
+            paint(&frame, self.origin, self.overlays, &mut self.stamps, |number, _| number >= blanks)?;
+            frame
+        } else {
+            paint(&frame, self.origin, self.overlays, &mut self.stamps, |_, _| true)?;
+            frame
+        };
+        self.zoomer.show(frame, window)
+    }
+}
+
 fn paint(
     frame: &Frame,
     origin: i64,
     overlays: &[norisk_ipc::ClipOverlay],
     stamps: &mut crate::overlay::Stamps,
+    chosen: impl Fn(usize, &norisk_ipc::OverlayKind) -> bool,
 ) -> Result<()> {
-    use crate::overlay::{covers, halve, rect_in, Plane};
+    use crate::overlay::{covers, halve, is_styled, rect_in, Plane};
 
     if overlays.is_empty() {
         return Ok(());
@@ -365,7 +652,7 @@ fn paint(
         let wanted: Vec<_> = overlays
             .iter()
             .enumerate()
-            .filter(|(_, overlay)| covers(overlay, seconds))
+            .filter(|(number, overlay)| covers(overlay, seconds) && chosen(*number, &overlay.kind))
             .collect();
         if wanted.is_empty() {
             return Ok(());
@@ -385,6 +672,7 @@ fn paint(
             let Some(rect) = rect_in(overlay, width, height) else {
                 continue;
             };
+            let styled = is_styled(&overlay.kind);
 
             let stride = (*frame.0).linesize[0].max(0) as usize;
             if (*frame.0).data[0].is_null() || stride < width {
@@ -397,7 +685,11 @@ fn paint(
                 height,
                 channel: crate::overlay::Channel::Luma,
             };
-            stamps.apply(number, &mut luma, rect, &overlay.kind);
+            if styled {
+                stamps.apply_styled(number, &mut luma, rect, &overlay.kind);
+            } else {
+                stamps.apply(number, &mut luma, rect, &overlay.kind);
+            }
 
             let chroma = halve(rect, chroma_width, chroma_height);
             for index in 1..3 {
@@ -419,7 +711,11 @@ fn paint(
                         crate::overlay::Channel::Red
                     },
                 };
-                stamps.apply(number, &mut plane, chroma, &overlay.kind);
+                if styled {
+                    stamps.apply_styled(number, &mut plane, rect, &overlay.kind);
+                } else {
+                    stamps.apply(number, &mut plane, chroma, &overlay.kind);
+                }
             }
         }
     }
@@ -432,13 +728,42 @@ struct Encoder {
     packet: *mut ff::AVPacket,
 }
 
-const DEFAULT_BITRATE: i64 = 8_000_000;
+const DEFAULT_BITRATE_KBPS: u32 = 8_000;
+const FITTED_CEILING_KBPS: f64 = 20_000.0;
+const SOUND_KBPS: f64 = 200.0;
+const FIT_ATTEMPTS: u32 = 4;
+const FIT_SLACK: f64 = 0.95;
+const INDEX_BYTES_PER_SAMPLE: u64 = 32;
+const HEADER_BYTES: u64 = 64 * 1024;
 const MIN_BITRATE_KBPS: u32 = 500;
 const MAX_BITRATE_KBPS: u32 = 200_000;
 const CPU_ENCODER: &std::ffi::CStr = c"libx264";
 const HARDWARE_ENCODERS: [&std::ffi::CStr; 2] = [c"h264_nvenc", c"h264_amf"];
 const RENDER_ENCODERS: [&std::ffi::CStr; 3] =
     [HARDWARE_ENCODERS[0], HARDWARE_ENCODERS[1], CPU_ENCODER];
+
+#[derive(Debug)]
+pub struct TooLarge {
+    bytes: u64,
+    limit: u64,
+    floor: bool,
+}
+
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the clip needs {} bytes and only {} are allowed", self.bytes, self.limit)
+    }
+}
+
+impl std::error::Error for TooLarge {}
+
+pub fn fitted_kbps(limit: u64, seconds: f64) -> u32 {
+    if seconds <= 0.0 {
+        return MIN_BITRATE_KBPS;
+    }
+    let room = limit as f64 * 8.0 * FIT_SLACK / seconds / 1000.0 - SOUND_KBPS;
+    room.clamp(f64::from(MIN_BITRATE_KBPS), FITTED_CEILING_KBPS) as u32
+}
 
 #[derive(Debug)]
 struct EncoderFault;
@@ -560,7 +885,7 @@ impl Encoder {
         }
     }
 
-    fn push(&mut self, frame: Frame, crop: (u32, u32, u32, u32)) -> Result<Vec<Packet>> {
+    fn push(&mut self, frame: Frame, crop: Crop) -> Result<Vec<Packet>> {
         unsafe {
             let (left, right, top, bottom) = crop;
             (*frame.0).crop_left = left as usize;

@@ -6,6 +6,7 @@ pub use peaks::{Peak, PeakRing};
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Packet {
@@ -86,6 +87,7 @@ pub struct RingBuffer {
     window_ticks: i64,
     time_base_den: i64,
     dropped_before_first_keyframe: u64,
+    newest_at: Option<Instant>,
 }
 
 impl RingBuffer {
@@ -97,6 +99,7 @@ impl RingBuffer {
             window_ticks: window.max(1),
             time_base_den,
             dropped_before_first_keyframe: 0,
+            newest_at: None,
         }
     }
 
@@ -106,6 +109,7 @@ impl RingBuffer {
                 self.closed.push_back(finished);
             }
             self.open = Some(Segment::new(packet));
+            self.newest_at = Some(Instant::now());
             self.trim();
             return;
         }
@@ -118,6 +122,7 @@ impl RingBuffer {
             }
         }
 
+        self.newest_at = Some(Instant::now());
         self.trim();
     }
 
@@ -148,6 +153,13 @@ impl RingBuffer {
             .map(|s| s.end_pts)
             .or_else(|| self.closed.back().map(|s| s.end_pts))
             .unwrap_or(0)
+    }
+
+    pub fn recorded_until_ms(&self, clip: &Clip) -> Option<i64> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis() as i64;
+        let idle = self.newest_at?.elapsed().as_millis() as i64;
+        let left_out = (self.newest_pts() - clip.end_pts).max(0) as i128 * 1_000 / self.time_base_den.max(1) as i128;
+        Some(now - idle - left_out as i64)
     }
 
     pub fn oldest_pts(&self) -> i64 {

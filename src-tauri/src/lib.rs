@@ -1269,6 +1269,22 @@ pub fn run() {
             #[cfg(desktop)]
             commands::clip_commands::clip_export_gif,
             #[cfg(desktop)]
+            commands::clip_commands::clip_cancel_export,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_draft_load,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_draft_save,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_draft_forget,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_pick,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_find,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_sticker,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_emoji,
+            #[cfg(desktop)]
             commands::clip_commands::clip_prepare_preview,
             #[cfg(desktop)]
             commands::clip_commands::clip_rename,

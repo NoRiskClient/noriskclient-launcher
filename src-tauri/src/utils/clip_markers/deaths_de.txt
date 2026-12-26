@@ -1,0 +1,134 @@
+{1} erfror
+{1} erfror durch {2}
+{1} erfuhr beim Versuch, {2} zu entkommen, kinetische Energie
+{1} erfuhr kinetische Energie
+{1} ertrank
+{1} ertrank beim Versuch {2} zu entkommen
+{1} ertrank beim Versuch, {2} zu entkommen
+{1} fiel aus dem Wasser
+{1} fiel aus der Welt
+{1} fiel aus zu großer Höhe
+{1} fiel beim Versuch {2} zu entkommen in Lava
+{1} fiel beim Versuch, {2} zu entkommen, der Schwerkraft zum Opfer
+{1} fiel beim Versuch, {2} zu entkommen, in Lava
+{1} fiel der Schwerkraft zum Opfer
+{1} fiel von Ranken
+{1} fiel von einer Leiter
+{1} fiel zu tief und wurde von {2} erledigt
+{1} fiel zu tief und wurde von {2} mit {3} erledigt
+{1} flog aufgrund eines Feuerwerks, das von {2} mit {3} abgeschossen wurde, mit einem Knall in die Luft
+{1} flog im Kampf gegen {2} mit einem Knall in die Luft
+{1} flog mit einem Knall in die Luft
+{1} flog während des Kampfes mit {2} mit einem Knall in die Luft
+{1} geriet wegen {2} in den Gefahrenbereich
+{1} geriet wegen {2} in die Gefahrenzone
+{1} ging in Flammen auf
+{1} hat sich an einem Süßbeerstrauch zu Tode gestochen
+{1} hat sich beim Versuch, {2} zu entkommen, an einem Süßbeerstrauch zu Tode gestochen
+{1} ist durch {2} erfroren
+{1} ist erfroren
+{1} lief beim Versuch, {2} zu entkommen, in einen Kaktus
+{1} lief im Kampf gegen {2} ins Feuer
+{1} lief ins Feuer, während er mit {2} kämpfte
+{1} lief während des Kampfes mit {2} ins Feuer
+{1} rannte beim Versuch {2} zu entkommen in einen Kaktus
+{1} rannte beim Versuch, {2} zu entkommen, in einen Kaktus
+{1} stach sich an einem Süßbeerstrauch zu Tode
+{1} stach sich beim Versuch, {2} zu entkommen, an einem Süßbeerstrauch zu Tode
+{1} starb
+{1} starb an Wassermangel
+{1} starb beim Versuch, {2} zu entkommen, an Wassermangel
+{1} starb beim Versuch, {2} zu verletzen
+{1} starb beim Versuch, {2} zu verletzen, durch {3}
+{1} starb wegen {2}
+{1} starb, da nicht nur der Boden zu heiß ist
+{1} stürzte beim Klettern ab
+{1} stürzte von Ranken ab
+{1} stürzte von Trauerranken ab
+{1} stürzte von Zwirbelranken ab
+{1} stürzte von einem Gerüst ab
+{1} stürzte von einer Leiter ab
+{1} verbrannte
+{1} verdorrte
+{1} verdorrte im Kampf gegen {2}
+{1} verdorrte während des Kampfes mit {2}
+{1} verhungerte
+{1} verhungerte im Kampf gegen {2}
+{1} verhungerte während des Kampfes mit {2}
+{1} verließ die Grenzen dieser Welt
+{1} verließ im Kampf gegen {2} die Grenzen dieser Welt
+{1} versuchte in Lava zu schwimmen
+{1} versuchte, in Lava zu schwimmen
+{1} versuchte, in Lava zu schwimmen, um {2} zu entkommen
+{1} wollte nicht mehr in derselben Welt wie {2} leben
+{1} wurde beim Versuch {2} zu verletzen getötet
+{1} wurde beim Versuch, {2} zu entkommen, durch Magie getötet
+{1} wurde beim Versuch, {2} zu entkommen, durch schallgeladenes Kreischen ausgelöscht
+{1} wurde beim Versuch, {2} zu verletzen, getötet
+{1} wurde beim Versuch, {2} zu verletzen, von {3} getötet
+{1} wurde beim Versuch, {2} – {3} führend – zu entkommen, durch schallgeladenes Kreischen ausgelöscht
+{1} wurde der Boden zu heiß
+{1} wurde durch Magie getötet
+{1} wurde durch schallgeladenes Kreischen ausgelöscht
+{1} wurde durch verstärkte Magie getötet
+{1} wurde durch {2} in Drachenatem geröstet
+{1} wurde durch {2} in die Luft gesprengt
+{1} wurde getötet
+{1} wurde im Drachenatem geröstet
+{1} wurde im Kampf gegen {2} geröstet
+{1} wurde im Kampf gegen {2} getötet
+{1} wurde im Kampf gegen {2} lebendig begraben
+{1} wurde im Kampf gegen {2} vom Blitz getroffen
+{1} wurde im Kampf gegen {2} von einem Stalagmiten aufgespießt
+{1} wurde im Kampf gegen {2} von einem fallenden Amboss zerquetscht
+{1} wurde im Kampf gegen {2} von einem fallenden Block zerquetscht
+{1} wurde im Kampf gegen {2} von einem fallenden Stalaktiten aufgespießt
+{1} wurde im Kampf gegen {2} – {3} führend – geröstet
+{1} wurde in Drachenatem geröstet
+{1} wurde in die Luft gesprengt
+{1} wurde lebendig begraben
+{1} wurde vom Blitz getroffen
+{1} wurde von einem Kaktus zu Tode gestochen
+{1} wurde von einem Stalagmiten aufgespießt
+{1} wurde von einem fallenden Amboss zerquetscht
+{1} wurde von einem fallenden Block zerquetscht
+{1} wurde von einem fallenden Stalaktiten aufgespießt
+{1} wurde von {2} aufgespießt
+{1} wurde von {2} erschlagen
+{1} wurde von {2} erschossen
+{1} wurde von {2} flambiert
+{1} wurde von {2} getötet
+{1} wurde von {2} in die Luft gesprengt
+{1} wurde von {2} mit Magie getötet
+{1} wurde von {2} mit einem Schädel erschossen
+{1} wurde von {2} mit {3} aufgespießt
+{1} wurde von {2} mit {3} erschlagen
+{1} wurde von {2} mit {3} erschossen
+{1} wurde von {2} mit {3} flambiert
+{1} wurde von {2} mit {3} getötet
+{1} wurde von {2} mit {3} in die Luft gesprengt
+{1} wurde von {2} mit {3} mit einem Schädel erschossen
+{1} wurde von {2} mit {3} zerschmettert
+{1} wurde von {2} mit {3} zu Tode geprügelt
+{1} wurde von {2} mit {3} zu Tode gestochen
+{1} wurde von {2} mit {3} zum Absturz verdammt
+{1} wurde von {2} mit {3} zum Fallen verdammt
+{1} wurde von {2} zerquetscht
+{1} wurde von {2} zerschmettert
+{1} wurde von {2} zu Tode geprügelt
+{1} wurde von {2} zu Tode gestochen
+{1} wurde von {2} zum Absturz verdammt
+{1} wurde von {2} zum Fallen verdammt
+{1} wurde während des Kampfes mit {2} geröstet
+{1} wurde während des Kampfes mit {2} lebendig begraben
+{1} wurde während des Kampfes mit {2} vom Blitz getroffen
+{1} wurde während des Kampfes mit {2} von einem Stalagmiten aufgespießt
+{1} wurde während des Kampfes mit {2} von einem fallenden Amboss zerquetscht
+{1} wurde während des Kampfes mit {2} von einem fallenden Block zerquetscht
+{1} wurde während des Kampfes mit {2} von einem fallenden Stalaktiten aufgespießt
+{1} wurde zerquetscht
+{1} wurde zu Tode gestochen
+{1} wurde zum Absturz verdammt
+{1} wurde zum Fallen verdammt
+{2} zeigte {1} mit {3}, dass nicht nur der Boden zu heiß ist
+{2} zeigte {1}, dass nicht nur der Boden zu heiß ist

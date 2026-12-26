@@ -1,16 +1,50 @@
-import type { ClipOverlay, ClipTextVertical } from "../../../services/clip-service";
+import type { ClipMotion, ClipOverlay } from "../../../services/clip-service";
+import { Icon } from "@iconify/react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { cn } from "../../../lib/utils";
 import { toHex } from "./shared";
 import { holdPointer } from "./useWindowDrag";
+import { MovingSticker, useSheet, type StickerClock } from "./MovingSticker";
 import { REFERENCE_HEIGHT, arrowShape, atReference, blurSigma } from "./overlayGeometry";
+import { StyledText } from "./StyledText";
+import type { FrameSize } from "./textLook";
 
-const JUSTIFY: Record<ClipTextVertical, string> = {
-  top: "justify-start",
-  center: "justify-center",
-  bottom: "justify-end",
-};
+function OverlayArt({
+  overlay,
+  frame,
+  picture,
+  sheet,
+  motion,
+  clock,
+}: {
+  overlay: ClipOverlay;
+  frame: FrameSize;
+  picture?: string | null;
+  sheet: HTMLCanvasElement | null;
+  motion?: ClipMotion;
+  clock: StickerClock;
+}) {
+  if (overlay.kind === "sticker") {
+    if (picture === null) {
+      return (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <Icon icon="solar:danger-triangle-bold" className="h-6 w-6 text-amber-300" />
+        </span>
+      );
+    }
+    if (motion) {
+      return sheet && <MovingSticker sheet={sheet} motion={motion} clock={clock} from={overlay.startSeconds} />;
+    }
+    return picture ? (
+      <img
+        src={convertFileSrc(picture)}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute -inset-0.5 h-[calc(100%+4px)] w-[calc(100%+4px)] max-w-none object-contain"
+      />
+    ) : null;
+  }
 
-function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number }) {
   if (overlay.kind === "box") {
     return (
       <span
@@ -20,7 +54,7 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
     );
   }
 
-  const width = Math.max(1, overlay.width * REFERENCE_HEIGHT * ratio);
+  const width = Math.max(1, (overlay.width * REFERENCE_HEIGHT * frame.width) / frame.height);
   const height = Math.max(1, overlay.height * REFERENCE_HEIGHT);
 
   if (overlay.kind === "arrow") {
@@ -51,25 +85,7 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
   }
 
   if (overlay.kind === "text" && overlay.content.trim() !== "") {
-    return (
-      <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 flex flex-col overflow-hidden whitespace-pre-wrap break-all",
-          JUSTIFY[overlay.vertical],
-        )}
-        style={{
-          textAlign: overlay.align,
-          color: toHex(overlay.colour),
-          fontFamily: "SmallCaps, monospace",
-          fontSize: atReference(overlay.size),
-          letterSpacing: "normal",
-          lineHeight: 1,
-        }}
-      >
-        {overlay.content.trim()}
-      </div>
-    );
+    return <StyledText overlay={overlay} frame={frame} />;
   }
 
   return null;
@@ -77,9 +93,14 @@ function OverlayArt({ overlay, ratio }: { overlay: ClipOverlay; ratio: number })
 
 export function OverlayBox({
   overlay,
-  ratio,
+  frame,
+  picture,
+  motion,
+  clock,
   active,
   visible,
+  clean,
+  hollow = false,
   color,
   label,
   disabled,
@@ -87,16 +108,24 @@ export function OverlayBox({
   onGrab,
 }: {
   overlay: ClipOverlay;
-  ratio: number;
+  frame: FrameSize;
+  picture?: string | null;
+  motion?: ClipMotion;
+  clock: StickerClock;
   active: boolean;
   visible: boolean;
+  clean: boolean;
+  hollow?: boolean;
   color: string;
   label: string;
   disabled: boolean;
   onPick: () => void;
   onGrab: (mode: "move" | "resize", event: { clientX: number; clientY: number }) => void;
 }) {
-  const blank = overlay.kind === "text" && overlay.content.trim() === "";
+  const { sheet, broken } = useSheet(motion ? picture : null);
+  const lost = picture === null || broken;
+  const blank = overlay.kind === "text" ? overlay.content.trim() === "" : overlay.kind === "sticker" && lost;
+  if (clean && (!visible || blank)) return null;
 
   return (
     <div
@@ -123,7 +152,11 @@ export function OverlayBox({
       className={cn(
         "absolute rounded-sm border-2 transition-colors focus:outline-none",
         disabled ? "cursor-not-allowed" : "cursor-move",
-        active ? "bg-white/5" : "border-white/40 bg-black/10 hover:border-white/70",
+        clean
+          ? "border-transparent"
+          : active
+            ? "bg-white/5"
+            : "border-white/40 bg-black/10 hover:border-white/70",
         blank && "border-dashed",
         !visible && "opacity-40",
       )}
@@ -133,30 +166,41 @@ export function OverlayBox({
         width: `${overlay.width * 100}%`,
         height: `${overlay.height * 100}%`,
         backdropFilter:
-          overlay.kind === "blur"
+          overlay.kind === "blur" && !hollow
             ? `blur(calc(${blurSigma(overlay.strength)} * ${atReference(1)}))`
             : undefined,
-        borderColor: blank ? "#fcd34d" : active ? color : undefined,
-        boxShadow: active ? `0 0 10px ${color}80` : undefined,
+        borderColor: clean ? undefined : blank ? "#fcd34d" : active ? color : undefined,
+        boxShadow: active && !clean ? `0 0 10px ${color}80` : undefined,
       }}
     >
-      <OverlayArt overlay={overlay} ratio={ratio} />
+      {!hollow && (
+        <OverlayArt
+          overlay={overlay}
+          frame={frame}
+          picture={lost ? null : picture}
+          sheet={sheet}
+          motion={motion}
+          clock={clock}
+        />
+      )}
 
-      <span
-        role="presentation"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (disabled) return;
-          holdPointer(event);
-          onGrab("resize", event);
-        }}
-        className={cn(
-          "absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-sm border border-black/50",
-          !disabled && "cursor-nwse-resize",
-        )}
-        style={{ backgroundColor: active ? color : "rgba(255, 255, 255, 0.7)" }}
-      />
+      {!clean && (
+        <span
+          role="presentation"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (disabled) return;
+            holdPointer(event);
+            onGrab("resize", event);
+          }}
+          className={cn(
+            "absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-sm border border-black/50",
+            !disabled && "cursor-nwse-resize",
+          )}
+          style={{ backgroundColor: active ? color : "rgba(255, 255, 255, 0.7)" }}
+        />
+      )}
     </div>
   );
 }

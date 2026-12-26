@@ -1,0 +1,77 @@
+{
+  "outline": {
+    "font": "small",
+    "fill": ["colour"],
+    "inks": [{ "colour": "contrast", "grow": 0.075 }]
+  },
+  "shadow": {
+    "font": "small",
+    "fill": ["colour"],
+    "inks": [
+      { "colour": "contrast", "right": 0.07, "down": 0.09, "blur": 0.05 },
+      { "colour": "contrast", "right": 0.05, "down": 0.07, "blur": 0.03 }
+    ]
+  },
+  "box": {
+    "font": "small",
+    "fill": ["colour"],
+    "plate": { "colour": "contrast", "side": 0.2, "above": 0.12, "round": 0 },
+    "inks": []
+  },
+  "label": {
+    "font": "bold",
+    "fill": ["contrast"],
+    "plate": { "colour": "colour", "side": 0.32, "above": 0.06, "round": 0.38 },
+    "inks": []
+  },
+  "neon": {
+    "font": "retro",
+    "fill": ["pale"],
+    "inks": [
+      { "colour": "black", "blur": 0.2, "strength": 0.75 },
+      { "colour": "colour", "blur": 0.14 },
+      { "colour": "colour", "blur": 0.07 },
+      { "colour": "colour", "blur": 0.05 },
+      { "colour": "deep", "grow": 0.02, "strength": 0.45 }
+    ]
+  },
+  "pixel": {
+    "font": "pixel",
+    "fill": ["colour"],
+    "inks": [{ "colour": "deep", "right": 0.0893, "down": 0.0893 }]
+  },
+  "block": {
+    "font": "bold",
+    "fill": ["colour"],
+    "inks": [{ "colour": "deep", "right": 0.16, "down": 0.16, "sweep": true }]
+  },
+  "gradient": {
+    "font": "bold",
+    "fill": ["colour", "turned"],
+    "inks": [
+      { "colour": "black", "down": 0.06, "blur": 0.06, "strength": 0.7 },
+      { "colour": "contrast", "grow": 0.035 }
+    ]
+  },
+  "caption": {
+    "font": "bold",
+    "fill": ["colour"],
+    "inks": [{ "colour": "contrast", "grow": 0.12 }]
+  },
+  "hand": {
+    "font": "hand",
+    "fill": ["colour"],
+    "inks": [
+      { "colour": "contrast", "right": 0.02, "down": 0.03, "blur": 0.05 },
+      { "colour": "contrast", "right": 0.015, "down": 0.02, "grow": 0.03 }
+    ]
+  },
+  "retro": {
+    "font": "retro",
+    "fill": ["colour"],
+    "inks": [
+      { "colour": "turned", "right": 0.1, "down": 0.1, "grow": 0.055 },
+      { "colour": "contrast", "grow": 0.055 }
+    ]
+  }
+}

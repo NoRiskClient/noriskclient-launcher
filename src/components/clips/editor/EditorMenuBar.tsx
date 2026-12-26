@@ -176,6 +176,8 @@ export function EditorHelpModal({ onClose, t }: { onClose: () => void; t: Transl
           text: t("clips.editor.help.step_sound", { name: t("clips.editor.audio") }),
         }
       : { icon: "solar:text-bold", text: t("clips.editor.help.step_tools") },
+    { icon: "solar:keyboard-bold", text: t("clips.editor.help.step_keys") },
+    { icon: "solar:magnet-bold", text: t("clips.editor.help.step_snap") },
     {
       icon: "solar:undo-left-bold",
       text: t("clips.editor.help.step_undo", { keys: shortcutText("Z", t) }),

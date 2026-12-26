@@ -162,7 +162,7 @@ fn a_kept_stamp_draws_exactly_what_a_fresh_one_draws_frame_after_frame() {
     let kinds = [
         OverlayKind::Box { colour: 0xff3b30 },
         OverlayKind::Arrow { colour: 0x0a84ff, thickness: 4, towards: Corner::TopRight },
-        OverlayKind::Text { content: "CLIP".into(), size: 28, colour: 0xffcc00, align: Default::default(), vertical: Default::default() },
+        OverlayKind::Text { content: "CLIP".into(), size: 28, colour: 0xffcc00, align: Default::default(), vertical: Default::default(), style: Default::default(), emojis: vec![] },
     ];
 
     for kind in kinds {
@@ -398,7 +398,7 @@ fn text_marks_the_picture_and_stays_in_its_box() {
         0,
         &mut plane,
         rect,
-        &OverlayKind::Text { content: "HALLO".into(), size: 32, colour: 0xffffff, align: Default::default(), vertical: Default::default() },
+        &OverlayKind::Text { content: "HALLO".into(), size: 32, colour: 0xffffff, align: Default::default(), vertical: Default::default(), style: Default::default(), emojis: vec![] },
     );
 
     let changed = data.iter().zip(&original).filter(|(a, b)| a != b).count();
@@ -438,7 +438,7 @@ fn empty_text_changes_nothing() {
         0,
         &mut plane,
         Rect { left: 0, top: 0, width, height },
-        &OverlayKind::Text { content: "   ".into(), size: 20, colour: 0xffffff, align: Default::default(), vertical: Default::default() },
+        &OverlayKind::Text { content: "   ".into(), size: 20, colour: 0xffffff, align: Default::default(), vertical: Default::default(), style: Default::default(), emojis: vec![] },
     );
 
     assert_eq!(data, original);
@@ -544,6 +544,8 @@ fn stamped_text(width: usize, height: usize, align: TextAlign, vertical: TextVer
             colour: 0xffffff,
             align,
             vertical,
+            style: Default::default(),
+            emojis: Vec::new(),
         },
     );
     data

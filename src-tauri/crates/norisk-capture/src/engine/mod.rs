@@ -311,6 +311,7 @@ impl Engine {
             LauncherToCapture::TrimClip(request) => self.trim_clip(request),
             LauncherToCapture::ExportVertical(request) => self.export_vertical(request),
             LauncherToCapture::ExportGif(request) => self.export_gif(request),
+            LauncherToCapture::CancelExport { destination } => crate::edits::cancel(&destination),
             LauncherToCapture::PrepareAudioPreview(request) => self.prepare_preview(request),
             LauncherToCapture::Ping { seq } => {
                 let _ = self.events.send(CaptureToLauncher::Pong { seq });

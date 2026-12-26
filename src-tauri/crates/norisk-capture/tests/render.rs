@@ -87,6 +87,35 @@ fn the_cut_is_centred() {
 }
 
 #[test]
+fn the_cut_can_sit_anywhere_across_the_picture() {
+    let at = |focus: f32| crop_at(1920, 1080, nine_by_sixteen(), (focus, 0.5));
+    assert_eq!(at(0.0), (0, 1314, 0, 0));
+    assert_eq!(at(1.0), (1314, 0, 0, 0));
+    assert_eq!(at(0.5), centre_crop(1920, 1080, nine_by_sixteen()));
+    for step in 0..=100 {
+        let (left, right, top, bottom) = at(step as f32 / 100.0);
+        assert_eq!(left % 2, 0);
+        assert_eq!((1920 - left - right, 1080 - top - bottom), (606, 1080));
+    }
+}
+
+#[test]
+fn a_tall_picture_moves_its_cut_up_and_down() {
+    let (_, _, top, bottom) = crop_at(1080, 1920, (1, 1), (0.5, 0.0));
+    assert_eq!((top, bottom), (0, 840));
+    let (_, _, top, bottom) = crop_at(1080, 1920, (1, 1), (0.5, 1.0));
+    assert_eq!((top, bottom), (840, 0));
+}
+
+#[test]
+fn a_missing_or_senseless_focus_means_the_middle() {
+    let request = |focus_x| norisk_ipc::ExportVerticalRequest { focus_x, ..Default::default() };
+    assert_eq!(focus_of(&request(None)), CENTRE);
+    assert_eq!(focus_of(&request(Some(f32::NAN))), CENTRE);
+    assert_eq!(focus_of(&request(Some(7.0))).0, 1.0);
+}
+
+#[test]
 fn every_offset_is_even() {
     for (width, height) in [(1920, 1080), (2559, 1439), (1281, 721), (3840, 2160)] {
         let (left, _, top, _) = centre_crop(width, height, nine_by_sixteen());
@@ -311,15 +340,23 @@ fn overlay_sizes_mean_the_same_share_of_the_picture_at_every_resolution() {
         end_seconds: 2.0,
     };
     let text = ClipOverlay {
-        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default() },
+        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: Default::default(), emojis: vec![] },
         ..arrow.clone()
     };
+    let styled = ClipOverlay {
+        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: norisk_ipc::TextStyle::Neon, emojis: vec![] },
+        ..arrow.clone()
+    };
+    assert!(
+        matches!(at_frame_height(&styled, 720).kind, OverlayKind::Text { size: 32, style: norisk_ipc::TextStyle::Neon, .. }),
+        "the style got lost on the way to the frame",
+    );
     let blur = ClipOverlay { kind: OverlayKind::Blur { strength: 12 }, ..arrow.clone() };
     let size = |overlay: &ClipOverlay, height: u32| match at_frame_height(overlay, height).kind {
         OverlayKind::Arrow { thickness, .. } => thickness,
         OverlayKind::Text { size, .. } => size,
         OverlayKind::Blur { strength } => strength,
-        OverlayKind::Box { .. } => 0,
+        OverlayKind::Box { .. } | OverlayKind::Sticker { .. } => 0,
     };
 
     assert_eq!(size(&arrow, 1080), 6, "1080p is the reference and must not change");
@@ -435,6 +472,8 @@ fn a_real_clip_takes_a_blur_an_arrow_and_some_text() {
                 colour: 0xff3b30,
                 align: norisk_ipc::TextAlign::Center,
                 vertical: norisk_ipc::TextVertical::Center,
+                style: Default::default(),
+                emojis: Vec::new(),
             },
             left: 0.08,
             top: 0.62,
@@ -473,7 +512,7 @@ fn a_real_clip_takes_a_blur_an_arrow_and_some_text() {
         overlays,
         ..Default::default()
     };
-    let result = render(&request, |_, _| {}).unwrap();
+    let result = render(&request, |_, _| Ok(())).unwrap();
 
     assert_eq!(result.width, result.height, "a square export was not square");
     println!(
@@ -507,7 +546,7 @@ fn a_cut_render_runs_exactly_as_long_as_the_cut() {
         end_seconds: Some(end),
         ..Default::default()
     };
-    render(&request, |_, _| {}).unwrap();
+    render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     let first = written.video.iter().map(|p| p.pts).min().unwrap();
@@ -561,7 +600,7 @@ fn a_stretch_cut_out_of_the_middle_shortens_picture_and_sound_alike() {
         removed: vec![norisk_ipc::Span { start_seconds: gone_from, end_seconds: gone_to }],
         ..Default::default()
     };
-    render(&request, |_, _| {}).unwrap();
+    render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     let seconds = |ticks: i64| ticks as f64 / TIME_BASE_DEN as f64;
@@ -607,7 +646,7 @@ fn a_share_copy_is_h264_at_the_same_size_with_only_the_mix_and_the_index_first()
         faststart: true,
         ..Default::default()
     };
-    let result = render(&request, |_, _| {}).unwrap();
+    let result = render(&request, |_, _| Ok(())).unwrap();
 
     let written = norisk_capture::trim::read(&destination).unwrap();
     println!(
@@ -631,4 +670,78 @@ fn a_share_copy_is_h264_at_the_same_size_with_only_the_mix_and_the_index_first()
     let bytes = std::fs::read(&destination).unwrap();
     let at = |name: &[u8]| bytes.windows(4).position(|w| w == name).unwrap();
     assert!(at(b"moov") < at(b"mdat"), "the index is not in front");
+}
+
+#[test]
+#[ignore = "needs a real clip in NRC_TEST_CLIP"]
+fn a_clip_with_every_track_turned_down_is_written_without_sound() {
+    let source = std::path::PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap());
+    let destination = std::env::temp_dir().join("nrc-silent-render-test.mp4");
+    let _ = std::fs::remove_file(&destination);
+
+    let tracks = norisk_capture::trim::read(&source).unwrap().audio.len() as u32;
+    assert!(tracks > 1, "the test clip has no separate tracks");
+    let request = norisk_ipc::ExportVerticalRequest {
+        source,
+        destination: destination.clone(),
+        shape: norisk_ipc::ClipShape::Original,
+        start_seconds: Some(1.0),
+        end_seconds: Some(3.0),
+        levels: (1..tracks)
+            .map(|stream| norisk_ipc::TrackLevel {
+                stream,
+                volume: 0,
+                offset_seconds: 0.0,
+                start_seconds: None,
+                end_seconds: None,
+            })
+            .collect(),
+        ..Default::default()
+    };
+    render(&request, |_, _| Ok(())).unwrap();
+
+    let written = norisk_capture::trim::read(&destination).unwrap();
+    assert!(!written.video.is_empty());
+    assert!(written.audio.is_empty(), "the muted sound came back");
+}
+
+#[test]
+#[ignore = "needs a real clip in NRC_TEST_CLIP"]
+fn a_backdrop_render_keeps_the_whole_picture_in_a_full_size_frame() {
+    let source = std::path::PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap());
+    let original = norisk_capture::trim::read(&source).unwrap().track;
+    for shape in [
+        norisk_ipc::ClipShape::Vertical,
+        norisk_ipc::ClipShape::Square,
+        norisk_ipc::ClipShape::Wide,
+    ] {
+        let destination = std::env::temp_dir().join(format!("nrc-backdrop-{shape:?}.mp4"));
+        let _ = std::fs::remove_file(&destination);
+        let request = norisk_ipc::ExportVerticalRequest {
+            source: source.clone(),
+            destination: destination.clone(),
+            shape,
+            backdrop: true,
+            start_seconds: Some(1.0),
+            end_seconds: Some(2.0),
+            ..Default::default()
+        };
+        let started = std::time::Instant::now();
+        let result = render(&request, |_, _| Ok(())).unwrap();
+        println!("{shape:?} {}x{} in {:?} -> {}", result.width, result.height, started.elapsed(), destination.display());
+
+        let plan = norisk_capture::backdrop::layout(original.width, original.height, shape.ratio().unwrap()).unwrap();
+        let written = norisk_capture::trim::read(&destination).unwrap();
+        assert_eq!((written.track.width, written.track.height), (plan.width, plan.height));
+        assert_eq!(result.width.min(result.height), original.width.min(original.height));
+    }
+}
+
+#[test]
+fn the_picture_gets_what_a_size_limit_leaves_over() {
+    assert!(fitted_kbps(20_000_000, 60.0) < 2_667);
+    assert!(fitted_kbps(20_000_000, 60.0) > 2_000);
+    assert_eq!(fitted_kbps(20_000_000, 1.0), 20_000);
+    assert_eq!(fitted_kbps(20_000_000, 3_600.0), 500);
+    assert_eq!(fitted_kbps(20_000_000, 0.0), 500);
 }

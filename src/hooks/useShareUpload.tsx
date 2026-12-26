@@ -22,6 +22,10 @@ function markSharing(path: string, sharing: boolean) {
   }));
 }
 
+export function anythingSharing(): boolean {
+  return useSharing.getState().paths.length > 0;
+}
+
 export function useShareUpload() {
   const { t } = useTranslation();
   const paths = useSharing((state) => state.paths);
