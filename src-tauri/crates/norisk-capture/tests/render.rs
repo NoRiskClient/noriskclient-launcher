@@ -340,9 +340,17 @@ fn overlay_sizes_mean_the_same_share_of_the_picture_at_every_resolution() {
         end_seconds: 2.0,
     };
     let text = ClipOverlay {
-        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default() },
+        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: Default::default() },
         ..arrow.clone()
     };
+    let styled = ClipOverlay {
+        kind: OverlayKind::Text { content: "HI".into(), size: 48, colour: 0, align: Default::default(), vertical: Default::default(), style: norisk_ipc::TextStyle::Neon },
+        ..arrow.clone()
+    };
+    assert!(
+        matches!(at_frame_height(&styled, 720).kind, OverlayKind::Text { size: 32, style: norisk_ipc::TextStyle::Neon, .. }),
+        "the style got lost on the way to the frame",
+    );
     let blur = ClipOverlay { kind: OverlayKind::Blur { strength: 12 }, ..arrow.clone() };
     let size = |overlay: &ClipOverlay, height: u32| match at_frame_height(overlay, height).kind {
         OverlayKind::Arrow { thickness, .. } => thickness,
@@ -464,6 +472,7 @@ fn a_real_clip_takes_a_blur_an_arrow_and_some_text() {
                 colour: 0xff3b30,
                 align: norisk_ipc::TextAlign::Center,
                 vertical: norisk_ipc::TextVertical::Center,
+                style: Default::default(),
             },
             left: 0.08,
             top: 0.62,

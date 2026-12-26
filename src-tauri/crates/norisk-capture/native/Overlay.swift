@@ -10,6 +10,15 @@ func setOverlayFont(_ bytes: UnsafePointer<UInt8>, _ length: Int) {
     overlayFont = CTFontCreateWithFontDescriptor(descriptor, 1, nil)
 }
 
+private var textPainter: (@convention(c) (UnsafePointer<CChar>?, Int, Int, UnsafeMutablePointer<Int64>?) -> UnsafeMutablePointer<UInt8>?)?
+private var textFree: (@convention(c) (UnsafeMutablePointer<UInt8>?, Int) -> Void)?
+
+@_cdecl("nrc_set_text_painter")
+func setTextPainter(_ paint: @escaping @convention(c) (UnsafePointer<CChar>?, Int, Int, UnsafeMutablePointer<Int64>?) -> UnsafeMutablePointer<UInt8>?,
+                    _ free: @escaping @convention(c) (UnsafeMutablePointer<UInt8>?, Int) -> Void) {
+    textPainter = paint; textFree = free
+}
+
 private let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
 struct PixelRect { let left: Int, top: Int, width: Int, height: Int }
@@ -51,6 +60,10 @@ struct Painter {
                 let alpha = arrow(columns: rect.width, rows: rect.height, thickness: thickness, towards: overlay["towards"] as? String ?? "bottom_right")
                 guard let stamp = stamp(alpha, colour: colour, width: rect.width, height: rect.height, at: area) else { return nil }
                 return Layer(from: from, to: to) { stamp.composited(over: $0) }
+            case "text" where (overlay["style"] as? String ?? "plain") != "plain":
+                guard let stamp = styledText(overlay, size: scaled((overlay["size"] as? NSNumber)?.intValue ?? 48), rect: rect, frameHeight: height)
+                else { return nil }
+                return Layer(from: from, to: to) { image in stamp.composited(over: image).cropped(to: image.extent) }
             case "text":
                 guard let content = overlay["content"] as? String,
                       let image = text(content, size: scaled((overlay["size"] as? NSNumber)?.intValue ?? 48), colour: colour,
@@ -96,12 +109,31 @@ func stamp(_ alpha: [UInt8], colour: UInt32, width: Int, height: Int, at area: C
         for channel in 0..<3 { pixels[index * 4 + channel] = UInt8((channels[channel] * Int(cover) + 127) / 255) }
         pixels[index * 4 + 3] = cover
     }
-    guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+    return picture(Data(pixels), width: width, height: height, left: area.minX, bottom: area.minY)
+}
+
+func picture(_ pixels: Data, width: Int, height: Int, left: CGFloat, bottom: CGFloat) -> CIImage? {
+    guard let provider = CGDataProvider(data: pixels as CFData),
           let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: sRGB,
                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
                               decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     else { return nil }
-    return CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: area.minX, y: area.minY))
+    return CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: left, y: bottom))
+}
+
+func styledText(_ overlay: [String: Any], size: Int, rect: PixelRect, frameHeight: Int) -> CIImage? {
+    var wanted: [String: Any] = ["kind": "text", "size": size]
+    for key in ["content", "colour", "align", "vertical", "style"] {
+        if let value = overlay[key] { wanted[key] = value }
+    }
+    guard let paint = textPainter, let data = try? JSONSerialization.data(withJSONObject: wanted),
+          let line = String(data: data, encoding: .utf8) else { return nil }
+    var bounds = [Int64](repeating: 0, count: 4)
+    guard let pixels = line.withCString({ paint($0, rect.width, rect.height, &bounds) }) else { return nil }
+    let left = Int(bounds[0]), top = Int(bounds[1]), width = Int(bounds[2]), height = Int(bounds[3])
+    let copy = Data(bytes: pixels, count: width * height * 4)
+    textFree?(pixels, width * height * 4)
+    return picture(copy, width: width, height: height, left: CGFloat(rect.left + left), bottom: CGFloat(frameHeight - rect.top - top - height))
 }
 
 private func heading(_ towards: String) -> (Int, Int) {

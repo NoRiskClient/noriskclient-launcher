@@ -508,7 +508,27 @@ pub enum OverlayKind {
         align: TextAlign,
         #[serde(default)]
         vertical: TextVertical,
+        #[serde(default)]
+        style: TextStyle,
     },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TextStyle {
+    #[default]
+    Plain,
+    Outline,
+    Shadow,
+    Box,
+    Label,
+    Neon,
+    Pixel,
+    Block,
+    Gradient,
+    Caption,
+    Hand,
+    Retro,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

@@ -9,8 +9,11 @@ description = "Game capture, hardware encoding and replay buffer for the NoRisk 
 norisk-ipc = { path = "../norisk-ipc" }
 norisk-logging = { path = "../norisk-logging" }
 norisk-wgc = { path = "../norisk-wgc" }
+ab_glyph = "0.2.32"
 anyhow = "1.0"
 log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [target.'cfg(windows)'.dependencies.ffmpeg-next]
 version = "8.1"
@@ -28,11 +31,9 @@ ashpd = { version = "0.12", default-features = false, features = ["tokio"] }
 tokio = { version = "1.0", default-features = false, features = ["rt-multi-thread", "time", "macros"] }
 gstreamer = "0.21"
 libpulse-binding = { version = "2.28", default-features = false }
-ab_glyph = "0.2.32"
 gif = "0.13"
 gstreamer-app = "0.21"
 x11rb = { version = "0.13", features = ["randr"] }
-serde_json = "1.0"
 norisk-frameshm = { path = "../norisk-frameshm" }
 
 [target.'cfg(windows)'.dependencies.tokio]
@@ -44,7 +45,6 @@ features = ["rt", "net", "io-util", "sync", "time", "macros", "process"]
 nnnoiseless = { version = "0.5.2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-ab_glyph = "0.2.32"
 gif = "0.13"
 windows-core = "0.58"
 

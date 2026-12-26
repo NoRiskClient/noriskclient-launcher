@@ -27,6 +27,7 @@ pub mod trim;
 pub mod preview;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod render;
+pub mod text_style;
 pub mod watchdog;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod writer;
