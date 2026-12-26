@@ -1523,6 +1523,7 @@ export function ClipTrimmer({
                 id={COLUMNS_ID}
                 orientation="horizontal"
                 className="min-w-0 flex-1"
+                style={{ height: "auto" }}
                 defaultLayout={columnsLayout.defaultLayout}
                 onLayoutChanged={columnsLayout.onLayoutChanged}
                 resizeTargetMinimumSize={HIT_AREA}
