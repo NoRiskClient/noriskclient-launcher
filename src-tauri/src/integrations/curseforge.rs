@@ -23,6 +23,7 @@ use tokio_util::compat::FuturesAsyncReadCompatExt;
 use crate::commands::path_commands::UploadProfileImagesPayload;
 use crate::utils::serde_utils::deserialize_optional_u64_from_string;
 use crate::utils::download_utils::DownloadUtils;
+use crate::utils::world_archive::unpack_world;
 
 use crate::utils::string_utils::safe_truncate;
 
@@ -1340,13 +1341,46 @@ async fn read_manifest_from_zip(pack_path: &Path) -> Result<String> {
     Ok(content)
 }
 
+const SAVES_FOLDER: &str = "saves";
+
 fn curseforge_content_subfolder(class_id: Option<u32>) -> Option<&'static str> {
     match class_id {
+        Some(17) => Some(SAVES_FOLDER),
         Some(12) => Some("resourcepacks"),
         Some(6552) => Some("shaderpacks"),
         Some(6945) => Some("datapacks"),
         _ => None,
     }
+}
+
+async fn download_content_file(file: &CurseForgeFile, target: &Path) -> Result<()> {
+    match file.hashes.iter().find(|h| h.algo == 1) {
+        Some(sha1) => DownloadUtils::download_with_sha1(&file.download_url, target, &sha1.value).await,
+        None => DownloadUtils::download_simple(&file.download_url, target).await,
+    }
+}
+
+async fn install_curseforge_world(saves_dir: &Path, folder_name: &str, file: &CurseForgeFile) -> Result<()> {
+    let world = saves_dir.join(folder_name);
+    if world.exists() {
+        info!("Keeping the existing world {:?}", world);
+        return Ok(());
+    }
+
+    let download_dir = tempfile::Builder::new()
+        .prefix(".world-import-")
+        .tempdir_in(saves_dir)?;
+    let archive = download_dir.path().join("world.zip");
+    download_content_file(file, &archive).await?;
+
+    let unpacked = download_dir.path().join("world");
+    let target = unpacked.clone();
+    if let Err(e) = tokio::task::spawn_blocking(move || unpack_world(&archive, &target)).await? {
+        warn!("Skipping CurseForge world {:?}: {}", world, e);
+        return Ok(());
+    }
+    fs::rename(unpacked, world).await?;
+    Ok(())
 }
 
 pub async fn download_curseforge_content_files(
@@ -1415,28 +1449,25 @@ pub async fn download_curseforge_content_files(
             continue;
         }
 
-        let sanitized_name = sanitize_filename::sanitize(&file_details.file_name);
+        let is_world = folder == SAVES_FOLDER;
+        let target_name = if is_world { &content_mod.name } else { &file_details.file_name };
+        let sanitized_name = sanitize_filename::sanitize(target_name.trim());
         if sanitized_name.is_empty() {
             warn!("Skipping CurseForge content with empty file name: {}", content_mod.name);
             continue;
         }
-        let dest_path = target_dir.join(folder).join(&sanitized_name);
-
-        if let Some(parent) = dest_path.parent() {
-            fs::create_dir_all(parent).await.map_err(AppError::Io)?;
-        }
+        let folder_path = target_dir.join(folder);
+        let dest_path = folder_path.join(&sanitized_name);
+        fs::create_dir_all(&folder_path).await.map_err(AppError::Io)?;
 
         info!(
             "Downloading CurseForge {} '{}' -> {:?}",
             folder, content_mod.name, dest_path
         );
-        match file_details.hashes.iter().find(|h| h.algo == 1) {
-            Some(sha1) => {
-                DownloadUtils::download_with_sha1(&file_details.download_url, &dest_path, &sha1.value).await?;
-            }
-            None => {
-                DownloadUtils::download_simple(&file_details.download_url, &dest_path).await?;
-            }
+        if is_world {
+            install_curseforge_world(&folder_path, &sanitized_name, file_details).await?;
+        } else {
+            download_content_file(file_details, &dest_path).await?;
         }
     }
 

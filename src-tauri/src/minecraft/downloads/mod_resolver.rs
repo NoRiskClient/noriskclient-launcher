@@ -6,6 +6,7 @@ use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
 };
+use crate::utils::world_archive::contains_world;
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::{debug, info, trace, warn};
 use std::collections::{HashMap, HashSet};
@@ -519,6 +520,12 @@ pub async fn resolve_profile_mod(
     };
     outcome.filename = Some(filename.clone());
 
+    if is_world_archive(mod_cache_dir.join(&filename)).await {
+        info!("Skipping profile mod '{}': {} is a world", mod_name, filename);
+        outcome.status = ModResolutionStatus::UnsupportedSource;
+        return outcome;
+    }
+
     if loader_skip.is_some() && mod_info.known_mod_loaders().is_none() {
         let found = jar_loaders(&mod_cache_dir.join(&filename)).await;
         if !found.is_empty() {
@@ -628,6 +635,13 @@ async fn jar_entry_names(jar: &Path) -> Vec<String> {
         .iter()
         .filter_map(|entry| entry.filename().as_str().ok().map(str::to_string))
         .collect()
+}
+
+async fn is_world_archive(file: PathBuf) -> bool {
+    file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+        && tokio::task::spawn_blocking(move || contains_world(&file))
+            .await
+            .is_ok_and(|found| found.unwrap_or(false))
 }
 
 pub async fn jar_loaders(jar: &Path) -> Vec<ModLoader> {

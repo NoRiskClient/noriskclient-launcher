@@ -275,3 +275,22 @@ async fn connector_is_recognised_by_its_content() {
     assert!(!is_sinytra_connector(&jar_with(dir.path(), "connectors.jar", BOTH)).await);
     assert!(!is_sinytra_connector(&dir.path().join("connector-missing.jar")).await);
 }
+
+#[tokio::test]
+async fn a_world_in_the_mod_list_is_not_loaded() {
+    let cache = tempfile::tempdir().unwrap();
+    for (file, entries, status) in [
+        ("world.zip", &["Skyblock/level.dat", "Skyblock/region/r.0.0.mca"][..], ModResolutionStatus::UnsupportedSource),
+        ("old-mod.zip", &["mcmod.info", "OldMod.class"][..], ModResolutionStatus::Included),
+        ("map-mod.jar", &["fabric.mod.json", "template/level.dat"][..], ModResolutionStatus::Included),
+    ] {
+        jar_with(cache.path(), file, entries);
+        let mut entry = dh_mod(None, vec![ModLoader::NeoForge]);
+        if let ModSource::Modrinth { file_name, .. } = &mut entry.source {
+            *file_name = file.to_string();
+        }
+        let (outcome, loaded) = resolve_on_neoforge(&entry, cache.path()).await;
+        assert_eq!(outcome.status, status, "{file}");
+        assert_eq!(loaded, usize::from(status == ModResolutionStatus::Included), "{file}");
+    }
+}
