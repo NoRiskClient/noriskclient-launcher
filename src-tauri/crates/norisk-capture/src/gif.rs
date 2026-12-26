@@ -73,6 +73,7 @@ pub fn to_edited_gif(
     edit.bitrate_kbps = Some(EDIT_KBPS);
     edit.max_bytes = None;
     edit.music = None;
+    edit.keep_tracks = false;
 
     crate::render::render(&edit, |done, total| {
         progress(done * RENDER_SHARE, total * SHARES)

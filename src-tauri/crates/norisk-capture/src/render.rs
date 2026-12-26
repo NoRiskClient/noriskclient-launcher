@@ -436,7 +436,9 @@ fn render_with(
             .context(EncoderFault));
     }
 
-    let audio = if fades.any() || !pace.even() {
+    let audio = if request.keep_tracks && clip.audio.len() > 1 {
+        crate::sound::separate(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, music)?
+    } else if fades.any() || !pace.even() {
         crate::sound::rebuild(&clip.audio, request, clip.first_pts, (want_start, want_end), &pace, &fades, music)?
     } else {
         recorded_audio(&clip, request, (want_start, want_end), &pace.gaps, music)?

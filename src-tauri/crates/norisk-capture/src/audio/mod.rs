@@ -28,3 +28,5 @@ pub const MIX_LABEL: &str = "Mix";
 pub const MIC_LABEL: &str = "Microphone";
 
 pub const GAME_LABEL: &str = "Game";
+
+pub const MUSIC_LABEL: &str = "Music";

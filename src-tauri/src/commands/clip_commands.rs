@@ -419,6 +419,7 @@ pub struct ClipEdit {
     fade_out_seconds: f64,
     bitrate_kbps: Option<u32>,
     max_bytes: Option<u64>,
+    keep_tracks: bool,
     music: Option<ClipSong>,
 }
 
@@ -483,6 +484,7 @@ impl ClipEdit {
             fade_out_seconds: crate::utils::clip_effects::fade(self.fade_out_seconds),
             bitrate_kbps: self.bitrate_kbps,
             max_bytes: self.max_bytes,
+            keep_tracks: self.keep_tracks && self.max_bytes.is_none(),
             music: self.music.map(ClipSong::track).transpose()?.flatten(),
             ..Default::default()
         })

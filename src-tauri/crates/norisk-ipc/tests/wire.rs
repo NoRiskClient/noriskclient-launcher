@@ -336,3 +336,14 @@ fn effects_are_spelled_the_way_the_mac_engine_reads_them() {
     let line = serde_json::to_string(&speed).unwrap();
     assert_eq!(line, r#"{"startSeconds":1.0,"endSeconds":2.5,"rate":0.5}"#);
 }
+
+#[test]
+fn separate_tracks_are_only_kept_when_asked_for() {
+    let plain: norisk_ipc::ExportVerticalRequest =
+        norisk_ipc::decode_line(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert!(!plain.keep_tracks);
+
+    let asked: norisk_ipc::ExportVerticalRequest =
+        norisk_ipc::decode_line(r#"{"source":"a.mp4","destination":"b.mp4","keep_tracks":true}"#).unwrap();
+    assert!(asked.keep_tracks);
+}

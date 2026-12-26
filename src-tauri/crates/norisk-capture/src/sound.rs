@@ -47,39 +47,23 @@ pub fn rebuild(
     sources: &[AudioSource],
     request: &norisk_ipc::ExportVerticalRequest,
     origin: i64,
-    (start, end): (i64, i64),
+    span: (i64, i64),
     pace: &Pace,
     fades: &Fades,
     music: Option<Vec<f32>>,
 ) -> Result<Vec<AudioTrack>> {
-    let chosen = chosen(sources.len() as u32, request);
-    let length = samples_at(pace.squeeze(end) - start).max(0) as usize;
+    let start = span.0;
+    let length = length_of(span, pace);
     let mut mixed = vec![0f32; length * CHANNELS];
     let mut heard = false;
 
-    for (stream, gain) in chosen {
+    for (stream, gain) in chosen(sources.len() as u32, request) {
         let source = &sources[stream as usize];
-        let Some(voice) = listen(source, stream, request, origin, (start, end))? else {
-            continue;
-        };
-        heard = true;
-        for piece in pace.pieces(start, end) {
-            let place = samples_at(pace.squeeze(piece.from) - start).max(0) as usize;
-            let until = (samples_at(pace.squeeze(piece.to) - start).max(0) as usize).min(length);
-            let from = samples_at(piece.from - start);
-            if piece.rate == 1.0 {
-                lay(&mut mixed, place, until, gain, |step| voice.frame(from + step as i64));
-            } else {
-                let made = stretched(&voice, from, piece.rate, until.saturating_sub(place) + SEAM);
-                lay(&mut mixed, place, until, gain, |step| [made[step * CHANNELS], made[step * CHANNELS + 1]]);
-            }
-        }
+        heard |= play(&mut mixed, source, (stream, gain), request, origin, span, pace)?;
     }
     if let Some(bed) = music.filter(|bed| !bed.is_empty()) {
         heard = true;
-        for (into, sample) in mixed.iter_mut().zip(bed) {
-            *into += sample;
-        }
+        add(&mut mixed, &bed);
         crate::music::limit(&mut mixed);
     }
     if !heard {
@@ -87,13 +71,119 @@ pub fn rebuild(
         return Ok(Vec::new());
     }
 
-    for (index, frame) in mixed.chunks_exact_mut(CHANNELS).enumerate() {
-        let level = fades.level(index as f64 / f64::from(OUTPUT_SAMPLE_RATE));
-        for sample in frame {
-            *sample = (*sample * level).clamp(-1.0, 1.0);
+    fade(&mut mixed, fades);
+    Ok(vec![encoded(mixed, start, crate::audio::MIX_LABEL)?])
+}
+
+pub fn separate(
+    sources: &[AudioSource],
+    request: &norisk_ipc::ExportVerticalRequest,
+    origin: i64,
+    span: (i64, i64),
+    pace: &Pace,
+    fades: &Fades,
+    music: Option<Vec<f32>>,
+) -> Result<Vec<AudioTrack>> {
+    let Some(recorded) = sources.first() else {
+        return Ok(Vec::new());
+    };
+    let start = span.0;
+    let length = length_of(span, pace);
+    let touched = norisk_ipc::levels_change_anything(&request.levels)
+        || !request.muted.is_empty()
+        || recorded.packets.is_empty();
+
+    let mut mixed = vec![0f32; length * CHANNELS];
+    let mut heard = !touched && play(&mut mixed, recorded, (0, 1.0), request, origin, span, pace)?;
+    let mut apart = Vec::new();
+    for stream in 1..sources.len() as u32 {
+        let gain = crate::trim::gain_of(&request.levels, stream);
+        if gain <= 0.0 {
+            continue;
+        }
+        let source = &sources[stream as usize];
+        let mut own = vec![0f32; length * CHANNELS];
+        if !play(&mut own, source, (stream, gain), request, origin, span, pace)? {
+            continue;
+        }
+        if touched {
+            heard = true;
+            add(&mut mixed, &own);
+        }
+        fade(&mut own, fades);
+        apart.push(encoded(own, start, &name_of(source, stream))?);
+    }
+    if let Some(mut bed) = music.filter(|bed| !bed.is_empty()) {
+        heard = true;
+        bed.resize(length * CHANNELS, 0.0);
+        add(&mut mixed, &bed);
+        crate::music::limit(&mut mixed);
+        fade(&mut bed, fades);
+        apart.push(encoded(bed, start, crate::audio::MUSIC_LABEL)?);
+    }
+    if !heard {
+        log::info!("Every track was turned all the way down or cut away; the clip gets no sound");
+        return Ok(Vec::new());
+    }
+
+    fade(&mut mixed, fades);
+    log::info!("Keeping {} track(s) beside the mix", apart.len());
+    let mut tracks = vec![encoded(mixed, start, crate::audio::MIX_LABEL)?];
+    tracks.append(&mut apart);
+    Ok(tracks)
+}
+
+fn length_of((start, end): (i64, i64), pace: &Pace) -> usize {
+    samples_at(pace.squeeze(end) - start).max(0) as usize
+}
+
+fn play(
+    into: &mut [f32],
+    source: &AudioSource,
+    (stream, gain): (u32, f32),
+    request: &norisk_ipc::ExportVerticalRequest,
+    origin: i64,
+    (start, end): (i64, i64),
+    pace: &Pace,
+) -> Result<bool> {
+    let Some(voice) = listen(source, stream, request, origin, (start, end))? else {
+        return Ok(false);
+    };
+    let length = into.len() / CHANNELS;
+    for piece in pace.pieces(start, end) {
+        let place = samples_at(pace.squeeze(piece.from) - start).max(0) as usize;
+        let until = (samples_at(pace.squeeze(piece.to) - start).max(0) as usize).min(length);
+        let from = samples_at(piece.from - start);
+        if piece.rate == 1.0 {
+            lay(into, place, until, gain, |step| voice.frame(from + step as i64));
+        } else {
+            let made = stretched(&voice, from, piece.rate, until.saturating_sub(place) + SEAM);
+            lay(into, place, until, gain, |step| [made[step * CHANNELS], made[step * CHANNELS + 1]]);
         }
     }
-    Ok(vec![encoded(mixed, start)?])
+    Ok(true)
+}
+
+fn add(into: &mut [f32], samples: &[f32]) {
+    for (into, sample) in into.iter_mut().zip(samples) {
+        *into += sample;
+    }
+}
+
+fn fade(samples: &mut [f32], fades: &Fades) {
+    for (index, frame) in samples.chunks_exact_mut(CHANNELS).enumerate() {
+        let level = fades.level(index as f64 / f64::from(OUTPUT_SAMPLE_RATE));
+        for sample in frame {
+            *sample *= level;
+        }
+    }
+}
+
+fn name_of(source: &AudioSource, stream: u32) -> String {
+    match source.format.label.trim() {
+        "" | crate::audio::MIX_LABEL => format!("Audio {stream}"),
+        named => named.to_string(),
+    }
 }
 
 fn chosen(tracks: u32, request: &norisk_ipc::ExportVerticalRequest) -> Vec<(u32, f32)> {
@@ -188,7 +278,10 @@ pub fn lay(
     }
 }
 
-fn encoded(mut samples: Vec<f32>, start: i64) -> Result<AudioTrack> {
+fn encoded(mut samples: Vec<f32>, start: i64, label: &str) -> Result<AudioTrack> {
+    for sample in &mut samples {
+        *sample = sample.clamp(-1.0, 1.0);
+    }
     let whole = ENCODER_FRAME * CHANNELS;
     samples.resize(samples.len().div_ceil(whole).max(1) * whole, 0.0);
 
@@ -210,6 +303,6 @@ fn encoded(mut samples: Vec<f32>, start: i64) -> Result<AudioTrack> {
         channels: OUTPUT_CHANNELS as u32,
         extradata,
         packets,
-        label: crate::audio::MIX_LABEL.to_string(),
+        label: label.to_string(),
     })
 }

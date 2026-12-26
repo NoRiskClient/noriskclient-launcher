@@ -73,7 +73,7 @@ import { NEW_SPEED, draggedBy, rateAt } from "./editor/speeds";
 import { useStretches } from "./editor/useStretches";
 import { NO_FADES, fadeLevel, fadeSteps, type ClipFades } from "./editor/fades";
 import { OutputPanel } from "./editor/OutputPanel";
-import { DEFAULT_OUTPUT, type ClipOutput, type MadeClip } from "./editor/output";
+import { DEFAULT_OUTPUT, keepsTracks, type ClipOutput, type MadeClip } from "./editor/output";
 import { MusicLane, MusicPanel } from "./editor/MusicPanel";
 import { newSong, songFrom, type Song } from "./editor/music";
 import { StickerPanel } from "./editor/StickerPanel";
@@ -198,6 +198,7 @@ export function ClipTrimmer({
   const [framing, setFraming] = useState<ClipFraming>(DEFAULT_FRAMING);
   const [output, setOutput] = useState<ClipOutput>(DEFAULT_OUTPUT);
   const [fades, setFades] = useState<ClipFades>(NO_FADES);
+  const [keepTracks, setKeepTracks] = useState(false);
   const [focusDrag, setFocusDrag] = useState<FocusDrag | null>(null);
   const focusMoved = useRef(false);
   const [panel, setPanel] = useState<Panel>(PANELS[0].id);
@@ -357,11 +358,12 @@ export function ClipTrimmer({
       zooms: zoomEdit.list,
       speeds: speedEdit.list,
       fades,
+      keepTracks,
       separate,
       music: song ? [song] : [],
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, fades, framing, output, overlays, picture, separate, song, speedEdit.list, start, volumes, windows, zoomEdit.list],
+    [cuts.snapshot, end, fades, framing, keepTracks, output, overlays, picture, separate, song, speedEdit.list, start, volumes, windows, zoomEdit.list],
   );
   const pristine = useRef(doc);
   if (pristine.current.end === 0) pristine.current = doc;
@@ -378,6 +380,7 @@ export function ClipTrimmer({
     zoomEdit.restore(saved.zooms);
     speedEdit.restore(saved.speeds);
     setFades(saved.fades);
+    setKeepTracks(saved.keepTracks);
     setSeparate(saved.separate);
     setSong(songFrom(saved.music));
   }, [cuts.restore, overlayEdit.restore, speedEdit.restore, zoomEdit.restore]);
@@ -735,10 +738,11 @@ export function ClipTrimmer({
       zooms: zoomEdit.list,
       speeds: speedEdit.list,
       fades,
+      keepTracks: keepsTracks(keepTracks, output, adjustable.length),
       output,
       song: heard,
     });
-  }, [fades, framing, levels, lostSticker, output, overlays, render.save, result, setChosen, shot.from, shot.to, song, songMissing, speedEdit.list, t, withMark, zoomEdit.list]);
+  }, [adjustable, fades, framing, keepTracks, levels, lostSticker, output, overlays, render.save, result, setChosen, shot.from, shot.to, song, songMissing, speedEdit.list, t, withMark, zoomEdit.list]);
 
   const keyboardFocus = useRef(false);
 
@@ -1488,9 +1492,12 @@ export function ClipTrimmer({
                       {panel === "export" && (
                         <OutputPanel
                           output={output}
+                          keepTracks={keepTracks}
+                          separateTracks={adjustable.length}
                           seconds={result.seconds}
                           disabled={busy}
                           onChange={(patch) => setOutput((current) => ({ ...current, ...patch }))}
+                          onKeepTracks={setKeepTracks}
                           t={t}
                         />
                       )}

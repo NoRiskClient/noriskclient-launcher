@@ -625,6 +625,8 @@ pub struct ExportVerticalRequest {
     pub max_bytes: Option<u64>,
     #[serde(default)]
     pub faststart: bool,
+    #[serde(default)]
+    pub keep_tracks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<MusicTrack>,
 }

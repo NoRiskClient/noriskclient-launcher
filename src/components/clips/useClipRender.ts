@@ -40,6 +40,7 @@ export interface ClipEdit extends ClipFraming {
   zooms: ClipZoom[];
   speeds: ClipSpeed[];
   fades: ClipFades;
+  keepTracks: boolean;
   output: ClipOutput;
   song: Song | null;
 }
@@ -93,6 +94,7 @@ function renderOf(edit: ClipEdit): ClipRender {
     speeds: edit.speeds,
     fadeInSeconds: edit.fades.fadeIn,
     fadeOutSeconds: edit.fades.fadeOut,
+    keepTracks: edit.keepTracks,
     ...outputLimits(edit.output),
   };
 }

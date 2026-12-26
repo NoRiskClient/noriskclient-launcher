@@ -226,6 +226,7 @@ export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   fadeOutSeconds?: number;
   bitrateKbps?: number | null;
   maxBytes?: number | null;
+  keepTracks?: boolean;
   music?: ClipSong | null;
 }
 

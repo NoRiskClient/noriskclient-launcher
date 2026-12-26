@@ -12,7 +12,7 @@ export function packDraft(doc: unknown, duration: number): ClipDraft {
   return { version: DRAFT_VERSION, duration, doc };
 }
 
-const ADDED_LATER = ["music", "fades", "zooms", "speeds"];
+const ADDED_LATER = ["music", "fades", "zooms", "speeds", "keepTracks"];
 
 type Fields = Record<string, unknown>;
 

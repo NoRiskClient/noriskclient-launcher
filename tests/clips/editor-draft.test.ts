@@ -57,3 +57,10 @@ test("a draft from before a new kind of edit still opens with that edit untouche
   const damaged = stored(packDraft({ ...edited, fades: { fadeIn: "1" } }, 14));
   assert.equal(readDraft(damaged, 14, newer), null);
 });
+
+test("a draft from before separate sound tracks still opens with them off", () => {
+  const newer = { ...pristine, keepTracks: false };
+  assert.deepEqual(readDraft(stored(packDraft(edited, 14)), 14, newer), { ...edited, keepTracks: false });
+  const damaged = stored(packDraft({ ...edited, keepTracks: "yes" }, 14));
+  assert.equal(readDraft(damaged, 14, newer), null);
+});
