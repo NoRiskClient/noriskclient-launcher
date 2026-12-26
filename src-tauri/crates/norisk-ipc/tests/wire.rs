@@ -258,3 +258,14 @@ fn the_editor_reads_these_names_from_a_finished_file() {
     let gif = serde_json::to_value(&gif).unwrap();
     assert_eq!((gif["durationSeconds"].as_f64(), gif["sizeBytes"].as_u64()), (Some(3.0), Some(850_000)));
 }
+
+#[test]
+fn separate_tracks_are_only_kept_when_asked_for() {
+    let plain: norisk_ipc::ExportVerticalRequest =
+        norisk_ipc::decode_line(r#"{"source":"a.mp4","destination":"b.mp4"}"#).unwrap();
+    assert!(!plain.keep_tracks);
+
+    let asked: norisk_ipc::ExportVerticalRequest =
+        norisk_ipc::decode_line(r#"{"source":"a.mp4","destination":"b.mp4","keep_tracks":true}"#).unwrap();
+    assert!(asked.keep_tracks);
+}

@@ -613,6 +613,8 @@ pub struct ExportVerticalRequest {
     pub max_bytes: Option<u64>,
     #[serde(default)]
     pub faststart: bool,
+    #[serde(default)]
+    pub keep_tracks: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

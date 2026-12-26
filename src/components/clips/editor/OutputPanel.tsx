@@ -8,6 +8,7 @@ import {
   GIF_SECONDS,
   MBITS,
   outputWarning,
+  tracksBlocked,
   type ClipOutput,
   type OutputFormat,
   type OutputQuality,
@@ -31,22 +32,35 @@ const WARNINGS = {
   gif_cut: "clips.editor.export.gif_cut",
 };
 
+const BLOCKED = {
+  none: "clips.editor.audio.none",
+  size: "clips.editor.export.tracks_size",
+};
+
 export function OutputPanel({
   output,
+  keepTracks,
+  separateTracks,
   seconds,
   disabled,
   onChange,
+  onKeepTracks,
   t,
 }: {
   output: ClipOutput;
+  keepTracks: boolean;
+  separateTracks: number;
   seconds: number;
   disabled: boolean;
   onChange: (patch: Partial<ClipOutput>) => void;
+  onKeepTracks: (keep: boolean) => void;
   t: Translate;
 }) {
   const qualities = QUALITIES.filter((entry) => entry.value !== "bitrate" || !isMacOS());
   const quality = qualities.find((entry) => entry.value === output.quality) ?? qualities[0];
   const warning = outputWarning(output, seconds);
+  const blocked = tracksBlocked(output, separateTracks);
+  const kept = keepTracks && blocked === null;
 
   return (
     <>
@@ -111,6 +125,23 @@ export function OutputPanel({
             </div>
           )}
         </>
+      )}
+
+      {output.format === "mp4" && (
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+          <Choice on={kept} disabled={disabled || blocked !== null} onPick={() => onKeepTracks(!keepTracks)}>
+            <span className="flex items-center gap-2 text-left">
+              <Icon
+                icon={kept ? "solar:check-circle-bold" : "solar:soundwave-bold"}
+                className="h-4 w-4 shrink-0"
+              />
+              <span className="min-w-0 flex-1 break-words">{t("clips.editor.export.tracks")}</span>
+            </span>
+          </Choice>
+          <p className="font-minecraft text-xs leading-relaxed text-white/50">
+            {t(blocked ? BLOCKED[blocked] : "clips.editor.export.tracks_hint")}
+          </p>
+        </div>
       )}
 
       {output.format === "gif" && (

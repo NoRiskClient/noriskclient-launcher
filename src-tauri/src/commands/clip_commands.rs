@@ -411,6 +411,7 @@ pub struct ClipEdit {
     muted: Vec<norisk_ipc::TrackCut>,
     bitrate_kbps: Option<u32>,
     max_bytes: Option<u64>,
+    keep_tracks: bool,
 }
 
 impl ClipEdit {
@@ -443,6 +444,7 @@ impl ClipEdit {
             muted: self.muted,
             bitrate_kbps: self.bitrate_kbps,
             max_bytes: self.max_bytes,
+            keep_tracks: self.keep_tracks && self.max_bytes.is_none(),
             ..Default::default()
         }
     }

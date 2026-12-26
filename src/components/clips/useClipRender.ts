@@ -33,6 +33,7 @@ export interface ClipEdit extends ClipFraming {
   removed: Span[];
   blanked: Span[];
   hushed: TrackCut[];
+  keepTracks: boolean;
   output: ClipOutput;
 }
 
@@ -70,6 +71,7 @@ function renderOf(edit: ClipEdit): ClipRender {
     removed: edit.removed,
     blanked: edit.blanked,
     muted: edit.hushed,
+    keepTracks: edit.keepTracks,
     ...outputLimits(edit.output),
   };
 }

@@ -23,6 +23,77 @@ func title(_ name: String) -> AVMetadataItem {
 func trackName(_ track: AVAssetTrack, index: Int) -> String {
     AVMetadataItem.metadataItems(from: track.commonMetadata, filteredByIdentifier: .commonIdentifierTitle).first?.stringValue ?? (index == 0 ? "Mix" : "Audio \(index)")
 }
+
+struct SoundName { let at: UInt64, room: Int, name: String }
+
+func bigEndian(_ bytes: [UInt8], _ at: Int, _ count: Int) -> UInt64 {
+    bytes[at..<(at + count)].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+}
+
+func boxKind(_ bytes: [UInt8], _ at: Int) -> String { String(decoding: bytes[at..<(at + 4)], as: UTF8.self) }
+
+func soundNames(in box: [UInt8], from: Int, to: Int, base: UInt64) -> [SoundName] {
+    var found: [SoundName] = [], at = from
+    while at + 8 <= to {
+        let size = Int(bigEndian(box, at, 4))
+        guard size >= 8, size <= to - at else { break }
+        let kind = boxKind(box, at + 4)
+        if kind == "trak" || kind == "mdia" {
+            found += soundNames(in: box, from: at + 8, to: at + size, base: base)
+        } else if kind == "hdlr", size > 32, boxKind(box, at + 16) == "soun" {
+            let text = box[(at + 32)..<(at + size)].prefix { $0 != 0 }
+            found.append(SoundName(at: base + UInt64(at) + 32, room: size - 32, name: String(decoding: text, as: UTF8.self)))
+        }
+        at += size
+    }
+    return found
+}
+
+func soundNames(in url: URL) throws -> [SoundName] {
+    let file = try FileHandle(forReadingFrom: url)
+    defer { try? file.close() }
+    let end = try file.seekToEnd()
+    var at: UInt64 = 0
+    while at + 16 <= end {
+        try file.seek(toOffset: at)
+        guard let read = try file.read(upToCount: 16), read.count == 16 else { return [] }
+        let head = [UInt8](read)
+        let short = bigEndian(head, 0, 4)
+        let size = short == 1 ? bigEndian(head, 8, 8) : (short == 0 ? end - at : short)
+        let body = short == 1 ? 16 : 8
+        guard size >= UInt64(body), size <= end - at else { return [] }
+        if boxKind(head, 4) == "moov" {
+            try file.seek(toOffset: at)
+            guard let moov = try file.read(upToCount: Int(size)) else { return [] }
+            return soundNames(in: [UInt8](moov), from: body, to: moov.count, base: at)
+        }
+        at += size
+    }
+    return []
+}
+
+func nameTracks(_ names: [String], in url: URL) throws {
+    let places = try soundNames(in: url)
+    guard !names.isEmpty, places.count == names.count else { return }
+    let file = try FileHandle(forUpdating: url)
+    defer { try? file.close() }
+    for (place, name) in zip(places, names) {
+        var bytes = [UInt8](name.utf8.prefix(place.room - 1))
+        bytes += [UInt8](repeating: 0, count: place.room - bytes.count)
+        try file.seek(toOffset: place.at)
+        try file.write(contentsOf: Data(bytes))
+    }
+}
+
+func trackLabels(_ audio: [AVAssetTrack], in url: URL) -> [String] {
+    let names = (try? soundNames(in: url).map(\.name)) ?? []
+    return audio.enumerated().map { index, track in
+        guard names.count == audio.count else { return trackName(track, index: index) }
+        let name = names[index]
+        let generic = name.isEmpty || name.contains("Handler") || name.contains("Core Media") || (index > 0 && name == "Mix")
+        return generic ? trackName(track, index: index) : name
+    }
+}
 func fileSize(_ url: URL) -> UInt64 { (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(UInt64.init) ?? 0 }
 
 func writeSamples(_ samples: Samples, to url: URL) async throws -> [String] {
@@ -175,6 +246,7 @@ func saveMedia(_ samples: Samples, config: Settings, width: Int, height: Int, re
     let (destination, stamp) = named
     try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
     try await export(composition, to: destination)
+    if !audio.isEmpty { try? nameTracks(["Mix"] + labels, in: destination) }
     let tracks: [[String: Any]] = audio.isEmpty ? [] : [["label": "Mix", "stream": 0, "adjustable": false, "peaks": []]] + labels.enumerated().map { index, label in
         ["label": label, "stream": index + 1, "adjustable": true, "peaks": audioPeaks(audio[index])]
     }
@@ -218,12 +290,14 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var tracks: [[String: Any]] = []
+        let labels = trackLabels(audio, in: URL(fileURLWithPath: source))
         for (index, track) in audio.enumerated() {
             let composition = AVMutableComposition()
             _ = try await addTrack(track, to: composition, range: CMTimeRange(start: .zero, duration: assetDuration))
             let destination = dir.appendingPathComponent("\(UUID().uuidString)-\(index).m4a")
             try await export(composition, to: destination, preset: AVAssetExportPresetAppleM4A)
-            tracks.append(["stream": index, "label": trackName(track, index: index), "path": destination.path])
+            tracks.append(["stream": index, "label": labels[index], "path": destination.path,
+                           "adjustable": labels[index] != "Mix", "peaks": audioPeaks(track)])
         }
         emit("audio_preview_ready", ["source": source, "tracks": tracks]); return
     }
@@ -284,9 +358,15 @@ func editMedia(_ message: [String: Any], announce: Bool = true) async throws {
         vc.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps.isFinite && fps >= 1 ? fps.rounded() : 60))
         videoComposition = vc
     }
-    try await export(composition, to: destination, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
+    let apart = render && message["keep_tracks"] as? Bool == true && message.number("max_bytes") == nil && audio.count > 1
+    let finished = apart ? temp.appendingPathComponent("finished.mp4") : destination
+    try await export(composition, to: finished, preset: render ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
         video: videoComposition, limit: render ? message.number("max_bytes").map { Int64($0) } : nil,
         progress: render && announce ? (source: source, destination: path) : nil)
+    if apart {
+        try await keepTracks(audio, names: trackLabels(audio, in: URL(fileURLWithPath: source)), levels: trackLevels(message["levels"]),
+                             muted: message["muted"], timeline: timeline, beside: finished, to: destination, temp: temp)
+    }
     guard announce else { return }
     var result: [String: Any] = ["path": path, "source": source, "duration_seconds": composition.duration.seconds, "size_bytes": fileSize(destination)]
     if render { result["width"] = width; result["height"] = height } else { result["start_seconds"] = start; result["end_seconds"] = end }
@@ -454,6 +534,64 @@ func hush(_ input: AVMutableAudioMixInputParameters, gain: Float, spans: [Span],
 }
 
 @available(macOS 15.0, *)
+func voice(_ source: AVAssetTrack, stream: Int, levels: [Level], muted: Any?, timeline: Timeline,
+           into mixing: AVMutableComposition) async throws -> AVMutableAudioMixInputParameters? {
+    let level = levels.first { $0.stream == stream }
+    let gain = level?.gain ?? 1
+    guard gain > 0, let track = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+    let offset = level?.offset ?? 0
+    let from = max(level?.from ?? timeline.start, timeline.start), to = min(level?.to ?? timeline.end, timeline.end)
+    for piece in timeline.kept(from, max(from, to)) {
+        try await place(source, into: track, from: piece.from - offset, to: piece.to - offset, at: timeline.out(piece.from))
+    }
+    guard !track.segments.isEmpty else { mixing.removeTrack(track); return nil }
+    let input = AVMutableAudioMixInputParameters(track: track)
+    let hushes = merged(spans(muted, stream: stream).map { Span(from: timeline.out($0.from), to: timeline.out($0.to)) })
+    hush(input, gain: gain, spans: hushes, until: track.timeRange.end.seconds)
+    return input
+}
+
+@available(macOS 15.0, *)
+func keepTracks(_ audio: [AVAssetTrack], names: [String], levels: [Level], muted: Any?, timeline: Timeline,
+                beside finished: URL, to destination: URL, temp: URL) async throws {
+    let rendered = AVURLAsset(url: finished)
+    defer { withExtendedLifetime(rendered) {} }
+    let whole = CMTimeRange(start: .zero, duration: try await rendered.load(.duration))
+    let composition = AVMutableComposition()
+    for track in try await rendered.loadTracks(withMediaType: .video) { _ = try await addTrack(track, to: composition, range: whole) }
+    let mixes = try await rendered.loadTracks(withMediaType: .audio)
+    for track in mixes { _ = try await addTrack(track, to: composition, range: whole) }
+    var labels: [String] = mixes.map { _ in "Mix" }
+    var stems: [AVAsset] = []
+    defer { withExtendedLifetime(stems) {} }
+    for stream in audio.indices.dropFirst() {
+        let mixing = AVMutableComposition()
+        guard let input = try await voice(audio[stream], stream: stream, levels: levels, muted: muted, timeline: timeline, into: mixing) else { continue }
+        guard let bed = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw failure("Could not create a media track.")
+        }
+        for piece in timeline.kept(timeline.start, timeline.end) {
+            try await place(audio[0], into: bed, from: piece.from, to: piece.to, at: timeline.out(piece.from))
+        }
+        let silent = AVMutableAudioMixInputParameters(track: bed)
+        silent.setVolume(0, at: .zero)
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = bed.segments.isEmpty ? [input] : [input, silent]
+        if bed.segments.isEmpty { mixing.removeTrack(bed) }
+        let url = temp.appendingPathComponent("track-\(stream).m4a")
+        try await export(mixing, to: url, preset: AVAssetExportPresetAppleM4A, mix: mix)
+        let stem = AVURLAsset(url: url)
+        stems.append(stem)
+        guard let track = (try await stem.loadTracks(withMediaType: .audio)).first else { throw failure("A separate track has no audio.") }
+        let copy = try await addTrack(track, to: composition, range: whole)
+        copy.isEnabled = false
+        labels.append(names[stream])
+    }
+    try await export(composition, to: destination)
+    try? nameTracks(labels, in: destination)
+}
+
+@available(macOS 15.0, *)
 func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline: Timeline,
                 into composition: AVMutableComposition, temp: URL) async throws -> AVAsset? {
     let master = { () async throws -> AVAsset? in
@@ -475,19 +613,9 @@ func soundtrack(_ audio: [AVAssetTrack], levels: [Level], muted: Any?, timeline:
     let mixing = AVMutableComposition()
     var parameters: [AVMutableAudioMixInputParameters] = []
     for (stream, source) in stems {
-        let level = levels.first { $0.stream == stream }
-        let gain = level?.gain ?? 1
-        guard gain > 0, let track = mixing.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
-        let offset = level?.offset ?? 0
-        let from = max(level?.from ?? timeline.start, timeline.start), to = min(level?.to ?? timeline.end, timeline.end)
-        for piece in timeline.kept(from, max(from, to)) {
-            try await place(source, into: track, from: piece.from - offset, to: piece.to - offset, at: timeline.out(piece.from))
+        if let input = try await voice(source, stream: stream, levels: levels, muted: muted, timeline: timeline, into: mixing) {
+            parameters.append(input)
         }
-        guard !track.segments.isEmpty else { mixing.removeTrack(track); continue }
-        let input = AVMutableAudioMixInputParameters(track: track)
-        let hushes = merged(spans(muted, stream: stream).map { Span(from: timeline.out($0.from), to: timeline.out($0.to)) })
-        hush(input, gain: gain, spans: hushes, until: track.timeRange.end.seconds)
-        parameters.append(input)
     }
     guard !parameters.isEmpty else { return nil }
     let mix = AVMutableAudioMix(); mix.inputParameters = parameters
@@ -511,7 +639,7 @@ func exportGif(_ message: [String: Any]) async throws {
     var picture = URL(fileURLWithPath: source)
     if var edit = message["edit"] as? [String: Any] {
         picture = temp.appendingPathComponent("edited.mp4")
-        edit["type"] = "export_vertical"; edit["source"] = source; edit["destination"] = picture.path; edit["max_bytes"] = nil
+        edit["type"] = "export_vertical"; edit["source"] = source; edit["destination"] = picture.path; edit["max_bytes"] = nil; edit["keep_tracks"] = nil
         try await editMedia(edit, announce: false)
     }
     let asset = AVURLAsset(url: picture)

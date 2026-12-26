@@ -216,6 +216,7 @@ export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
   overlays?: ClipOverlay[];
   bitrateKbps?: number | null;
   maxBytes?: number | null;
+  keepTracks?: boolean;
 }
 
 export async function exportVertical(path: string, edit?: ClipRender): Promise<string> {

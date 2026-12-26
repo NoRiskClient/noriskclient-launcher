@@ -50,3 +50,10 @@ test("a missing, foreign or damaged draft is ignored instead of breaking the edi
     assert.equal(readDraft(broken, 14, pristine), null, JSON.stringify(broken));
   }
 });
+
+test("a draft from before separate sound tracks still opens with them off", () => {
+  const newer = { ...pristine, keepTracks: false };
+  assert.deepEqual(readDraft(stored(packDraft(edited, 14)), 14, newer), { ...edited, keepTracks: false });
+  const damaged = stored(packDraft({ ...edited, keepTracks: "yes" }, 14));
+  assert.equal(readDraft(damaged, 14, newer), null);
+});

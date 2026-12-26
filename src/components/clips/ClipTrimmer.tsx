@@ -58,7 +58,7 @@ import { useTransportKeys } from "./editor/useTransportKeys";
 import { FramingPanel } from "./editor/FramingPanel";
 import { DEFAULT_FRAMING, guideFor, movedFocus, type Guide } from "./editor/framing";
 import { OutputPanel } from "./editor/OutputPanel";
-import { DEFAULT_OUTPUT, type ClipOutput, type MadeClip } from "./editor/output";
+import { DEFAULT_OUTPUT, keepsTracks, type ClipOutput, type MadeClip } from "./editor/output";
 import { OverlayBox } from "./editor/OverlayPreview";
 import { EditorHelpModal, EditorMenuBar, shortcutText, type MenuDef } from "./editor/EditorMenuBar";
 import {
@@ -170,6 +170,7 @@ export function ClipTrimmer({
   const [ratio, setRatio] = useState(16 / 9);
   const [framing, setFraming] = useState<ClipFraming>(DEFAULT_FRAMING);
   const [output, setOutput] = useState<ClipOutput>(DEFAULT_OUTPUT);
+  const [keepTracks, setKeepTracks] = useState(false);
   const [focusDrag, setFocusDrag] = useState<FocusDrag | null>(null);
   const focusMoved = useRef(false);
   const [panel, setPanel] = useState<Panel>(PANELS[0].id);
@@ -274,10 +275,11 @@ export function ClipTrimmer({
       volumes,
       framing,
       output,
+      keepTracks,
       separate,
       cuts: cuts.snapshot,
     }),
-    [cuts.snapshot, end, framing, output, overlays, picture, separate, start, volumes, windows],
+    [cuts.snapshot, end, framing, keepTracks, output, overlays, picture, separate, start, volumes, windows],
   );
   const pristine = useRef(doc);
   if (pristine.current.end === 0) pristine.current = doc;
@@ -291,6 +293,7 @@ export function ClipTrimmer({
     setVolumes(saved.volumes);
     setFraming(saved.framing);
     setOutput(saved.output);
+    setKeepTracks(saved.keepTracks);
     setSeparate(saved.separate);
   }, [cuts.restore, overlayEdit.restore]);
   const held = paused || helpOpen;
@@ -570,9 +573,10 @@ export function ClipTrimmer({
       removed: withMark.removed,
       blanked: withMark.blanked,
       hushed: silenced(withMark.muted),
+      keepTracks: keepsTracks(keepTracks, output, adjustable.length),
       output,
     });
-  }, [end, framing, levels, output, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
+  }, [adjustable, end, framing, keepTracks, levels, output, overlays, render.save, separate, shot.from, shot.to, start, t, withMark]);
 
   const keyboardFocus = useRef(false);
 
@@ -1244,9 +1248,12 @@ export function ClipTrimmer({
                       {panel === "export" && (
                         <OutputPanel
                           output={output}
+                          keepTracks={keepTracks}
+                          separateTracks={adjustable.length}
                           seconds={kept}
                           disabled={busy}
                           onChange={(patch) => setOutput((current) => ({ ...current, ...patch }))}
+                          onKeepTracks={setKeepTracks}
                           t={t}
                         />
                       )}

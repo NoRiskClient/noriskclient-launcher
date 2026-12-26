@@ -30,6 +30,17 @@ export function outputLimits(output: ClipOutput): { bitrateKbps: number | null; 
   return { bitrateKbps: null, maxBytes: output.megabytes * BYTES_PER_MEGABYTE };
 }
 
+export type TracksBlocked = "none" | "size" | null;
+
+export function tracksBlocked(output: ClipOutput, separate: number): TracksBlocked {
+  if (separate === 0) return "none";
+  return output.quality === "size" ? "size" : null;
+}
+
+export function keepsTracks(wanted: boolean, output: ClipOutput, separate: number): boolean {
+  return wanted && output.format === "mp4" && tracksBlocked(output, separate) === null;
+}
+
 export type OutputWarning = "too_long" | "poor" | "gif_cut" | null;
 
 export function outputWarning(output: ClipOutput, seconds: number): OutputWarning {
@@ -61,6 +72,7 @@ interface Edited extends ClipFraming {
   blanked: unknown[];
   hushed: unknown[];
   videoStart: number | null;
+  keepTracks: boolean;
   output: ClipOutput;
 }
 
@@ -73,6 +85,7 @@ export function canCopy(edit: Edited): boolean {
     edit.removed.length === 0 &&
     edit.blanked.length === 0 &&
     edit.hushed.length === 0 &&
-    edit.videoStart === null
+    edit.videoStart === null &&
+    !edit.keepTracks
   );
 }
