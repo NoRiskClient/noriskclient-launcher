@@ -1722,6 +1722,7 @@ export function ClipTrimmer({
                               onTimeUpdate={onSilentVideo}
                               onSeeking={freeze.onSeeking}
                               onSeeked={freeze.onSeeked}
+                              onPlay={freeze.onPlay}
                               onPlaying={freeze.onPlaying}
                               className="block h-full w-full cursor-pointer object-contain"
                               onClick={preview}
