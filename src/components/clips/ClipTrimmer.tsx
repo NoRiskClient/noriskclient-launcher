@@ -1707,6 +1707,7 @@ export function ClipTrimmer({
                       picked={picked}
                       pictureMissing={pictureOf(picked) === null}
                       chosen={chosen}
+                      view={view}
                       accent={accentColor.value}
                       busy={busy}
                       editOverlay={editOverlay}

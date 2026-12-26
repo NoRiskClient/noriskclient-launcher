@@ -10,7 +10,7 @@ import { ClipIconButton } from "../ClipIconButton";
 import { cn } from "../../../lib/utils";
 import { ColorPickerModal } from "../../modals/ColorPickerModal";
 import { useGlobalModal } from "../../../hooks/useGlobalModal";
-import { OVERLAY_ICON, OVERLAY_NAME, formatTime, toHex, overlayTint, type Translate } from "./shared";
+import { OVERLAY_ICON, OVERLAY_NAME, formatTime, toHex, overlayTint, type TimeView, type Translate } from "./shared";
 import { CARD, PANEL_HEAD } from "./EditorLayout";
 
 const OVERLAY_COLOUR_MODAL = "clip-overlay-colour";
@@ -310,6 +310,7 @@ export function OverlayInspector({
   picked,
   pictureMissing,
   chosen,
+  view,
   accent,
   busy,
   editOverlay,
@@ -321,6 +322,7 @@ export function OverlayInspector({
   picked: ClipOverlay | null;
   pictureMissing: boolean;
   chosen: number | null;
+  view: TimeView;
   accent: string;
   busy: boolean;
   editOverlay: (index: number, patch: Partial<ClipOverlay>) => void;
@@ -368,8 +370,8 @@ export function OverlayInspector({
             <p className="-mt-2 flex items-center gap-2 font-minecraft text-xs text-white/50">
               <Icon icon="solar:clock-circle-bold" className="h-3.5 w-3.5 shrink-0" />
               {t("clips.editor.overlay.window", {
-                from: formatTime(picked.startSeconds),
-                to: formatTime(picked.endSeconds),
+                from: formatTime(view.toView(picked.startSeconds)),
+                to: formatTime(view.toView(picked.endSeconds)),
               })}
             </p>
             <Button
