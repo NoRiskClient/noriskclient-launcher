@@ -348,7 +348,6 @@ fn render_with(
     );
 
     let feed = to_decode(&clip.video, picture_start, picture_end);
-    let mut decoder = Decoder::open(&clip.track)?;
     let pace = Pace::new(request, clip.first_pts, want_start, want_end);
     let length = pace.squeeze(want_end) - want_start;
     let seconds = length as f64 / TIME_BASE_DEN as f64;
@@ -358,15 +357,6 @@ fn render_with(
         .as_ref()
         .map(|music| crate::music::bed(music, seconds))
         .transpose()?;
-    let kbps = match request.max_bytes {
-        Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
-        None => request.bitrate_kbps.unwrap_or(DEFAULT_BITRATE_KBPS),
-    }
-    .clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS);
-    let bitrate = i64::from(kbps) * 1000;
-    let (mut encoder, name) = Encoder::open(width, height, clip.track.fps, bitrate, encoders)?;
-    *used = Some(name);
-
     let overlays: Vec<norisk_ipc::ClipOverlay> = request
         .blanked
         .iter()
@@ -381,11 +371,21 @@ fn render_with(
         })
         .chain(request.overlays.iter().map(|overlay| at_frame_height(overlay, clip.track.height)))
         .collect();
+    let mut stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
+    let mut decoder = Decoder::open(&clip.track)?;
+    let kbps = match request.max_bytes {
+        Some(limit) => (f64::from(fitted_kbps(limit, seconds)) * share) as u32,
+        None => request.bitrate_kbps.unwrap_or(DEFAULT_BITRATE_KBPS),
+    }
+    .clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS);
+    let bitrate = i64::from(kbps) * 1000;
+    let (mut encoder, name) = Encoder::open(width, height, clip.track.fps, bitrate, encoders)?;
+    *used = Some(name);
+
     let total = feed.len() as u32;
     let mut packets: Vec<Packet> = Vec::with_capacity(feed.len());
     let mut last = None;
     let mut sent = 0usize;
-    let mut stamps = crate::overlay::Stamps::with_pictures(&overlays).context(MediaFault)?;
     let mut zoomer = crate::zoom::Zoomer::new(&request.zooms);
     let mut emit = |frame: Frame, pts: i64, shown: i64| -> Result<()> {
         unsafe { (*frame.0).pts = pts };
