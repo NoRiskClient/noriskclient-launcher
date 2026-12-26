@@ -135,6 +135,7 @@ func writeSamples(_ samples: Samples, to url: URL) async throws -> [String] {
     return labels
 }
 
+@available(macOS 15.0, *)
 func export(_ asset: AVAsset, to url: URL, preset: String = AVAssetExportPresetPassthrough,
             mix: AVAudioMix? = nil, video: AVVideoComposition? = nil, limit: Int64? = nil,
             progress: (source: String, destination: String)? = nil) async throws {
