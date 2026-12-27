@@ -12,14 +12,13 @@ import {
   fileNameOf,
   groupByTarget,
   isModpackFile,
-  worldNameOf,
   type DropTarget,
 } from '../lib/dropped-content';
+import { importWorlds } from '../lib/import-worlds';
 import { parseErrorMessage } from '../utils/error-utils';
 import { logInfo } from '../utils/logging-utils';
 import i18n from '../i18n/i18n';
 import * as ContentService from '../services/content-service';
-import * as WorldService from '../services/world-service'; // Import WorldService
 import { ContentType as BackendContentType } from '../types/content';
 
 // Define the expected structure of the drag-drop event payload based on common Tauri patterns
@@ -63,26 +62,6 @@ async function requestModpackImport(path: string) {
     return;
   }
   await useImportConfirmStore.getState().requestImport(path);
-}
-
-async function importWorlds(profileId: string, paths: string[]) {
-  const id = toast.loading(i18n.t('dragdrop.importing_worlds', { count: paths.length }));
-  const results = await Promise.allSettled(
-    paths.map((path) => WorldService.importWorld(profileId, path, worldNameOf(path))),
-  );
-  const failed = results.filter((result) => result.status === 'rejected');
-  const imported = results.length - failed.length;
-
-  if (imported > 0) {
-    toast.success(i18n.t('dragdrop.worlds_imported_success', { count: imported }), { id, duration: 4000 });
-    useAppDragDropStore.getState().triggerWorldsRefresh();
-  }
-  if (failed.length > 0) {
-    toast.error(
-      i18n.t('dragdrop.worlds_import_failed', { error: parseErrorMessage(failed[0].reason) }),
-      imported > 0 ? undefined : { id },
-    );
-  }
 }
 
 async function importFiles(profileId: string, target: DropTarget, paths: string[]) {
