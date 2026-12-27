@@ -464,6 +464,7 @@
   "auth.errors.load_accounts": "खाते लोड करने में विफल: {{error}}",
   "auth.errors.login_cancelled": "उपयोगकर्ता ने लॉगिन रद्द किया।",
   "auth.errors.login_failed": "लॉगिन विफल",
+  "auth.errors.minecraft_refused": "Minecraft ने साइन-इन अस्वीकार कर दिया (403 Forbidden). जाँचें कि क्या आप उसी खाते से minecraft.net पर साइन इन कर सकते हैं। अगर वह काम करता है, तो VPN बंद करें और बाद में फिर से कोशिश करें।",
   "auth.errors.add_account": "खाता जोड़ने में विफल: {{error}}",
   "auth.errors.remove_account": "खाता हटाने में विफल: {{error}}",
   "auth.errors.move_account": "खाता स्थानांतरित करने में विफल: {{error}}",

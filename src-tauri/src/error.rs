@@ -1,5 +1,7 @@
+use crate::minecraft::minecraft_auth::{MinecraftAuthStep, MinecraftAuthenticationError};
 use fastnbt::error::Error as FastNbtError;
 use fs_extra::error::Error as FsExtraError;
+use reqwest::StatusCode;
 use serde::Serialize;
 use std::io;
 use thiserror::Error;
@@ -104,9 +106,7 @@ pub enum AppError {
     DiscordError(String),
 
     #[error("Minecraft authentication error: {0}")]
-    MinecraftAuthenticationError(
-        #[from] crate::minecraft::minecraft_auth::MinecraftAuthenticationError,
-    ),
+    MinecraftAuthenticationError(#[from] MinecraftAuthenticationError),
 
     #[error("User is not logged in, no credentials available!")]
     NoCredentialsError,
@@ -300,6 +300,17 @@ impl From<AppError> for CommandError {
                 translatable_key: Some("errors.sources_jar".to_string()),
                 args: Some(vec![mod_name.clone()]),
                 status: None,
+            },
+            AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::DeserializeResponse {
+                step: MinecraftAuthStep::MinecraftToken,
+                status_code: StatusCode::FORBIDDEN,
+                ..
+            }) => CommandError {
+                message: error.to_string(),
+                kind: "MinecraftSignInRefused".to_string(),
+                translatable_key: Some("auth.errors.minecraft_refused".to_string()),
+                args: None,
+                status: Some(StatusCode::FORBIDDEN.as_u16()),
             },
             AppError::InvalidSkinImage => CommandError {
                 message: error.to_string(),
