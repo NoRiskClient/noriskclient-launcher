@@ -712,6 +712,7 @@ pub fn run() {
             abort_profile_launch,
             #[cfg(desktop)]
             is_profile_launching,
+            #[cfg(desktop)]
             accept_missing_pack_files,
             #[cfg(desktop)]
             get_processes,
