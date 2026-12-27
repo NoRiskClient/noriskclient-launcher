@@ -11,7 +11,7 @@ use crate::minecraft::ForgePatcher;
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
-use super::patched_jar::{patched_client_jar, processors_needed};
+use super::patched_jar::{declared_patched_client_sha1, patched_client_jar, processors_needed, remember_patched};
 use log::info;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -314,7 +314,8 @@ impl ForgeInstaller {
                 .download_installer_libraries(&forge_profile)
                 .await?;
 
-            let should_run_patcher = processors_needed(patched_client_jar.as_deref(), "Forge").await;
+            let should_run_patcher =
+                processors_needed(patched_client_jar.as_deref(), declared_patched_client_sha1(&forge_profile), "Forge").await;
 
             if should_run_patcher {
                 state
@@ -334,6 +335,7 @@ impl ForgeInstaller {
                     .with_profile_id(profile.id)
                     .apply_processors(&forge_profile, version_id, true, &installer_path)
                     .await?;
+                remember_patched(patched_client_jar.as_deref()).await;
             } else {
                 state
                     .emit_event(EventPayload {
