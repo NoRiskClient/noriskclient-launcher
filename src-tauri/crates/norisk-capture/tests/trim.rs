@@ -525,6 +525,22 @@ fn a_clip_without_separate_tracks_keeps_its_mix_rather_than_failing() {
 }
 
 #[test]
+fn turning_every_track_down_leaves_no_sound_instead_of_the_recorded_mix() {
+    let audio = vec![source("Mix", 10), source("Game", 10), source("Microphone", 10)];
+
+    let built = build_audio(&audio, &[level(1, 0), level(2, 0)]).unwrap();
+
+    assert!(built.is_empty(), "the recorded mix still carries the muted tracks");
+}
+
+#[test]
+fn a_mix_that_cannot_be_rebuilt_fails_instead_of_bringing_muted_tracks_back() {
+    let audio = vec![source("Mix", 10), source("Game", 10), source("Microphone", 10)];
+
+    assert!(build_audio(&audio, &[level(1, 50), level(2, 0)]).is_err());
+}
+
+#[test]
 fn a_silent_clip_stays_silent() {
     assert!(build_audio(&[], &[level(1, 50)]).unwrap().is_empty());
     assert!(build_audio(&[], &[]).unwrap().is_empty());

@@ -137,6 +137,34 @@ impl Frame {
         }
         Ok(Self(frame))
     }
+
+    pub(crate) fn share(&self) -> Result<Self> {
+        let shared = unsafe { ff::av_frame_clone(self.0) };
+        if shared.is_null() {
+            bail!("av_frame_clone failed");
+        }
+        Ok(Self(shared))
+    }
+
+    pub(crate) fn blank_like(source: &Frame, width: u32, height: u32) -> Result<Self> {
+        let made = Self::alloc()?;
+        unsafe {
+            (*made.0).format = (*source.0).format;
+            (*made.0).width = width as i32;
+            (*made.0).height = height as i32;
+            let rc = ff::av_frame_get_buffer(made.0, 0);
+            if rc < 0 {
+                bail!("could not allocate a {width}x{height} frame: {}", av_error(rc));
+            }
+            (*made.0).pts = (*source.0).pts;
+            (*made.0).color_range = (*source.0).color_range;
+            (*made.0).color_primaries = (*source.0).color_primaries;
+            (*made.0).color_trc = (*source.0).color_trc;
+            (*made.0).colorspace = (*source.0).colorspace;
+            (*made.0).chroma_location = (*source.0).chroma_location;
+        }
+        Ok(made)
+    }
 }
 
 impl Drop for Frame {

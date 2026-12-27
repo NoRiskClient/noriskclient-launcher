@@ -2,7 +2,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 
 use crate::audio::denoise::Denoiser;
 
-const FONT: &[u8] = include_bytes!("../../../../public/fonts/smallcaps.ttf");
+const FONT: &[u8] = crate::text_style::SMALL;
 
 extern "C" {
     fn nrc_capture_supported() -> bool;
@@ -14,6 +14,10 @@ extern "C" {
         new: extern "C" fn(u16) -> *mut c_void,
         process: extern "C" fn(*mut c_void, *mut f32, usize),
         free: extern "C" fn(*mut c_void),
+    );
+    fn nrc_set_text_painter(
+        paint: extern "C" fn(*const c_char, usize, usize, *mut i64) -> *mut u8,
+        free: extern "C" fn(*mut u8, usize),
     );
     fn nrc_open_apps(foreground: bool) -> *mut c_char;
     fn nrc_screens() -> *mut c_char;
@@ -36,6 +40,7 @@ pub fn run() {
     unsafe {
         nrc_set_overlay_font(FONT.as_ptr(), FONT.len());
         nrc_set_denoiser(denoiser_new, denoiser_process, denoiser_free);
+        nrc_set_text_painter(text_paint, text_free);
         nrc_capture_main(log_native)
     }
 }
@@ -71,6 +76,37 @@ pub fn hotkeys(bindings: &str, callback: extern "C" fn(u8)) -> Result<(), Hotkey
         1 => Err(HotkeyError::InvalidShortcut),
         2 => Err(HotkeyError::PermissionDenied),
         _ => Err(HotkeyError::TapUnavailable),
+    }
+}
+
+extern "C" fn text_paint(
+    overlay: *const c_char,
+    width: usize,
+    height: usize,
+    bounds: *mut i64,
+) -> *mut u8 {
+    if overlay.is_null() || bounds.is_null() {
+        return std::ptr::null_mut();
+    }
+    let overlay = unsafe { CStr::from_ptr(overlay) }.to_string_lossy();
+    let kind = match serde_json::from_str(&overlay) {
+        Ok(kind) => kind,
+        Err(e) => {
+            log::error!("A styled text could not be read, so it is skipped: {e}");
+            return std::ptr::null_mut();
+        }
+    };
+    let Some(picture) = crate::text_style::draw_kind(&kind, width, height) else {
+        return std::ptr::null_mut();
+    };
+    let sides = [picture.left, picture.top, picture.width as i64, picture.height as i64];
+    unsafe { std::slice::from_raw_parts_mut(bounds, sides.len()) }.copy_from_slice(&sides);
+    Box::into_raw(picture.pixels.into_boxed_slice()).cast()
+}
+
+extern "C" fn text_free(pixels: *mut u8, length: usize) {
+    if !pixels.is_null() {
+        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(pixels, length)) });
     }
 }
 

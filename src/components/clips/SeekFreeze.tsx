@@ -60,6 +60,11 @@ export function useSeekFreeze() {
     if (!video.paused) releaseOnceShown(video);
   }, []);
 
+  const onPlay = useCallback((event: SyntheticEvent<HTMLVideoElement>) => {
+    if (!isLinux() || !frozen.current) return;
+    releaseOnceShown(event.currentTarget as FrameCallbackVideo);
+  }, []);
+
   const onPlaying = useCallback((event: SyntheticEvent<HTMLVideoElement>) => {
     if (!isLinux()) return;
     if (!frozen.current) {
@@ -69,7 +74,7 @@ export function useSeekFreeze() {
     releaseOnceShown(event.currentTarget as FrameCallbackVideo);
   }, []);
 
-  return { canvasRef, onSeeking, onSeeked, onPlaying };
+  return { canvasRef, onSeeking, onSeeked, onPlay, onPlaying };
 }
 
 export function SeekFreezeFrame({

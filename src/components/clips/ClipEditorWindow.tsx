@@ -6,11 +6,12 @@ import { mediaSrc } from "../../utils/media-src";
 import { listen, TauriEvent } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { ClipTrimmer, WindowButton } from "./ClipTrimmer";
+import { ClipTrimmer, WindowButton, type EditorState } from "./ClipTrimmer";
 import {
   closeClipEditor,
   getClipDetails,
   getEditorClip,
+  loadClipDraft,
   prepareClipPreview,
   reportClipEditorStayed,
   samePath,
@@ -21,6 +22,8 @@ import {
   type TrackLevel,
 } from "../../services/clip-service";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
+import { anythingSharing } from "../../hooks/useShareUpload";
+import { logError, logWarn } from "../../utils/logging-utils";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useFontStore } from "../../store/font-store";
 import { WindowFrame } from "../ui/WindowFrame";
@@ -29,18 +32,31 @@ import { clipFailure, useClipEngineEvents } from "./useClipEngineEvents";
 
 const PROBE_TIMEOUT_MS = 15_000;
 
+const IDLE: EditorState = { dirty: false, busy: false, keep: () => Promise.resolve() };
+
+function draftKept(state: EditorState): Promise<boolean> {
+  return state.keep().then(
+    () => true,
+    (e) => {
+      logError(`Could not keep the clip draft: ${e}`);
+      return false;
+    },
+  );
+}
+
 export function ClipEditorWindow() {
   const { t } = useTranslation();
   const accent = useThemeStore((state) => state.accentColor.value);
   const [clip, setClip] = useState<EditorClip | null>(null);
   const [duration, setDuration] = useState(0);
   const [details, setDetails] = useState<ClipDetails | null>(null);
+  const [draft, setDraft] = useState<{ path: string; found: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   const [broken, setBroken] = useState(false);
   const path = clip?.path ?? null;
   const src = useMemo(() => (path ? mediaSrc(path) : null), [path]);
   const { confirm, confirmDialog, isOpen: dialogOpen } = useConfirmDialog();
-  const editor = useRef({ dirty: false, busy: false });
+  const editor = useRef<EditorState>(IDLE);
   const switchTo = useRef<(next: EditorClip) => void>(() => {});
   const leave = useRef<() => void>(() => {});
   const asking = useRef(false);
@@ -63,7 +79,7 @@ export function ClipEditorWindow() {
         toast.error(t("clips.editor.switch.busy"));
         return;
       }
-      if (editor.current.dirty) {
+      if (!(await draftKept(editor.current)) && editor.current.dirty) {
         const sure = await confirm({
           title: t("clips.editor.switch.title"),
           message: t("clips.editor.switch.message", { name: next.name }),
@@ -74,16 +90,40 @@ export function ClipEditorWindow() {
         });
         if (!sure) return;
       }
-      editor.current = { dirty: false, busy: false };
+      editor.current = IDLE;
       setDuration(0);
       setDetails(null);
       setBroken(false);
+      setDraft(null);
       setClip(next);
     };
 
     leave.current = async () => {
       if (asking.current) return;
-      if (editor.current.dirty) {
+      if (saving || editor.current.busy) {
+        toast.error(t("clips.editor.switch.busy"));
+        reportClipEditorStayed();
+        return;
+      }
+      asking.current = true;
+      if (anythingSharing()) {
+        const sure = await confirm({
+          title: t("clips.editor.sharing.title"),
+          message: t("clips.editor.sharing.message"),
+          confirmText: t("clips.editor.sharing.confirm"),
+          cancelText: t("clips.editor.sharing.wait"),
+          type: "danger",
+          icon: "solar:share-bold",
+        });
+        if (!sure) {
+          asking.current = false;
+          reportClipEditorStayed();
+          return;
+        }
+      }
+      const kept = await draftKept(editor.current);
+      asking.current = false;
+      if (!kept && editor.current.dirty) {
         asking.current = true;
         const sure = await confirm({
           title: t("clips.editor.close.title"),
@@ -104,7 +144,7 @@ export function ClipEditorWindow() {
     };
   });
 
-  const track = useCallback((state: { dirty: boolean; busy: boolean }) => {
+  const track = useCallback((state: EditorState) => {
     editor.current = state;
   }, []);
 
@@ -151,6 +191,22 @@ export function ClipEditorWindow() {
   }, [src]);
 
   useEffect(() => {
+    if (!path) return;
+    let current = true;
+    void loadClipDraft(path)
+      .catch((e) => {
+        logWarn(`Could not read the clip draft: ${e}`);
+        return null;
+      })
+      .then((found) => {
+        if (current) setDraft({ path, found });
+      });
+    return () => {
+      current = false;
+    };
+  }, [path]);
+
+  useEffect(() => {
     setDetails(null);
     if (!path) return;
     let current = true;
@@ -187,15 +243,14 @@ export function ClipEditorWindow() {
       videoStartSeconds: number | null,
       videoEndSeconds: number | null,
     ) => {
-      if (!path) return false;
+      if (!path) return null;
       setSaving(true);
       try {
-        await trimClip(path, startSeconds, endSeconds, levels, videoStartSeconds, videoEndSeconds);
-        return true;
+        return await trimClip(path, startSeconds, endSeconds, levels, videoStartSeconds, videoEndSeconds);
       } catch (e) {
         console.error("Could not trim the clip", e);
         toast.error(clipFailure(e, t, t("clips.trim.failed")));
-        return false;
+        return null;
       } finally {
         setSaving(false);
       }
@@ -203,7 +258,7 @@ export function ClipEditorWindow() {
     [path, t],
   );
 
-  if (!clip || !src || duration <= 0) {
+  if (!clip || !src || duration <= 0 || draft?.path !== clip.path) {
     return (
       <>
         <WindowFrame className="select-none [&_button_svg]:pointer-events-none">
@@ -269,6 +324,7 @@ export function ClipEditorWindow() {
         busy={saving}
         paused={dialogOpen}
         details={details}
+        draft={draft.found}
         onCancel={close}
         onStateChange={track}
         onSave={save}

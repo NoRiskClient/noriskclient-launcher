@@ -468,6 +468,86 @@ export function AudioLane({
   );
 }
 
+function SpanBar({
+  span,
+  view,
+  tint,
+  name,
+  active,
+  disabled,
+  onPick,
+  onGrab,
+}: {
+  span: Span;
+  view: TimeView;
+  tint: string;
+  name: string;
+  active: boolean;
+  disabled: boolean;
+  onPick: () => void;
+  onGrab: (mode: "move" | "start" | "end", event: { clientX: number }) => void;
+}) {
+  const left = view.percent(span.startSeconds);
+  const width = view.percent(span.endSeconds) - left;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={name}
+      aria-pressed={active}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        if (disabled) return;
+        holdPointer(event);
+        onGrab("move", event);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onPick();
+      }}
+      className={cn(
+        "absolute inset-y-1 flex items-center justify-center rounded border focus:outline-none",
+        disabled ? "cursor-not-allowed" : "cursor-grab",
+      )}
+      style={{
+        left: `${left}%`,
+        width: `${width}%`,
+        borderColor: tint,
+        backgroundColor: `${tint}${active ? "60" : "30"}`,
+        boxShadow: active ? `0 0 10px ${tint}80` : undefined,
+      }}
+    >
+      <span className="pointer-events-none truncate px-3 font-minecraft text-xs text-white">
+        {name}
+      </span>
+      <span
+        role="presentation"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (disabled) return;
+          holdPointer(event);
+          onGrab("start", event);
+        }}
+        className={cn("absolute inset-y-0 left-0 w-2 rounded-l bg-white/30", !disabled && "cursor-ew-resize hover:bg-white/60")}
+      />
+      <span
+        role="presentation"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (disabled) return;
+          holdPointer(event);
+          onGrab("end", event);
+        }}
+        className={cn("absolute inset-y-0 right-0 w-2 rounded-r bg-white/30", !disabled && "cursor-ew-resize hover:bg-white/60")}
+      />
+    </div>
+  );
+}
+
 export function OverlayLane({
   overlay,
   view,
@@ -488,8 +568,6 @@ export function OverlayLane({
   onGrab: (mode: "move" | "start" | "end", event: { clientX: number }) => void;
 }) {
   const tint = overlayTint(overlay, accent);
-  const left = view.percent(overlay.startSeconds);
-  const width = view.percent(overlay.endSeconds) - left;
 
   return (
     <Lane
@@ -500,60 +578,58 @@ export function OverlayLane({
       active={active}
       onPick={onPick}
     >
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={name}
-        aria-pressed={active}
-        onPointerDown={(event) => {
-          event.preventDefault();
-          if (disabled) return;
-          holdPointer(event);
-          onGrab("move", event);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          onPick();
-        }}
-        className={cn(
-          "absolute inset-y-1 flex items-center justify-center rounded border focus:outline-none",
-          disabled ? "cursor-not-allowed" : "cursor-grab",
-        )}
-        style={{
-          left: `${left}%`,
-          width: `${width}%`,
-          borderColor: tint,
-          backgroundColor: `${tint}${active ? "60" : "30"}`,
-          boxShadow: active ? `0 0 10px ${tint}80` : undefined,
-        }}
-      >
-        <span className="pointer-events-none truncate px-3 font-minecraft text-xs text-white">
-          {name}
-        </span>
-        <span
-          role="presentation"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (disabled) return;
-            holdPointer(event);
-            onGrab("start", event);
-          }}
-          className={cn("absolute inset-y-0 left-0 w-2 rounded-l bg-white/30", !disabled && "cursor-ew-resize hover:bg-white/60")}
+      <SpanBar
+        span={overlay}
+        view={view}
+        tint={tint}
+        name={name}
+        active={active}
+        disabled={disabled}
+        onPick={onPick}
+        onGrab={onGrab}
+      />
+    </Lane>
+  );
+}
+
+export function StretchLane({
+  icon,
+  name,
+  spans,
+  names,
+  chosen,
+  view,
+  tint,
+  disabled,
+  onPick,
+  onGrab,
+}: {
+  icon: string;
+  name: string;
+  spans: Span[];
+  names: string[];
+  chosen: number | null;
+  view: TimeView;
+  tint: string;
+  disabled: boolean;
+  onPick: (index: number) => void;
+  onGrab: (index: number, mode: "move" | "start" | "end", event: { clientX: number }) => void;
+}) {
+  return (
+    <Lane icon={icon} name={name} tint={tint} height="h-9" active={chosen !== null}>
+      {spans.map((span, index) => (
+        <SpanBar
+          key={index}
+          span={span}
+          view={view}
+          tint={tint}
+          name={names[index]}
+          active={chosen === index}
+          disabled={disabled}
+          onPick={() => onPick(index)}
+          onGrab={(mode, event) => onGrab(index, mode, event)}
         />
-        <span
-          role="presentation"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (disabled) return;
-            holdPointer(event);
-            onGrab("end", event);
-          }}
-          className={cn("absolute inset-y-0 right-0 w-2 rounded-r bg-white/30", !disabled && "cursor-ew-resize hover:bg-white/60")}
-        />
-      </div>
+      ))}
     </Lane>
   );
 }
@@ -841,25 +917,63 @@ export function GapBlock({
 export function JoinMark({
   span,
   color,
+  active,
+  icon,
+  half,
+  label,
   disabled,
   view,
+  onPick,
   onRestore,
   t,
 }: {
   span: Span;
   color: string;
+  active: boolean;
+  icon: string;
+  half: number;
+  label: string;
   disabled: boolean;
   view: TimeView;
+  onPick: () => void;
   onRestore: () => void;
   t: Translate;
 }) {
+  const at = view.percent(span.startSeconds);
+  const reach = view.length > 0 ? (half / view.length) * 100 : 0;
   return (
-    <div
-      className="absolute bottom-0 top-[1.875rem] w-0.5 -translate-x-1/2"
-      style={{ left: `${view.percent(span.startSeconds)}%`, backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
-    >
-      <RestoreButton disabled={disabled} onRestore={onRestore} t={t} />
-    </div>
+    <>
+      {reach > 0 && (
+        <div
+          className="absolute top-[1.875rem] h-16 border-x"
+          style={{ left: `${at - reach}%`, width: `${reach * 2}%`, borderColor: color, backgroundColor: `${color}40` }}
+        />
+      )}
+      <div
+        className="absolute bottom-0 top-[1.875rem] w-0.5 -translate-x-1/2"
+        style={{ left: `${at}%`, backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
+      >
+        <RestoreButton disabled={disabled} onRestore={onRestore} t={t} />
+        <Tooltip
+          content={label}
+          position="top"
+          wrapperClassName="pointer-events-auto absolute left-1/2 top-7 z-10 -translate-x-1/2"
+        >
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={active}
+            disabled={disabled}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onPick}
+            className="flex h-6 w-6 items-center justify-center rounded border bg-black/80 text-white/80 transition-colors enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            style={{ borderColor: active ? color : "rgba(255, 255, 255, 0.3)", color: active ? color : undefined }}
+          >
+            <Icon icon={icon} className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+      </div>
+    </>
   );
 }
 

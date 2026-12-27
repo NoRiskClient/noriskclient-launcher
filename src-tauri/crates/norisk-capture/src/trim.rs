@@ -180,17 +180,20 @@ pub fn windowed_audio(
         .collect()
 }
 
-pub fn build_audio(
-    audio: &[AudioSource],
-    levels: &[norisk_ipc::TrackLevel],
-) -> Result<Vec<AudioTrack>> {
+enum Sound<'a> {
+    Nothing,
+    Recorded(&'a AudioSource),
+    Stems(Vec<(u32, &'a AudioSource)>),
+}
+
+fn sound_of<'a>(audio: &'a [AudioSource], levels: &[norisk_ipc::TrackLevel]) -> Sound<'a> {
     let Some(mix) = audio.first() else {
-        return Ok(Vec::new());
+        return Sound::Nothing;
     };
 
     let hushed = audio.iter().any(|source| !source.quiet.is_empty());
     if !norisk_ipc::levels_change_anything(levels) && !hushed {
-        return Ok(as_recorded(mix));
+        return Sound::Recorded(mix);
     }
 
     let mut stems: Vec<(u32, &AudioSource)> = audio
@@ -204,17 +207,46 @@ pub fn build_audio(
             stems.push((0, mix));
         } else {
             log::info!("This clip was recorded before the tracks were kept apart, so its balance is fixed; copying the mix");
-            return Ok(as_recorded(mix));
+            return Sound::Recorded(mix);
         }
     }
 
-    match remix(&stems, levels) {
-        Ok(track) => Ok(vec![track]),
-        Err(e) => {
-            log::warn!("Could not rebuild the mix, keeping the recorded one: {e:#}");
-            Ok(as_recorded(mix))
-        }
+    stems.retain(|(stream, stem)| gain_of(levels, *stream) > 0.0 && !stem.packets.is_empty());
+    if stems.is_empty() {
+        log::info!("Every track was turned all the way down or cut away; the clip gets no sound");
+        return Sound::Nothing;
     }
+    Sound::Stems(stems)
+}
+
+pub fn build_audio(
+    audio: &[AudioSource],
+    levels: &[norisk_ipc::TrackLevel],
+) -> Result<Vec<AudioTrack>> {
+    match sound_of(audio, levels) {
+        Sound::Nothing => Ok(Vec::new()),
+        Sound::Recorded(mix) => Ok(as_recorded(mix)),
+        Sound::Stems(stems) => Ok(vec![remix(&stems, levels)?]),
+    }
+}
+
+pub fn decoded_audio(
+    audio: &[AudioSource],
+    levels: &[norisk_ipc::TrackLevel],
+) -> Result<Option<(i64, Vec<f32>)>> {
+    match sound_of(audio, levels) {
+        Sound::Nothing => Ok(None),
+        Sound::Recorded(mix) if mix.packets.is_empty() => Ok(None),
+        Sound::Recorded(mix) => mix_down(&[(0, mix)], &[]).map(Some),
+        Sound::Stems(stems) => mix_down(&stems, levels).map(Some),
+    }
+}
+
+pub(crate) fn gain_of(levels: &[norisk_ipc::TrackLevel], stream: u32) -> f32 {
+    levels
+        .iter()
+        .find(|level| level.stream == stream)
+        .map_or(1.0, |level| level.gain())
 }
 
 fn as_recorded(source: &AudioSource) -> Vec<AudioTrack> {
@@ -231,8 +263,23 @@ fn as_recorded(source: &AudioSource) -> Vec<AudioTrack> {
 }
 
 fn remix(stems: &[(u32, &AudioSource)], levels: &[norisk_ipc::TrackLevel]) -> Result<AudioTrack> {
+    let (start_pts, mut mixed) = mix_down(stems, levels)?;
+    if mixed.is_empty() {
+        bail!("every track was silent, so there is nothing to encode");
+    }
+    for sample in &mut mixed {
+        *sample = sample.clamp(-1.0, 1.0);
+    }
+    log::info!("Rebuilding the mix from {} track(s)", stems.len());
+    encode_mix(start_pts, &mixed)
+}
+
+fn mix_down(
+    stems: &[(u32, &AudioSource)],
+    levels: &[norisk_ipc::TrackLevel],
+) -> Result<(i64, Vec<f32>)> {
     use crate::audio::decoder::decode_all;
-    use crate::audio::encoder::{AudioEncoder, DEFAULT_BITRATE, OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
+    use crate::audio::encoder::{OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
 
     let start_pts = stems
         .iter()
@@ -243,20 +290,7 @@ fn remix(stems: &[(u32, &AudioSource)], levels: &[norisk_ipc::TrackLevel]) -> Re
     let mut mixed: Vec<f32> = Vec::new();
 
     for &(stream, stem) in stems {
-        if stem.packets.is_empty() {
-            continue;
-        }
-
-        let gain = levels
-            .iter()
-            .find(|level| level.stream == stream)
-            .map(|level| level.gain())
-            .unwrap_or(1.0);
-        if gain == 0.0 {
-            log::info!("Track {stream} was turned all the way down");
-            continue;
-        }
-
+        let gain = gain_of(levels, stream);
         let mut samples = decode_all(
             stem.format.sample_rate,
             stem.format.channels,
@@ -284,13 +318,11 @@ fn remix(stems: &[(u32, &AudioSource)], levels: &[norisk_ipc::TrackLevel]) -> Re
         }
     }
 
-    if mixed.is_empty() {
-        bail!("every track was silent, so there is nothing to encode");
-    }
+    Ok((start_pts, mixed))
+}
 
-    for sample in &mut mixed {
-        *sample = sample.clamp(-1.0, 1.0);
-    }
+pub fn encode_mix(start_pts: i64, mixed: &[f32]) -> Result<AudioTrack> {
+    use crate::audio::encoder::{AudioEncoder, DEFAULT_BITRATE, OUTPUT_CHANNELS, OUTPUT_SAMPLE_RATE};
 
     let format = crate::audio::AudioFormat {
         sample_rate: OUTPUT_SAMPLE_RATE as u32,
@@ -300,7 +332,7 @@ fn remix(stems: &[(u32, &AudioSource)], levels: &[norisk_ipc::TrackLevel]) -> Re
         .context("could not open an encoder for the rebuilt mix")?;
 
     let start_100ns = (start_pts as i128 * 10_000_000 / TIME_BASE_DEN as i128) as i64;
-    let mut packets = encoder.push(&mixed, start_100ns)?;
+    let mut packets = encoder.push(mixed, start_100ns)?;
     packets.extend(encoder.finish()?);
 
     if packets.is_empty() {
@@ -313,8 +345,7 @@ fn remix(stems: &[(u32, &AudioSource)], levels: &[norisk_ipc::TrackLevel]) -> Re
     }
 
     log::info!(
-        "Rebuilt the mix from {} track(s) into {:.1}s of audio",
-        stems.len(),
+        "Rebuilt the mix into {:.1}s of audio",
         mixed.len() as f64 / (OUTPUT_SAMPLE_RATE as f64 * OUTPUT_CHANNELS as f64)
     );
 

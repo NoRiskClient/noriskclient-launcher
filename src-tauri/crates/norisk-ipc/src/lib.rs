@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 pub const LINUX_APP_ID: &str = "gg.norisk.NoRiskClientLauncherV3";
 
@@ -31,6 +31,7 @@ pub enum LauncherToCapture {
     TrimClip(TrimClipRequest),
     ExportVertical(ExportVerticalRequest),
     ExportGif(ExportGifRequest),
+    CancelExport { destination: PathBuf },
     PrepareAudioPreview(AudioPreviewRequest),
     SetBufferEnabled { enabled: bool },
     Ping { seq: u64 },
@@ -262,6 +263,7 @@ pub enum CaptureToLauncher {
     ClipExported(ExportedClip),
     GifExported(ExportedGif),
     ExportProgress(ExportProgress),
+    ExportCancelled(CancelledExport),
     AudioPreviewReady(AudioPreview),
     Error(CaptureError),
     Pong { seq: u64 },
@@ -349,6 +351,8 @@ pub struct ClipManifest {
     pub size_bytes: u64,
     pub reason: ClipReason,
     pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<i64>,
     #[serde(default)]
     pub audio_tracks: Vec<ClipAudioTrack>,
 }
@@ -383,6 +387,8 @@ pub enum ErrorCode {
     GraphicsDevice,
     AudioDevice,
     ClipWrite,
+    ClipTooLarge,
+    MediaUnreadable,
     BufferEmpty,
     NotRecording,
     Paused,
@@ -505,7 +511,76 @@ pub enum OverlayKind {
         align: TextAlign,
         #[serde(default)]
         vertical: TextVertical,
+        #[serde(default)]
+        style: TextStyle,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        emojis: Vec<Emoji>,
     },
+    Sticker {
+        image: PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        motion: Option<Motion>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Emoji {
+    pub text: String,
+    pub image: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Motion {
+    pub columns: u32,
+    pub width: u32,
+    pub height: u32,
+    pub delays: Vec<u32>,
+}
+
+impl Motion {
+    pub fn fits(&self, sheet: (u32, u32)) -> bool {
+        let rows = (self.delays.len() as u64).div_ceil(u64::from(self.columns.max(1)));
+        self.columns > 0
+            && self.width > 0
+            && self.height > 0
+            && !self.delays.is_empty()
+            && !self.delays.contains(&0)
+            && u64::from(self.width) * u64::from(self.columns) <= u64::from(sheet.0)
+            && u64::from(self.height) * rows <= u64::from(sheet.1)
+    }
+
+    pub fn frame_at(&self, seconds: f64) -> usize {
+        let length: u64 = self.delays.iter().copied().map(u64::from).sum();
+        if length == 0 {
+            return 0;
+        }
+        let mut left = (seconds.max(0.0) * 1000.0).round() as u64 % length;
+        for (frame, delay) in self.delays.iter().enumerate() {
+            if left < u64::from(*delay) {
+                return frame;
+            }
+            left -= u64::from(*delay);
+        }
+        0
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TextStyle {
+    #[default]
+    Plain,
+    Outline,
+    Shadow,
+    Box,
+    Label,
+    Neon,
+    Pixel,
+    Block,
+    Gradient,
+    Caption,
+    Hand,
+    Retro,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -581,6 +656,12 @@ pub struct ExportVerticalRequest {
     #[serde(default)]
     pub shape: ClipShape,
     #[serde(default)]
+    pub focus_x: Option<f32>,
+    #[serde(default)]
+    pub focus_y: Option<f32>,
+    #[serde(default)]
+    pub backdrop: bool,
+    #[serde(default)]
     pub overlays: Vec<ClipOverlay>,
     #[serde(default)]
     pub start_seconds: Option<f64>,
@@ -599,9 +680,53 @@ pub struct ExportVerticalRequest {
     #[serde(default)]
     pub muted: Vec<TrackCut>,
     #[serde(default)]
+    pub zooms: Vec<ZoomSpan>,
+    #[serde(default)]
+    pub speeds: Vec<SpeedSpan>,
+    #[serde(default)]
+    pub fade_in_seconds: f64,
+    #[serde(default)]
+    pub fade_out_seconds: f64,
+    #[serde(default)]
+    pub transitions: Vec<Transition>,
+    #[serde(default)]
+    pub effects: Vec<EffectSpan>,
+    #[serde(default)]
     pub bitrate_kbps: Option<u32>,
     #[serde(default)]
+    pub max_bytes: Option<u64>,
+    #[serde(default)]
     pub faststart: bool,
+    #[serde(default)]
+    pub keep_tracks: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<MusicTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicTrack {
+    pub path: PathBuf,
+    pub from_seconds: f64,
+    pub volume: u32,
+    pub fade_seconds: f64,
+}
+
+impl MusicTrack {
+    pub const MAX_VOLUME: u32 = 100;
+    pub const MAX_FADE_SECONDS: f64 = 10.0;
+
+    pub fn gain(&self) -> f32 {
+        self.volume.min(Self::MAX_VOLUME) as f32 / 100.0
+    }
+
+    pub fn starts_at(&self) -> f64 {
+        if self.from_seconds.is_finite() { self.from_seconds.max(0.0) } else { 0.0 }
+    }
+
+    pub fn fade(&self) -> f64 {
+        if self.fade_seconds.is_finite() { self.fade_seconds.clamp(0.0, Self::MAX_FADE_SECONDS) } else { 0.0 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -609,6 +734,65 @@ pub struct ExportVerticalRequest {
 pub struct Span {
     pub start_seconds: f64,
     pub end_seconds: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZoomSpan {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub factor: f64,
+    pub focus_x: f64,
+    pub focus_y: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeedSpan {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub rate: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    Crossfade,
+    Black,
+    Flash,
+    Slide,
+    Zoom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transition {
+    pub at_seconds: f64,
+    pub kind: TransitionKind,
+    pub seconds: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectKind {
+    Shake,
+    Flash,
+    Mono,
+    Vivid,
+    Warm,
+    Cold,
+    Vignette,
+    Glitch,
+    Film,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectSpan {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub kind: EffectKind,
+    pub strength: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -639,6 +823,12 @@ impl ExportProgress {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CancelledExport {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ExportedClip {
     pub path: PathBuf,
     pub source: PathBuf,
@@ -652,6 +842,8 @@ pub struct ExportedClip {
 pub struct ExportGifRequest {
     pub source: PathBuf,
     pub destination: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Box<ExportVerticalRequest>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

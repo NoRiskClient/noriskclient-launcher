@@ -134,6 +134,7 @@ export async function prepareClipPreview(path: string, waveformOnly = false): Pr
 
 export interface ExportProgress {
   source: string;
+  destination: string | null;
   done: number;
   total: number;
 }
@@ -143,8 +144,8 @@ export interface ExportedClip {
   source: string;
   width: number;
   height: number;
-  durationSeconds: number;
-  sizeBytes: number;
+  duration_seconds: number;
+  size_bytes: number;
 }
 
 export type ClipShape = "original" | "vertical" | "square" | "wide";
@@ -189,6 +190,25 @@ export type ClipTextAlign = "left" | "center" | "right";
 
 export type ClipTextVertical = "top" | "center" | "bottom";
 
+export type ClipTextStyle =
+  | "plain"
+  | "outline"
+  | "shadow"
+  | "box"
+  | "label"
+  | "neon"
+  | "pixel"
+  | "block"
+  | "gradient"
+  | "caption"
+  | "hand"
+  | "retro";
+
+export interface ClipEmoji {
+  text: string;
+  image: string;
+}
+
 export interface ClipTextOverlay extends ClipOverlayBounds {
   kind: "text";
   content: string;
@@ -196,29 +216,52 @@ export interface ClipTextOverlay extends ClipOverlayBounds {
   colour: number;
   align: ClipTextAlign;
   vertical: ClipTextVertical;
+  style?: ClipTextStyle;
+  emojis?: ClipEmoji[];
+}
+
+export interface ClipStickerOverlay extends ClipOverlayBounds {
+  kind: "sticker";
+  image: string;
 }
 
 export type ClipOverlay =
   | ClipBlurOverlay
   | ClipBoxOverlay
   | ClipArrowOverlay
-  | ClipTextOverlay;
+  | ClipTextOverlay
+  | ClipStickerOverlay;
 
-export async function exportVertical(
-  path: string,
-  shape?: ClipShape,
-  overlays?: ClipOverlay[],
-  cut?: ClipCut,
-): Promise<string> {
-  return invoke<string>("clip_export_vertical", {
-    path,
-    shape,
-    overlays,
-    ...(cut ? cutArgs(cut) : {}),
-    removed: cut?.removed ?? [],
-    blanked: cut?.blanked ?? [],
-    muted: cut?.muted ?? [],
-  });
+export interface ClipFraming {
+  shape: ClipShape;
+  focusX: number;
+  focusY: number;
+  backdrop: boolean;
+}
+
+export interface ClipRender extends Partial<ClipFraming>, Partial<ClipCut> {
+  overlays?: ClipOverlay[];
+  zooms?: ClipZoom[];
+  speeds?: ClipSpeed[];
+  fadeInSeconds?: number;
+  fadeOutSeconds?: number;
+  transitions?: (ClipTransition & { atSeconds: number })[];
+  effects?: ClipEffect[];
+  bitrateKbps?: number | null;
+  maxBytes?: number | null;
+  keepTracks?: boolean;
+  music?: ClipSong | null;
+}
+
+export interface ClipSong {
+  file: string;
+  fromSeconds: number;
+  volume: number;
+  fadeSeconds: number;
+}
+
+export async function exportVertical(path: string, edit?: ClipRender): Promise<string> {
+  return invoke<string>("clip_export_vertical", { path, edit: edit ?? null });
 }
 
 export interface ExportedGif {
@@ -232,8 +275,17 @@ export interface ExportedGif {
   truncated: boolean;
 }
 
-export async function exportGif(path: string): Promise<string> {
-  return invoke<string>("clip_export_gif", { path });
+export async function exportGif(path: string, edit?: ClipRender): Promise<string> {
+  return invoke<string>("clip_export_gif", { path, edit: edit ?? null });
+}
+
+export interface CancelledExport {
+  source: string;
+  destination: string;
+}
+
+export async function cancelExport(destination: string): Promise<void> {
+  return invoke("clip_cancel_export", { destination });
 }
 
 export async function listOpenApps(): Promise<OpenApp[]> {
@@ -263,10 +315,10 @@ export async function renameClip(path: string, name: string): Promise<string> {
 export interface TrimmedClip {
   path: string;
   source: string;
-  durationSeconds: number;
-  sizeBytes: number;
-  startSeconds: number;
-  endSeconds: number;
+  duration_seconds: number;
+  size_bytes: number;
+  start_seconds: number;
+  end_seconds: number;
 }
 
 export interface ClipAudioTrack {
@@ -276,6 +328,14 @@ export interface ClipAudioTrack {
   peaks: number[];
 }
 
+export type ClipMarkerKind = "death" | "kill" | "advancement";
+
+export interface ClipMarker {
+  kind: ClipMarkerKind;
+  atSeconds: number;
+  label?: string | null;
+}
+
 export interface ClipDetails {
   durationSeconds: number;
   width: number;
@@ -283,6 +343,8 @@ export interface ClipDetails {
   fps: number;
   peakStepMs: number;
   audioTracks: ClipAudioTrack[];
+  server?: string | null;
+  markers?: ClipMarker[];
 }
 
 const PEAK_STEP_MS = 20;
@@ -304,6 +366,53 @@ export function withHeardTracks(details: ClipDetails | null, tracks: PreviewTrac
   };
 }
 
+export async function loadClipDraft(path: string): Promise<unknown> {
+  return invoke<unknown>("clip_draft_load", { path });
+}
+
+export async function saveClipDraft(path: string, draft: unknown): Promise<void> {
+  return invoke("clip_draft_save", { path, draft });
+}
+
+export async function forgetClipDraft(path: string): Promise<void> {
+  return invoke("clip_draft_forget", { path });
+}
+
+export type ClipMediaKind = "song" | "picture";
+
+export interface ClipMediaFile {
+  file: string;
+  label: string;
+  path: string;
+  size?: [number, number];
+  motion?: ClipMotion;
+}
+
+export interface ClipMotion {
+  columns: number;
+  width: number;
+  height: number;
+  delays: number[];
+}
+
+export type FoundClipMedia = Pick<ClipMediaFile, "path" | "motion">;
+
+export async function pickClipMedia(kind: ClipMediaKind, filter: string): Promise<ClipMediaFile | null> {
+  return invoke<ClipMediaFile | null>("clip_media_pick", { kind, filter });
+}
+
+export async function addClipSticker(name: string): Promise<ClipMediaFile> {
+  return invoke<ClipMediaFile>("clip_media_sticker", { name });
+}
+
+export async function keepClipEmoji(picture: string): Promise<string> {
+  return invoke<string>("clip_media_emoji", { picture });
+}
+
+export async function findClipMedia(kind: ClipMediaKind, file: string): Promise<FoundClipMedia | null> {
+  return invoke<FoundClipMedia | null>("clip_media_find", { kind, file });
+}
+
 export async function getClipDetails(path: string): Promise<ClipDetails | null> {
   return invoke<ClipDetails | null>("clip_details", { path });
 }
@@ -319,6 +428,43 @@ export interface TrackLevel {
 export interface Span {
   startSeconds: number;
   endSeconds: number;
+}
+
+export interface ClipZoom extends Span {
+  factor: number;
+  focusX: number;
+  focusY: number;
+}
+
+export interface ClipSpeed extends Span {
+  rate: number;
+}
+
+export type ClipTransitionKind = "crossfade" | "black" | "flash" | "slide" | "zoom";
+
+export interface ClipTransition {
+  kind: ClipTransitionKind;
+  seconds: number;
+}
+
+export interface ClipRemoved extends Span {
+  transition?: ClipTransition;
+}
+
+export type ClipEffectKind =
+  | "shake"
+  | "flash"
+  | "mono"
+  | "vivid"
+  | "warm"
+  | "cold"
+  | "vignette"
+  | "glitch"
+  | "film";
+
+export interface ClipEffect extends Span {
+  kind: ClipEffectKind;
+  strength: number;
 }
 
 export interface TrackCut extends Span {

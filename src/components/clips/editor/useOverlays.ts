@@ -1,7 +1,17 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
 
 import type { ClipCorner, ClipOverlay } from "../../../services/clip-service";
-import { MIN_BOX, MIN_LENGTH, clamp, type NewOverlay, type TimeView } from "./shared";
+import {
+  MIN_BOX,
+  MIN_LENGTH,
+  SNAP_PIXELS,
+  clamp,
+  edgesOf,
+  overlaySpan,
+  snapOffset,
+  type NewOverlay,
+  type TimeView,
+} from "./shared";
 import { useWindowDrag } from "./useWindowDrag";
 
 interface BoxDrag {
@@ -49,15 +59,19 @@ function span(from: number, to: number): { start: number; size: number; flipped:
   return { start: from, size: Math.max(reach - from, MIN_BOX), flipped: false };
 }
 
+const COPY_OFFSET = 0.03;
+
 interface Stage {
   start: number;
   end: number;
   view: TimeView;
+  edges: number[];
+  at: () => number;
   frameRef: RefObject<HTMLDivElement | null>;
   scaleRef: RefObject<HTMLDivElement | null>;
 }
 
-export function useOverlays({ start, end, view, frameRef, scaleRef }: Stage) {
+export function useOverlays({ start, end, view, edges, at, frameRef, scaleRef }: Stage) {
   const [overlays, setOverlays] = useState<ClipOverlay[]>([]);
   const latest = useRef<ClipOverlay[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -81,23 +95,40 @@ export function useOverlays({ start, end, view, frameRef, scaleRef }: Stage) {
   );
 
   const addOverlay = useCallback(
-    (seed: NewOverlay) => {
+    (seed: NewOverlay, { width, height }: { width: number; height: number } = { width: 0.5, height: 0.5 }) => {
       const next = [
         ...latest.current,
         {
           ...seed,
-          left: 0.25,
-          top: 0.25,
-          width: 0.5,
-          height: 0.5,
-          startSeconds: start,
-          endSeconds: end,
+          left: (1 - width) / 2,
+          top: (1 - height) / 2,
+          width,
+          height,
+          ...overlaySpan(view, at(), start, end),
         },
       ];
       commit(next);
       setChosen(next.length - 1);
     },
-    [commit, end, start],
+    [at, commit, end, start, view],
+  );
+
+  const copyOverlay = useCallback(
+    (index: number) => {
+      const original = latest.current[index];
+      if (!original) return;
+      const next = [
+        ...latest.current,
+        {
+          ...original,
+          left: clamp(original.left + COPY_OFFSET, 0, 1 - original.width),
+          top: clamp(original.top + COPY_OFFSET, 0, 1 - original.height),
+        },
+      ];
+      commit(next);
+      setChosen(next.length - 1);
+    },
+    [commit],
   );
 
   const dropOverlay = useCallback(
@@ -185,16 +216,20 @@ export function useOverlays({ start, end, view, frameRef, scaleRef }: Stage) {
       const by = ((event.clientX - barDrag.fromX) / rect.width) * view.length;
       const from = view.toView(barDrag.startSeconds);
       const to = view.toView(barDrag.endSeconds);
+      const others = latest.current.filter((_, index) => index !== barDrag.index);
+      const targets = event.shiftKey ? [] : [...edges, ...edgesOf(others)].map(view.toView);
+      const reach = (SNAP_PIXELS / rect.width) * view.length;
+      const pull = (...moved: number[]) => snapOffset(moved, targets, reach);
       if (barDrag.mode === "move") {
-        const at = clamp(from + by, 0, view.length - (to - from));
+        const at = clamp(from + by + pull(from + by, to + by), 0, view.length - (to - from));
         editOverlay(barDrag.index, { startSeconds: view.fromView(at), endSeconds: view.fromView(at + to - from) });
       } else if (barDrag.mode === "start") {
         editOverlay(barDrag.index, {
-          startSeconds: view.fromView(clamp(from + by, 0, to - MIN_LENGTH)),
+          startSeconds: view.fromView(clamp(from + by + pull(from + by), 0, to - MIN_LENGTH)),
         });
       } else {
         editOverlay(barDrag.index, {
-          endSeconds: view.fromView(clamp(to + by, from + MIN_LENGTH, view.length)),
+          endSeconds: view.fromView(clamp(to + by + pull(to + by), from + MIN_LENGTH, view.length)),
         });
       }
     },
@@ -210,6 +245,7 @@ export function useOverlays({ start, end, view, frameRef, scaleRef }: Stage) {
     picked,
     editOverlay,
     addOverlay,
+    copyOverlay,
     dropOverlay,
     grabBox,
     grabBar,

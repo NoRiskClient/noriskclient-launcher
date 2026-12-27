@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
-import type { Span } from "../../../services/clip-service";
 import { formatTime, type TimeView } from "./shared";
 
 const SETTLE_EVERY_MS = 50;
 
-interface LiveTime {
+export interface LiveTime {
   get: () => number;
   set: (seconds: number) => void;
   subscribe: (listener: () => void) => () => void;
@@ -67,7 +66,7 @@ export function PlayheadClock({ live, view, color }: { live: LiveTime; view: Tim
       className="min-w-0 truncate font-minecraft text-lg tabular-nums leading-none"
       style={{ color }}
     >
-      {formatTime(view.toView(seconds))}
+      {formatTime(view.toView(seconds), 2)}
     </span>
   );
 }
@@ -90,10 +89,4 @@ export function PlayheadMark({ live, view, color }: { live: LiveTime; view: Time
       />
     </>
   );
-}
-
-export function BlankCover({ live, blanked }: { live: LiveTime; blanked: Span[] }) {
-  const seconds = useLiveTime(live);
-  if (!blanked.some((span) => seconds >= span.startSeconds && seconds < span.endSeconds)) return null;
-  return <div className="pointer-events-none absolute inset-0 bg-black" />;
 }

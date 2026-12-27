@@ -189,6 +189,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     let pendingMedia = DispatchGroup()
     var scheduledSaves: [UUID: DispatchWorkItem] = [:]
     var framesInFlight = 0
+    @MainActor var exports: [String: Task<Void, Never>] = [:]
     @MainActor var attachment: Task<Void, Never>?
     @MainActor var exclusionWatch: Task<Void, Never>?
     @MainActor var retry: Task<Void, Never>?
@@ -208,7 +209,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         let microphones = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices.map { device in
             ["id": device.uniqueID, "name": device.localizedName, "is_default": device.uniqueID == AVCaptureDevice.default(for: .audio)?.uniqueID] as [String: Any]
         }
-        emit("ready", ["protocol_version": 1, "engine_version": "0.1.0", "adapter": "Apple VideoToolbox",
+        emit("ready", ["protocol_version": 6, "engine_version": "0.1.0", "adapter": "Apple VideoToolbox",
             "available_encoders": ["video_toolbox", "software"], "capabilities": capabilities,
             "audio_devices": [], "microphones": microphones, "supports_game_only_audio": true])
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -258,26 +259,34 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
                 startAttachment()
             case "save_clip": queue.async { self.save(message) }
             case "trim_clip", "export_vertical", "prepare_audio_preview":
-                pendingMedia.enter()
-                Task {
-                    defer { pendingMedia.leave() }
-                    do { try await editMedia(message) } catch {
-                        report(error, code: "clip_write", source: message["source"] as? String, destination: message["destination"] as? String)
-                    }
-                }
+                runMedia(message) { try await editMedia(message) }
             case "export_gif":
-                pendingMedia.enter()
-                Task {
-                    defer { pendingMedia.leave() }
-                    do { try await exportGif(message) } catch {
-                        report(error, code: "clip_write", source: message["source"] as? String, destination: message["destination"] as? String)
-                    }
-                }
+                runMedia(message) { try await exportGif(message) }
+            case "cancel_export":
+                if let destination = message["destination"] as? String { exports[destination]?.cancel() }
             default: break
             }
         } catch {
             report(error)
         }
+    }
+
+    @MainActor func runMedia(_ message: [String: Any], _ work: @escaping () async throws -> Void) {
+        let source = message["source"] as? String, destination = message["destination"] as? String
+        pendingMedia.enter()
+        let task = Task { @MainActor in
+            defer {
+                if let destination { exports[destination] = nil }
+                pendingMedia.leave()
+            }
+            do { try await work() } catch {
+                if Task.isCancelled, let source, let destination {
+                    return emit("export_cancelled", ["source": source, "destination": destination])
+                }
+                report(error, code: (error as? CaptureFailure)?.code ?? "clip_write", source: source, destination: destination)
+            }
+        }
+        if let destination { exports[destination] = task }
     }
 
     @MainActor func startAttachment(keepingBuffer: Bool = false) {
@@ -609,9 +618,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
             self.saveRetention[id] = nil
             do {
                 let snapshot = try ring.snapshot(from: start, through: end)
+                let newest: Double = snapshot.video.last.map { time($0) } ?? hostSeconds()
+                let endedAt: Int64 = Int64((Date().timeIntervalSince1970 - (hostSeconds() - newest)) * 1000)
                 Task {
                     let size = snapshot.video.first.flatMap(CMSampleBufferGetFormatDescription).map(CMVideoFormatDescriptionGetDimensions)
-                    do { try await saveMedia(snapshot, config: config, width: Int(size?.width ?? 0), height: Int(size?.height ?? 0), reason: reason, to: named) }
+                    do { try await saveMedia(snapshot, config: config, width: Int(size?.width ?? 0), height: Int(size?.height ?? 0), reason: reason, endedAt: endedAt, to: named) }
                     catch { report(error, code: "clip_write", source: named.url.path) }
                     self.queue.async { self.pendingSaves -= 1; self.pendingMedia.leave() }
                 }

@@ -689,6 +689,7 @@ function ClipPlayer({
             onTimeUpdate={onTimeUpdate}
             onSeeking={freeze.onSeeking}
             onSeeked={freeze.onSeeked}
+            onPlay={freeze.onPlay}
             onPlaying={freeze.onPlaying}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;

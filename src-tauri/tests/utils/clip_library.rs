@@ -1,4 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::clip_library::*;
+use noriskclient_launcher_v3_lib::utils::clip_markers::{ClipMarker, MarkerKind};
 use noriskclient_launcher_v3_lib::utils::file_names::plain;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -64,6 +65,7 @@ fn details_with(tracks: Vec<ClipAudioTrack>) -> ClipDetails {
         game: None,
         server: None,
         favourite: false,
+        markers: Vec::new(),
     }
 }
 
@@ -855,5 +857,118 @@ fn a_source_outside_the_clip_folder_is_refused() {
     assert!(trimmed_destination(&dir, &outside).is_err());
 
     let _ = std::fs::remove_file(&outside);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_draft_comes_back_as_it_was_and_can_be_forgotten() {
+    let dir = temp_dir("draft-roundtrip");
+    let clip = write_clip(&dir, "fight.mp4", 10);
+    assert_eq!(read_draft(&dir, &clip).unwrap(), None);
+
+    let draft = serde_json::json!({ "version": 1, "doc": { "start": 1.5 } });
+    write_draft(&dir, &clip, &draft).unwrap();
+    assert_eq!(read_draft(&dir, &clip).unwrap(), Some(draft));
+
+    forget_draft(&dir, &clip).unwrap();
+    forget_draft(&dir, &clip).unwrap();
+    assert_eq!(read_draft(&dir, &clip).unwrap(), None);
+}
+
+#[test]
+fn a_draft_follows_a_renamed_clip_and_goes_with_a_deleted_one() {
+    let dir = temp_dir("draft-travels");
+    let clip = write_clip(&dir, "before.mp4", 10);
+    write_draft(&dir, &clip, &serde_json::json!({ "version": 1 })).unwrap();
+
+    let renamed = rename(&dir, &clip, "after").unwrap();
+    assert!(read_draft(&dir, &renamed).unwrap().is_some());
+
+    let sidecar = draft_path(&renamed);
+    delete(&dir, &renamed).unwrap();
+    assert!(!sidecar.exists());
+}
+
+#[test]
+fn a_draft_for_a_foreign_file_or_of_absurd_size_is_refused() {
+    let dir = temp_dir("draft-guard");
+    let elsewhere = temp_dir("draft-elsewhere");
+    let foreign = write_clip(&elsewhere, "foreign.mp4", 10);
+    assert!(write_draft(&dir, &foreign, &serde_json::json!({})).is_err());
+
+    let clip = write_clip(&dir, "fight.mp4", 10);
+    let huge = serde_json::json!("x".repeat(MAX_DRAFT_BYTES));
+    assert!(write_draft(&dir, &clip, &huge).is_err());
+}
+
+#[test]
+fn an_unreadable_draft_counts_as_none() {
+    let dir = temp_dir("draft-broken");
+    let clip = write_clip(&dir, "fight.mp4", 10);
+    write_draft(&dir, &clip, &serde_json::json!({})).unwrap();
+    std::fs::write(draft_path(&clip), b"{\"version\":").unwrap();
+    assert_eq!(read_draft(&dir, &clip).unwrap(), None);
+}
+
+#[test]
+fn an_unfinished_edit_shelters_its_clip_from_the_storage_limit_for_a_month() {
+    let dir = temp_dir("draft-shelter");
+    let edited = managed_clip(&dir, "old.mp4", 100, 600);
+    managed_clip(&dir, "new.mp4", 100, 60);
+    write_draft(&dir, &edited, &serde_json::json!({})).unwrap();
+
+    enforce_bytes(&dir, 150, &[], 0).unwrap();
+    assert!(edited.exists(), "the clip of an unfinished edit was deleted");
+
+    let stale = SystemTime::now() - DRAFT_SHELTER - std::time::Duration::from_secs(60);
+    std::fs::File::options().write(true).open(draft_path(&edited)).unwrap().set_modified(stale).unwrap();
+    managed_clip(&dir, "newer.mp4", 100, 0);
+    enforce_bytes(&dir, 150, &[], 0).unwrap();
+    assert!(!edited.exists(), "a forgotten draft must not keep its clip forever");
+}
+
+fn marker(at_seconds: f64) -> ClipMarker {
+    ClipMarker { kind: MarkerKind::Kill, at_seconds, label: Some("Alex".into()) }
+}
+
+#[test]
+fn cutting_a_clip_moves_its_markers_and_drops_those_outside() {
+    let details = ClipDetails {
+        markers: vec![marker(1.0), marker(2.5), marker(6.0), marker(9.0)],
+        ..details_with(Vec::new())
+    };
+    assert_eq!(details.sliced(2.5, 7.0).markers, vec![marker(0.0), marker(3.5)]);
+    assert!(details.sliced(9.5, 10.0).markers.is_empty());
+}
+
+#[test]
+fn details_from_before_there_were_markers_still_open() {
+    let old = r#"{"durationSeconds":10.0,"width":1920,"height":1080,"fps":60,"peakStepMs":20,"audioTracks":[],"favourite":true}"#;
+    let details: ClipDetails = serde_json::from_str(old).unwrap();
+    assert!(details.markers.is_empty());
+    assert!(details.favourite);
+
+    let marked = ClipDetails { markers: vec![marker(1.5)], ..details };
+    let json = serde_json::to_value(&marked).unwrap();
+    assert_eq!(json["markers"], serde_json::json!([{ "kind": "kill", "atSeconds": 1.5, "label": "Alex" }]));
+    let back: ClipDetails = serde_json::from_value(json).unwrap();
+    assert_eq!(back.markers, marked.markers);
+}
+
+#[test]
+fn a_rendered_export_carries_no_markers() {
+    let dir = temp_dir("export-markers");
+    let clip = write_clip(&dir, "a.mp4", 10);
+    let details = ClipDetails { markers: vec![marker(1.0)], ..details_with(Vec::new()) };
+    write_details(&clip, &details).unwrap();
+    let described = describe_export(&norisk_ipc::ExportedClip {
+        path: dir.join("b.mp4"),
+        source: clip,
+        width: 1080,
+        height: 1920,
+        duration_seconds: 5.0,
+        size_bytes: 1,
+    });
+    assert!(described.markers.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }

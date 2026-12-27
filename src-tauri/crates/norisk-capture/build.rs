@@ -115,6 +115,8 @@ fn build_macos() {
         "native/Capture.swift",
         "native/Media.swift",
         "native/Overlay.swift",
+        "native/Look.swift",
+        "native/Join.swift",
     ];
     for source in sources {
         println!("cargo:rerun-if-changed={source}");

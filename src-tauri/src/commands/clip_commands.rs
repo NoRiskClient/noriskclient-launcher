@@ -118,7 +118,11 @@ pub fn start_on_launch(app: tauri::AppHandle) {
 
         let clip_dir = clips.resolved_output_dir();
         let _ = tokio::task::spawn_blocking(move || {
-            crate::utils::clip_library::tidy_clip_folder(&clip_dir)
+            crate::utils::clip_library::tidy_clip_folder(&clip_dir);
+            crate::utils::clip_media::tidy(
+                &crate::utils::clip_media::media_dir(),
+                &crate::utils::clip_library::meta_dir(),
+            );
         })
         .await;
 
@@ -393,49 +397,120 @@ pub async fn clip_prepare_preview(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn clip_export_vertical(
-    path: std::path::PathBuf,
-    shape: Option<norisk_ipc::ClipShape>,
-    overlays: Option<Vec<norisk_ipc::ClipOverlay>>,
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClipEdit {
+    shape: norisk_ipc::ClipShape,
+    focus_x: Option<f32>,
+    focus_y: Option<f32>,
+    backdrop: bool,
+    overlays: Vec<norisk_ipc::ClipOverlay>,
     start_seconds: Option<f64>,
     end_seconds: Option<f64>,
     video_start_seconds: Option<f64>,
     video_end_seconds: Option<f64>,
-    levels: Option<Vec<norisk_ipc::TrackLevel>>,
-    removed: Option<Vec<norisk_ipc::Span>>,
-    blanked: Option<Vec<norisk_ipc::Span>>,
-    muted: Option<Vec<norisk_ipc::TrackCut>>,
+    levels: Vec<norisk_ipc::TrackLevel>,
+    removed: Vec<norisk_ipc::Span>,
+    blanked: Vec<norisk_ipc::Span>,
+    muted: Vec<norisk_ipc::TrackCut>,
+    zooms: Vec<norisk_ipc::ZoomSpan>,
+    speeds: Vec<norisk_ipc::SpeedSpan>,
+    fade_in_seconds: f64,
+    fade_out_seconds: f64,
+    transitions: Vec<norisk_ipc::Transition>,
+    effects: Vec<norisk_ipc::EffectSpan>,
+    bitrate_kbps: Option<u32>,
+    max_bytes: Option<u64>,
+    keep_tracks: bool,
+    music: Option<ClipSong>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClipSong {
+    file: String,
+    from_seconds: f64,
+    volume: u32,
+    fade_seconds: f64,
+}
+
+impl ClipSong {
+    fn track(self) -> crate::error::Result<Option<norisk_ipc::MusicTrack>> {
+        use crate::utils::clip_media::{media_dir, stored, MediaKind};
+
+        if self.volume == 0 {
+            return Ok(None);
+        }
+        let mut track = norisk_ipc::MusicTrack {
+            path: stored(&media_dir(), &self.file, MediaKind::Song)?,
+            from_seconds: self.from_seconds,
+            volume: self.volume.min(norisk_ipc::MusicTrack::MAX_VOLUME),
+            fade_seconds: self.fade_seconds,
+        };
+        (track.from_seconds, track.fade_seconds) = (track.starts_at(), track.fade());
+        Ok(Some(track))
+    }
+}
+
+impl ClipEdit {
+    fn request(
+        self,
+        source: std::path::PathBuf,
+        destination: std::path::PathBuf,
+        duration: Option<f64>,
+    ) -> crate::error::Result<norisk_ipc::ExportVerticalRequest> {
+        let within = |seconds: Option<f64>| seconds.map(|s| within_clip(s, duration));
+        Ok(norisk_ipc::ExportVerticalRequest {
+            source,
+            destination,
+            shape: self.shape,
+            focus_x: self.focus_x.map(unit),
+            focus_y: self.focus_y.map(unit),
+            backdrop: self.backdrop,
+            overlays: self
+                .overlays
+                .into_iter()
+                .map(|overlay| with_picture(tidy_overlay(overlay, duration)))
+                .collect::<crate::error::Result<_>>()?,
+            start_seconds: within(self.start_seconds),
+            end_seconds: within(self.end_seconds),
+            video_start_seconds: within(self.video_start_seconds),
+            video_end_seconds: within(self.video_end_seconds),
+            levels: self.levels,
+            removed: self.removed,
+            blanked: self.blanked,
+            muted: self.muted,
+            zooms: crate::utils::clip_effects::tidy_zooms(self.zooms, duration),
+            speeds: crate::utils::clip_effects::tidy_speeds(self.speeds, duration),
+            fade_in_seconds: crate::utils::clip_effects::fade(self.fade_in_seconds),
+            fade_out_seconds: crate::utils::clip_effects::fade(self.fade_out_seconds),
+            transitions: crate::utils::clip_effects::tidy_transitions(self.transitions, duration),
+            effects: crate::utils::clip_effects::tidy_effects(self.effects, duration),
+            bitrate_kbps: self.bitrate_kbps,
+            max_bytes: self.max_bytes,
+            keep_tracks: self.keep_tracks && self.max_bytes.is_none(),
+            music: self.music.map(ClipSong::track).transpose()?.flatten(),
+            ..Default::default()
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn clip_export_vertical(
+    path: std::path::PathBuf,
+    edit: Option<ClipEdit>,
 ) -> Result<std::path::PathBuf, CommandError> {
     let dir = clip_dir().await?;
     let source = crate::utils::clip_library::resolve_clip(&dir, &path)?;
-    let shape = shape.unwrap_or_default();
+    let edit = edit.unwrap_or_default();
     let duration = clip_duration(&source).await;
-    let within = |seconds: Option<f64>| seconds.map(|s| within_clip(s, duration));
 
     let state = State::get().await?;
-    let destination = crate::utils::clip_library::shaped_destination(&dir, &source, shape)?;
-    dispatch(&state, &destination, LauncherToCapture::ExportVertical(
-        norisk_ipc::ExportVerticalRequest {
-            source,
-            destination: destination.clone(),
-            shape,
-            overlays: overlays
-                .unwrap_or_default()
-                .into_iter()
-                .map(|overlay| tidy_overlay(overlay, duration))
-                .collect(),
-            start_seconds: within(start_seconds),
-            end_seconds: within(end_seconds),
-            video_start_seconds: within(video_start_seconds),
-            video_end_seconds: within(video_end_seconds),
-            levels: levels.unwrap_or_default(),
-            removed: removed.unwrap_or_default(),
-            blanked: blanked.unwrap_or_default(),
-            muted: muted.unwrap_or_default(),
-            ..Default::default()
-        },
-    )).await?;
+    let destination = crate::utils::clip_library::shaped_destination(&dir, &source, edit.shape)?;
+    let request = edit.request(source, destination.clone(), duration).inspect_err(|_| {
+        crate::utils::clip_library::release_destination(&destination);
+    })?;
+    dispatch(&state, &destination, LauncherToCapture::ExportVertical(request)).await?;
 
     Ok(destination)
 }
@@ -490,6 +565,24 @@ const BLUR_STRENGTH: (u32, u32) = (1, 64);
 const ARROW_THICKNESS: (u32, u32) = (1, 32);
 const TEXT_SIZE: (u32, u32) = (8, 240);
 
+fn with_picture(mut overlay: norisk_ipc::ClipOverlay) -> crate::error::Result<norisk_ipc::ClipOverlay> {
+    use crate::utils::clip_media::{found, media_dir, stored, FoundMedia, MediaKind};
+
+    match &mut overlay.kind {
+        norisk_ipc::OverlayKind::Sticker { image, motion } => {
+            FoundMedia { path: *image, motion: *motion } =
+                found(&media_dir(), &image.to_string_lossy(), MediaKind::Picture)?;
+        }
+        norisk_ipc::OverlayKind::Text { emojis, .. } => {
+            for emoji in emojis {
+                emoji.image = stored(&media_dir(), &emoji.image.to_string_lossy(), MediaKind::Picture)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(overlay)
+}
+
 fn tidy_overlay(
     overlay: norisk_ipc::ClipOverlay,
     duration: Option<f64>,
@@ -507,12 +600,14 @@ fn tidy_overlay(
             thickness: thickness.clamp(ARROW_THICKNESS.0, ARROW_THICKNESS.1),
             towards,
         },
-        OverlayKind::Text { content, size, colour, align, vertical } => OverlayKind::Text {
+        OverlayKind::Text { content, size, colour, align, vertical, style, emojis } => OverlayKind::Text {
             content,
             size: size.clamp(TEXT_SIZE.0, TEXT_SIZE.1),
             colour,
             align,
             vertical,
+            style,
+            emojis,
         },
         other => other,
     };
@@ -531,23 +626,44 @@ fn tidy_overlay(
 #[tauri::command]
 pub async fn clip_export_gif(
     path: std::path::PathBuf,
+    edit: Option<ClipEdit>,
 ) -> Result<std::path::PathBuf, CommandError> {
     let dir = clip_dir().await?;
     let source = crate::utils::clip_library::resolve_clip(&dir, &path)?;
 
     let state = State::get().await?;
+    let duration = match edit {
+        Some(_) => clip_duration(&source).await,
+        None => None,
+    };
     let destination = crate::utils::clip_library::gif_destination(&dir, &source)?;
+    let edit = edit
+        .map(|edit| ClipEdit { music: None, ..edit }.request(source.clone(), destination.clone(), duration))
+        .transpose()
+        .inspect_err(|_| crate::utils::clip_library::release_destination(&destination))?
+        .map(Box::new);
     dispatch(
         &state,
         &destination,
         LauncherToCapture::ExportGif(norisk_ipc::ExportGifRequest {
             source,
             destination: destination.clone(),
+            edit,
         }),
     )
     .await?;
 
     Ok(destination)
+}
+
+#[tauri::command]
+pub async fn clip_cancel_export(destination: std::path::PathBuf) -> Result<(), CommandError> {
+    let state = State::get().await?;
+    engine_running(&state).await?;
+    state
+        .capture_supervisor
+        .send(LauncherToCapture::CancelExport { destination })?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -645,6 +761,89 @@ pub async fn clip_set_favourite(
         serde_json::json!({ "favourite": favourite }),
     );
     Ok(())
+}
+
+async fn with_draft<T: Send + 'static>(
+    path: std::path::PathBuf,
+    work: impl FnOnce(&std::path::Path, &std::path::Path) -> crate::error::Result<T> + Send + 'static,
+) -> Result<T, CommandError> {
+    let dir = clip_dir().await?;
+    Ok(tokio::task::spawn_blocking(move || work(&dir, &path))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("the draft task failed: {e}")))??)
+}
+
+#[tauri::command]
+pub async fn clip_draft_load(path: std::path::PathBuf) -> Result<Option<serde_json::Value>, CommandError> {
+    with_draft(path, crate::utils::clip_library::read_draft).await
+}
+
+#[tauri::command]
+pub async fn clip_draft_save(path: std::path::PathBuf, draft: serde_json::Value) -> Result<(), CommandError> {
+    with_draft(path, move |dir, path| crate::utils::clip_library::write_draft(dir, path, &draft)).await
+}
+
+#[tauri::command]
+pub async fn clip_draft_forget(path: std::path::PathBuf) -> Result<(), CommandError> {
+    with_draft(path, crate::utils::clip_library::forget_draft).await
+}
+
+#[tauri::command]
+pub async fn clip_media_pick(
+    window: tauri::WebviewWindow,
+    kind: crate::utils::clip_media::MediaKind,
+    filter: String,
+) -> Result<Option<crate::utils::clip_media::MediaFile>, CommandError> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let (answer, picked) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter(filter, kind.extensions())
+        .pick_file(move |path| {
+            let _ = answer.send(path);
+        });
+    let Some(picked) = picked.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let source = picked
+        .into_path()
+        .map_err(|e| crate::error::AppError::Other(format!("that is not a file on this computer: {e}")))?;
+
+    Ok(Some(
+        tokio::task::spawn_blocking(move || {
+            crate::utils::clip_media::import(&crate::utils::clip_media::media_dir(), &source, kind)
+        })
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("copying the file failed: {e}")))??,
+    ))
+}
+
+#[tauri::command]
+pub async fn clip_media_sticker(name: String) -> Result<crate::utils::clip_media::MediaFile, CommandError> {
+    use crate::utils::clip_media::{media_dir, sticker};
+    Ok(tokio::task::spawn_blocking(move || sticker(&media_dir(), &name))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("adding the sticker failed: {e}")))??)
+}
+
+#[tauri::command]
+pub async fn clip_media_emoji(picture: String) -> Result<String, CommandError> {
+    use crate::utils::clip_media::{emoji, media_dir};
+    Ok(tokio::task::spawn_blocking(move || emoji(&media_dir(), &picture))
+        .await
+        .map_err(|e| crate::error::AppError::Other(format!("adding the emoji failed: {e}")))??)
+}
+
+#[tauri::command]
+pub async fn clip_media_find(
+    kind: crate::utils::clip_media::MediaKind,
+    file: String,
+) -> Option<crate::utils::clip_media::FoundMedia> {
+    use crate::utils::clip_media::{found, media_dir};
+    found(&media_dir(), &file, kind).ok()
 }
 
 #[tauri::command]

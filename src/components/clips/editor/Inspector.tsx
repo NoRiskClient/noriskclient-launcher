@@ -1,16 +1,21 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@iconify/react";
 
 import { SearchStyleInput } from "../../ui/Input";
+import { Button } from "../../ui/buttons/Button";
 import { RangeSlider } from "../../ui/RangeSlider";
 import { Tooltip } from "../../ui/Tooltip";
-import type { ClipCorner, ClipOverlay, ClipTextAlign, ClipTextVertical } from "../../../services/clip-service";
+import type { ClipCorner, ClipOverlay, ClipTextAlign, ClipTextStyle, ClipTextVertical } from "../../../services/clip-service";
 import { ClipIconButton } from "../ClipIconButton";
 import { cn } from "../../../lib/utils";
 import { ColorPickerModal } from "../../modals/ColorPickerModal";
 import { useGlobalModal } from "../../../hooks/useGlobalModal";
-import { OVERLAY_ICON, OVERLAY_NAME, formatTime, toHex, overlayTint, type Translate } from "./shared";
+import { OVERLAY_ICON, OVERLAY_NAME, formatTime, toHex, overlayTint, type TimeView, type Translate } from "./shared";
 import { CARD, PANEL_HEAD } from "./EditorLayout";
+import { emojiPicture } from "./emojiPicture";
+import { QUICK_EMOJIS } from "./emojis";
+import { TextStyleSample } from "./StyledText";
+import { TEXT_STYLES } from "./textLook";
 
 const OVERLAY_COLOUR_MODAL = "clip-overlay-colour";
 
@@ -89,6 +94,63 @@ function GridButton({
     >
       {children}
     </button>
+  );
+}
+
+function EmojiChoice({
+  field,
+  value,
+  disabled,
+  onChange,
+  t,
+}: {
+  field: RefObject<HTMLInputElement | null>;
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  t: Translate;
+}) {
+  const caret = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (caret.current === null) return;
+    field.current?.focus();
+    field.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [field, value]);
+
+  const insert = (emoji: string) => {
+    const from = field.current?.selectionStart ?? value.length;
+    const to = field.current?.selectionEnd ?? from;
+    caret.current = from + emoji.length;
+    onChange(value.slice(0, from) + emoji + value.slice(to));
+  };
+
+  return (
+    <div role="group" aria-label={t("clips.editor.overlay.emojis")} className="grid grid-cols-8 gap-1">
+      {QUICK_EMOJIS.map((emoji) => {
+        const picture = emojiPicture(emoji);
+        return (
+          <button
+            key={emoji}
+            type="button"
+            aria-label={emoji}
+            disabled={disabled}
+            onClick={() => insert(emoji)}
+            className={cn(
+              "flex aspect-square items-center justify-center rounded border border-white/10 bg-black/30 p-1 transition-colors",
+              disabled ? "cursor-not-allowed opacity-40" : "hover:border-white/20 hover:bg-white/10",
+            )}
+          >
+            {picture ? (
+              <img src={picture} alt="" draggable={false} className="pointer-events-none h-full w-full" />
+            ) : (
+              emoji
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -305,23 +367,81 @@ function PlacementChoice({
   );
 }
 
+function StyleChoice({
+  value,
+  colour,
+  color,
+  disabled,
+  onChange,
+  t,
+}: {
+  value: ClipTextStyle;
+  colour: number;
+  color: string;
+  disabled: boolean;
+  onChange: (style: ClipTextStyle) => void;
+  t: Translate;
+}) {
+  return (
+    <Field label={t("clips.editor.overlay.style")}>
+      <div className="grid grid-cols-3 gap-1.5">
+        {TEXT_STYLES.map((style) => {
+          const name = t(`clips.editor.overlay.style.${style}`);
+          const active = value === style;
+          return (
+            <Tooltip key={style} content={name} position="top" wrapperClassName="flex min-w-0">
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={name}
+                aria-pressed={active}
+                onClick={() => onChange(style)}
+                className={cn(
+                  "flex h-11 w-full items-center justify-center overflow-hidden rounded border transition-colors",
+                  active ? "border-white" : "border-white/10",
+                  disabled ? "cursor-not-allowed opacity-40" : !active && "hover:border-white/50",
+                )}
+                style={{
+                  background: "linear-gradient(160deg, #7fa8c4 0%, #6d8f5e 55%, #4a5f3c 100%)",
+                  boxShadow: active ? `0 0 0 1px ${color}` : undefined,
+                }}
+              >
+                <TextStyleSample style={style} colour={colour} />
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}
+
 export function OverlayInspector({
   picked,
+  pictureMissing,
   chosen,
+  view,
   accent,
   busy,
   editOverlay,
+  copyOverlay,
+  spreadOverlay,
   dropOverlay,
   t,
 }: {
   picked: ClipOverlay | null;
+  pictureMissing: boolean;
   chosen: number | null;
+  view: TimeView;
   accent: string;
   busy: boolean;
   editOverlay: (index: number, patch: Partial<ClipOverlay>) => void;
+  copyOverlay: (index: number) => void;
+  spreadOverlay: (index: number) => void;
   dropOverlay: (index: number) => void;
   t: Translate;
 }) {
+  const textField = useRef<HTMLInputElement>(null);
   return (
     <aside className={CARD}>
       <PanelTitle color={accent}>{t("clips.editor.inspector")}</PanelTitle>
@@ -342,6 +462,13 @@ export function OverlayInspector({
                 {t(OVERLAY_NAME[picked.kind], { index: chosen + 1 })}
               </span>
               <ClipIconButton
+                icon="solar:copy-bold"
+                label={t("clips.editor.overlay.duplicate")}
+                tooltipPosition="bottom"
+                onClick={() => copyOverlay(chosen)}
+                disabled={busy}
+              />
+              <ClipIconButton
                 icon="solar:trash-bin-trash-bold"
                 label={t("clips.editor.overlay.remove")}
                 tone="danger"
@@ -354,10 +481,26 @@ export function OverlayInspector({
             <p className="-mt-2 flex items-center gap-2 font-minecraft text-xs text-white/50">
               <Icon icon="solar:clock-circle-bold" className="h-3.5 w-3.5 shrink-0" />
               {t("clips.editor.overlay.window", {
-                from: formatTime(picked.startSeconds),
-                to: formatTime(picked.endSeconds),
+                from: formatTime(view.toView(picked.startSeconds)),
+                to: formatTime(view.toView(picked.endSeconds)),
               })}
             </p>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="-mt-2 self-start"
+              onClick={() => spreadOverlay(chosen)}
+              disabled={busy}
+            >
+              {t("clips.editor.overlay.whole_clip")}
+            </Button>
+
+            {picked.kind === "sticker" && pictureMissing && (
+              <p className="flex items-start gap-1.5 font-minecraft text-xs leading-snug text-amber-300">
+                <Icon icon="solar:danger-triangle-bold" className="mt-px h-3.5 w-3.5 shrink-0" />
+                {t("clips.editor.media.picture_gone")}
+              </p>
+            )}
 
             {picked.kind === "blur" && (
               <PropSlider
@@ -412,6 +555,7 @@ export function OverlayInspector({
               <>
                 <Field label={t("clips.editor.overlay.text")}>
                   <SearchStyleInput
+                    ref={textField}
                     icon="solar:text-bold"
                     value={picked.content}
                     disabled={busy}
@@ -420,6 +564,13 @@ export function OverlayInspector({
                     className="min-w-0 text-sm"
                     onChange={(event) => editOverlay(chosen, { content: event.target.value })}
                   />
+                  <EmojiChoice
+                    field={textField}
+                    value={picked.content}
+                    disabled={busy}
+                    onChange={(content) => editOverlay(chosen, { content })}
+                    t={t}
+                  />
                   {picked.content.trim() === "" && (
                     <p className="flex items-start gap-1.5 font-minecraft text-xs leading-snug text-amber-300">
                       <Icon icon="solar:danger-triangle-bold" className="mt-px h-3.5 w-3.5 shrink-0" />
@@ -427,6 +578,14 @@ export function OverlayInspector({
                     </p>
                   )}
                 </Field>
+                <StyleChoice
+                  value={picked.style ?? "plain"}
+                  colour={picked.colour}
+                  color={accent}
+                  disabled={busy}
+                  onChange={(style) => editOverlay(chosen, { style })}
+                  t={t}
+                />
                 <PlacementChoice
                   label={t("clips.editor.overlay.align")}
                   align={picked.align}

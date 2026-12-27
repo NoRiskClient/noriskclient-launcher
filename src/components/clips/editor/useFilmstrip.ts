@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { stillVideo } from "../stillVideo";
+
 const FILMSTRIP_FRAMES = 14;
 
 const THUMB_WIDTH = 160;
@@ -13,11 +15,7 @@ export function useFilmstrip(src: string, duration: number): string | null {
     if (duration <= 0) return;
 
     let cancelled = false;
-    const video = document.createElement("video");
-    video.src = src;
-    video.muted = true;
-    video.preload = "auto";
-    video.crossOrigin = "anonymous";
+    const video = stillVideo(src);
 
     const canvas = document.createElement("canvas");
     canvas.width = THUMB_WIDTH * FILMSTRIP_FRAMES;
@@ -64,6 +62,7 @@ export function useFilmstrip(src: string, duration: number): string | null {
       cancelled = true;
       video.removeAttribute("src");
       video.load();
+      video.remove();
     };
   }, [src, duration]);
 

@@ -54,13 +54,16 @@ pub fn prepare(source: &Path, waveform_only: bool) -> Result<Vec<norisk_ipc::Pre
 
     let mut out = Vec::new();
     for (index, track) in clip.audio.iter().enumerate() {
-        let samples = crate::audio::decoder::decode_all(
+        let mut samples = crate::audio::decoder::decode_all(
             track.format.sample_rate,
             track.format.channels,
             &track.format.extradata,
             &track.packets,
         )
         .with_context(|| format!("could not decode audio track {index}"))?;
+        if let Some(packet) = track.packets.first() {
+            start_with_picture(&mut samples, crate::sound::samples_at(packet.pts - clip.first_pts));
+        }
 
         let path = match &dir {
             Some(dir) => {
@@ -99,6 +102,15 @@ pub fn prepare(source: &Path, waveform_only: bool) -> Result<Vec<norisk_ipc::Pre
         out.len()
     );
     Ok(out)
+}
+
+pub fn start_with_picture(samples: &mut Vec<f32>, first: i64) {
+    let shift = first.unsigned_abs() as usize * crate::audio::encoder::OUTPUT_CHANNELS as usize;
+    if first < 0 {
+        samples.drain(..shift.min(samples.len()));
+    } else {
+        samples.splice(..0, std::iter::repeat_n(0.0, shift));
+    }
 }
 
 pub fn write_wav(path: &Path, samples: &[f32], sample_rate: u32, channels: u16) -> Result<()> {

@@ -127,6 +127,8 @@ export function trackName(
       return t("clips.trim.track.game");
     case "Microphone":
       return t("clips.trim.track.microphone");
+    case "Music":
+      return t("clips.editor.music");
     default:
       return label;
   }

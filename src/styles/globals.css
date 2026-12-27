@@ -18,6 +18,38 @@
     font-display: swap;
 }
 
+@font-face {
+    font-family: "NRC Clip Bold";
+    src: url("/fonts/clip-bold.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "NRC Clip Hand";
+    src: url("/fonts/clip-hand.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "NRC Clip Pixel";
+    src: url("/fonts/clip-pixel.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "NRC Clip Retro";
+    src: url("/fonts/clip-retro.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
 :root {
     --background: 0 0% 7%;
     --foreground: 0 0% 98%;

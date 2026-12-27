@@ -8,6 +8,8 @@ pub mod decoder;
 pub mod denoise;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod encoder;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod file;
 #[cfg(windows)]
 pub mod wasapi;
 
@@ -26,3 +28,5 @@ pub const MIX_LABEL: &str = "Mix";
 pub const MIC_LABEL: &str = "Microphone";
 
 pub const GAME_LABEL: &str = "Game";
+
+pub const MUSIC_LABEL: &str = "Music";

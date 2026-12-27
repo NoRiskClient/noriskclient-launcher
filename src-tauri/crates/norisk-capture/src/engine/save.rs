@@ -37,13 +37,16 @@ impl Engine {
             let ring = ring.lock().unwrap_or_else(|e| e.into_inner());
             let spoiled = (spoiled.as_secs_f64() * TIME_BASE_DEN as f64) as i64;
             let now = ring.newest_pts().saturating_sub(spoiled);
-            ring.extract_around(now, pre, post)
+            let clip = ring.extract_around(now, pre, post)?;
+            let ended_at_ms = ring.recorded_until_ms(&clip);
+            Some((clip, ended_at_ms))
         };
 
         let live = self.active.as_ref().and_then(|pipeline| {
-            cut(&pipeline.ring, Duration::ZERO).map(|clip| {
+            cut(&pipeline.ring, Duration::ZERO).map(|(clip, ended_at_ms)| {
                 (
                     clip,
+                    ended_at_ms,
                     pipeline.extradata.clone(),
                     pipeline.settings,
                     pipeline.audio.as_ref().map(AudioSelection::from),
@@ -57,7 +60,7 @@ impl Engine {
         let mut chosen = live;
 
         if let Some(retired) = self.retired.as_ref().filter(|r| r.at.elapsed() < RETAIN_FOR) {
-            if let Some(older) = cut(&retired.ring, retired.spoiled) {
+            if let Some((older, ended_at_ms)) = cut(&retired.ring, retired.spoiled) {
                 let older_seconds = older.duration_seconds(TIME_BASE_DEN as i64);
                 if live_seconds < FRESH_ENOUGH_SECONDS && older_seconds > live_seconds + 0.1 {
                     log::info!(
@@ -65,6 +68,7 @@ impl Engine {
                     );
                     chosen = Some((
                         older,
+                        ended_at_ms,
                         retired.extradata.clone(),
                         retired.settings,
                         retired.audio.clone(),
@@ -73,7 +77,7 @@ impl Engine {
             }
         }
 
-        let Some((clip, extradata, settings, audio)) = chosen else {
+        let Some((clip, ended_at_ms, extradata, settings, audio)) = chosen else {
             let (code, message) = if self.active.is_none() {
                 (
                     ErrorCode::NotRecording,
@@ -164,6 +168,7 @@ impl Engine {
                         size_bytes: written.size_bytes,
                         reason,
                         created_at: created,
+                        ended_at_ms,
                         audio_tracks,
                     }));
                 }

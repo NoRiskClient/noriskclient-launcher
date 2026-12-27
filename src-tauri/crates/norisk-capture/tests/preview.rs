@@ -1,6 +1,6 @@
 #![cfg(any(windows, target_os = "linux"))]
 
-use norisk_capture::preview::{fresh_preview_dir, sweep_stale, write_wav};
+use norisk_capture::preview::{fresh_preview_dir, start_with_picture, sweep_stale, write_wav};
 
 #[test]
 fn two_requests_never_share_or_wipe_each_others_folder() {
@@ -90,4 +90,19 @@ fn ordinary_samples_keep_their_level() {
     let out = round_trip(&[0.5, -0.5]);
     assert!((out[0] as f32 / 32_767.0 - 0.5).abs() < 0.001);
     assert!((out[1] as f32 / 32_768.0 + 0.5).abs() < 0.001);
+}
+
+#[test]
+fn sound_from_before_or_after_the_first_picture_is_lined_up_with_it() {
+    let recorded = vec![0.1, 0.1, 0.2, 0.2, 0.3, 0.3];
+    for (first, wanted) in [
+        (0, vec![0.1, 0.1, 0.2, 0.2, 0.3, 0.3]),
+        (-2, vec![0.3, 0.3]),
+        (-9, vec![]),
+        (1, vec![0.0, 0.0, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3]),
+    ] {
+        let mut samples = recorded.clone();
+        start_with_picture(&mut samples, first);
+        assert_eq!(samples, wanted, "first sample at {first}");
+    }
 }

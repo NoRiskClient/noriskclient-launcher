@@ -5,10 +5,16 @@ import {
   prepareClipPreview,
   samePath,
   type AudioPreview,
+  type ClipSpeed,
   type PreviewTrack,
   type Span,
   type TrackLevel,
 } from "../../services/clip-service";
+
+import type { FadeStep } from "./editor/fades";
+import { voicesAt, type Join } from "./editor/joins";
+import { timeView, type TimeView } from "./editor/shared";
+import type { Pair } from "./editor/stage";
 
 export type PreviewState = "unavailable" | "loading" | "live";
 
@@ -18,10 +24,27 @@ interface Options {
   standby: React.RefObject<HTMLVideoElement | null>;
   levels: TrackLevel[];
   muted: Record<number, Span[]>;
+  swell: (seconds: number) => FadeStep[];
+  speeds: ClipSpeed[];
+  joins: Join[];
+  view: TimeView;
+  pair: React.RefObject<Pair>;
   active: boolean;
 }
 
-export function useTrimPreview({ path, video, standby, levels, muted, active }: Options): PreviewState {
+export function useTrimPreview({
+  path,
+  video,
+  standby,
+  levels,
+  muted,
+  swell,
+  speeds,
+  joins,
+  view,
+  pair,
+  active,
+}: Options): PreviewState {
   const [state, setState] = useState<PreviewState>("loading");
   const context = useRef<AudioContext | null>(null);
   const buffers = useRef<Map<number, AudioBuffer>>(new Map());
@@ -33,6 +56,12 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
   wanted.current = levels;
   const quiet = useRef(muted);
   quiet.current = muted;
+  const faded = useRef(swell);
+  faded.current = swell;
+  const meets = useRef({ joins, view });
+  meets.current = { joins, view };
+  const pace = useRef({ speeds, view: timeView([], 0, speeds) });
+  if (pace.current.speeds !== speeds) pace.current = { speeds, view: timeView([], 0, speeds) };
 
   useEffect(() => {
     if (!active) return;
@@ -133,7 +162,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
 
   useEffect(() => {
     restart.current?.();
-  }, [timing]);
+  }, [joins, speeds, swell, timing]);
 
   useEffect(() => {
     const element = video.current;
@@ -147,7 +176,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
       playing.current = [];
     };
 
-    const covered = () => !!spare && !spare.paused;
+    const covered = () => !!spare && !spare.paused && pair.current?.spare === "leading";
 
     const startAt = (at: number) => {
       const audio = context.current;
@@ -164,30 +193,53 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
         const opens = level?.startSeconds ?? null;
         const closes = level?.endSeconds ?? null;
 
-        const from = opens === null ? at : Math.max(at, opens);
-        const seek = from - shift;
-        const enter = seek < 0 ? from - seek : from;
-        const head = Math.max(seek, 0);
-        if (head >= buffer.duration) continue;
-
-        const span = closes === null ? undefined : closes - enter;
-        if (span !== undefined && span <= 0) continue;
-
+        const spans = quiet.current[stream] ?? [];
         const now = audio.currentTime;
-        const hush = audio.createGain();
-        for (const gap of quiet.current[stream] ?? []) {
-          if (gap.endSeconds <= at) continue;
-          hush.gain.setValueAtTime(0, now + Math.max(0, gap.startSeconds - at));
-          hush.gain.setValueAtTime(1, now + gap.endSeconds - at);
-        }
-        hush.connect(gain);
+        const { speeds, view } = pace.current;
+        for (const voice of voicesAt(meets.current.joins, meets.current.view, speeds, view, at)) {
+          const { edge, delay, rates, loud } = voice;
+          if (edge !== null && spans.some((gap) => edge >= gap.startSeconds && edge < gap.endSeconds)) continue;
+          const from = opens === null ? voice.from : Math.max(voice.from, opens);
+          const seek = from - shift;
+          const enter = seek < 0 ? from - seek : from;
+          const head = Math.max(seek, 0);
+          if (head >= buffer.duration) continue;
 
-        const source = audio.createBufferSource();
-        source.buffer = buffer;
-        source.connect(hush);
-        source.onended = () => hush.disconnect();
-        source.start(now + (enter - at), head, span);
-        playing.current.push({ source, hush });
+          const last = Math.min(closes ?? Infinity, voice.until ?? Infinity);
+          const span = last === Infinity ? undefined : last - enter;
+          if (span !== undefined && span <= 0) continue;
+
+          const hush = audio.createGain();
+          for (const gap of spans) {
+            if (gap.endSeconds <= voice.from) continue;
+            hush.gain.setValueAtTime(0, now + Math.max(0, delay(gap.startSeconds)));
+            hush.gain.setValueAtTime(1, now + delay(gap.endSeconds));
+          }
+          const fade = audio.createGain();
+          ramp(fade.gain, faded.current(at), now);
+          const meet = audio.createGain();
+          ramp(meet.gain, loud, now);
+          hush.connect(fade);
+          fade.connect(meet);
+          meet.connect(gain);
+
+          const source = audio.createBufferSource();
+          source.buffer = buffer;
+          const begin = delay(enter);
+          const started = rates.reduce((rate, [wait, next]) => (wait <= begin ? next : rate), rates[0][1]);
+          source.playbackRate.setValueAtTime(started, now + begin);
+          for (const [wait, rate] of rates) {
+            if (wait > begin) source.playbackRate.setValueAtTime(rate, now + wait);
+          }
+          source.connect(hush);
+          source.onended = () => {
+            hush.disconnect();
+            fade.disconnect();
+            meet.disconnect();
+          };
+          source.start(now + begin, head, span);
+          playing.current.push({ source, hush, fade, meet });
+        }
       }
     };
 
@@ -202,7 +254,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
     };
 
     const onSparePlaying = () => {
-      if (spare) startAt(spare.currentTime);
+      if (spare && covered()) startAt(spare.currentTime);
     };
 
     const onSparePause = () => {
@@ -210,7 +262,8 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
     };
 
     restart.current = () => {
-      if (!element.paused && !element.seeking) startAll();
+      if (spare && covered()) startAt(spare.currentTime);
+      else if (!element.paused && !element.seeking) startAll();
     };
 
     const onSeek = () => {
@@ -218,7 +271,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
     };
 
     element.addEventListener("playing", startAll);
-    element.addEventListener("waiting", stopAll);
+    element.addEventListener("waiting", stopUncovered);
     element.addEventListener("pause", stopUncovered);
     element.addEventListener("ended", stopAll);
     element.addEventListener("seeked", onSeek);
@@ -231,7 +284,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
 
     return () => {
       element.removeEventListener("playing", startAll);
-      element.removeEventListener("waiting", stopAll);
+      element.removeEventListener("waiting", stopUncovered);
       element.removeEventListener("pause", stopUncovered);
       element.removeEventListener("ended", stopAll);
       element.removeEventListener("seeked", onSeek);
@@ -243,7 +296,7 @@ export function useTrimPreview({ path, video, standby, levels, muted, active }: 
       stopAll();
       element.muted = false;
     };
-  }, [standby, state, video]);
+  }, [pair, standby, state, video]);
 
   return state;
 }
@@ -255,13 +308,24 @@ function levelOf(levels: TrackLevel[], stream: number): number {
 interface Voice {
   source: AudioBufferSourceNode;
   hush: GainNode;
+  fade: GainNode;
+  meet: GainNode;
 }
 
-function silence({ source, hush }: Voice) {
+function ramp(gain: AudioParam, steps: FadeStep[], now: number) {
+  for (const [index, [delay, loud]] of steps.entries()) {
+    if (index === 0) gain.setValueAtTime(loud, now);
+    else gain.linearRampToValueAtTime(loud, now + delay);
+  }
+}
+
+function silence({ source, hush, fade, meet }: Voice) {
   try {
     source.stop();
   } catch {
   }
   source.disconnect();
   hush.disconnect();
+  fade.disconnect();
+  meet.disconnect();
 }

@@ -1,0 +1,19 @@
+[
+  { "text": "clutch", "width": 6, "lines": ["clutch"] },
+  { "text": "one two", "width": 7, "lines": ["one two"] },
+  { "text": "one two", "width": 6, "lines": ["one", "two"] },
+  { "text": "one two", "width": 3, "lines": ["one", "two"] },
+  { "text": "what a clutch play", "width": 8, "lines": ["what a", "clutch", "play"] },
+  { "text": "one  two", "width": 6, "lines": ["one", "two"] },
+  { "text": "one     two", "width": 4, "lines": ["one", "two"] },
+  { "text": "one  two", "width": 8, "lines": ["one  two"] },
+  { "text": "unbelievable", "width": 5, "lines": ["unbel", "ievab", "le"] },
+  { "text": "an unbelievable win", "width": 6, "lines": ["an", "unbeli", "evable", "win"] },
+  { "text": "gg\nwell played", "width": 6, "lines": ["gg", "well", "played"] },
+  { "text": "gg\n\nwp", "width": 6, "lines": ["gg", "", "wp"] },
+  { "text": "gg\n  wp", "width": 6, "lines": ["gg", "  wp"] },
+  { "text": "gg\n  played", "width": 6, "lines": ["gg", "", "played"] },
+  { "text": "gg  \nwp", "width": 6, "lines": ["gg  ", "wp"] },
+  { "text": "clutch  \nwp", "width": 6, "lines": ["clutch", "wp"] },
+  { "text": "ab", "width": 0.5, "lines": ["a", "b"] }
+]
