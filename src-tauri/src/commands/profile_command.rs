@@ -1335,11 +1335,11 @@ pub async fn is_profile_launching(profile_id: Uuid) -> Result<bool, CommandError
 pub async fn refresh_norisk_packs() -> Result<(), CommandError> {
     info!("Refreshing Norisk packs via command...");
     let state = State::get().await?;
-    let config = state.config_manager.get_config().await;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
 
     match state
         .norisk_pack_manager
-        .fetch_and_update_config(&"", config.is_experimental)
+        .fetch_and_update_config(&"", is_experimental)
         .await
     {
         Ok(_) => {
@@ -1359,11 +1359,11 @@ pub async fn refresh_norisk_packs() -> Result<(), CommandError> {
 pub async fn refresh_standard_versions() -> Result<Vec<Profile>, CommandError> {
     info!("Refreshing standard versions via command...");
     let state = State::get().await?;
-    let config = state.config_manager.get_config().await;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
 
     match state
         .norisk_version_manager
-        .fetch_and_update_config(&"", config.is_experimental)
+        .fetch_and_update_config(&"", is_experimental)
         .await
     {
         Ok(_) => {

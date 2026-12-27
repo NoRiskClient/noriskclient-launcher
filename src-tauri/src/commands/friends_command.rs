@@ -21,7 +21,7 @@ async fn get_auth_info() -> Result<(String, Uuid, String, bool), CommandError> {
         .map_err(|e| CommandError::from(e))?
         .ok_or_else(|| CommandError::from(AppError::NoCredentialsError))?;
 
-    let is_experimental = state.config_manager.get_config().await.is_experimental;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
 
     let norisk_token = account.norisk_credentials.current_token(is_experimental)
         .ok_or_else(|| CommandError { message: "No NoRisk token available".to_string(), kind: "NoToken".to_string(), ..Default::default() })?;
@@ -36,7 +36,7 @@ async fn get_auth_info() -> Result<(String, Uuid, String, bool), CommandError> {
 
 async fn offline_owner() -> Result<Option<(Uuid, bool)>, CommandError> {
     let state = State::get().await?;
-    let is_experimental = state.config_manager.get_config().await.is_experimental;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
     let accounts = state.minecraft_account_manager_v2.get_all_accounts().await?;
     Ok(accounts.into_iter().find(|account| account.active).map(|account| (account.id, is_experimental)))
 }

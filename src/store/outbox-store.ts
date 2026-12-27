@@ -9,6 +9,7 @@ import i18n from "../i18n/i18n";
 import { sameUuid } from "../lib/uuid";
 import { useFriendsStore } from "./friends-store";
 import type { ChatImage, ChatMessage } from "./chat-store";
+import { accountScope } from "../lib/account-scope";
 
 interface OutboxState {
   outgoing: OutgoingMessage[];
@@ -124,3 +125,9 @@ export const useOutboxStore = create<OutboxState>((set, get) => {
     },
   };
 });
+
+accountScope.onChange(() =>
+  useOutboxStore.setState(({ outgoing }) => ({
+    outgoing: outgoing.map((m) => (isWaiting(m) ? { ...m, delivery: "failed" } : m)),
+  })),
+);

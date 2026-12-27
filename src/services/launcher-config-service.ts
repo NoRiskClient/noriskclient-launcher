@@ -11,6 +11,8 @@ export async function getSandboxUnavailableReason(): Promise<string | null> {
   return invoke<string | null>("get_sandbox_unavailable_reason");
 }
 
+export const isExperimentalMode = () => invoke<boolean>("is_experimental_mode");
+
 export async function getLauncherConfig(): Promise<LauncherConfig> {
   try {
     const config = await invoke<LauncherConfig>("get_launcher_config");

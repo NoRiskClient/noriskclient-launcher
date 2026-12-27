@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
+import { useAccountScope } from "../../hooks/useAccountScope";
 import { useMcRealOverlayStore } from "../../store/mcreal-overlay-store";
 import { useMcRealStore } from "../../store/mcreal-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
@@ -11,10 +12,11 @@ export function McRealButton() {
   const streakDays = useMcRealStore((state) => state.me?.streakDays ?? 0);
   const loadMe = useMcRealStore((state) => state.loadMe);
   const accountId = useMinecraftAuthStore((state) => state.activeAccount?.id);
+  const scope = useAccountScope();
 
   useEffect(() => {
     if (accountId) void loadMe();
-  }, [accountId, loadMe]);
+  }, [accountId, loadMe, scope]);
 
   return (
     <button

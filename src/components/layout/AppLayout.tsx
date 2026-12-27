@@ -38,6 +38,9 @@ import { parseErrorMessage } from "../../utils/error-utils";
 import { isMobile } from "../../lib/platform";
 import { McRealOverlay } from "../mcreal/McRealOverlay";
 import { useMcRealOverlayStore } from "../../store/mcreal-overlay-store";
+import { perAccount } from "../account/perAccount";
+
+const AccountSocialsModal = perAccount(SocialsModal);
 
 const updateTooltip = (update: LauncherUpdate) => {
   if (update.from_store) return 'header.update.tooltip_store';
@@ -178,7 +181,7 @@ export function AppLayout({
         </div>
       </div>
       {/* Global Modals Portal */}
-      <SocialsModal />
+      <AccountSocialsModal />
       <ProfileWizardV2Modal />
       <ProfileSettingsModal />
       <SettingsModal />
