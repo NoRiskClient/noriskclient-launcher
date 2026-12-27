@@ -3,7 +3,7 @@ use crate::commands::file_command::set_file_enabled;
 use crate::error::{AppError, CommandError};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
-use crate::state::profile_state::{installed_dependency, mod_platform_ids, Mod, ModSource, NoriskModIdentifier, Profile};
+use crate::state::profile_state::{installed_dependency, mod_platform_ids, mod_project_key, Mod, ModSource, NoriskModIdentifier, Profile};
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
@@ -54,12 +54,52 @@ impl SyncPinRevert {
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModCopies {
+    pub mod_ids: Vec<Uuid>,
+    pub sync_mods: Vec<(Uuid, String)>,
+    pub files: Vec<String>,
+}
+
+impl ModCopies {
+    fn is_empty(&self) -> bool {
+        self.mod_ids.is_empty() && self.sync_mods.is_empty() && self.files.is_empty()
+    }
+
+    async fn switch_off(&self, state: &State, profile_id: Uuid) -> Result<(), CommandError> {
+        for (done, file) in self.files.iter().enumerate() {
+            if let Err(e) = set_file_enabled(file.clone(), false).await {
+                switch_on_files(&self.files[..done]).await?;
+                return Err(e);
+            }
+        }
+        self.set_managed(state, profile_id, false).await
+    }
+
+    async fn switch_on(&self, state: &State, profile_id: Uuid) -> Result<(), CommandError> {
+        self.set_managed(state, profile_id, true).await?;
+        switch_on_files(&self.files).await
+    }
+
+    async fn set_managed(&self, state: &State, profile_id: Uuid, enabled: bool) -> Result<(), CommandError> {
+        state.sync_pack_manager.set_profile_exclusions(profile_id, &self.sync_mods, !enabled).await?;
+        state.profile_manager.set_mods_enabled(profile_id, &self.mod_ids, enabled).await?;
+        Ok(())
+    }
+}
+
+async fn switch_on_files(files: &[String]) -> Result<(), CommandError> {
+    for file in files {
+        set_file_enabled(file.clone(), true).await?;
+    }
+    Ok(())
+}
+
 /// Revert token — opaque to the UI; passed straight back to `revert_crash_fix`.
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AppliedFix {
-    Disable { profile_id: Uuid, mod_id: Uuid },
-    DisableFiles { files: Vec<String> },
+    Disable { profile_id: Uuid, copies: ModCopies },
     Enable { profile_id: Uuid, mod_id: Uuid },
     NoriskMod {
         profile_id: Uuid,
@@ -81,7 +121,7 @@ pub enum AppliedFix {
         #[serde(default)]
         sync_pins: Vec<SyncPinRevert>,
     },
-    SyncExclusion { profile_id: Uuid, pack_id: Uuid, mod_key: String, excluded: bool },
+    EnableSync { profile_id: Uuid, pack_id: Uuid, mod_key: String },
     Pack { profile_id: Uuid, prev_pack_id: Option<String> },
     Repair { profile_id: Uuid },
 }
@@ -156,6 +196,82 @@ fn find_installed_mod<'a>(profile: &'a Profile, target: &str) -> Option<&'a Mod>
     profile.mods.iter().find(|m| m.enabled && matches(m)).or_else(|| profile.mods.iter().find(matches))
 }
 
+fn find_sync_mod<'a>(sync_mods: &'a [ProfileSyncPackMod], target: &str) -> Option<&'a ProfileSyncPackMod> {
+    sync_mods
+        .iter()
+        .filter(|entry| {
+            matches_target(target, Some(&entry.display_name), entry.filename.as_deref(), entry.project_id.as_deref())
+        })
+        .max_by_key(|entry| entry.is_switched_on())
+}
+
+const LOADER_NAMES: [&str; 4] = ["fabric", "forge", "neoforge", "quilt"];
+
+fn is_version_word(word: &str) -> bool {
+    let number = word.strip_prefix("mc").or_else(|| word.strip_prefix('v')).unwrap_or(word);
+    number.starts_with(|c: char| c.is_ascii_digit())
+}
+
+fn title_from_file(file: &str) -> String {
+    file.to_lowercase()
+        .trim_end_matches(".jar")
+        .split(['-', '_', '+', ' '])
+        .take_while(|word| !is_version_word(word))
+        .filter(|word| !LOADER_NAMES.contains(word))
+        .collect()
+}
+
+struct ModIdentity<'a> {
+    name: String,
+    file_title: String,
+    project: Option<(&'a str, &'a str)>,
+}
+
+impl<'a> ModIdentity<'a> {
+    fn new(name: Option<&str>, file: Option<&str>, project: Option<(&'a str, &'a str)>) -> Self {
+        Self { name: name.map(norm).unwrap_or_default(), file_title: file.map(title_from_file).unwrap_or_default(), project }
+    }
+
+    fn of_profile_mod(m: &'a Mod) -> Self {
+        Self::new(m.display_name.as_deref(), source_file_name(m), mod_project_key(&m.source))
+    }
+
+    fn of_sync_mod(entry: &'a ProfileSyncPackMod) -> Self {
+        let project = entry.platform.as_deref().zip(entry.project_id.as_deref());
+        Self::new(Some(&entry.display_name), entry.filename.as_deref(), project)
+    }
+
+    fn is_same_mod(&self, other: &ModIdentity) -> bool {
+        (self.project.is_some() && self.project == other.project)
+            || (!self.name.is_empty() && self.name == other.name)
+            || (!self.file_title.is_empty() && self.file_title == other.file_title)
+    }
+}
+
+pub fn enabled_copies(profile: &Profile, sync_mods: &[ProfileSyncPackMod], local_mods: Vec<LocalMod>, target: &str) -> Option<ModCopies> {
+    let files: Vec<String> = local_mods_of(local_mods, target).into_iter().map(|m| m.path).collect();
+    let culprit = match (find_installed_mod(profile, target), find_sync_mod(sync_mods, target)) {
+        (None, None) if files.is_empty() => return None,
+        (Some(m), _) if m.enabled => ModIdentity::of_profile_mod(m),
+        (_, Some(entry)) if entry.is_switched_on() => ModIdentity::of_sync_mod(entry),
+        _ => return Some(ModCopies { files, ..Default::default() }),
+    };
+    Some(ModCopies {
+        mod_ids: profile
+            .mods
+            .iter()
+            .filter(|m| m.enabled && ModIdentity::of_profile_mod(m).is_same_mod(&culprit))
+            .map(|m| m.id)
+            .collect(),
+        sync_mods: sync_mods
+            .iter()
+            .filter(|entry| entry.is_switched_on() && ModIdentity::of_sync_mod(entry).is_same_mod(&culprit))
+            .map(|entry| (entry.pack_id, entry.mod_key.clone()))
+            .collect(),
+        files,
+    })
+}
+
 enum Installed<'a> {
     Profile(&'a Mod),
     Sync(ProfileSyncPackMod),
@@ -166,13 +282,7 @@ async fn find_target<'a>(state: &State, profile: &'a Profile, target: &str) -> R
     if let Some(m) = profile_mod.filter(|m| m.enabled) {
         return Ok(Some(Installed::Profile(m)));
     }
-    let sync_mod = profile_mods::load_for_profile(state, profile)
-        .await?
-        .into_iter()
-        .filter(|entry| {
-            matches_target(target, Some(&entry.display_name), entry.filename.as_deref(), entry.project_id.as_deref())
-        })
-        .max_by_key(|entry| entry.is_switched_on());
+    let sync_mod = find_sync_mod(&profile_mods::load_for_profile(state, profile).await?, target).cloned();
     Ok(match (profile_mod, sync_mod) {
         (_, Some(entry)) if entry.is_switched_on() => Some(Installed::Sync(entry)),
         (Some(m), _) => Some(Installed::Profile(m)),
@@ -189,28 +299,6 @@ pub fn local_mods_of(mods: Vec<LocalMod>, target: &str) -> Vec<LocalMod> {
     others.into_iter().filter(|m| m.ids.is_empty() && matches_target(target, None, Some(&m.file_name), None)).collect()
 }
 
-async fn switch_off_local_mods(profile_id: Uuid, target: &str, otherwise: SkipReason) -> Result<ApplyOutcome, CommandError> {
-    let mut files: Vec<String> = Vec::new();
-    for m in local_mods_of(local_mods::switched_on(profile_id).await?, target) {
-        if let Err(e) = set_file_enabled(m.path.clone(), false).await {
-            switch_on_files(files).await?;
-            return Err(e);
-        }
-        files.push(m.path);
-    }
-    if files.is_empty() {
-        return Ok(skip(target, otherwise));
-    }
-    Ok(ApplyOutcome::Applied { fix: AppliedFix::DisableFiles { files } })
-}
-
-async fn switch_on_files(files: Vec<String>) -> Result<(), CommandError> {
-    for file in files {
-        set_file_enabled(file, true).await?;
-    }
-    Ok(())
-}
-
 async fn sync_mod_versions(entry: &ProfileSyncPackMod, loader: &str) -> Result<Option<(Uuid, Vec<UnifiedVersion>)>, CommandError> {
     let platform = match entry.platform.as_deref() {
         Some("modrinth") => ModPlatform::Modrinth,
@@ -223,12 +311,12 @@ async fn sync_mod_versions(entry: &ProfileSyncPackMod, loader: &str) -> Result<O
     Ok(Some((mod_id, unified_versions(platform, project_id, loader).await?)))
 }
 
-async fn set_sync_exclusion(state: &State, profile_id: Uuid, entry: &ProfileSyncPackMod, excluded: bool) -> Result<AppliedFix, CommandError> {
+async fn switch_on_sync(state: &State, profile_id: Uuid, entry: &ProfileSyncPackMod) -> Result<AppliedFix, CommandError> {
     state
         .sync_pack_manager
-        .set_profile_exclusions(profile_id, &[(entry.pack_id, entry.mod_key.clone())], excluded)
+        .set_profile_exclusions(profile_id, &[(entry.pack_id, entry.mod_key.clone())], false)
         .await?;
-    Ok(AppliedFix::SyncExclusion { profile_id, pack_id: entry.pack_id, mod_key: entry.mod_key.clone(), excluded })
+    Ok(AppliedFix::EnableSync { profile_id, pack_id: entry.pack_id, mod_key: entry.mod_key.clone() })
 }
 
 async fn pin_sync_version(state: &State, profile: &Profile, entry: &ProfileSyncPackMod, mod_id: Uuid, version_id: &str) -> Result<SyncPinRevert, CommandError> {
@@ -252,8 +340,6 @@ fn find_version<'a, T>(versions: &[&'a T], want: &str, number: impl Fn(&'a T) ->
     };
     versions.iter().find(|v| number(v) == want).or_else(|| versions.iter().find(is_build_of)).copied()
 }
-
-const LOADER_NAMES: [&str; 4] = ["fabric", "forge", "neoforge", "quilt"];
 
 fn version_words(text: &str, mc: &str) -> HashSet<String> {
     let after = |word: &str, prefix: &str| {
@@ -435,23 +521,22 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
     info!("[CrashFix] apply {}:{} on profile {}", action.action_type, action.target, profile_id);
 
     match action.action_type.as_str() {
-        "disable_mod" => match find_target(&state, &profile, &action.target).await? {
-            Some(Installed::Profile(m)) if m.enabled => {
-                let mod_id = m.id;
-                pm.set_mod_enabled(profile_id, mod_id, false).await?;
-                Ok(ApplyOutcome::Applied { fix: AppliedFix::Disable { profile_id, mod_id } })
+        "disable_mod" => {
+            let sync_mods = profile_mods::load_for_profile(&state, &profile).await?;
+            match enabled_copies(&profile, &sync_mods, local_mods::switched_on(profile_id).await?, &action.target) {
+                None => Ok(skip(&action.target, SkipReason::NotFound)),
+                Some(copies) if copies.is_empty() => Ok(skip(&action.target, SkipReason::AlreadyDisabled)),
+                Some(copies) => {
+                    copies.switch_off(&state, profile_id).await?;
+                    Ok(ApplyOutcome::Applied { fix: AppliedFix::Disable { profile_id, copies } })
+                }
             }
-            Some(Installed::Sync(entry)) if entry.is_switched_on() => {
-                Ok(ApplyOutcome::Applied { fix: set_sync_exclusion(&state, profile_id, &entry, true).await? })
-            }
-            Some(_) => switch_off_local_mods(profile_id, &action.target, SkipReason::AlreadyDisabled).await,
-            None => switch_off_local_mods(profile_id, &action.target, SkipReason::NotFound).await,
-        },
+        }
 
         "enable_mod" => match find_target(&state, &profile, &action.target).await? {
             Some(Installed::Profile(m)) => switch_on(&state, &profile, m, &action).await,
             Some(Installed::Sync(entry)) if entry.status == ProfileSyncModStatus::ExcludedHere => {
-                Ok(ApplyOutcome::Applied { fix: set_sync_exclusion(&state, profile_id, &entry, false).await? })
+                Ok(ApplyOutcome::Applied { fix: switch_on_sync(&state, profile_id, &entry).await? })
             }
             Some(Installed::Sync(entry)) if !entry.is_switched_on() => Ok(skip(&action.target, SkipReason::Unsupported)),
             Some(_) => Ok(skip(&action.target, SkipReason::AlreadyEnabled)),
@@ -532,7 +617,7 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
                     return Ok(skip(&action.target, SkipReason::AlreadyEnabled));
                 }
                 Some(Installed::Sync(entry)) if entry.status == ProfileSyncModStatus::ExcludedHere => {
-                    return Ok(ApplyOutcome::Applied { fix: set_sync_exclusion(&state, profile_id, &entry, false).await? });
+                    return Ok(ApplyOutcome::Applied { fix: switch_on_sync(&state, profile_id, &entry).await? });
                 }
                 _ => {}
             }
@@ -629,10 +714,9 @@ pub async fn revert_crash_fix(applied: AppliedFix) -> Result<(), CommandError> {
     let state = State::get().await?;
     let pm = &state.profile_manager;
     match applied {
-        AppliedFix::Disable { profile_id, mod_id } => {
-            pm.set_mod_enabled(profile_id, mod_id, true).await?;
+        AppliedFix::Disable { profile_id, copies } => {
+            copies.switch_on(&state, profile_id).await?;
         }
-        AppliedFix::DisableFiles { files } => switch_on_files(files).await?,
         AppliedFix::Enable { profile_id, mod_id } => {
             pm.set_mod_enabled(profile_id, mod_id, false).await?;
         }
@@ -672,8 +756,8 @@ pub async fn revert_crash_fix(applied: AppliedFix) -> Result<(), CommandError> {
                 pin.set(&state, pin.prev.clone()).await?;
             }
         }
-        AppliedFix::SyncExclusion { profile_id, pack_id, mod_key, excluded } => {
-            state.sync_pack_manager.set_profile_exclusions(profile_id, &[(pack_id, mod_key)], !excluded).await?;
+        AppliedFix::EnableSync { profile_id, pack_id, mod_key } => {
+            state.sync_pack_manager.set_profile_exclusions(profile_id, &[(pack_id, mod_key)], true).await?;
         }
         AppliedFix::Pack { profile_id, prev_pack_id } => {
             let mut p = pm.get_profile(profile_id).await?;
