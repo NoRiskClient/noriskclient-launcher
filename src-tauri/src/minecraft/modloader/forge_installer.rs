@@ -29,6 +29,7 @@ pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
 }
 
 struct LibraryUpdate {
+    group: &'static str,
     artifact: &'static str,
     outdated: &'static str,
     version: &'static str,
@@ -36,8 +37,9 @@ struct LibraryUpdate {
     size: i64,
 }
 
-const UPDATES_FOR_CURRENT_JAVA: [LibraryUpdate; 2] = [
+const LIBRARY_UPDATES: [LibraryUpdate; 4] = [
     LibraryUpdate {
+        group: "cpw.mods",
         artifact: "modlauncher",
         outdated: "8.0.",
         version: "8.1.3",
@@ -45,46 +47,74 @@ const UPDATES_FOR_CURRENT_JAVA: [LibraryUpdate; 2] = [
         size: 126747,
     },
     LibraryUpdate {
+        group: "cpw.mods",
         artifact: "securejarhandler",
         outdated: "0.9.4",
         version: "0.9.54",
         sha1: "24b670f2c026ec9777e64a2c2126ebc8635dbe8d",
         size: 79913,
     },
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "bootstraplauncher",
+        outdated: "0.1.15",
+        version: "0.1.17",
+        sha1: "899fb8e3912bb7d14a6f9611de117f77db710ec3",
+        size: 7542,
+    },
+    LibraryUpdate {
+        group: "org.openjdk.nashorn",
+        artifact: "nashorn-core",
+        outdated: "15.1.",
+        version: "15.3",
+        sha1: "43977e804697048fc8d81d333a36c17d07a5b3dd",
+        size: 2167288,
+    },
 ];
 
-pub fn replace_libraries_for_current_java(forge_version: &mut ForgeVersion) {
-    for update in &UPDATES_FOR_CURRENT_JAVA {
+pub fn replace_outdated_libraries(forge_version: &mut ForgeVersion) {
+    for update in &LIBRARY_UPDATES {
         update.apply(forge_version);
     }
 }
 
 impl LibraryUpdate {
     fn apply(&self, forge_version: &mut ForgeVersion) {
-        let group = format!("cpw.mods:{}:", self.artifact);
+        let coordinates = format!("{}:{}:", self.group, self.artifact);
         for library in &mut forge_version.libraries {
             let Some(declared) = library
                 .name
-                .strip_prefix(&group)
+                .strip_prefix(&coordinates)
                 .filter(|version| version.starts_with(self.outdated))
                 .map(str::to_string)
             else {
                 continue;
             };
 
-            info!("{} does not start on a current Java, using {}", library.name, self.version);
-            library.name = format!("{group}{}", self.version);
+            info!("{} does not start here, using {}", library.name, self.version);
+            library.name = format!("{coordinates}{}", self.version);
             library.downloads = Some(self.downloads());
             if let Some(arguments) = &mut forge_version.arguments {
                 for argument in &mut arguments.jvm {
-                    *argument = argument.replace(&self.path(&declared), &self.path(self.version));
+                    *argument = argument
+                        .replace(&self.path(&declared), &self.path(self.version))
+                        .replace(&self.file_name(&declared), &self.file_name(self.version));
                 }
             }
         }
     }
 
     fn path(&self, version: &str) -> String {
-        format!("cpw/mods/{0}/{version}/{0}-{version}.jar", self.artifact)
+        format!(
+            "{}/{}/{version}/{}",
+            self.group.replace('.', "/"),
+            self.artifact,
+            self.file_name(version)
+        )
+    }
+
+    fn file_name(&self, version: &str) -> String {
+        format!("{}-{version}.jar", self.artifact)
     }
 
     fn downloads(&self) -> ForgeLibraryDownloads {
@@ -233,7 +263,7 @@ impl ForgeInstaller {
         let (mut forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
             .extract_installer(&target_forge_version)
             .await?;
-        replace_libraries_for_current_java(&mut forge_version);
+        replace_outdated_libraries(&mut forge_version);
 
         state
             .emit_event(EventPayload {

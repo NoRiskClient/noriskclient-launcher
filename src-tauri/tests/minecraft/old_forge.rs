@@ -9,7 +9,7 @@ use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
 use noriskclient_launcher_v3_lib::minecraft::launch::forge_arguments::ForgeArguments;
 use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::{
-    predates_java_8, replace_libraries_for_current_java,
+    predates_java_8, replace_outdated_libraries,
 };
 use std::path::{Path, PathBuf};
 
@@ -155,7 +155,7 @@ fn modlauncher_used_for(declared: &str) -> (String, String) {
         ],
     }))
     .unwrap();
-    replace_libraries_for_current_java(&mut version);
+    replace_outdated_libraries(&mut version);
     assert_eq!(version.libraries.len(), 2);
     assert_eq!(version.libraries[0].name, "cpw.mods:grossjava9hacks:1.3.3");
     let library = version.libraries.remove(1);
@@ -197,7 +197,7 @@ fn an_old_securejarhandler_is_replaced_in_the_libraries_and_on_the_module_path()
             "arguments": {"jvm": ["-p", format!("${{library_directory}}/{}", path(declared))]},
         }))
         .unwrap();
-        replace_libraries_for_current_java(&mut version);
+        replace_outdated_libraries(&mut version);
         (version.libraries.remove(0).name, version.arguments.unwrap().jvm.remove(1))
     };
     let expected = |version: &str| {
@@ -210,4 +210,34 @@ fn an_old_securejarhandler_is_replaced_in_the_libraries_and_on_the_module_path()
     for working in ["0.9.54", "1.0.8", "2.1.10"] {
         assert_eq!(used(working), expected(working));
     }
+}
+
+#[test]
+fn the_first_forge_1_17_1_builds_find_the_classpath_and_ignore_the_minecraft_jar() {
+    let bootstrap = "cpw.mods.bootstraplauncher.BootstrapLauncher";
+    assert_eq!(
+        forge_jvm_arguments(bootstrap, &["-DlegacyClassPath=${classpath}", "-DignoreList=asm,forge-"]),
+        ["-DignoreList=asm,forge-,1.20.3.jar"],
+    );
+    assert_eq!(
+        forge_jvm_arguments(bootstrap, &["-DignoreList=asm,${version_name}.jar"]),
+        ["-DignoreList=asm,1.20.3.jar"],
+    );
+}
+
+#[test]
+fn a_nashorn_that_breaks_on_java_17_is_replaced() {
+    let mut version: ForgeVersion = serde_json::from_value(serde_json::json!({
+        "id": "Forge", "time": "", "releaseTime": "", "type": "release",
+        "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+        "libraries": [{"name": "org.openjdk.nashorn:nashorn-core:15.1.1"}],
+    }))
+    .unwrap();
+    replace_outdated_libraries(&mut version);
+    let library = version.libraries.remove(0);
+    assert_eq!(library.name, "org.openjdk.nashorn:nashorn-core:15.3");
+    assert_eq!(
+        library.downloads.unwrap().artifact.unwrap().path,
+        "org/openjdk/nashorn/nashorn-core/15.3/nashorn-core-15.3.jar",
+    );
 }
