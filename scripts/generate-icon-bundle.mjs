@@ -22,6 +22,7 @@ const NOT_ICONS = new Set([
   "hover", "group-hover", "focus", "focus-visible", "focus-within", "group-focus-visible", "active", "group-active",
   "disabled", "motion-safe", "motion-reduce", "before", "after", "sm", "md", "lg", "xl", "data", "0",
   "visibility", "overflow", "permissions", "react-resizable-panels", "live", "voice", "friends-window", "friends",
+  "account", "backend",
 ]);
 
 const ICON_RE = /["'`]([a-z][a-z0-9-]*):([a-z0-9][a-z0-9-]*)["'`]/g;
