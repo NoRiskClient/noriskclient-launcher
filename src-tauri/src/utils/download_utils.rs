@@ -54,6 +54,7 @@ pub struct DownloadConfig {
     /// Buffer percentage for disk space check (default: 0.25 = 25%)
     pub disk_space_buffer: f64,
     pub hash_existing_files: bool,
+    pub trust_verified_files: bool,
     pub patient_retries: bool,
     pub stats: Option<Arc<DownloadStats>>,
 }
@@ -72,6 +73,7 @@ impl std::fmt::Debug for DownloadConfig {
             .field("check_disk_space", &self.check_disk_space)
             .field("disk_space_buffer", &self.disk_space_buffer)
             .field("hash_existing_files", &self.hash_existing_files)
+            .field("trust_verified_files", &self.trust_verified_files)
             .field("patient_retries", &self.patient_retries)
             .field("stats", &self.stats.is_some())
             .finish()
@@ -94,6 +96,7 @@ impl Clone for DownloadConfig {
             check_disk_space: self.check_disk_space,
             disk_space_buffer: self.disk_space_buffer,
             hash_existing_files: self.hash_existing_files,
+            trust_verified_files: self.trust_verified_files,
             patient_retries: self.patient_retries,
             stats: self.stats.clone(),
         }
@@ -114,6 +117,7 @@ impl Default for DownloadConfig {
             check_disk_space: true,
             disk_space_buffer: 0.25, // 25% buffer by default
             hash_existing_files: true,
+            trust_verified_files: true,
             patient_retries: false,
             stats: None,
         }
@@ -170,6 +174,11 @@ impl DownloadConfig {
 
     pub fn with_hash_existing_files(mut self, hash_existing: bool) -> Self {
         self.hash_existing_files = hash_existing;
+        self
+    }
+
+    pub fn with_trust_verified_files(mut self, trust_verified: bool) -> Self {
+        self.trust_verified_files = trust_verified;
         self
     }
 
@@ -652,7 +661,9 @@ impl DownloadUtils {
 
         // Check SHA1 hash (slower - reads entire file)
         if let Some(expected_sha1) = config.expected_sha1.as_ref().filter(|_| config.hash_existing_files) {
-            if !verified_files::is_verified(target_path, Some(expected_sha1)).await {
+            let already_verified =
+                config.trust_verified_files && verified_files::is_verified(target_path, Some(expected_sha1)).await;
+            if !already_verified {
                 let calculated_hash = hash_utils::calculate_sha1_from_file(target_path).await?;
                 if !calculated_hash.eq_ignore_ascii_case(expected_sha1) {
                     debug!(
