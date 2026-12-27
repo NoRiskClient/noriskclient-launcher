@@ -10,8 +10,7 @@ impl AcceptedMissingFiles {
         self.0.entry(profile_id).or_default().extend(mods);
     }
 
-    pub fn allow_start(&self, profile_id: Uuid, missing: &[String]) -> bool {
-        missing.is_empty()
-            || self.0.get(&profile_id).is_some_and(|accepted| missing.iter().all(|id| accepted.contains(id)))
+    pub fn of(&self, profile_id: Uuid) -> HashSet<String> {
+        self.0.get(&profile_id).map(|accepted| accepted.clone()).unwrap_or_default()
     }
 }

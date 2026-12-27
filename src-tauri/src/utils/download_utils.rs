@@ -17,6 +17,7 @@ use log::{debug, error, trace, warn};
 use rand::Rng;
 use reqwest::header::{HeaderMap, CONTENT_RANGE, ETAG, IF_RANGE, RANGE, RETRY_AFTER};
 use reqwest::{Response, StatusCode};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -736,69 +737,35 @@ impl DownloadUtils {
     /// Comprehensive ZIP file integrity check - detects incomplete/corrupt JAR files
     /// Checks both ZIP header and End of Central Directory record
     pub async fn is_zip_file_complete(file_path: &Path) -> bool {
-        use tokio::io::{AsyncReadExt, AsyncSeekExt};
-        use std::io::SeekFrom;
-
-        let mut file = match fs::File::open(file_path).await {
-            Ok(f) => f,
-            Err(_) => {
-                debug!("Failed to open file for ZIP check: {:?}", file_path);
-                return false;
-            }
-        };
-
-        // 1. Check ZIP header (PK signature)
-        let mut header = [0u8; 4];
-        if let Err(_) = file.read_exact(&mut header).await {
-            debug!("Failed to read ZIP header: {:?}", file_path);
-            return false;
+        let path = file_path.to_path_buf();
+        let complete = tokio::task::spawn_blocking(move || has_zip_start_and_end(&path)).await;
+        let complete = matches!(complete, Ok(Ok(true)));
+        if !complete {
+            debug!("Not a complete ZIP file: {:?}", file_path);
         }
-        
-        if header[0] != 0x50 || header[1] != 0x4B {
-            debug!("Invalid ZIP header detected: {:?}", file_path);
-            return false;
-        }
-
-        // 2. Check End of Central Directory Record (EOCD)
-        // EOCD signature is "PK\x05\x06" and should be near the end of the file
-        let file_size = match file.metadata().await {
-            Ok(meta) => meta.len(),
-            Err(_) => {
-                debug!("Failed to get file size for ZIP check: {:?}", file_path);
-                return false;
-            }
-        };
-
-        if file_size < 22 {
-            debug!("File too small to be valid ZIP: {:?}", file_path);
-            return false;
-        }
-
-        // Search for EOCD signature in last 65557 bytes (max comment size + EOCD size)
-        let search_size = std::cmp::min(65557, file_size as usize);
-        let start_pos = file_size - search_size as u64;
-
-        if let Err(_) = file.seek(SeekFrom::Start(start_pos)).await {
-            debug!("Failed to seek in file for EOCD check: {:?}", file_path);
-            return false;
-        }
-
-        let mut buffer = vec![0u8; search_size];
-        if let Err(_) = file.read_exact(&mut buffer).await {
-            debug!("Failed to read end of file for EOCD check: {:?}", file_path);
-            return false;
-        }
-
-        // Search for EOCD signature (PK\x05\x06) from the end
-        for i in (0..buffer.len().saturating_sub(3)).rev() {
-            if buffer[i] == 0x50 && buffer[i+1] == 0x4B && 
-               buffer[i+2] == 0x05 && buffer[i+3] == 0x06 {
-                trace!("ZIP integrity check passed: {:?}", file_path);
-                return true;
-            }
-        }
-
-        debug!("EOCD signature not found - ZIP file incomplete: {:?}", file_path);
-        false
+        complete
     }
+}
+
+const ZIP_START: &[u8] = b"PK";
+const ZIP_END: &[u8] = b"PK\x05\x06";
+const ZIP_END_SIZE: u64 = 22;
+const ZIP_END_SIZE_WITH_COMMENT: u64 = ZIP_END_SIZE + u16::MAX as u64;
+
+fn has_zip_start_and_end(path: &Path) -> std::io::Result<bool> {
+    let mut file = std::fs::File::open(path)?;
+    let mut start = [0u8; ZIP_START.len()];
+    file.read_exact(&mut start)?;
+    if start != ZIP_START {
+        return Ok(false);
+    }
+    Ok(has_zip_end(&mut file, ZIP_END_SIZE)? || has_zip_end(&mut file, ZIP_END_SIZE_WITH_COMMENT)?)
+}
+
+fn has_zip_end(file: &mut std::fs::File, tail_size: u64) -> std::io::Result<bool> {
+    let file_size = file.metadata()?.len();
+    file.seek(SeekFrom::Start(file_size.saturating_sub(tail_size)))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    Ok(tail.windows(ZIP_END.len()).any(|bytes| bytes == ZIP_END))
 }

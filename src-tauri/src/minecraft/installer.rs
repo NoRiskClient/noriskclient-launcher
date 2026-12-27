@@ -158,6 +158,7 @@ pub async fn install_minecraft_version(
     extra_jvm_args: Vec<String>,
     // Use the passed-in profile as-is instead of reloading by id (override launches).
     skip_profile_reload: bool,
+    start_without_missing_files: bool,
 ) -> Result<()> {
     // Convert string modloader to ModLoader enum
     let modloader_enum = match modloader_str {
@@ -737,6 +738,7 @@ pub async fn install_minecraft_version(
 
     let mod_cache_dir = LAUNCHER_DIRECTORY.meta_dir().join("mod_cache");
     let mut pack_download_error = None;
+    let accepted_missing = state.process_manager.accepted_missing_files.of(profile.id);
 
     // --- Step: Download mods from selected Norisk Pack (if any) ---
     if let Some(selected_pack_id) = profile.effective_norisk_pack_id().await {
@@ -762,7 +764,8 @@ pub async fn install_minecraft_version(
 
             let norisk_downloader_service =
                 NoriskPackDownloadService::with_concurrency(launcher_config.concurrent_downloads)
-                    .with_stats(summary.mods.clone());
+                    .with_stats(summary.mods.clone())
+                    .with_single_attempt_for(accepted_missing.clone());
             let loader_str = modloader_enum.as_str();
             let pack_download_start = Instant::now();
             match summary_phase!(summary, format!("pack mods '{}'", selected_pack_id), {
@@ -913,7 +916,8 @@ pub async fn install_minecraft_version(
     });
 
     let missing_pack_mods = mod_resolution.missing_pack_mods();
-    if modloader_enum != ModLoader::Vanilla && !state.process_manager.accepted_missing_files.allow_start(profile.id, &missing_pack_mods) {
+    let may_start = start_without_missing_files || missing_pack_mods.iter().all(|id| accepted_missing.contains(id));
+    if modloader_enum != ModLoader::Vanilla && !may_start {
         return Err(AppError::PackFilesMissing {
             mods: missing_pack_mods,
             reason: pack_download_error.map_or_else(|| "not found in the mod cache".to_string(), |e| e.to_string()),

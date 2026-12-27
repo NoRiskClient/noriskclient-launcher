@@ -459,3 +459,27 @@ async fn retries_wait_as_long_as_the_server_asks() {
     assert!(date.1 >= Duration::from_secs(3), "{date:?}");
     assert_eq!(too_long.0, 1, "a server that asks for an hour is not asked again");
 }
+
+#[tokio::test]
+async fn a_whole_zip_is_told_from_a_cut_off_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let is_complete = |bytes: Vec<u8>| {
+        let path = dir.path().join("mod.jar");
+        std::fs::write(&path, bytes).unwrap();
+        async move { DownloadUtils::is_zip_file_complete(&path).await }
+    };
+    let zip_with_comment = |comment: &str| {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.set_comment(comment);
+        zip.finish().unwrap().into_inner()
+    };
+    let plain = zip_with_comment("");
+    let cut_off = plain[..plain.len() - 30].to_vec();
+
+    assert!(is_complete(plain).await);
+    assert!(is_complete(zip_with_comment(&"x".repeat(60_000))).await);
+    assert!(!is_complete(cut_off).await);
+    assert!(!is_complete(b"<html>PK\x05\x06</html>".to_vec()).await);
+    assert!(!is_complete(Vec::new()).await);
+}

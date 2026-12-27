@@ -5,16 +5,19 @@ use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::verified_files;
 use futures::stream::{iter, StreamExt};
 use log::{error, info, trace, warn};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::fs;
 
+const MAX_RETRIES: u32 = 3;
 const MODRINTH_MAVEN_URL: &str = "https://api.modrinth.com/maven"; // Modrinth Maven repo
 
 #[derive(Clone)]
 pub struct NoriskPackDownloadService {
     concurrent_downloads: usize,
     stats: Option<Arc<DownloadStats>>,
+    single_attempt: HashSet<String>,
 }
 
 impl NoriskPackDownloadService {
@@ -22,7 +25,13 @@ impl NoriskPackDownloadService {
         Self {
             concurrent_downloads,
             stats: None,
+            single_attempt: HashSet::new(),
         }
+    }
+
+    pub fn with_single_attempt_for(mut self, mod_ids: HashSet<String>) -> Self {
+        self.single_attempt = mod_ids;
+        self
     }
 
     pub fn with_stats(mut self, stats: Arc<DownloadStats>) -> Self {
@@ -79,6 +88,7 @@ impl NoriskPackDownloadService {
             let display_name_opt = mod_entry.display_name.clone();
             let target_clone = compatibility_target.clone();
             let stats = self.stats.clone();
+            let retries = if self.single_attempt.contains(&mod_id) { 0 } else { MAX_RETRIES };
 
             download_futures.push(async move {
                 let display_name = display_name_opt.unwrap_or_else(|| mod_id.clone());
@@ -123,6 +133,7 @@ impl NoriskPackDownloadService {
                             filename,
                             target_path,
                             None,
+                            retries,
                             stats,
                         )
                         .await
@@ -159,6 +170,7 @@ impl NoriskPackDownloadService {
                             filename,
                             target_path,
                             None,
+                            retries,
                             stats,
                         )
                         .await
@@ -176,7 +188,7 @@ impl NoriskPackDownloadService {
                             display_name, filename, effective_identifier
                         );
 
-                        Self::download_and_verify_file(&effective_identifier, &target_path, None, stats).await
+                        Self::download_and_verify_file(&effective_identifier, &target_path, None, retries, stats).await
                             .map_err(|e| {
                                 error!("Failed to download URL mod '{}': {}", display_name, e);
                                 e
@@ -229,6 +241,7 @@ impl NoriskPackDownloadService {
         filename: String,
         target_path: PathBuf,
         expected_sha1: Option<&str>,
+        retries: u32,
         stats: Option<Arc<DownloadStats>>,
     ) -> Result<()> {
         let group_path = group_id.replace('.', "/");
@@ -240,7 +253,7 @@ impl NoriskPackDownloadService {
             filename, group_id, artifact_id, version, repo_url
         );
 
-        Self::download_and_verify_file(&download_url, &target_path, expected_sha1, stats).await
+        Self::download_and_verify_file(&download_url, &target_path, expected_sha1, retries, stats).await
     }
 
     /// Downloads a file from a URL to a target path, optionally verifying its SHA1 hash.
@@ -248,6 +261,7 @@ impl NoriskPackDownloadService {
         url: &str,
         target_path: &PathBuf,
         expected_sha1: Option<&str>,
+        retries: u32,
         stats: Option<Arc<DownloadStats>>,
     ) -> Result<()> {
         if expected_sha1.is_none()
@@ -268,7 +282,7 @@ impl NoriskPackDownloadService {
 
         let mut config = DownloadConfig::new()
             .with_streaming(true)  // Use streaming for potentially large mod files
-            .with_retries(3)
+            .with_retries(retries)
             .with_patient_retries()
             .with_stats(stats);
 

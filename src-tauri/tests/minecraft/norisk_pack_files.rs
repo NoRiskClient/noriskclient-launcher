@@ -11,7 +11,7 @@ use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::*;
 use noriskclient_launcher_v3_lib::minecraft::downloads::NoriskPackDownloadService;
 use noriskclient_launcher_v3_lib::state::profile_state::{ModLoader, NoriskModIdentifier, Profile};
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -204,16 +204,21 @@ async fn answer(State(maven): State<Arc<Maven>>, UrlPath(path): UrlPath<String>)
 }
 
 async fn download_into(cache: &Path, busy_answers: usize) -> (bool, Vec<String>) {
+    let (downloaded, _) = download_with(NoriskPackDownloadService::with_concurrency(5), cache, busy_answers).await;
+    (downloaded, missing(cache, &profile(), HashMap::new(), &[]).await)
+}
+
+async fn download_with(service: NoriskPackDownloadService, cache: &Path, busy_answers: usize) -> (bool, usize) {
     let maven = Arc::new(Maven { busy_answers, compat_requests: AtomicUsize::new(0) });
-    let app = Router::new().route("/*path", get(answer)).with_state(maven);
+    let app = Router::new().route("/*path", get(answer)).with_state(maven.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let repository = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-    let downloaded = NoriskPackDownloadService::with_concurrency(5)
+    let downloaded = service
         .download_pack_mods_to_cache(&pack(&repository), "norisk-prod", "1.21.11", "fabric", cache)
         .await;
-    (downloaded.is_ok(), missing(cache, &profile(), HashMap::new(), &[]).await)
+    (downloaded.is_ok(), maven.compat_requests.load(Ordering::SeqCst))
 }
 
 async fn download_while_busy_for(busy_answers: usize) -> (bool, Vec<String>) {
@@ -252,17 +257,25 @@ async fn offline_starts_work_with_a_full_cache() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_file_the_player_does_without_costs_one_attempt_and_is_used_once_it_is_back() {
+    let cache = tempfile::tempdir().unwrap();
+    let service = || {
+        let accepted = HashSet::from(["nrc-compat".to_string()]);
+        NoriskPackDownloadService::with_concurrency(5).with_single_attempt_for(accepted)
+    };
+    assert_eq!(download_with(service(), cache.path(), usize::MAX).await, (false, 1));
+    assert_eq!(download_with(service(), cache.path(), 0).await, (true, 1));
+    assert!(missing(cache.path(), &profile(), HashMap::new(), &[]).await.is_empty());
+}
+
 #[test]
-fn starting_anyway_only_covers_the_files_the_player_saw() {
+fn starting_anyway_is_remembered_per_profile() {
     let (profile, other) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
-    let missing = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
     let accepted = AcceptedMissingFiles::default();
-    assert!(accepted.allow_start(profile, &[]));
-    assert!(!accepted.allow_start(profile, &missing(&["nrc-compat"])));
+    accepted.accept(profile, vec!["nrc-compat".to_string()]);
+    accepted.accept(profile, vec!["nrc-owolib".to_string()]);
 
-    accepted.accept(profile, missing(&["nrc-compat", "nrc-owolib"]));
-
-    assert!(accepted.allow_start(profile, &missing(&["nrc-compat"])));
-    assert!(!accepted.allow_start(profile, &missing(&["nrc-compat", "nrc-abstraction"])));
-    assert!(!accepted.allow_start(other, &missing(&["nrc-compat"])));
+    assert_eq!(accepted.of(profile), HashSet::from(["nrc-compat".to_string(), "nrc-owolib".to_string()]));
+    assert!(accepted.of(other).is_empty());
 }
