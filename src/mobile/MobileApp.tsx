@@ -11,6 +11,7 @@ import { HomeScreen } from "./screens/HomeScreen";
 import { FriendsScreen } from "./screens/FriendsScreen";
 import { MeScreen } from "./screens/MeScreen";
 import { McRealScreen } from "./screens/mcreal/McRealScreen";
+import { SignInPrompt } from "./SignInPrompt";
 import { useBackHandler, useSystemBackButton } from "./useBackHandler";
 
 function useUnreadChatCount(): number {
@@ -39,25 +40,27 @@ export function MobileApp() {
 }
 
 function SignedInApp({ tab, setTab }: { tab: MobileTab; setTab: (tab: MobileTab) => void }) {
-  useLiveConnection(useMinecraftAuthStore((s) => s.activeAccount?.id));
+  const accountId = useMinecraftAuthStore((s) => s.activeAccount?.id);
+  useLiveConnection(accountId);
   const friendsViewOpen = useFriendsStore((s) => s.activeView !== null);
   const pendingRequests = useFriendsStore((s) => s.pendingRequests.length);
   const unreadChats = useUnreadChatCount();
   const { refreshAll, refreshing } = useFriendsRefresh();
-  const hideTabBar = tab === "friends" && friendsViewOpen;
+  const hideTabBar = !!accountId && tab === "friends" && friendsViewOpen;
   useBackHandler(tab !== "home", () => setTab("home"));
 
   return (
     <>
       <main className="relative z-10 min-h-0 flex-1">
         {tab === "home" && <HomeScreen />}
-        {tab === "mcreal" && <McRealScreen onOpenChat={() => setTab("friends")} />}
-        {tab === "friends" && (
+        {!accountId && (tab === "mcreal" || tab === "friends") && <SignInPrompt />}
+        {accountId && tab === "mcreal" && <McRealScreen onOpenChat={() => setTab("friends")} />}
+        {accountId && tab === "friends" && (
           <FriendsScreen refreshing={refreshing} onRetry={() => void refreshAll({ manual: true })} />
         )}
         {tab === "me" && <MeScreen onOpenFriends={() => setTab("friends")} />}
       </main>
-      <MobileTabBar active={tab} onSelect={setTab} badges={{ friends: unreadChats + pendingRequests }} pushedAway={hideTabBar} />
+      <MobileTabBar active={tab} onSelect={setTab} badges={{ friends: accountId ? unreadChats + pendingRequests : 0 }} pushedAway={hideTabBar} />
       <SettingsModal />
     </>
   );

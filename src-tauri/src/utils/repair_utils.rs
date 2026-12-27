@@ -6,6 +6,7 @@ use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadSe
 use crate::state::state_manager::State;
 use crate::state::profile_state::get_profile_mod_filename;
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+use crate::utils::mod_cache_cleanup::clear_fabric_cache;
 use crate::utils::path_utils;
 use log::{debug, info, warn};
 use uuid::Uuid;
@@ -46,6 +47,7 @@ pub async fn repair_profile(profile_id: Uuid) -> Result<()> {
 
     repair_profile_libraries(profile_id).await?;
     repair_profile_mods(profile_id).await?;
+    clear_fabric_cache(&state.profile_manager.calculate_instance_path_for_profile(&profile)?).await?;
 
     info!("Profile repair completed successfully for profile {}", profile_id);
     Ok(())

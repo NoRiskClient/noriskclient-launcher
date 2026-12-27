@@ -33,6 +33,7 @@ mod share_details;
 mod switched_off_mods;
 mod temp_profile;
 mod twitch_auth;
+mod unpack_turn;
 mod username_setup;
 mod version_json;
 mod version_refresh;

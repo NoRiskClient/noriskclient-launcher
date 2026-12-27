@@ -1080,6 +1080,8 @@ export function useLocalContentManager<T extends LocalContentItem>({
     const disabledSuffix = oldPath.endsWith(".disabled") ? ".disabled" : "";
     const newPath = `${dirPath}${pathSeparator}${newFilename}${disabledSuffix}`;
 
+    const name = item.modrinth_info?.name || item.curseforge_info?.name || newVersion.name;
+
     // Plattform-spezifische Info-Updates
     const platform = newVersion.source;
     let updatedModrinthInfo = item.modrinth_info;
@@ -1090,7 +1092,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
         ...(item.modrinth_info || {}),
         project_id: newVersion.project_id,
         version_id: newVersion.id,
-        name: newVersion.name,
+        name,
         version_number: newVersion.version_number,
         download_url: primaryFile.url,
       };
@@ -1100,7 +1102,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
         ...(item.curseforge_info || {}),
         project_id: newVersion.project_id,
         file_id: newVersion.id,
-        name: newVersion.name,
+        name,
         version_number: newVersion.version_number,
         download_url: primaryFile.url,
       };

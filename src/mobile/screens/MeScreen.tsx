@@ -18,6 +18,7 @@ import { MOBILE_TAB_BAR_SPACE } from "../MobileTabBar";
 import { MobileSheet } from "../MobileSheet";
 import { glassSurface } from "../glass";
 import { MobileProfilePage } from "../MobileProfilePage";
+import { AccountDeletion } from "./AccountDeletion";
 import { MobileStack } from "../MobileStack";
 import { useLongPress } from "../../hooks/useLongPress";
 import { SearchStyleInput } from "../../components/ui/Input";
@@ -62,6 +63,12 @@ export function MeScreen({ onOpenFriends }: { onOpenFriends: () => void }) {
             >
               {t("mobile.me.sign_out", { name: accountDisplayName(activeAccount) })}
             </button>
+          </GlassGroup>
+        )}
+
+        {activeAccount && (
+          <GlassGroup accent={accent}>
+            <AccountDeletion account={activeAccount} />
           </GlassGroup>
         )}
       </div>

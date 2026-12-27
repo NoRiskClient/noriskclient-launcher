@@ -803,10 +803,10 @@ impl MinecraftAuthStore {
         Ok(())
     }
 
-    pub async fn login_review(&self, code: &str, experimental_mode: bool) -> Result<Credentials> {
+    pub async fn login_review(&self, code: &str) -> Result<Credentials> {
         let system_id = norisk_system_id().await?;
-        let login = NoRiskApi::review_login(code, &system_id, experimental_mode).await?;
-        let credentials = review_credentials(login, code, experimental_mode, Utc::now());
+        let login = NoRiskApi::review_login(code, &system_id, true).await?;
+        let credentials = review_credentials(login, code, true, Utc::now());
         self.update_or_insert(credentials.clone()).await?;
         info!("[Review Login] Review account signed in");
         Ok(credentials)
@@ -1420,31 +1420,30 @@ impl MinecraftAuthStore {
         }
     }
 
-    pub async fn remove_account(&self, id: Uuid) -> Result<()> {
+    pub async fn remove_account(&self, id: Uuid) -> Result<Option<Credentials>> {
         debug!("[Account Manager] Starting account removal for ID: {}", id);
 
-        {
+        let removed = {
             debug!("[Account Manager] Acquiring write lock for account removal");
             let mut accounts = self.accounts.write().await;
             debug!("[Account Manager] Successfully acquired write lock");
 
-            let initial_count = accounts.len();
-            accounts.retain(|acc| acc.id != id);
-            let final_count = accounts.len();
+            let removed = accounts.iter().position(|acc| acc.id == id).map(|index| accounts.remove(index));
 
-            if initial_count == final_count {
+            if removed.is_none() {
                 info!("[Account Manager] Warning: No account found with ID {}", id);
             } else {
                 info!("[Account Manager] Successfully removed account");
             }
             debug!("[Account Manager] Releasing write lock");
-        } // Write-Lock wird hier freigegeben
+            removed
+        };
 
         debug!("[Account Manager] Saving changes after account removal");
         self.save().await?;
         debug!("[Account Manager] Successfully saved changes");
 
-        Ok(())
+        Ok(removed)
     }
 
     pub async fn move_account(&self, id: Uuid, to_index: usize) -> Result<()> {

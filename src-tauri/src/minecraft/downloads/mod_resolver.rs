@@ -1,7 +1,7 @@
 use crate::error::Result;
 use crate::integrations::fabric_manifest::is_newer_version;
 use crate::integrations::norisk_packs::{self, NoriskModSourceDefinition, NoriskModpacksConfig};
-use crate::minecraft::downloads::duplicate_mods::find_shadowed;
+use crate::minecraft::downloads::duplicate_mods::{find_older_copies, find_shadowed};
 use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
@@ -644,13 +644,17 @@ fn same_version_format(version: &str, other: &str) -> bool {
     words(version).eq(words(other))
 }
 
-fn is_newer_mod(entry: &Mod, other: &Mod) -> bool {
-    let (Some(version), Some(other)) = (&entry.version, &other.version) else {
-        return false;
-    };
+pub fn is_newer(version: &str, other: &str) -> bool {
     is_newer_version(version, other).unwrap_or_else(|| {
         same_version_format(version, other) && compare_versions(version, other).is_gt()
     })
+}
+
+fn is_newer_mod(entry: &Mod, other: &Mod) -> bool {
+    match (&entry.version, &other.version) {
+        (Some(version), Some(other)) => is_newer(version, other),
+        _ => false,
+    }
 }
 
 pub async fn resolve_mod_list(
@@ -768,7 +772,19 @@ async fn accepted_loaders(
     vec![profile_loader]
 }
 
-async fn drop_shadowed_sync_pack_mods(
+fn leave_out(
+    replaced: &HashMap<String, String>,
+    final_mods: &mut HashMap<String, TargetMod>,
+    report: &mut ModResolutionReport,
+) {
+    for (key, winner) in replaced {
+        info!("Leaving out mod '{}': '{}' is the same mod", key, winner);
+        final_mods.remove(key);
+    }
+    report.mark_shadowed(replaced);
+}
+
+async fn drop_duplicate_mods(
     profile: &Profile,
     sync_pack_mods: &[Mod],
     final_mods: &mut HashMap<String, TargetMod>,
@@ -778,20 +794,18 @@ async fn drop_shadowed_sync_pack_mods(
         return Ok(());
     }
     let shared_keys = report.included_keys(sync_pack_mods);
-    if shared_keys.is_empty() {
-        return Ok(());
-    }
     let mut own_keys = report.included_keys(&profile.mods);
     own_keys.extend(final_mods.keys().filter(|key| key.starts_with("local:")).cloned());
+    let player_keys: HashSet<String> = shared_keys.union(&own_keys).cloned().collect();
 
     let mods = final_mods.clone();
     let shadowed =
         tokio::task::spawn_blocking(move || find_shadowed(&mods, &shared_keys, &own_keys)).await?;
-    for (key, winner) in &shadowed {
-        info!("Leaving out sync pack mod '{}': '{}' already has the same mod", key, winner);
-        final_mods.remove(key);
-    }
-    report.mark_shadowed(&shadowed);
+    leave_out(&shadowed, final_mods, report);
+
+    let mods = final_mods.clone();
+    let older = tokio::task::spawn_blocking(move || find_older_copies(&mods, &player_keys)).await?;
+    leave_out(&older, final_mods, report);
     Ok(())
 }
 
@@ -928,7 +942,7 @@ pub async fn resolve_target_mods(
 
     report.resolve_overrides(&final_mods);
     mark_replaced_pack_mods(&mut report.pack, &final_mods, loose_jars).await?;
-    drop_shadowed_sync_pack_mods(profile, extra_mods, &mut final_mods, &mut report).await?;
+    drop_duplicate_mods(profile, extra_mods, &mut final_mods, &mut report).await?;
 
     let final_target_list: Vec<TargetMod> = final_mods.into_values().collect();
     info!(

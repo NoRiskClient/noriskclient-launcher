@@ -7,16 +7,11 @@ export function launchFailureAction(error: unknown): LaunchFailureAction {
   return "show-error";
 }
 
-export interface MissingPackFiles {
-  files: string;
-  reason: string;
-}
-
-export function missingPackFiles(eventMessage: string): MissingPackFiles | null {
+export function missingPackFiles(eventMessage: string): string[] | null {
   try {
     const { translatableKey, args } = JSON.parse(eventMessage);
     if (translatableKey !== "errors.pack_files_missing") return null;
-    return { files: args[0], reason: args[1] };
+    return args[0].split(", ");
   } catch {
     return null;
   }

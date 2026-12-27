@@ -6,6 +6,7 @@ use axum::Router;
 use noriskclient_launcher_v3_lib::commands::blocked_mods_commands::{set_blocked_mods_config, BlockedModsConfig};
 use noriskclient_launcher_v3_lib::error::{AppError, CommandError};
 use noriskclient_launcher_v3_lib::integrations::norisk_packs::NoriskModpacksConfig;
+use noriskclient_launcher_v3_lib::minecraft::downloads::accepted_missing_files::AcceptedMissingFiles;
 use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::*;
 use noriskclient_launcher_v3_lib::minecraft::downloads::NoriskPackDownloadService;
 use noriskclient_launcher_v3_lib::state::profile_state::{ModLoader, NoriskModIdentifier, Profile};
@@ -249,4 +250,19 @@ async fn offline_starts_work_with_a_full_cache() {
         .download_pack_mods_to_cache(&pack("http://127.0.0.1:1"), "norisk-prod", "1.21.11", "fabric", cache.path())
         .await
         .unwrap();
+}
+
+#[test]
+fn starting_anyway_only_covers_the_files_the_player_saw() {
+    let (profile, other) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    let missing = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let accepted = AcceptedMissingFiles::default();
+    assert!(accepted.allow_start(profile, &[]));
+    assert!(!accepted.allow_start(profile, &missing(&["nrc-compat"])));
+
+    accepted.accept(profile, missing(&["nrc-compat", "nrc-owolib"]));
+
+    assert!(accepted.allow_start(profile, &missing(&["nrc-compat"])));
+    assert!(!accepted.allow_start(profile, &missing(&["nrc-compat", "nrc-abstraction"])));
+    assert!(!accepted.allow_start(other, &missing(&["nrc-compat"])));
 }

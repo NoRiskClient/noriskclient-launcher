@@ -513,7 +513,7 @@ export function App() {
       <DragDropOverlay />
       <LegalAcceptanceModal />
       <ClipNotifier />
-      {showWelcome && <WelcomeScreen />}
+      {showWelcome && !isMobile && <WelcomeScreen />}
       <GlobalModalPortal />
       {!isMobile && <MacCapturePermissionMonitor />}
       <ChildProtectionModal />

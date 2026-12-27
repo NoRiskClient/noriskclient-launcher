@@ -70,6 +70,7 @@ export function VersionChangeModal({ profile, gameVersion, check, saveGameVersio
         await copyProfile({
           source_profile_id: profile.id,
           new_profile_name: `${profile.name} (${profile.game_version})`,
+          use_shared_minecraft_folder: false,
           copy_all_files: true,
         });
         await useProfileStore.getState().fetchProfiles();

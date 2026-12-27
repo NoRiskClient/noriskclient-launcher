@@ -6,6 +6,8 @@ import {
   voteMcRealComment,
 } from "../../services/mcreal-service";
 import { commentsRemovedWith, mergeComments, replyThreadOf } from "../../lib/mcreal-comments";
+import { withoutBlocked } from "../../lib/blocked-content";
+import { useBlockedPlayersStore } from "../../store/blocked-players-store";
 import { nextVote, withVote } from "../../lib/mcreal-votes";
 import { createLatestRequestGuard } from "../../lib/mcreal-feed";
 import type { McRealComment } from "../../types/mcreal";
@@ -25,6 +27,7 @@ export function useMcRealComments(postId: string, onCountChange: (delta: number)
   const [threads, setThreads] = useState<CommentList>(emptyList);
   const [replies, setReplies] = useState<Record<string, CommentList & { open: boolean }>>({});
   const [error, setError] = useState<string | null>(null);
+  const blocked = useBlockedPlayersStore((s) => s.players);
   const [requests] = useState(createLatestRequestGuard);
 
   const loadThreads = useCallback(
@@ -145,9 +148,11 @@ export function useMcRealComments(postId: string, onCountChange: (delta: number)
     }
   };
 
+  const visible = <T extends CommentList>(list: T): T => ({ ...list, comments: withoutBlocked(list.comments, blocked) });
+
   return {
-    threads,
-    replies,
+    threads: visible(threads),
+    replies: Object.fromEntries(Object.entries(replies).map(([thread, list]) => [thread, visible(list)])),
     error,
     loadMoreThreads: () => !threads.loading && threads.hasMore && loadThreads(threads.page + 1),
     loadMoreReplies: (threadId: string) => loadReplies(threadId, (replies[threadId]?.page ?? -1) + 1),

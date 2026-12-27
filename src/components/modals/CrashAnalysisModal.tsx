@@ -12,6 +12,7 @@ import { applyCrashFix, revertCrashFix, type AppliedFix } from "../../services/c
 import { useAppDragDropStore } from "../../store/appStore";
 import { ContentType } from "../../types/content";
 import { logError } from "../../utils/logging-utils";
+import { CrashMemoryFix } from "./CrashMemoryFix";
 import { actionColor, actionIcon, actionInstead, actionLabel, actionVariant, look, skippedText, statusMessageText, summaryText } from "./crash-analysis-presenter";
 
 interface Props {
@@ -237,6 +238,8 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
             <p className="px-1 pt-1.5 text-xs text-white/40 font-sans">{t("crash_analysis.applies_note")}</p>
           </div>
         )}
+
+        {profileId && result.memoryFull && <CrashMemoryFix profileId={profileId} full={result.memoryFull} />}
 
         {(statusMsg || result.issueUrl) && (
           <p className="text-base font-minecraft text-gray-300 px-1">

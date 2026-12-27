@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAsyncResource } from "../../../hooks/useAsyncResource";
@@ -13,7 +12,7 @@ import { useShareDialog } from "../../../hooks/useShareDialog";
 import { ABOVE_IMAGE_VIEWER, useGlobalModal } from "../../../hooks/useGlobalModal";
 import { ProfileScreenshotModal } from "../../profiles/ProfileScreenshotModal";
 import { ConfirmDeleteDialog } from "../../modals/ConfirmDeleteDialog";
-import { log } from "../../../utils/logging-utils";
+import { deleteScreenshots } from "../../../utils/screenshot-actions";
 import { useRecentProfiles } from "./useRecentProfiles";
 import { WidgetLoading, WidgetMessage } from "./WidgetParts";
 
@@ -119,12 +118,10 @@ export function ScreenshotsWidget() {
         onClose={() => hideModal(DELETE_MODAL_ID)}
         onConfirm={async () => {
           try {
-            await invoke("delete_file", { filePath: shot.path });
-            toast.success(t("screenshots.deleted", { name: shot.filename }));
+            const deleted = await deleteScreenshots([shot], t);
+            if (deleted.size === 0) return;
             setOpenIndex(null);
             refresh();
-          } catch (error) {
-            log("error", `Failed to delete screenshot: ${error}`);
           } finally {
             hideModal(DELETE_MODAL_ID);
           }

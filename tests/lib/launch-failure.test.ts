@@ -17,9 +17,9 @@ test("any other failure shows the error", () => {
   assert.equal(launchFailureAction(null), "show-error");
 });
 
-test("missing pack files are recognised with their names and the reason", () => {
+test("missing pack files are recognised with their names", () => {
   const event = JSON.stringify({ translatableKey: "errors.pack_files_missing", args: ["nrc-owolib, nrc-compat", "HTTP 503"] });
-  assert.deepEqual(missingPackFiles(event), { files: "nrc-owolib, nrc-compat", reason: "HTTP 503" });
+  assert.deepEqual(missingPackFiles(event), ["nrc-owolib", "nrc-compat"]);
 });
 
 test("other launch errors are not reported as missing pack files", () => {

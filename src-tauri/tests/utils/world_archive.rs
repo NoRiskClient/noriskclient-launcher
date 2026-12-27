@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::utils::world_archive::{pack_world, unpack_world};
+use noriskclient_launcher_v3_lib::utils::world_archive::{export_world, unpack_world};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -26,9 +26,8 @@ fn a_packed_world_comes_back_complete_without_its_lock() {
     fs::write(world.join("region/r.0.0.mca"), "chunks").unwrap();
     fs::write(world.join("session.lock"), "lock").unwrap();
 
-    let archive = temp.path().join("My World.zip");
     let target = temp.path().join("target");
-    pack_world(&world, &archive).unwrap();
+    let archive = export_world(&world, "My World", temp.path()).unwrap();
     unpack_world(&archive, &target).unwrap();
 
     assert_eq!(fs::read_to_string(target.join("level.dat")).unwrap(), "level");
@@ -68,4 +67,22 @@ fn an_archive_cannot_write_outside_the_target() {
     let archive = archive_with(temp.path(), &["level.dat", "../outside.txt"]);
     assert!(unpack_world(&archive, &temp.path().join("target")).is_err());
     assert!(!temp.path().join("outside.txt").exists());
+}
+
+#[test]
+fn a_second_world_of_the_same_name_keeps_the_first_export() {
+    let temp = tempfile::tempdir().unwrap();
+    let exports = temp.path().join("exports");
+    fs::create_dir_all(&exports).unwrap();
+    for (profile, name) in [("a", "World.zip"), ("b", "World (2).zip"), ("c", "World (3).zip")] {
+        let world = temp.path().join(profile).join("World");
+        fs::create_dir_all(&world).unwrap();
+        fs::write(world.join("level.dat"), profile).unwrap();
+        assert_eq!(export_world(&world, "World", &exports).unwrap(), exports.join(name));
+    }
+
+    let target = temp.path().join("target");
+    unpack_world(&exports.join("World.zip"), &target).unwrap();
+    assert_eq!(fs::read_to_string(target.join("level.dat")).unwrap(), "a");
+    assert_eq!(fs::read_dir(&exports).unwrap().count(), 3);
 }

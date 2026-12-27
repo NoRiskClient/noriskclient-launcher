@@ -1,3 +1,4 @@
+pub mod accepted_missing_files;
 pub mod copied_mods;
 pub mod duplicate_mods;
 pub mod fabric_libraries_download;

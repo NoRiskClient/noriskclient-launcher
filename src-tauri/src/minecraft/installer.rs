@@ -6,7 +6,7 @@ use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
 use crate::minecraft::downloads::{copied_mods, switched_off_mods};
-use crate::minecraft::downloads::forge_libraries_download::ForgeLibrariesDownload;
+use crate::minecraft::downloads::forge_libraries_download::{required_java, ForgeLibrariesDownload};
 use crate::minecraft::downloads::java_download::{java_architecture, JavaDownloadService};
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
@@ -37,7 +37,7 @@ use crate::utils::mc_utils;
 use crate::utils::system_info::{OperatingSystem, ARCHITECTURE, OS};
 use tokio::fs as async_fs;
 
-async fn emit_progress_event(
+pub(crate) async fn emit_progress_event(
     state: &State,
     event_type: EventType,
     profile_id: Uuid,
@@ -271,8 +271,11 @@ pub async fn install_minecraft_version(
     let piston_meta = api_service.get_piston_meta(&version.url).await?;
     piston_meta.display_info();
 
-    // Get Java version from Minecraft version manifest
-    let java_version = piston_meta.java_version.major_version as u32;
+    let java_version = required_java(
+        modloader_enum.as_str(),
+        version_id,
+        piston_meta.java_version.major_version as u32,
+    );
     info!("Checking Java {} for Minecraft...", java_version);
 
     // Emit Java installation event
@@ -910,7 +913,7 @@ pub async fn install_minecraft_version(
     });
 
     let missing_pack_mods = mod_resolution.missing_pack_mods();
-    if modloader_enum != ModLoader::Vanilla && !missing_pack_mods.is_empty() {
+    if modloader_enum != ModLoader::Vanilla && !state.process_manager.accepted_missing_files.allow_start(profile.id, &missing_pack_mods) {
         return Err(AppError::PackFilesMissing {
             mods: missing_pack_mods,
             reason: pack_download_error.map_or_else(|| "not found in the mod cache".to_string(), |e| e.to_string()),

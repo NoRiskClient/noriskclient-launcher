@@ -122,3 +122,13 @@ fn offers_no_older_file_when_the_installed_one_fits_the_loader() {
     assert_eq!(update_offered_for(24, "fabric"), None);
     assert_eq!(update_offered_for(21, "forge"), None);
 }
+
+#[test]
+fn asks_for_every_page_of_files_the_api_can_reach() {
+    let starts = |total| following_page_starts(total).collect::<Vec<_>>();
+    assert!(starts(0).is_empty());
+    assert!(starts(50).is_empty());
+    assert_eq!(starts(51), [50]);
+    assert_eq!(starts(151), [50, 100, 150]);
+    assert_eq!(starts(12_000).last(), Some(&9_950));
+}

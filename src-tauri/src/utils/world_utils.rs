@@ -1,7 +1,7 @@
 use crate::error::{AppError, Result};
 use crate::state::State;
 use crate::utils::import_safety::safe_file_component;
-use crate::utils::world_archive::{pack_world, unpack_world};
+use crate::utils::world_archive::{export_world, unpack_world};
 use fastnbt::{from_bytes, to_bytes, Value};
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -795,8 +795,6 @@ pub async fn export_world_archive(
     }
 
     fs::create_dir_all(exports_dir).await?;
-    let archive = exports_dir.join(format!("{world_folder}.zip"));
-    let target = archive.clone();
-    tokio::task::spawn_blocking(move || pack_world(&world_path, &target)).await??;
-    Ok(archive)
+    let exports_dir = exports_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || export_world(&world_path, &world_folder, &exports_dir)).await?
 }

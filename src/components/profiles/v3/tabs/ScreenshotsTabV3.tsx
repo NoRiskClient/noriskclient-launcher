@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-hot-toast";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 import { VirtuosoGrid } from "react-virtuoso";
@@ -29,7 +28,7 @@ import { EmptyStateV3 } from "../shared/EmptyStateV3";
 import { FloatingActionBar, useSelectAllUndo, type FABActionConfig } from "../shared/FloatingActionBar";
 import { parseErrorMessage } from "../../../../utils/error-utils";
 import { useShareDialog } from "../../../../hooks/useShareDialog";
-import { copyScreenshotImage, revealScreenshot } from "../../../../utils/screenshot-actions";
+import { copyScreenshotImage, deleteScreenshots, revealScreenshot } from "../../../../utils/screenshot-actions";
 import { SettingsContextMenu, type ContextMenuItem } from "../../../ui/SettingsContextMenu";
 
 interface ScreenshotsTabV3Props {
@@ -123,25 +122,15 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
   };
 
   const confirmDelete = useCallback((paths: string[]) => {
-    if (paths.length === 0) return;
-    const single = paths.length === 1 ? screenshots.find(s => s.path === paths[0]) : undefined;
+    const targets = screenshots.filter(s => paths.includes(s.path));
+    if (targets.length === 0) return;
+    const single = targets.length === 1 ? targets[0] : undefined;
     const modalId = "delete-screenshots";
     const doDelete = async () => {
       setIsBatchDeleting(true);
-      let successCount = 0;
       try {
-        for (const p of paths) {
-          try {
-            await invoke("delete_file", { filePath: p });
-            successCount++;
-          } catch (err) {
-            console.error("[V3 Screenshots] Delete failed for", p, err);
-          }
-        }
-        if (single && successCount === 1) toast.success(t("screenshots.deleted", { name: single.filename }));
-        else toast.success(t("profiles.v3.screenshots.batchDeleteSuccess", { count: successCount }));
-        if (!single) setSelectedPaths(new Set());
-        setModalScreenshot(prev => (prev && paths.includes(prev.path) ? null : prev));
+        const deleted = await deleteScreenshots(targets, t);
+        setModalScreenshot(prev => (prev && deleted.has(prev.path) ? null : prev));
         await loadData();
       } finally {
         setIsBatchDeleting(false);
@@ -158,11 +147,11 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
     ) : (
       <ConfirmDeleteDialog
         isOpen={true}
-        itemName={t("profiles.v3.screenshots.batchDeleteItemName", { count: paths.length })}
+        itemName={t("profiles.v3.screenshots.batchDeleteItemName", { count: targets.length })}
         onClose={() => hideModal(modalId)}
         onConfirm={doDelete}
         title={t("profiles.v3.screenshots.batchDeleteTitle")}
-        message={<p className="text-white/80 font-minecraft">{t("profiles.v3.screenshots.batchDeleteConfirm", { count: paths.length })}</p>}
+        message={<p className="text-white/80 font-minecraft">{t("profiles.v3.screenshots.batchDeleteConfirm", { count: targets.length })}</p>}
       />
     ), ABOVE_IMAGE_VIEWER);
   }, [screenshots, loadData, showModal, hideModal, t]);

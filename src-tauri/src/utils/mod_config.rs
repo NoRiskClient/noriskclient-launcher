@@ -3,6 +3,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use zip::ZipArchive;
 
 use crate::error::{AppError, Result};
 use crate::utils::file_utils::write_atomic_sync;
@@ -21,6 +22,12 @@ const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 const MAX_CONFIG_FILES: usize = 200;
 const MAX_CONFIG_DEPTH: usize = 4;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeclaredMod {
+    pub id: String,
+    pub version: String,
+}
 
 pub fn declared_mod_ids(metadata_file: &str, content: &str) -> Vec<String> {
     match metadata_file {
@@ -42,21 +49,32 @@ fn json_id(content: &str, keys: &[&str]) -> Vec<String> {
 }
 
 fn toml_mod_ids(content: &str) -> Vec<String> {
+    toml_mods(content).into_iter().map(|declared| declared.id).collect()
+}
+
+fn toml_mods(content: &str) -> Vec<DeclaredMod> {
     let mut in_mods = false;
-    let mut ids = Vec::new();
+    let mut mods: Vec<DeclaredMod> = Vec::new();
     for line in content.lines().map(|line| line.split('#').next().unwrap_or_default().trim()) {
         if line.starts_with('[') {
             in_mods = line.replace(' ', "") == "[[mods]]";
+            if in_mods {
+                mods.push(DeclaredMod::default());
+            }
             continue;
         }
-        let Some((key, value)) = line.split_once('=') else {
+        let (Some((key, value)), Some(current)) = (line.split_once('='), mods.last_mut()) else {
             continue;
         };
-        if in_mods && key.trim() == "modId" {
-            ids.push(value.trim().trim_matches(|c| c == '"' || c == '\'').to_string());
+        let value = || value.trim().trim_matches(|c| c == '"' || c == '\'').to_string();
+        match key.trim() {
+            "modId" if in_mods => current.id = value(),
+            "version" if in_mods => current.version = value(),
+            _ => {}
         }
     }
-    ids
+    mods.retain(|declared| !declared.id.is_empty());
+    mods
 }
 
 pub fn belongs_to_mod(entry_stem: &str, mod_id: &str) -> bool {
@@ -81,28 +99,50 @@ fn name_words(name: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn read_mod_ids(jar: &Path) -> Result<Vec<String>> {
+fn open_jar(jar: &Path) -> Result<Option<ZipArchive<File>>> {
     let file = match File::open(jar) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(AppError::Io(e)),
     };
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|e| AppError::ArchiveReadError(format!("{}: {e}", jar.display())))?;
+    ZipArchive::new(file)
+        .map(Some)
+        .map_err(|e| AppError::ArchiveReadError(format!("{}: {e}", jar.display())))
+}
+
+fn read_metadata(archive: &mut ZipArchive<File>, metadata_file: &str) -> Result<Option<String>> {
+    let Ok(entry) = archive.by_name(metadata_file) else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    entry.take(MAX_METADATA_BYTES).read_to_end(&mut bytes).map_err(AppError::Io)?;
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+pub fn read_mod_ids(jar: &Path) -> Result<Vec<String>> {
+    let Some(mut archive) = open_jar(jar)? else {
+        return Ok(Vec::new());
+    };
     let mut ids = Vec::new();
     for metadata_file in MOD_METADATA_FILES {
-        let Ok(entry) = archive.by_name(metadata_file) else {
+        let Some(content) = read_metadata(&mut archive, metadata_file)? else {
             continue;
         };
-        let mut bytes = Vec::new();
-        entry.take(MAX_METADATA_BYTES).read_to_end(&mut bytes).map_err(AppError::Io)?;
-        for id in declared_mod_ids(metadata_file, &String::from_utf8_lossy(&bytes)) {
+        for id in declared_mod_ids(metadata_file, &content) {
             if !ids.contains(&id) {
                 ids.push(id);
             }
         }
     }
     Ok(ids)
+}
+
+pub fn read_toml_mods(jar: &Path, metadata_file: &str) -> Result<Vec<DeclaredMod>> {
+    let Some(mut archive) = open_jar(jar)? else {
+        return Ok(Vec::new());
+    };
+    let content = read_metadata(&mut archive, metadata_file)?;
+    Ok(content.map(|content| toml_mods(&content)).unwrap_or_default())
 }
 
 pub fn list_config_files(config_dir: &Path, mod_ids: &[String]) -> Result<Vec<String>> {

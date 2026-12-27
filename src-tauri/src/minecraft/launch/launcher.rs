@@ -12,10 +12,12 @@ use crate::minecraft::ClasspathBuilder;
 use crate::minecraft::GameArguments;
 use crate::minecraft::JvmArguments;
 use crate::minecraft::{sets_gc, DEFAULT_GC_ARGS};
-use crate::state::profile_state::{ImageSource, Profile, ProfileBanner, WindowSize};
+use crate::minecraft::installer::emit_progress_event;
+use crate::state::event_state::EventType;
+use crate::state::profile_state::{ImageSource, ModLoader, Profile, ProfileBanner, WindowSize};
 use crate::state::state_manager::State;
 use crate::utils::api_base::{PROD_DOMAIN, STAGING_DOMAIN};
-use crate::utils::mod_cache_cleanup::remove_broken_jars;
+use crate::utils::mod_cache_cleanup::remove_broken_fabric_files;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -631,7 +633,25 @@ impl MinecraftLauncher {
         let launcher_config = state.config_manager.get_config().await;
         let post_exit_hook = launcher_config.hooks.post_exit.clone();
 
-        remove_broken_jars(&self.game_directory.join(".fabric").join("processedMods")).await;
+        let unpack_turn = if profile_loader.as_deref() == Some(ModLoader::Fabric.as_str()) {
+            let say_waiting = async {
+                emit_progress_event(
+                    &state,
+                    EventType::LaunchingMinecraft,
+                    params.profile_id,
+                    "Waiting for another game in this folder to finish loading its mods...",
+                    0.0,
+                    None,
+                )
+                .await
+                .ok();
+            };
+            let turn = process_manager.unpack_turns.wait(&self.game_directory, say_waiting).await;
+            remove_broken_fabric_files(&self.game_directory, &piston_meta.id).await;
+            Some(turn)
+        } else {
+            None
+        };
 
         // Clear latest.log before launch to avoid mixing logs from previous sessions
         let latest_log = self.game_directory.join("logs").join("latest.log");
@@ -660,6 +680,7 @@ impl MinecraftLauncher {
                 params.memory_max_mb,
                 crash_mods,
                 crash_modpack,
+                unpack_turn,
             )
             .await?;
 

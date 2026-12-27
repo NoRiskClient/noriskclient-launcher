@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { summaryText } from "../../src/components/modals/crash-analysis-presenter.ts";
+import { statusMessageText, summaryText } from "../../src/components/modals/crash-analysis-presenter.ts";
 import type { CrashAction, CrashCheckResult } from "../../src/types/crash-analysis.ts";
 
 const disable = (target: string): CrashAction => ({ type: "disable_mod", target, scope: "profile", source: "auto" });
@@ -33,4 +33,12 @@ test("asks to disable every mod when each of them has to go", () => {
   const expected = "crash_analysis.summary.disable_all: sodium, iris";
   assert.equal(summaryText(result(null), t), expected);
   assert.equal(summaryText(result("These mods aren't compatible with this Minecraft version. Disable them to fix the crash."), t), expected);
+});
+
+test("names the full memory instead of saying that nothing is known", () => {
+  const memoryFull: CrashCheckResult = { ...result(null), classification: "general", actions: [], memoryFull: "game" };
+  const key = ((name: string) => name) as never;
+  assert.equal(summaryText(memoryFull, key), "crash_analysis.summary.memory_full");
+  assert.equal(statusMessageText(memoryFull, key), null);
+  assert.equal(statusMessageText({ ...memoryFull, memoryFull: null }, key), "crash_analysis.status.logged");
 });

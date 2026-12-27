@@ -506,3 +506,20 @@ fn an_export_request_does_not_allow_missing_mods_by_default() {
 
     assert!(!params.allow_missing_mods);
 }
+
+#[test]
+fn an_exported_pack_does_not_reveal_the_folders_opened_to_the_sandbox() {
+    let profile: noriskclient_launcher_v3_lib::state::profile_state::Profile = serde_json::from_value(serde_json::json!({
+        "name": "Survival",
+        "path": "survival",
+        "game_version": "1.21.11",
+        "loader": "fabric",
+        "settings": {
+            "memory": { "min": 1024, "max": 4096 },
+            "sandbox": { "mode": "always", "extra_paths": ["C:/Users/Max Mustermann/Videos"] }
+        }
+    }))
+    .unwrap();
+    let exported = noriskclient_launcher_v3_lib::utils::profile_utils::sanitize_profile_for_export(&profile);
+    assert!(!serde_json::to_string(&exported).unwrap().contains("Mustermann"));
+}

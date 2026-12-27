@@ -133,7 +133,7 @@ use commands::profile_command::{
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
-    export_world, import_profile, import_world, is_content_installed, is_profile_launching,
+    export_world, import_profile, import_world, is_content_installed, is_profile_launching, accept_missing_pack_files,
     launch_profile, list_profile_backups, list_profile_screenshots, rename_profile_screenshot, open_profile_folder,
     preview_import_pack, refresh_norisk_packs, refresh_standard_versions,
     repair_profile,
@@ -712,6 +712,7 @@ pub fn run() {
             abort_profile_launch,
             #[cfg(desktop)]
             is_profile_launching,
+            accept_missing_pack_files,
             #[cfg(desktop)]
             get_processes,
             #[cfg(desktop)]
@@ -1201,6 +1202,9 @@ pub fn run() {
             commands::moderation_commands::block_player,
             commands::moderation_commands::unblock_player,
             commands::moderation_commands::get_blocked_players,
+            commands::account_deletion_commands::get_account_deletion,
+            commands::account_deletion_commands::request_account_deletion,
+            commands::account_deletion_commands::cancel_account_deletion,
             commands::mcreal_commands::mcreal_get_profile,
             #[cfg(desktop)]
             commands::support_command::support_request_fetch,
@@ -1304,7 +1308,13 @@ pub fn run() {
                     utils::startup_failure::startup_finished();
                 }
                 #[cfg(desktop)]
-                if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+                if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+                    if *code != Some(tauri::RESTART_EXIT_CODE)
+                        && utils::main_window::hide_until_games_end(app_handle)
+                    {
+                        api.prevent_exit();
+                        return;
+                    }
                     utils::exit_guard::begin(app_handle);
                     utils::exit_guard::step("Closing the ad view", || ads::shut_down(app_handle));
                     utils::exit_guard::step("Hanging up voice", voice::service::shut_down);

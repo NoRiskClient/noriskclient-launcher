@@ -1330,6 +1330,12 @@ pub async fn is_profile_launching(profile_id: Uuid) -> Result<bool, CommandError
     Ok(state.process_manager.has_launching_process(profile_id))
 }
 
+#[tauri::command]
+pub async fn accept_missing_pack_files(profile_id: Uuid, mods: Vec<String>) -> Result<(), CommandError> {
+    State::get().await?.process_manager.accepted_missing_files.accept(profile_id, mods);
+    Ok(())
+}
+
 /// Fetches the latest Norisk packs configuration from the API and updates the local cache.
 #[tauri::command]
 pub async fn refresh_norisk_packs() -> Result<(), CommandError> {

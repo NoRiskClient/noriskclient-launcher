@@ -7,10 +7,16 @@ use crate::utils::file_utils::{remove_matching_older_than, ONE_DAY};
 use crate::utils::trash_utils;
 use serde::Serialize;
 use std::collections::HashSet;
+use std::fs::File;
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use tokio::fs;
+use zip::ZipArchive;
 
 const CLEANUP_INTERVAL_MS: i64 = 24 * 3600 * 1000; // 24h
+const FABRIC_CACHE_DIR: &str = ".fabric";
+const FABRIC_GAME_COPIES: &str = "remappedJars";
+const FABRIC_UNPACKED_MODS: &str = "processedMods";
 
 /// Every filename that ANY profile or ANY pack could place in mod_cache.
 /// Pure, in-memory (config + profiles); no FS, no network. Superset keep-set.
@@ -172,20 +178,79 @@ pub async fn remove_stale_parts(dir: &Path) -> u32 {
     remove_matching_older_than(dir, ONE_DAY, |path| path.extension().is_some_and(|extension| extension == "part")).await
 }
 
+pub async fn remove_broken_fabric_files(game_directory: &Path, game_version: &str) {
+    remove_broken_jars(&game_directory.join(FABRIC_CACHE_DIR).join(FABRIC_UNPACKED_MODS)).await;
+    remove_damaged_game_copies(game_directory, game_version).await;
+}
+
 pub async fn remove_broken_jars(dir: &Path) {
     let Ok(mut entries) = fs::read_dir(dir).await else {
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
         let path = entry.path();
-        if !DownloadUtils::is_broken_jar(&path, &path).await {
-            continue;
-        }
-        match fs::remove_file(&path).await {
-            Ok(()) => log::info!("Removed broken jar {:?}", path),
-            Err(e) => log::warn!("Could not remove broken jar {:?}: {}", path, e),
+        if DownloadUtils::is_broken_jar(&path, &path).await {
+            remove_broken_jar(&path).await;
         }
     }
+}
+
+async fn remove_broken_jar(path: &Path) {
+    match fs::remove_file(path).await {
+        Ok(()) => log::info!("Removed broken jar {:?}", path),
+        Err(e) => log::warn!("Could not remove broken jar {:?}: {}", path, e),
+    }
+}
+
+pub async fn remove_damaged_game_copies(game_directory: &Path, game_version: &str) {
+    let copies = game_directory.join(FABRIC_CACHE_DIR).join(FABRIC_GAME_COPIES);
+    let copy_name = format!("minecraft-{game_version}");
+    let damaged = tokio::task::spawn_blocking(move || damaged_game_copies(&copies, &copy_name))
+        .await
+        .unwrap_or_default();
+    for path in damaged {
+        remove_broken_jar(&path).await;
+    }
+}
+
+fn damaged_game_copies(copies: &Path, copy_name: &str) -> Vec<PathBuf> {
+    let loader_copy_prefix = format!("{copy_name}-");
+    files_in(copies)
+        .filter(|dir| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
+            name == copy_name || name.starts_with(&loader_copy_prefix)
+        })
+        .flat_map(|dir| files_in(&dir).collect::<Vec<_>>())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "jar"))
+        .filter(|path| has_damaged_content(path))
+        .collect()
+}
+
+fn files_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path())
+}
+
+fn has_damaged_content(jar: &Path) -> bool {
+    let Ok(file) = File::open(jar) else {
+        return false;
+    };
+    let Ok(mut archive) = ZipArchive::new(BufReader::new(file)) else {
+        return true;
+    };
+    (0..archive.len()).any(|index| match archive.by_index(index) {
+        Ok(mut entry) => std::io::copy(&mut entry, &mut std::io::sink()).is_err(),
+        Err(_) => true,
+    })
+}
+
+pub async fn clear_fabric_cache(game_directory: &Path) -> Result<(), AppError> {
+    for cache in [FABRIC_GAME_COPIES, FABRIC_UNPACKED_MODS] {
+        match fs::remove_dir_all(game_directory.join(FABRIC_CACHE_DIR).join(cache)).await {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(AppError::Io(e)),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Startup entry: debounced (1×/24h), best-effort. Never panics, swallows all errors.

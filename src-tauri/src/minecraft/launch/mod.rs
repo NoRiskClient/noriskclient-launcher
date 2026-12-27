@@ -14,6 +14,7 @@ pub mod rules;
 pub mod sandbox;
 #[cfg(desktop)]
 pub mod sandbox_runtime;
+pub mod unpack_turn;
 pub mod version;
 pub use classpath::*;
 pub use forge_patcher::*;

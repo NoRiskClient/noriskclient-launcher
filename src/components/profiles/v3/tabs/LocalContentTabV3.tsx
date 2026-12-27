@@ -145,18 +145,21 @@ export function LocalContentTabV3<T extends LocalContentItem>({
 
   const backendContentType = contentType as BackendContentType;
 
-  const fetchDataRef = useRef(manager.fetchData);
-  fetchDataRef.current = manager.fetchData;
+  const refreshContentRef = useRef(() => {});
+  refreshContentRef.current = () => {
+    void manager.fetchData(true);
+    void sync.reload();
+  };
+  const refreshContent = useCallback(() => refreshContentRef.current(), []);
   useEffect(() => {
     if (!profile?.id) return;
     setActiveDropContentType(backendContentType);
-    const refresh = () => fetchDataRef.current(true);
-    registerRefreshCallback(backendContentType, refresh);
+    registerRefreshCallback(backendContentType, refreshContent);
     return () => {
       setActiveDropContentType(null);
       unregisterRefreshCallback(backendContentType);
     };
-  }, [profile?.id, backendContentType, setActiveDropContentType, registerRefreshCallback, unregisterRefreshCallback]);
+  }, [profile?.id, backendContentType, refreshContent, setActiveDropContentType, registerRefreshCallback, unregisterRefreshCallback]);
 
   const navigateToModDetail = useCallback((item: LocalContentItem) => {
     if (item.modrinth_info?.project_id) {
@@ -384,8 +387,8 @@ export function LocalContentTabV3<T extends LocalContentItem>({
   }, []);
   const handleBrowseSheetClose = useCallback(() => {
     setBrowseSheetOpen(false);
-    manager.fetchData(true);
-  }, [manager]);
+    refreshContent();
+  }, [refreshContent]);
 
   const visibleSyncMods = useMemo(
     () => filterSyncMods(sync.mods, filter, manager.searchQuery),
@@ -848,7 +851,7 @@ export function LocalContentTabV3<T extends LocalContentItem>({
         profile={profile}
         contentType={contentType}
         onClose={handleBrowseSheetClose}
-        onInstallSuccess={() => manager.fetchData(true)}
+        onInstallSuccess={refreshContent}
       />
 
       {sync.confirmDialog}

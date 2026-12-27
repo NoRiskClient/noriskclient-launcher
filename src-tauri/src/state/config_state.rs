@@ -849,6 +849,11 @@ impl ConfigManager {
         self.config.read().await.clone()
     }
 
+    pub async fn set_experimental_mode(&self, is_experimental: bool) -> Result<()> {
+        let config = LauncherConfig { is_experimental, ..self.get_config().await };
+        self.set_config(config).await
+    }
+
     pub async fn is_experimental_mode(&self) -> bool {
         self.config.read().await.is_experimental
     }
