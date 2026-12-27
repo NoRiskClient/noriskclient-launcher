@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { getPrivateChats } from '../services/chat-service';
 import type { CallCard } from '../lib/voice-call';
-import { accountScope } from '../lib/account-scope';
+import { accountScope, forgetOnSwitch } from '../lib/account-scope';
 
 export interface ChatReaction {
   emoji: string;
@@ -116,7 +116,7 @@ interface ChatState {
   readUpTo: ReadUpTo;
 
   loadChats: () => Promise<void>;
-  showStored: (chats: ComputedChat[], replace: boolean) => void;
+  showStored: (chats: ComputedChat[]) => void;
   markChatRead: (chatId: string, upTo: number) => void;
   setLatestMessage: (chatId: string, message: ChatMessage) => void;
 }
@@ -127,17 +127,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
   readUpTo: loadReadUpTo(),
 
   loadChats: async () => {
-    const isCurrent = accountScope.guard();
+    const setCurrent = accountScope.untilNext(set);
     try {
       const chats = await getPrivateChats();
-      if (isCurrent()) set({ chats });
+      setCurrent({ chats });
     } catch (e) {
-      if (isCurrent()) set({ error: String(e) });
+      setCurrent({ error: String(e) });
     }
   },
 
-  showStored: (chats, replace) => {
-    if (replace || get().chats.length === 0) set({ chats });
+  showStored: (chats) => {
+    if (get().chats.length === 0) set({ chats });
   },
 
   markChatRead: (chatId: string, upTo: number) => {
@@ -159,7 +159,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 }));
 
-accountScope.onChange(() => useChatStore.setState({ chats: [], error: null }));
+forgetOnSwitch(useChatStore, ['readUpTo']);
 
 window.addEventListener('storage', (event) => {
   if (event.key === READ_KEY) useChatStore.setState({ readUpTo: loadReadUpTo() });

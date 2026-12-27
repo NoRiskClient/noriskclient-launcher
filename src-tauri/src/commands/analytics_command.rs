@@ -103,7 +103,7 @@ async fn send_event(event: AnalyticsEvent) -> Result<bool, String> {
                 debug!("[Analytics] Disabled - skipping {}", event.event_type);
                 return Ok(false);
             }
-            config.is_experimental
+            state.config_manager.is_experimental_mode().await
         }
         Err(e) => {
             debug!("[Analytics] State unavailable - skipping {}: {}", event.event_type, e);

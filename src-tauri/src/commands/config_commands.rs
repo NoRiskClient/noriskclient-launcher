@@ -13,6 +13,11 @@ pub async fn get_launcher_config() -> Result<LauncherConfig> {
 }
 
 #[command]
+pub async fn is_experimental_mode() -> Result<bool> {
+    Ok(State::get().await?.config_manager.is_experimental_mode().await)
+}
+
+#[command]
 pub async fn set_launcher_config(app: AppHandle, config: LauncherConfig) -> Result<LauncherConfig> {
     let state = State::get().await?;
     let previous_backend = state.config_manager.get_config().await.backend_domain();

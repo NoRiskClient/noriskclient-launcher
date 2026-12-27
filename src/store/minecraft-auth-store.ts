@@ -27,7 +27,19 @@ const isMainWindow = getCurrentWindow().label === "main";
 
 const startOver = () => {
   accountScope.begin();
+  refreshAccountData();
   void emit(ACCOUNT_CHANGED);
+};
+
+const signedIn = (accounts: MinecraftAccount[], activeAccount: MinecraftAccount | null) => ({
+  accounts: accounts.map((account) => ({ ...account, active: account.id === activeAccount?.id })),
+  activeAccount,
+  isLoading: false,
+});
+
+const loadSignedIn = async () => {
+  const accounts = await MinecraftAuthService.getAccounts();
+  return signedIn(accounts, await MinecraftAuthService.getActiveAccount());
 };
 
 const switches = createScope();
@@ -71,6 +83,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
 
   initializeAccounts: async () => {
     const isLatest = switches.begin();
+    const refreshUnlessSwitched = accountScope.untilNext(refreshAccountData);
     try {
       set({ isLoading: true, error: null });
 
@@ -98,17 +111,8 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       }
       if (!isLatest()) return;
 
-      const updatedAccounts = accounts.map((account) => ({
-        ...account,
-        active: activeAccount ? account.id === activeAccount.id : false,
-      }));
-
-      set({
-        accounts: updatedAccounts,
-        activeAccount,
-        isLoading: false,
-      });
-      refreshAccountData();
+      set(signedIn(accounts, activeAccount));
+      refreshUnlessSwitched();
     } catch (error) {
       console.error("Failed to initialize accounts:", error);
       set({
@@ -116,7 +120,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         isLoading: false,
         accountsLoaded: true,
       });
-      refreshAccountData();
+      refreshUnlessSwitched();
     }
   },
 
@@ -169,13 +173,10 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       }
 
       // Step 2: Get all data needed for the state update
-      const accounts = await MinecraftAuthService.getAccounts();
-      const activeAccount = await MinecraftAuthService.getActiveAccount();
-
-      refreshAccountData();
+      const state = await loadSignedIn();
 
       // Return a payload with all data needed for the success toast and the final state update
-      return { newAccount, accounts, activeAccount };
+      return { newAccount, state };
     })();
 
     // Use toast.promise only if NOT using browser-based login
@@ -204,7 +205,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
 
     // Handle promise completion
     try {
-      const { newAccount, accounts, activeAccount } = await fullProcessPromise;
+      const { newAccount, state } = await fullProcessPromise;
 
       // Only show success toast if not using browser login (toast.promise already handles it)
       if (useBrowserLogin) {
@@ -213,18 +214,9 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         });
       }
 
-      // Update state with all accounts marked correctly
-      const updatedAccounts = accounts.map((account) => ({
-        ...account,
-        active: activeAccount ? account.id === activeAccount.id : false,
-      }));
-
-      set({
-        accounts: updatedAccounts,
-        activeAccount,
-        isLoading: false,
-        error: null,
-      });
+      const wasActive = get().activeAccount?.id === state.activeAccount?.id;
+      set({ ...state, error: null });
+      if (wasActive) startOver();
       return true;
     } catch (error) {
       if (get().awaitingUsername) {
@@ -260,27 +252,11 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
     const isLatest = switches.begin();
     try {
       set({ isLoading: true, error: null });
-      const wasActive = get().activeAccount?.id === accountId;
 
       await MinecraftAuthService.removeAccount(accountId);
 
-      const accounts = await MinecraftAuthService.getAccounts();
-      const activeAccount = await MinecraftAuthService.getActiveAccount();
-      if (!isLatest()) return set({ accounts });
-
-      const updatedAccounts = accounts.map((account) => ({
-        ...account,
-        active: activeAccount ? account.id === activeAccount.id : false,
-      }));
-
-      set({
-        accounts: updatedAccounts,
-        activeAccount,
-        isLoading: false,
-      });
-      if (wasActive) {
-        refreshAccountData();
-      }
+      const state = await loadSignedIn();
+      set(isLatest() ? state : { accounts: state.accounts });
     } catch (error) {
       console.error("Failed to remove account:", error);
       set({
@@ -302,19 +278,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       if (accountId === previousAccount?.id) startOver();
 
       const activeAccount = await MinecraftAuthService.getActiveAccount();
-      if (!isLatest()) return;
-
-      const updatedAccounts = get().accounts.map((account) => ({
-        ...account,
-        active: account.id === accountId,
-      }));
-
-      set({
-        accounts: updatedAccounts,
-        activeAccount,
-        isLoading: false,
-      });
-      refreshAccountData();
+      if (isLatest()) set(signedIn(get().accounts, activeAccount));
     } catch (error) {
       console.error("Failed to set active account:", error);
       if (!isLatest()) return;
@@ -324,19 +288,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
       if (isExpiredToken) {
         try {
           await MinecraftAuthService.removeAccount(accountId);
-          const accounts = await MinecraftAuthService.getAccounts();
-          const activeAccount = await MinecraftAuthService.getActiveAccount();
-          const updatedAccounts = accounts.map((acc) => ({
-            ...acc,
-            active: activeAccount ? acc.id === activeAccount.id : false,
-          }));
-          set({
-            accounts: updatedAccounts,
-            activeAccount,
-            isLoading: false,
-            error: null,
-          });
-          refreshAccountData();
+          set({ ...(await loadSignedIn()), error: null });
         } catch (removeErr) {
           console.error("Failed to remove expired account:", removeErr);
           set({ accounts: previousAccounts, activeAccount: previousAccount, isLoading: false });
@@ -388,10 +340,7 @@ if (isMainWindow) {
   useMinecraftAuthStore.subscribe((now, before) => {
     if (now.activeAccount?.id !== before.activeAccount?.id) startOver();
   });
-  void listen("backend:changed", () => {
-    startOver();
-    refreshAccountData();
-  });
+  void listen("backend:changed", startOver);
 } else {
   void listen(ACCOUNT_CHANGED, () => {
     accountScope.begin();

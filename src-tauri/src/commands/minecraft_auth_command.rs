@@ -470,7 +470,5 @@ pub async fn review_login(code: String) -> Result<Credentials, CommandError> {
         return Err(AppError::AccountError("Wrong review code.".to_string()).into());
     }
     let state = State::get().await?;
-    let account = state.minecraft_account_manager_v2.login_review(code).await?;
-    state.config_manager.set_experimental_mode(true).await?;
-    Ok(account)
+    Ok(state.minecraft_account_manager_v2.login_review(code).await?)
 }

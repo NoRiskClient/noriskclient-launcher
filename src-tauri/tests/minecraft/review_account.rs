@@ -136,3 +136,18 @@ fn a_production_token_saved_before_domains_existed_still_works() {
     assert!(account.norisk_credentials.get_token_for_mode(false).is_ok());
     assert!(!MinecraftAuthStore::norisk_token_needs_refresh(&account, false));
 }
+
+#[test]
+fn the_active_account_decides_whether_staging_is_needed() {
+    let mut review = review_account(jwt("Reviewer", 0));
+    let mut player = review_account(jwt("Player", 0));
+    player.auth_flow = Some(AuthFlow::Sisu);
+    player.active = false;
+    assert!(active_needs_staging(&[player.clone(), review.clone()]));
+
+    review.active = false;
+    player.active = true;
+    assert!(!active_needs_staging(&[player.clone(), review]));
+    assert!(!active_needs_staging(&[player]));
+    assert!(!active_needs_staging(&[]));
+}

@@ -35,7 +35,7 @@ export function useMcRealFeedController() {
     const onVisible = () => document.visibilityState === "visible" && void revisit();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [revisit, accountId, scope]);
+  }, [revisit, scope]);
 
   useEffect(() => {
     if (accountId) void loadBlocked();

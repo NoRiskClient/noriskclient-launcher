@@ -1,10 +1,10 @@
 import { create } from "zustand";
 import { deleteMcRealPost, getMcRealFeed, getMcRealMe, voteMcRealPost } from "../services/mcreal-service";
 import { isLivePost } from "../lib/mcreal";
-import { createLatestRequestGuard, freshenFeed, mergeFeedPage, opensOnDiscovery } from "../lib/mcreal-feed";
+import { freshenFeed, mergeFeedPage, opensOnDiscovery } from "../lib/mcreal-feed";
 import { nextVote, withVote } from "../lib/mcreal-votes";
 import type { McRealFeed, McRealMe, McRealPost, McRealSort } from "../types/mcreal";
-import { accountScope } from "../lib/account-scope";
+import { accountScope, createScope, forgetOnSwitch } from "../lib/account-scope";
 
 const PAGE_SIZE = 10;
 
@@ -37,20 +37,8 @@ export const findMcRealPost = (state: Pick<McRealState, "posts" | "me">, postId:
 
 export const canSeeOthers = (me: McRealMe | null) => !!me?.todaysPosts.some(isLivePost);
 
-const NO_ACCOUNT = {
-  me: null,
-  feed: "friends",
-  feedChosen: false,
-  posts: [],
-  page: 0,
-  hasMore: true,
-  loading: false,
-  error: null,
-  reelIndex: 0,
-} satisfies Partial<McRealState>;
-
 export const useMcRealStore = create<McRealState>((set, get) => {
-  const requests = createLatestRequestGuard();
+  const requests = createScope();
   const firstPages = new Map<string, { posts: McRealPost[]; hasMore: boolean }>();
 
   const findPost = (postId: string) => findMcRealPost(get(), postId);
@@ -69,7 +57,7 @@ export const useMcRealStore = create<McRealState>((set, get) => {
   };
 
   const fetchPage = async (page: number): Promise<void> => {
-    const request = requests.begin();
+    const isLatest = requests.begin();
     const replace = page === 0;
     const { feed, sort, feedChosen } = get();
     const key = `${feed}:${sort}`;
@@ -77,7 +65,7 @@ export const useMcRealStore = create<McRealState>((set, get) => {
     set({ loading: true, error: null, ...(replace ? { posts: cached?.posts ?? [], page: 0, hasMore: cached?.hasMore ?? true, reelIndex: 0 } : {}) });
     try {
       const posts = await getMcRealFeed(feed, sort, page);
-      if (!requests.isCurrent(request)) return;
+      if (!isLatest()) return;
       if (replace && opensOnDiscovery({ feed, chosenByUser: feedChosen, firstPageEmpty: posts.length === 0 })) {
         set({ feed: "discovery" });
         return fetchPage(0);
@@ -90,19 +78,26 @@ export const useMcRealStore = create<McRealState>((set, get) => {
         loading: false,
       }));
     } catch (error) {
-      if (requests.isCurrent(request)) set({ loading: false, error: String(error) });
+      if (isLatest()) set({ loading: false, error: String(error) });
     }
   };
 
   accountScope.onChange(() => {
     requests.begin();
     firstPages.clear();
-    set(NO_ACCOUNT);
   });
 
   return {
-    ...NO_ACCOUNT,
+    me: null,
+    feed: "friends",
+    feedChosen: false,
     sort: "NEWEST",
+    posts: [],
+    page: 0,
+    hasMore: true,
+    loading: false,
+    error: null,
+    reelIndex: 0,
 
     refresh: async () => {
       const isCurrent = accountScope.guard();
@@ -125,10 +120,9 @@ export const useMcRealStore = create<McRealState>((set, get) => {
     },
 
     loadMe: async () => {
-      const isCurrent = accountScope.guard();
+      const setCurrent = accountScope.untilNext(set);
       try {
-        const me = await getMcRealMe();
-        if (isCurrent()) set({ me });
+        setCurrent({ me: await getMcRealMe() });
       } catch {}
     },
 
@@ -173,3 +167,5 @@ export const useMcRealStore = create<McRealState>((set, get) => {
       updatePost(postId, (post) => ({ ...post, commentCount: Math.max(0, post.commentCount + delta) })),
   };
 });
+
+forgetOnSwitch(useMcRealStore, ["sort"]);

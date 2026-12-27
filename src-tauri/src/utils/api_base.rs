@@ -1,4 +1,5 @@
 use log::{info, warn};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::RwLock;
 
 pub const PROD_DOMAIN: &str = "norisk.gg";
@@ -8,6 +9,15 @@ const BASE_VAR: &str = "NRC_API_BASE";
 const WS_VAR: &str = "NRC_WS_BASE";
 
 static DEV_SERVER: RwLock<Option<String>> = RwLock::new(None);
+static ACCOUNT_NEEDS_STAGING: AtomicBool = AtomicBool::new(false);
+
+pub fn set_account_needs_staging(needed: bool) {
+    ACCOUNT_NEEDS_STAGING.store(needed, Ordering::SeqCst);
+}
+
+pub fn account_needs_staging() -> bool {
+    ACCOUNT_NEEDS_STAGING.load(Ordering::SeqCst)
+}
 
 pub fn set_dev_server(dev_server: Option<&str>) {
     let dev_server = dev_server.and_then(normalize_dev_server);

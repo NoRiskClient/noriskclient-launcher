@@ -104,7 +104,7 @@ pub async fn report_referral_after_login(account_id: Uuid) -> Result<()> {
         }
     }
 
-    let is_experimental = config.is_experimental;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
 
     // Get account with refreshed tokens
     info!("[Referral] Getting account with refreshed tokens for referral report...");
