@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useProcessStore, ProcessMetrics } from "../store/useProcessStore";
 import i18n from '../i18n/i18n';
 import { translateApiError } from "../utils/nrc-error-translations";
 import { EventType, ProcessMetricsPayload, MinecraftProcessExitedPayload } from "../types/events";
 import { ProcessState } from "../types/processState";
+import { useTauriEvent } from "./useTauriEvent";
 
 // Launch status events that should be logged
 const LAUNCH_STATUS_EVENTS = new Set([
@@ -40,13 +40,11 @@ interface StateEventPayload {
  * Automatically updates the process store with logs and process state changes.
  *
  * @param options.autoFetch - Whether to fetch processes on mount (default: true)
- * @param options.processFilter - Optional filter to only listen to specific process IDs
  */
 export function useProcessEvents(options: {
   autoFetch?: boolean;
-  processFilter?: string[];
 } = {}) {
-  const { autoFetch = true, processFilter } = options;
+  const { autoFetch = true } = options;
 
   const fetchProcesses = useProcessStore((state) => state.fetchProcesses);
   const updateMetrics = useProcessStore((state) => state.updateMetrics);
@@ -54,7 +52,6 @@ export function useProcessEvents(options: {
   const addLauncherLog = useProcessStore((state) => state.addLauncherLog);
   const clearLauncherLogs = useProcessStore((state) => state.clearLauncherLogs);
 
-  const stateEventListenerRef = useRef<UnlistenFn | null>(null);
   // Track which profiles have started a new launch (to clear old MC logs)
   const launchStartedForProfile = useRef<Set<string>>(new Set());
 
@@ -63,124 +60,92 @@ export function useProcessEvents(options: {
     if (autoFetch) {
       fetchProcesses();
     }
+  }, [autoFetch, fetchProcesses]);
 
-    let isSubscribed = true;
-
-    const setupListeners = async () => {
+  useTauriEvent<StateEventPayload>("state_event", (payload) => {
+    // Handle process state updates
+    if (payload.event_type === EventType.MinecraftProcessExited && payload.target_id) {
       try {
-        // Listen to state_event for minecraft output (logs)
-        stateEventListenerRef.current = await listen<StateEventPayload>(
-          "state_event",
-          (event) => {
-            if (!isSubscribed) return;
+        // Parse the exit payload to get process metadata
+        const exitPayload: MinecraftProcessExitedPayload = JSON.parse(payload.message);
 
-            const payload = event.payload;
-
-            // Handle process state updates
-            if (payload.event_type === EventType.MinecraftProcessExited && payload.target_id) {
-              try {
-                // Parse the exit payload to get process metadata
-                const exitPayload: MinecraftProcessExitedPayload = JSON.parse(payload.message);
-
-                if (exitPayload.process_metadata) {
-                  // Update the state to Stopped or Crashed before storing
-                  const updatedMetadata = { ...exitPayload.process_metadata };
-                  if (exitPayload.success) {
-                    updatedMetadata.state = "Stopped" as ProcessState;
-                  } else {
-                    updatedMetadata.state = { Crashed: `Exit code: ${exitPayload.exit_code}` } as ProcessState;
-                  }
-
-                  // Store in stoppedProcesses for UI retention
-                  markProcessStopped(payload.target_id, updatedMetadata);
-                }
-              } catch (e) {
-                console.error("[useProcessEvents] Failed to parse exit payload:", e);
-              }
-
-              // Refetch processes to sync with backend
-              fetchProcesses();
-            }
-
-            // Handle launch successful
-            if (payload.event_type === EventType.LaunchSuccessful && payload.target_id) {
-              addLauncherLog(payload.target_id, i18n.t('launch.minecraft_started'));
-              // Reset tracking for this profile
-              launchStartedForProfile.current.delete(payload.target_id);
-              // Refetch processes to get the new running process, then auto-switch to it
-              const profileId = payload.target_id;
-              fetchProcesses().then(() => {
-                const newProcess = useProcessStore.getState().processes
-                  .filter(p => p.profile_id === profileId)
-                  .sort((a, b) =>
-                    new Date(b.start_time).getTime() - new Date(a.start_time).getTime()
-                  )[0];
-                if (newProcess) {
-                  useProcessStore.getState().selectProcess(newProcess.id);
-                }
-              });
-            }
-
-            // Handle error events
-            if (payload.event_type === EventType.Error && payload.target_id) {
-              addLauncherLog(payload.target_id, i18n.t('launch.error', { error: payload.message ? translateApiError(payload.message) : i18n.t('common.unknown_error') }));
-              // Reset launch tracking on error
-              launchStartedForProfile.current.delete(payload.target_id);
-            }
-
-            // Handle launch status events (downloading, installing, etc.)
-            if (LAUNCH_STATUS_EVENTS.has(payload.event_type as EventType) && payload.target_id && payload.message) {
-              const profileId = payload.target_id;
-
-              // On first launch event for this profile, clear old logs
-              if (!launchStartedForProfile.current.has(profileId)) {
-                launchStartedForProfile.current.add(profileId);
-
-                // Clear old launcher logs
-                clearLauncherLogs(profileId);
-              }
-
-              addLauncherLog(profileId, payload.message);
-            }
-
-            // Handle process metrics update
-            if (payload.event_type === EventType.ProcessMetricsUpdate && payload.target_id) {
-              try {
-                const metricsData: ProcessMetricsPayload = JSON.parse(payload.message);
-                const metrics: ProcessMetrics = {
-                  processId: metricsData.process_id,
-                  memoryBytes: metricsData.memory_bytes,
-                  cpuPercent: metricsData.cpu_percent,
-                  timestamp: new Date(metricsData.timestamp),
-                };
-                updateMetrics(payload.target_id, metrics);
-              } catch (e) {
-                console.error("[useProcessEvents] Failed to parse metrics payload:", e);
-              }
-            }
+        if (exitPayload.process_metadata) {
+          // Update the state to Stopped or Crashed before storing
+          const updatedMetadata = { ...exitPayload.process_metadata };
+          if (exitPayload.success) {
+            updatedMetadata.state = "Stopped" as ProcessState;
+          } else {
+            updatedMetadata.state = { Crashed: `Exit code: ${exitPayload.exit_code}` } as ProcessState;
           }
-        );
 
-        console.log("[useProcessEvents] Listening for state_event");
-      } catch (err) {
-        console.error("[useProcessEvents] Failed to set up event listeners:", err);
-      }
-    };
-
-    setupListeners();
-
-    // Cleanup
-    return () => {
-      isSubscribed = false;
-
-      if (stateEventListenerRef.current) {
-        stateEventListenerRef.current();
-        stateEventListenerRef.current = null;
+          // Store in stoppedProcesses for UI retention
+          markProcessStopped(payload.target_id, updatedMetadata);
+        }
+      } catch (e) {
+        console.error("[useProcessEvents] Failed to parse exit payload:", e);
       }
 
-      console.log("[useProcessEvents] Cleaned up event listeners");
-    };
-  }, [autoFetch, processFilter, fetchProcesses, updateMetrics, markProcessStopped, addLauncherLog, clearLauncherLogs]);
+      // Refetch processes to sync with backend
+      fetchProcesses();
+    }
+
+    // Handle launch successful
+    if (payload.event_type === EventType.LaunchSuccessful && payload.target_id) {
+      addLauncherLog(payload.target_id, i18n.t('launch.minecraft_started'));
+      // Reset tracking for this profile
+      launchStartedForProfile.current.delete(payload.target_id);
+      // Refetch processes to get the new running process, then auto-switch to it
+      const profileId = payload.target_id;
+      fetchProcesses().then(() => {
+        const newProcess = useProcessStore.getState().processes
+          .filter(p => p.profile_id === profileId)
+          .sort((a, b) =>
+            new Date(b.start_time).getTime() - new Date(a.start_time).getTime()
+          )[0];
+        if (newProcess) {
+          useProcessStore.getState().selectProcess(newProcess.id);
+        }
+      });
+    }
+
+    // Handle error events
+    if (payload.event_type === EventType.Error && payload.target_id) {
+      addLauncherLog(payload.target_id, i18n.t('launch.error', { error: payload.message ? translateApiError(payload.message) : i18n.t('common.unknown_error') }));
+      // Reset launch tracking on error
+      launchStartedForProfile.current.delete(payload.target_id);
+    }
+
+    // Handle launch status events (downloading, installing, etc.)
+    if (LAUNCH_STATUS_EVENTS.has(payload.event_type as EventType) && payload.target_id && payload.message) {
+      const profileId = payload.target_id;
+
+      // On first launch event for this profile, clear old logs
+      if (!launchStartedForProfile.current.has(profileId)) {
+        launchStartedForProfile.current.add(profileId);
+
+        // Clear old launcher logs
+        clearLauncherLogs(profileId);
+      }
+
+      addLauncherLog(profileId, payload.message);
+    }
+
+    // Handle process metrics update
+    if (payload.event_type === EventType.ProcessMetricsUpdate && payload.target_id) {
+      try {
+        const metricsData: ProcessMetricsPayload = JSON.parse(payload.message);
+        const metrics: ProcessMetrics = {
+          processId: metricsData.process_id,
+          memoryBytes: metricsData.memory_bytes,
+          cpuPercent: metricsData.cpu_percent,
+          timestamp: new Date(metricsData.timestamp),
+        };
+        updateMetrics(payload.target_id, metrics);
+      } catch (e) {
+        console.error("[useProcessEvents] Failed to parse metrics payload:", e);
+      }
+    }
+  });
 
   return { processes: useProcessStore((state) => state.processes) };
 }
