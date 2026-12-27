@@ -12,6 +12,29 @@ interface TooltipProps {
   position?: "cursor" | "top" | "bottom";
 }
 
+function cursorTooltipPosition(
+  clientX: number,
+  clientY: number,
+  tooltipWidth: number,
+  tooltipHeight: number,
+) {
+  let x = clientX + 8;
+  let y = clientY + 8;
+
+  if (x + tooltipWidth > window.innerWidth) {
+    x = clientX - tooltipWidth - 8;
+  }
+
+  if (y + tooltipHeight > window.innerHeight) {
+    y = clientY - tooltipHeight - 8;
+  }
+
+  return {
+    x: Math.max(8, x),
+    y: Math.max(8, y),
+  };
+}
+
 export function Tooltip({
   content,
   children,
@@ -23,34 +46,36 @@ export function Tooltip({
   const isStatic = position === "top" || position === "bottom";
   const isBottom = position === "bottom";
   const [isVisible, setIsVisible] = useState(false);
-  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+  const [staticPosition, setStaticPosition] = useState({ x: 0, y: 0 });
   const triggerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const isHoveringRef = useRef(false);
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const tooltipSizeRef = useRef({ width: 200, height: 30 });
+  const frameRef = useRef<number | null>(null);
 
   // Theme values
   const accentColor = useThemeStore((state) => state.accentColor);
 
-  const updateTooltipPosition = (clientX: number, clientY: number) => {
-    let x = clientX + 8;
-    let y = clientY + 8;
+  const placeCursorTooltip = () => {
+    const tooltip = tooltipRef.current;
+    if (!tooltip) return;
+    const { x, y } = cursorTooltipPosition(
+      pointerRef.current.x,
+      pointerRef.current.y,
+      tooltipSizeRef.current.width,
+      tooltipSizeRef.current.height,
+    );
+    tooltip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
 
-    const tooltipWidth = tooltipRef.current?.offsetWidth || 200;
-    const tooltipHeight = tooltipRef.current?.offsetHeight || 30;
-
-    if (x + tooltipWidth > window.innerWidth) {
-      x = clientX - tooltipWidth - 8;
-    }
-
-    if (y + tooltipHeight > window.innerHeight) {
-      y = clientY - tooltipHeight - 8;
-    }
-
-    x = Math.max(8, x);
-    y = Math.max(8, y);
-
-    setTooltipPosition({ x, y });
+  const scheduleCursorPosition = () => {
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      placeCursorTooltip();
+    });
   };
 
   // Static mode: anchor centered above/below the trigger. The transform on the tooltip element
@@ -58,20 +83,20 @@ export function Tooltip({
   const positionAboveTrigger = () => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setTooltipPosition({ x: rect.left + rect.width / 2, y: isBottom ? rect.bottom + 8 : rect.top - 8 });
+    setStaticPosition({ x: rect.left + rect.width / 2, y: isBottom ? rect.bottom + 8 : rect.top - 8 });
   };
 
   const showTooltip = (e: React.MouseEvent) => {
     isHoveringRef.current = true;
 
-    // Sofort die Position aktualisieren
     if (isStatic) {
       positionAboveTrigger();
     } else {
-      updateTooltipPosition(e.clientX, e.clientY);
+      pointerRef.current = { x: e.clientX, y: e.clientY };
     }
 
     timeoutRef.current = setTimeout(() => {
+      timeoutRef.current = undefined;
       if (isHoveringRef.current) {
         setIsVisible(true);
       }
@@ -80,13 +105,22 @@ export function Tooltip({
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (isStatic) return; // static tooltip doesn't follow the cursor
-    if (isHoveringRef.current) {
-      updateTooltipPosition(e.clientX, e.clientY);
+    if (!isHoveringRef.current) return;
+
+    pointerRef.current = { x: e.clientX, y: e.clientY };
+
+    if (!isVisible) {
       // Wenn der Tooltip noch nicht sichtbar ist, zeige ihn sofort
-      if (!isVisible && timeoutRef.current) {
+      if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
-        setIsVisible(true);
+        timeoutRef.current = undefined;
       }
+      setIsVisible(true);
+    } else {
+      // Coalesce mousemove events into one transform update per frame. The tooltip
+      // node is moved imperatively so hover motion causes no React re-render and no
+      // offsetWidth/offsetHeight layout read per event.
+      scheduleCursorPosition();
     }
   };
 
@@ -94,6 +128,11 @@ export function Tooltip({
     isHoveringRef.current = false;
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
+      timeoutRef.current = undefined;
+    }
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
     }
     setIsVisible(false);
   };
@@ -103,8 +142,24 @@ export function Tooltip({
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
       }
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+      }
     };
   }, []);
+
+  // Cursor mode: measure the mounted tooltip once per content change and position it
+  // from the last pointer location. Subsequent mouse moves only update the transform.
+  useLayoutEffect(() => {
+    if (!isVisible || isStatic) return;
+    const tooltip = tooltipRef.current;
+    if (!tooltip) return;
+    tooltipSizeRef.current = {
+      width: tooltip.offsetWidth || 200,
+      height: tooltip.offsetHeight || 30,
+    };
+    placeCursorTooltip();
+  }, [isVisible, isStatic, content, className]);
 
   // Static mode: once the tooltip is measurable, clamp its centered x so it never
   // overflows the viewport edges (e.g. buttons near the right border).
@@ -119,7 +174,7 @@ export function Tooltip({
     x = Math.min(x, window.innerWidth - margin - half);
     x = Math.max(x, margin + half);
     const y = isBottom ? rect.bottom + 8 : rect.top - 8;
-    setTooltipPosition((prev) => (prev.x === x && prev.y === y ? prev : { x, y }));
+    setStaticPosition((prev) => (prev.x === x && prev.y === y ? prev : { x, y }));
   }, [isVisible, isStatic]);
 
   const getTooltipClasses = () => {
@@ -153,11 +208,12 @@ export function Tooltip({
           ref={tooltipRef}
           className={getTooltipClasses()}
           style={{
-            left: tooltipPosition.x,
-            top: tooltipPosition.y,
+            left: isStatic ? staticPosition.x : 0,
+            top: isStatic ? staticPosition.y : 0,
             position: 'fixed',
             // static mode: center horizontally on the anchor point and sit above/below it
             transform: isStatic ? (isBottom ? 'translate(-50%, 0)' : 'translate(-50%, -100%)') : undefined,
+            willChange: isStatic ? undefined : 'transform',
             textAlign: isStatic ? 'center' : undefined,
             backgroundColor: `${accentColor.value}20`, // Wie ProfileIconV2
             borderColor: `${accentColor.value}60`, // Wie ProfileIconV2
