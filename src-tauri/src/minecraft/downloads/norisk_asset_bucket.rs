@@ -267,26 +267,23 @@ impl NoriskAssetBucket {
 
     async fn fetch_asset(&self, asset: &MissingAsset) -> Result<Vec<u8>> {
         let MissingAsset { name, hash, .. } = asset;
-        let failed = |reason: String| AppError::Download(format!("{name}: {reason}"));
-        let url = format!("{}/{}/assets/{}?v={}", self.cdn_url, self.id, name, hash);
+        let uncached_url = format!("{}/{}/assets/{}", self.cdn_url, self.id, name);
+        let cached_url = format!("{uncached_url}?v={hash}");
 
-        let bytes = async {
-            HTTP_CLIENT
-                .get(&url)
-                .timeout(REQUEST_TIMEOUT)
-                .send()
-                .await?
-                .error_for_status()?
-                .bytes()
-                .await
+        let bytes = fetch_bytes(name, &cached_url).await?;
+        if asset.matches(&bytes) {
+            return Ok(bytes);
         }
-        .await
-        .map_err(|e| failed(e.to_string()))?;
+        warn!("[NRC Assets '{}'] {}: outdated file in the CDN cache, loading it again without the cache", self.id, name);
 
-        if !asset.matches(&bytes) {
-            return Err(failed(format!("{} bytes do not match hash {hash}", bytes.len())));
+        let bytes = fetch_bytes(name, &uncached_url).await?;
+        if asset.matches(&bytes) {
+            return Ok(bytes);
         }
-        Ok(bytes.into())
+        Err(AppError::Download(format!(
+            "{name}: {} bytes do not match hash {hash}",
+            bytes.len()
+        )))
     }
 
     pub async fn remove_unreferenced(&self) -> Result<usize> {
@@ -324,6 +321,23 @@ impl NoriskAssetBucket {
         }
         (!hashes.is_empty()).then_some(hashes)
     }
+}
+
+async fn fetch_bytes(name: &str, url: &str) -> Result<Vec<u8>> {
+    let response = async {
+        HTTP_CLIENT
+            .get(url)
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await
+    };
+    let bytes = response
+        .await
+        .map_err(|e| AppError::Download(format!("{name}: {e}")))?;
+    Ok(bytes.into())
 }
 
 fn object_path_in(bucket_dir: &Path, hash: &str) -> PathBuf {
