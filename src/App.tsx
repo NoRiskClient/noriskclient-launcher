@@ -212,6 +212,10 @@ export function App() {
             }
             return;
           }
+          if (event.payload.event_type === FrontendEventType.LaunchSuccessful) {
+            void useProfileStore.getState().fetchProfiles();
+            return;
+          }
           if (
               event.payload.event_type === FrontendEventType.MinecraftProcessExited
           ) {
