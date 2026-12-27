@@ -6,6 +6,8 @@ use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
 };
+use crate::utils::download_utils::DownloadUtils;
+use crate::utils::mod_config::read_mod_ids;
 use crate::utils::world_archive::contains_world;
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::{debug, info, trace, warn};
@@ -137,6 +139,10 @@ impl ModResolutionReport {
             .collect()
     }
 
+    pub fn missing_pack_mods(&self) -> Vec<String> {
+        missing_pack_mods(&self.pack)
+    }
+
     fn outcomes_mut(&mut self) -> impl Iterator<Item = &mut ModOutcome> {
         self.pack.values_mut().chain(self.profile.values_mut())
     }
@@ -184,6 +190,70 @@ impl ModResolutionReport {
             }
         }
     }
+}
+
+fn plain_mod_id(id: &str) -> String {
+    id.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
+}
+
+fn own_jars_by_mod_id(jars: Vec<PathBuf>) -> HashMap<String, String> {
+    jars.iter()
+        .flat_map(|jar| {
+            let filename = jar.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            read_mod_ids(jar)
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |id| (plain_mod_id(&id), filename.clone()))
+        })
+        .collect()
+}
+
+pub fn missing_pack_mods(pack: &HashMap<String, ModOutcome>) -> Vec<String> {
+    let mut missing: Vec<String> = pack
+        .iter()
+        .filter(|(_, outcome)| outcome.status == ModResolutionStatus::MissingFromCache)
+        .map(|(id, _)| id.clone())
+        .collect();
+    missing.sort();
+    missing
+}
+
+pub async fn mark_replaced_pack_mods(
+    pack: &mut HashMap<String, ModOutcome>,
+    final_mods: &HashMap<String, TargetMod>,
+    loose_jars: &[PathBuf],
+) -> Result<()> {
+    let missing = |outcome: &ModOutcome| outcome.status == ModResolutionStatus::MissingFromCache;
+    if !pack.values().any(missing) {
+        return Ok(());
+    }
+    let pack_keys: HashSet<&String> = pack
+        .values()
+        .filter(|outcome| outcome.status == ModResolutionStatus::Included)
+        .filter_map(|outcome| outcome.canonical_key.as_ref())
+        .collect();
+    let own_jars = final_mods
+        .iter()
+        .filter(|(key, _)| !pack_keys.contains(key))
+        .map(|(_, target)| target.cache_path.clone())
+        .chain(loose_jars.iter().cloned())
+        .collect();
+    let own_jars = tokio::task::spawn_blocking(move || own_jars_by_mod_id(own_jars)).await?;
+
+    for (id, outcome) in pack.iter_mut().filter(|(_, outcome)| missing(outcome)) {
+        let same_project = outcome
+            .canonical_key
+            .as_ref()
+            .and_then(|key| final_mods.get(key))
+            .map(|target| target.filename.clone());
+        if let Some(winner) = same_project.or_else(|| own_jars.get(&plain_mod_id(id)).cloned()) {
+            info!("Pack mod '{}' is not in the cache, '{}' replaces it", id, winner);
+            outcome.status = ModResolutionStatus::Overridden;
+            outcome.overridden_by = Some(winner);
+            outcome.version = None;
+        }
+    }
+    Ok(())
 }
 
 async fn is_filename_blocked_by_config(filename: &str, enable_blocked_mods_check: bool) -> bool {
@@ -292,9 +362,9 @@ async fn try_add_mod_to_final_list(
 
     // 3. Check if file exists in cache
     let cache_path = mod_cache_dir.join(&filename);
-    if !cache_path.exists() {
+    if !cache_path.exists() || DownloadUtils::is_broken_jar(&cache_path, &cache_path).await {
         warn!(
-            "{} mod '{}' not found in cache at: {:?}. Skipping.",
+            "{} mod '{}' not found or damaged in cache at: {:?}. Skipping.",
             mod_type_str, filename, cache_path
         );
         return ModResolutionStatus::MissingFromCache;
@@ -325,7 +395,7 @@ async fn try_add_mod_to_final_list(
     ModResolutionStatus::Included
 }
 
-async fn resolve_pack_entry(
+pub async fn resolve_pack_entry(
     mod_entry: &norisk_packs::NoriskModEntryDefinition,
     pack_id: &str,
     profile: &Profile,
@@ -871,6 +941,7 @@ pub async fn resolve_target_mods(
     }
 
     report.resolve_overrides(&final_mods);
+    mark_replaced_pack_mods(&mut report.pack, &final_mods, loose_jars).await?;
     drop_duplicate_mods(profile, extra_mods, &mut final_mods, &mut report).await?;
 
     let final_target_list: Vec<TargetMod> = final_mods.into_values().collect();

@@ -73,7 +73,7 @@ async fn install_and_launch(args: &ModpackArgs) -> Result<Uuid, String> {
     println!("[modpack] launching {}", profile_id);
     launch_profile_with_overrides(
         profile_id.to_string(),
-        LaunchOverrides::default(),
+        LaunchOverrides { start_without_missing_files: true, ..Default::default() },
         None,
         None,
         Vec::new(),

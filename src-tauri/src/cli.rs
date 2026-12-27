@@ -60,6 +60,7 @@ impl LaunchArgs {
                 loader: arg_str(sub, "loader"),
                 loader_version: arg_str(sub, "loader-version"),
                 pack: arg_str(sub, "pack"),
+                start_without_missing_files: true,
             },
             quick_play: QuickPlay::from_matches(sub)?,
             local_mods: arg_list(sub, "mods"),

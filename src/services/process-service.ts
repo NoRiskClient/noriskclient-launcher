@@ -70,6 +70,10 @@ export async function launch(
   });
 }
 
+export async function acceptMissingPackFiles(profileId: string, mods: string[]): Promise<void> {
+  return invoke<void>("accept_missing_pack_files", { profileId, mods });
+}
+
 export async function abort(profileId: string): Promise<void> {
   return invoke<void>("abort_profile_launch", { profileId });
 }

@@ -30,6 +30,9 @@ pub enum AppError {
     #[error("Could not reach {host}: {reason}")]
     ServerUnreachable { host: String, reason: String },
 
+    #[error("Files from the NoRisk pack are missing: {} ({reason})", .mods.join(", "))]
+    PackFilesMissing { mods: Vec<String>, reason: String },
+
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
@@ -285,6 +288,13 @@ impl From<AppError> for CommandError {
                 kind: "ServerUnreachable".to_string(),
                 translatable_key: Some("errors.server_unreachable".to_string()),
                 args: Some(vec![host.clone(), reason.clone()]),
+                status: None,
+            },
+            AppError::PackFilesMissing { mods, reason } => CommandError {
+                message: error.to_string(),
+                kind: "PackFilesMissing".to_string(),
+                translatable_key: Some("errors.pack_files_missing".to_string()),
+                args: Some(vec![mods.join(", "), reason.clone()]),
                 status: None,
             },
             AppError::FileInUse(path) => CommandError {

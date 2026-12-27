@@ -18,6 +18,7 @@ import { AdoptPreviewModal } from "../components/sync-packs/AdoptPreviewModal";
 import { openLoginRequiredPrompt, requireMinecraftAccount } from "../lib/require-account";
 import { useProfileStore } from "../store/profile-store";
 import { launchFailureAction } from "../lib/launch-failure";
+import { openPackFilesMissingPrompt } from "../lib/pack-files-missing";
 import { translateApiError } from "../utils/nrc-error-translations";
 
 const DOUBLE_CLICK_MS = 500;
@@ -78,7 +79,9 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
             } else if (eventTypeFromPayload === FrontendEventType.Error) {
               console.log(`[useProfileLaunch] Error event via state_event for ${profileId}`);
               const eventErrorMsg = eventMessage ? translateApiError(eventMessage) : i18n.t('launch.error.unknown');
-              toast.error(i18n.t('launch.error', { error: eventErrorMsg }), { id: `launch-error-${profileId}`, duration: 10000 });
+              if (!openPackFilesMissingPrompt(profileId, eventMessage)) {
+                toast.error(i18n.t('launch.error', { error: eventErrorMsg }), { id: `launch-error-${profileId}`, duration: 10000 });
+              }
               setLaunchError(profileId, eventErrorMsg);
               onLaunchError?.(eventErrorMsg);
             } else {
@@ -228,7 +231,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
 
   // Actual launch function
   const performLaunch = async (migrationInfo?: MigrationInfo) => {
-    initiateButtonLaunch(profileId);
+    initiateButtonLaunch(profileId, () => handleLaunch());
 
     try {
       await ProcessService.launch(profileId, quickPlaySingleplayer, quickPlayMultiplayer, migrationInfo, skipLastPlayedUpdate);
@@ -326,7 +329,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
       if (!(await ensureSyncConfirmed())) return;
 
       if (overrides) {
-        initiateButtonLaunch(profileId);
+        initiateButtonLaunch(profileId, retry);
         try {
           await ProcessService.launch(
             profileId,
@@ -348,7 +351,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
 
         if (migrationInfo.direction === 'None') {
           // No migration needed, launch directly
-          initiateButtonLaunch(profileId);
+          initiateButtonLaunch(profileId, retry);
           try {
             await ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate);
           } catch (err: any) {
@@ -365,7 +368,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
             onClose={() => hideModal(`group-migration-${profileId}-quickplay`)}
             onLaunch={() => {
               hideModal(`group-migration-${profileId}-quickplay`);
-              initiateButtonLaunch(profileId);
+              initiateButtonLaunch(profileId, retry);
               ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate)
                 .catch((err) => handleLaunchFailure(err, retry));
             }}
@@ -377,7 +380,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
 
               // Launch with migration info (will handle migration in install_minecraft_version)
               const performQuickPlayLaunch = async () => {
-                initiateButtonLaunch(profileId);
+                initiateButtonLaunch(profileId, retry);
                 await ProcessService.launch(profileId, singleplayer, multiplayer, migrationInfo, skipLastPlayedUpdate);
               };
               performQuickPlayLaunch().catch((err) => handleLaunchFailure(err, retry));
@@ -388,7 +391,7 @@ export function useProfileLaunch(options: UseProfileLaunchOptions) {
       } catch (err: any) {
         console.error("Failed to check migration status:", err);
         // If migration check fails, proceed with normal launch
-        initiateButtonLaunch(profileId);
+        initiateButtonLaunch(profileId, retry);
         try {
           await ProcessService.launch(profileId, singleplayer, multiplayer, undefined, skipLastPlayedUpdate);
         } catch (err: any) {

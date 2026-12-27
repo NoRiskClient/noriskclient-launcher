@@ -377,6 +377,7 @@ impl ModDownloadService {
         let mut config = DownloadConfig::new()
             .with_streaming(true)  // Mods can be large files
             .with_retries(3)      // Built-in retry logic for network issues
+            .with_patient_retries()
             .with_stats(stats);
 
         // Add SHA1 verification if provided

@@ -187,6 +187,7 @@ pub async fn run_temp_launch(launch: PreparedTempLaunch) -> Result<(), AppError>
         local_mod_paths,
         args.jvm_args,
         false,
+        true,
     )
     .await
 }

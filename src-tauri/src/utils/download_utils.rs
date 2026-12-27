@@ -14,14 +14,22 @@ use crate::utils::verified_files;
 use crate::utils::disk_space_utils::DiskSpaceUtils;
 use futures::stream::StreamExt;
 use log::{debug, error, trace, warn};
-use reqwest::Response;
+use rand::Rng;
+use reqwest::header::{HeaderMap, CONTENT_RANGE, ETAG, IF_RANGE, RANGE, RETRY_AFTER};
+use reqwest::{Response, StatusCode};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use tempfile::TempPath;
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use crate::utils::string_utils::safe_truncate;
 use uuid::Uuid;
+
+const FIRST_RETRY_WAIT: Duration = Duration::from_secs(1);
+const LONGEST_RETRY_AFTER: Duration = Duration::from_secs(30);
+const SIDECAR_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Configuration for file downloads
 pub struct DownloadConfig {
@@ -46,6 +54,7 @@ pub struct DownloadConfig {
     /// Buffer percentage for disk space check (default: 0.25 = 25%)
     pub disk_space_buffer: f64,
     pub hash_existing_files: bool,
+    pub patient_retries: bool,
     pub stats: Option<Arc<DownloadStats>>,
 }
 
@@ -63,6 +72,7 @@ impl std::fmt::Debug for DownloadConfig {
             .field("check_disk_space", &self.check_disk_space)
             .field("disk_space_buffer", &self.disk_space_buffer)
             .field("hash_existing_files", &self.hash_existing_files)
+            .field("patient_retries", &self.patient_retries)
             .field("stats", &self.stats.is_some())
             .finish()
     }
@@ -84,6 +94,7 @@ impl Clone for DownloadConfig {
             check_disk_space: self.check_disk_space,
             disk_space_buffer: self.disk_space_buffer,
             hash_existing_files: self.hash_existing_files,
+            patient_retries: self.patient_retries,
             stats: self.stats.clone(),
         }
     }
@@ -103,6 +114,7 @@ impl Default for DownloadConfig {
             check_disk_space: true,
             disk_space_buffer: 0.25, // 25% buffer by default
             hash_existing_files: true,
+            patient_retries: false,
             stats: None,
         }
     }
@@ -161,9 +173,80 @@ impl DownloadConfig {
         self
     }
 
+    pub fn with_patient_retries(mut self) -> Self {
+        self.patient_retries = true;
+        self
+    }
+
     pub fn with_stats(mut self, stats: Option<Arc<DownloadStats>>) -> Self {
         self.stats = stats;
         self
+    }
+}
+
+struct FailedAttempt {
+    error: AppError,
+    retry_after: Option<Duration>,
+}
+
+impl From<AppError> for FailedAttempt {
+    fn from(error: AppError) -> Self {
+        Self { error, retry_after: None }
+    }
+}
+
+struct PartialDownload {
+    file: TempPath,
+    etag: Option<String>,
+}
+
+impl PartialDownload {
+    fn new(target_path: &Path) -> Result<Self> {
+        let mut name = target_path.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{}.part", Uuid::new_v4()));
+        Ok(Self {
+            file: TempPath::try_from_path(target_path.with_file_name(name))?,
+            etag: None,
+        })
+    }
+
+    async fn resume_point(&self) -> Option<(u64, &str)> {
+        let etag = self.etag.as_deref()?;
+        let received = fs::metadata(&self.file).await.ok()?.len();
+        (received > 0).then_some((received, etag))
+    }
+}
+
+fn resumable_etag(response: &Response) -> Option<String> {
+    response.content_length()?;
+    let etag = response.headers().get(ETAG)?.to_str().ok()?;
+    etag.starts_with('"').then(|| etag.to_string())
+}
+
+fn continues_at(response: &Response, received: u64) -> bool {
+    response.status() == StatusCode::PARTIAL_CONTENT
+        && response
+            .headers()
+            .get(CONTENT_RANGE)
+            .and_then(|range| range.to_str().ok())
+            .is_some_and(|range| range.starts_with(&format!("bytes {received}-")))
+}
+
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let value = headers.get(RETRY_AFTER)?.to_str().ok()?.trim();
+    if let Ok(seconds) = value.parse() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let until = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+    Some(until.signed_duration_since(chrono::Utc::now()).to_std().unwrap_or_default())
+}
+
+fn retry_wait(failed_attempts: u32, retry_after: Option<Duration>) -> Option<Duration> {
+    let random_share = rand::thread_rng().gen_range(0.5..1.0);
+    match retry_after {
+        Some(asked) if asked > LONGEST_RETRY_AFTER => None,
+        Some(asked) => Some(asked + FIRST_RETRY_WAIT.mul_f64(random_share)),
+        None => Some((FIRST_RETRY_WAIT * 2u32.saturating_pow(failed_attempts - 1)).mul_f64(random_share)),
     }
 }
 
@@ -206,13 +289,14 @@ impl DownloadUtils {
 
         let mut attempt = 0;
         let mut last_error = None;
+        let mut partial = PartialDownload::new(target_path)?;
 
         while attempt <= config.max_retries {
             if attempt > 0 {
                 warn!("Retry attempt {}/{} for: {}", attempt, config.max_retries, url);
             }
 
-            match Self::download_attempt(url, target_path, &config).await {
+            match Self::download_attempt(url, target_path, &config, &mut partial).await {
                 Ok(()) => {
                     debug!("Successfully downloaded: {} -> {:?}", url, target_path);
                     if let Some(stats) = &config.stats {
@@ -221,13 +305,19 @@ impl DownloadUtils {
                     }
                     return Ok(());
                 }
-                Err(e) => {
+                Err(FailedAttempt { error: e, retry_after }) => {
                     error!("Download attempt {} failed for {}: {}", attempt + 1, url, e);
                     let retryable = Self::is_retryable(&e);
                     last_error = Some(e);
                     attempt += 1;
                     if !retryable {
                         break;
+                    }
+                    if config.patient_retries && attempt <= config.max_retries {
+                        let Some(wait) = retry_wait(attempt, retry_after) else {
+                            break;
+                        };
+                        tokio::time::sleep(wait).await;
                     }
                 }
             }
@@ -266,7 +356,7 @@ impl DownloadUtils {
     /// Best-effort Maven `.sha1` sidecar fetch; None on any failure (caller falls back to ZIP heuristic).
     pub async fn try_fetch_sha1_sidecar(file_url: &str) -> Option<String> {
         let sha1_url = format!("{}.sha1", file_url);
-        let resp = HTTP_CLIENT.get(&sha1_url).send().await.ok()?;
+        let resp = HTTP_CLIENT.get(&sha1_url).timeout(SIDECAR_TIMEOUT).send().await.ok()?;
         if !resp.status().is_success() {
             return None;
         }
@@ -293,7 +383,8 @@ impl DownloadUtils {
         url: &str,
         target_path: &Path,
         config: &DownloadConfig,
-    ) -> Result<()> {
+        partial: &mut PartialDownload,
+    ) -> std::result::Result<(), FailedAttempt> {
         // Create parent directories
         if let Some(parent) = target_path.parent() {
             fs::create_dir_all(parent).await.map_err(|e| {
@@ -311,6 +402,13 @@ impl DownloadUtils {
             request = request.header("User-Agent", user_agent);
         }
 
+        let mut received = 0;
+        if let Some((resume_from, etag)) = partial.resume_point().await {
+            debug!("Continuing {} at {} bytes", url, resume_from);
+            request = request.header(RANGE, format!("bytes={resume_from}-")).header(IF_RANGE, etag);
+            received = resume_from;
+        }
+
         let response = request.send().await.map_err(|e| {
             let request_error = AppError::from_request(url, &e);
             error!("Request for {} failed: {}", url, request_error);
@@ -319,6 +417,7 @@ impl DownloadUtils {
 
         if !response.status().is_success() {
             let status = response.status();
+            let retry_after = retry_after(response.headers());
             let error_msg = format!(
                 "Download failed: {} returned status {} ({})",
                 url, status.as_u16(), status.canonical_reason().unwrap_or("Unknown")
@@ -326,38 +425,43 @@ impl DownloadUtils {
             error!("{}", error_msg);
             let body = response.text().await.unwrap_or_default();
             error!("Response body: {}", safe_truncate(&body, 200));
-            if status.is_client_error() {
-                return Err(match api_error_from_body(status, body) {
+            if status == StatusCode::RANGE_NOT_SATISFIABLE && partial.etag.take().is_some() {
+                return Err(AppError::Download(error_msg).into());
+            }
+            let error = if status.is_client_error() {
+                match api_error_from_body(status, body) {
                     api @ AppError::ApiError { .. } => api,
                     _ => AppError::HttpStatus { status: status.as_u16(), message: error_msg },
-                });
-            }
-            return Err(AppError::Download(error_msg));
+                }
+            } else {
+                AppError::Download(error_msg)
+            };
+            return Err(FailedAttempt { error, retry_after });
         }
 
-        // Get content length for progress tracking
-        let content_length = response.content_length();
-
-        let staged = Self::staging_path(target_path)?;
         if config.use_streaming {
-            Self::download_streaming(response, &staged, config, content_length).await?;
+            if !continues_at(&response, received) {
+                partial.etag = None;
+                if response.status() == StatusCode::PARTIAL_CONTENT {
+                    return Err(AppError::Download(format!("{url} answered with the wrong part of the file")).into());
+                }
+                received = 0;
+                partial.etag = resumable_etag(&response).filter(|_| config.patient_retries);
+            }
+            Self::download_streaming(response, &partial.file, config, received).await?;
+            partial.etag = None;
+            Self::verify_downloaded_file(&partial.file, config).await?;
         } else {
-            Self::download_in_memory(response, &staged, config, url).await?;
+            Self::download_in_memory(response, &partial.file, config, url).await?;
         }
-        if Self::is_broken_jar(&staged, target_path).await {
-            return Err(AppError::Download(format!("Downloaded JAR is incomplete or corrupt: {:?}", target_path)));
+        if Self::is_broken_jar(&partial.file, target_path).await {
+            return Err(AppError::Download(format!("Downloaded JAR is incomplete or corrupt: {:?}", target_path)).into());
         }
-        Self::publish(staged, target_path, config).await
+        Ok(Self::publish(&partial.file, target_path, config).await?)
     }
 
-    fn staging_path(target_path: &Path) -> Result<TempPath> {
-        let mut name = target_path.file_name().unwrap_or_default().to_os_string();
-        name.push(format!(".{}.part", Uuid::new_v4()));
-        Ok(TempPath::try_from_path(target_path.with_file_name(name))?)
-    }
-
-    async fn publish(staged: TempPath, target_path: &Path, config: &DownloadConfig) -> Result<()> {
-        if let Err(e) = fs::rename(&staged, target_path).await {
+    async fn publish(staged: &Path, target_path: &Path, config: &DownloadConfig) -> Result<()> {
+        if let Err(e) = fs::rename(staged, target_path).await {
             if !config.force_overwrite && Self::verify_existing_file(target_path, config).await? {
                 debug!("{:?} is in use and already complete, keeping it: {}", target_path, e);
                 return Ok(());
@@ -379,27 +483,37 @@ impl DownloadUtils {
         response: Response,
         target_path: &Path,
         config: &DownloadConfig,
-        content_length: Option<u64>,
+        received: u64,
     ) -> Result<()> {
+        let content_length = response.content_length().map(|remaining| received + remaining);
         trace!("Creating file for streaming download: {:?}", target_path);
-        let mut file = fs::File::create(target_path).await.map_err(|e| {
+        let opened = if received > 0 {
+            fs::OpenOptions::new().append(true).open(target_path).await
+        } else {
+            fs::File::create(target_path).await
+        };
+        let mut file = opened.map_err(|e| {
             let error_msg = format!("Failed to create file {:?}: {}", target_path, e);
             error!("{}", error_msg);
             AppError::Download(error_msg)
         })?;
 
         let mut stream = response.bytes_stream();
-        let mut downloaded = 0u64;
+        let mut downloaded = received;
         let mut chunk_count = 0u64;
 
         trace!("Starting streaming download (content_length: {:?})", content_length);
         
         while let Some(chunk_result) = stream.next().await {
-            let chunk = chunk_result.map_err(|e| {
-                let error_msg = format!("Stream error during download: {}", e);
-                error!("{}", error_msg);
-                AppError::Download(error_msg)
-            })?;
+            let chunk = match chunk_result {
+                Ok(chunk) => chunk,
+                Err(e) => {
+                    let error_msg = format!("Stream error during download: {}", e);
+                    error!("{}", error_msg);
+                    file.flush().await?;
+                    return Err(AppError::Download(error_msg));
+                }
+            };
 
             file.write_all(&chunk).await.map_err(|e| {
                 let error_msg = format!("Write error for {:?}: {}", target_path, e);
@@ -430,9 +544,7 @@ impl DownloadUtils {
 
         // Explicitly close the file handle
         drop(file);
-
-        // Verify the downloaded file
-        Self::verify_downloaded_file(target_path, config).await
+        Ok(())
     }
 
     /// Download by loading entire response into memory (for small files)
@@ -625,69 +737,35 @@ impl DownloadUtils {
     /// Comprehensive ZIP file integrity check - detects incomplete/corrupt JAR files
     /// Checks both ZIP header and End of Central Directory record
     pub async fn is_zip_file_complete(file_path: &Path) -> bool {
-        use tokio::io::{AsyncReadExt, AsyncSeekExt};
-        use std::io::SeekFrom;
-
-        let mut file = match fs::File::open(file_path).await {
-            Ok(f) => f,
-            Err(_) => {
-                debug!("Failed to open file for ZIP check: {:?}", file_path);
-                return false;
-            }
-        };
-
-        // 1. Check ZIP header (PK signature)
-        let mut header = [0u8; 4];
-        if let Err(_) = file.read_exact(&mut header).await {
-            debug!("Failed to read ZIP header: {:?}", file_path);
-            return false;
+        let path = file_path.to_path_buf();
+        let complete = tokio::task::spawn_blocking(move || has_zip_start_and_end(&path)).await;
+        let complete = matches!(complete, Ok(Ok(true)));
+        if !complete {
+            debug!("Not a complete ZIP file: {:?}", file_path);
         }
-        
-        if header[0] != 0x50 || header[1] != 0x4B {
-            debug!("Invalid ZIP header detected: {:?}", file_path);
-            return false;
-        }
-
-        // 2. Check End of Central Directory Record (EOCD)
-        // EOCD signature is "PK\x05\x06" and should be near the end of the file
-        let file_size = match file.metadata().await {
-            Ok(meta) => meta.len(),
-            Err(_) => {
-                debug!("Failed to get file size for ZIP check: {:?}", file_path);
-                return false;
-            }
-        };
-
-        if file_size < 22 {
-            debug!("File too small to be valid ZIP: {:?}", file_path);
-            return false;
-        }
-
-        // Search for EOCD signature in last 65557 bytes (max comment size + EOCD size)
-        let search_size = std::cmp::min(65557, file_size as usize);
-        let start_pos = file_size - search_size as u64;
-
-        if let Err(_) = file.seek(SeekFrom::Start(start_pos)).await {
-            debug!("Failed to seek in file for EOCD check: {:?}", file_path);
-            return false;
-        }
-
-        let mut buffer = vec![0u8; search_size];
-        if let Err(_) = file.read_exact(&mut buffer).await {
-            debug!("Failed to read end of file for EOCD check: {:?}", file_path);
-            return false;
-        }
-
-        // Search for EOCD signature (PK\x05\x06) from the end
-        for i in (0..buffer.len().saturating_sub(3)).rev() {
-            if buffer[i] == 0x50 && buffer[i+1] == 0x4B && 
-               buffer[i+2] == 0x05 && buffer[i+3] == 0x06 {
-                trace!("ZIP integrity check passed: {:?}", file_path);
-                return true;
-            }
-        }
-
-        debug!("EOCD signature not found - ZIP file incomplete: {:?}", file_path);
-        false
+        complete
     }
+}
+
+const ZIP_START: &[u8] = b"PK";
+const ZIP_END: &[u8] = b"PK\x05\x06";
+const ZIP_END_SIZE: u64 = 22;
+const ZIP_END_SIZE_WITH_COMMENT: u64 = ZIP_END_SIZE + u16::MAX as u64;
+
+fn has_zip_start_and_end(path: &Path) -> std::io::Result<bool> {
+    let mut file = std::fs::File::open(path)?;
+    let mut start = [0u8; ZIP_START.len()];
+    file.read_exact(&mut start)?;
+    if start != ZIP_START {
+        return Ok(false);
+    }
+    Ok(has_zip_end(&mut file, ZIP_END_SIZE)? || has_zip_end(&mut file, ZIP_END_SIZE_WITH_COMMENT)?)
+}
+
+fn has_zip_end(file: &mut std::fs::File, tail_size: u64) -> std::io::Result<bool> {
+    let file_size = file.metadata()?.len();
+    file.seek(SeekFrom::Start(file_size.saturating_sub(tail_size)))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    Ok(tail.windows(ZIP_END.len()).any(|bytes| bytes == ZIP_END))
 }

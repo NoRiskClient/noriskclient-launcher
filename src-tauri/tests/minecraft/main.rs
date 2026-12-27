@@ -19,6 +19,7 @@ mod mod_resolver;
 mod named_assets;
 mod norisk_asset_bucket;
 mod norisk_natives_download;
+mod norisk_pack_files;
 mod old_forge;
 mod pack_jvm_rules;
 mod piston_meta;

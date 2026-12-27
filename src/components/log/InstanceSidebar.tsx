@@ -12,6 +12,7 @@ import { EventType } from "../../types/events";
 import * as ProcessService from "../../services/process-service";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
 import { requireMinecraftAccount } from "../../lib/require-account";
+import { openPackFilesMissingPrompt } from "../../lib/pack-files-missing";
 import { handleIconImgLoad } from "../../lib/texture-image";
 import { translateApiError } from "../../utils/nrc-error-translations";
 
@@ -322,6 +323,9 @@ export function InstanceSidebar({
         if (payload.event_type === EventType.LaunchSuccessful) {
           finalizeButtonLaunch(profileId);
         } else if (payload.event_type === EventType.Error) {
+          if (getProfileState(profileId).isButtonLaunching) {
+            openPackFilesMissingPrompt(profileId, payload.message);
+          }
           finalizeButtonLaunch(profileId, payload.message ? translateApiError(payload.message) : "Error");
         }
       });
@@ -421,7 +425,7 @@ export function InstanceSidebar({
     clearLauncherLogs(profileId);
 
     // Start launch with visual feedback
-    initiateButtonLaunch(profileId);
+    initiateButtonLaunch(profileId, () => handleLaunchProfile(profileId));
 
     try {
       await ProcessService.launch(profileId);

@@ -1,3 +1,4 @@
+use crate::minecraft::downloads::accepted_missing_files::AcceptedMissingFiles;
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::minecraft::launch::sandbox_runtime::GameCommand;
@@ -41,6 +42,7 @@ pub struct ProcessManager {
     loaded: OnceCell<()>,
     launching_processes: Arc<DashMap<Uuid, JoinHandle<()>>>,
     pub unpack_turns: UnpackTurns,
+    pub accepted_missing_files: AcceptedMissingFiles,
 
     crash_report_contents: Arc<DashMap<Uuid, String>>,
 }
@@ -346,6 +348,7 @@ impl ProcessManager {
             loaded: OnceCell::new(),
             launching_processes,
             unpack_turns: UnpackTurns::default(),
+            accepted_missing_files: AcceptedMissingFiles::default(),
             crash_report_contents,
         })
     }

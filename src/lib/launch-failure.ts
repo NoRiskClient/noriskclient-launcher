@@ -6,3 +6,13 @@ export function launchFailureAction(error: unknown): LaunchFailureAction {
   if (kind === "AuthServiceUnavailable") return "retry-later";
   return "show-error";
 }
+
+export function missingPackFiles(eventMessage: string): string[] | null {
+  try {
+    const { translatableKey, args } = JSON.parse(eventMessage);
+    if (translatableKey !== "errors.pack_files_missing") return null;
+    return args[0].split(", ");
+  } catch {
+    return null;
+  }
+}
