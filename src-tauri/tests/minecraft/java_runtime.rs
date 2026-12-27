@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 
 const MODULES: &str = "lib/modules";
 const JVM_CONFIG: &str = "lib/jvm.cfg";
+const SECURITY_CONFIG: &str = "conf/security/java.security";
+const JAVA_8_SECURITY_CONFIG: &str = "lib/security/java.security";
 const OLD_ARCHIVE: &str = "java.tar.gz";
 
 struct Installation {
@@ -85,6 +87,16 @@ fn java_21() -> Vec<(&'static str, Vec<u8>)> {
         ("bin/java", b"binary".to_vec()),
         (MODULES, modules()),
         (JVM_CONFIG, b"-server KNOWN".to_vec()),
+        (SECURITY_CONFIG, b"security.provider.1=SUN".to_vec()),
+    ]
+}
+
+fn java_8() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
+        ("bin/java", b"binary".to_vec()),
+        ("lib/rt.jar", zip(&[("java/lang/Object.class", vec![1])])),
+        ("lib/amd64/jvm.cfg", b"-server KNOWN".to_vec()),
+        (JAVA_8_SECURITY_CONFIG, b"security.provider.1=sun.security.provider.Sun".to_vec()),
     ]
 }
 
@@ -142,11 +154,7 @@ async fn both_archive_types_install_a_usable_java() {
 #[tokio::test]
 async fn an_intact_java_of_an_older_launcher_is_kept() {
     let java_21 = Installation::installed_by_an_older_launcher(&java_21());
-    let java_8 = Installation::installed_by_an_older_launcher(&[
-        ("bin/java", b"binary".to_vec()),
-        ("lib/rt.jar", zip(&[("java/lang/Object.class", vec![1])])),
-        ("lib/amd64/jvm.cfg", b"-server KNOWN".to_vec()),
-    ]);
+    let java_8 = Installation::installed_by_an_older_launcher(&java_8());
 
     assert_eq!(java_21.find().await, Some(java_21.file("bin/java")));
     assert_eq!(java_8.find().await, Some(java_8.file("bin/java")));
@@ -154,9 +162,11 @@ async fn an_intact_java_of_an_older_launcher_is_kept() {
 
 #[tokio::test]
 async fn a_damaged_java_is_not_used_and_can_be_replaced() {
-    let damages: [fn(&Installation); 3] = [
+    let damages: [fn(&Installation); 5] = [
         |java| cut_off(&java.file(MODULES)),
         |java| std::fs::remove_file(java.file(JVM_CONFIG)).unwrap(),
+        |java| std::fs::remove_file(java.file(SECURITY_CONFIG)).unwrap(),
+        |java| std::fs::write(java.file(SECURITY_CONFIG), "").unwrap(),
         |java| std::fs::write(java.file(OLD_ARCHIVE), "unfinished extraction").unwrap(),
     ];
     for damage in damages {
@@ -172,12 +182,16 @@ async fn a_damaged_java_is_not_used_and_can_be_replaced() {
 
 #[tokio::test]
 async fn a_cut_off_class_archive_of_java_8_is_noticed() {
-    let java = Installation::installed_by_an_older_launcher(&[
-        ("bin/java", b"binary".to_vec()),
-        ("lib/rt.jar", zip(&[("java/lang/Object.class", vec![1])])),
-        ("lib/amd64/jvm.cfg", b"-server KNOWN".to_vec()),
-    ]);
+    let java = Installation::installed_by_an_older_launcher(&java_8());
     std::fs::File::options().write(true).open(java.file("lib/rt.jar")).unwrap().set_len(40).unwrap();
+
+    assert_eq!(java.find().await, None);
+}
+
+#[tokio::test]
+async fn java_8_without_its_security_settings_is_noticed() {
+    let java = Installation::installed_by_an_older_launcher(&java_8());
+    std::fs::remove_file(java.file(JAVA_8_SECURITY_CONFIG)).unwrap();
 
     assert_eq!(java.find().await, None);
 }
