@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { blockPlayer, getBlockedPlayers, unblockPlayer } from "../services/moderation-service";
 import { sameUuid } from "../lib/uuid";
 import type { BlockedPlayer } from "../types/report";
+import { accountScope, forgetOnSwitch } from "../lib/account-scope";
 
 interface BlockedPlayersState {
   players: BlockedPlayer[];
@@ -16,13 +17,17 @@ let pending: Promise<void> | null = null;
 
 export const useBlockedPlayersStore = create<BlockedPlayersState>((set) => ({
   players: [],
-  load: () =>
-    (pending ??= getBlockedPlayers()
-      .then((players) => set({ players }))
+  load: () => {
+    const setCurrent = accountScope.untilNext(set);
+    return (pending ??= getBlockedPlayers()
+      .then((players) => setCurrent({ players }))
       .catch((error) => console.error("[BlockedPlayers] Failed to load:", error))
-      .finally(() => {
-        pending = null;
-      })),
+      .finally(
+        accountScope.untilNext(() => {
+          pending = null;
+        }),
+      ));
+  },
   block: async (player) => {
     await blockPlayer(player.userId);
     set((s) => ({ players: [...without(s.players, player.userId), player] }));
@@ -32,6 +37,11 @@ export const useBlockedPlayersStore = create<BlockedPlayersState>((set) => ({
     set((s) => ({ players: without(s.players, userId) }));
   },
 }));
+
+forgetOnSwitch(useBlockedPlayersStore);
+accountScope.onChange(() => {
+  pending = null;
+});
 
 export const useIsBlocked = (userId: string) =>
   useBlockedPlayersStore((s) => s.players.some((p) => sameUuid(p.userId, userId)));

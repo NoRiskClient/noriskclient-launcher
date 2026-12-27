@@ -4,6 +4,7 @@ import { canSeeOthers, useMcRealStore } from "../../store/mcreal-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { isLivePost } from "../../lib/mcreal";
 import { likeHaptic } from "../../lib/haptics";
+import { useAccountScope } from "../../hooks/useAccountScope";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { toast } from "../ui/GlobalToaster";
 import { useMcRealFeedback } from "./useMcRealFeedback";
@@ -15,6 +16,7 @@ import { withoutBlocked } from "../../lib/blocked-content";
 export function useMcRealFeedController() {
   const { t } = useTranslation();
   const accountId = useMinecraftAuthStore((s) => s.activeAccount?.id);
+  const scope = useAccountScope();
   const store = useMcRealStore();
   const { me, posts, revisit, votePost, deletePost } = store;
   const [openImage, setOpenImage] = useState<{ post: McRealPost; slot: McRealImageSlot } | null>(null);
@@ -33,11 +35,11 @@ export function useMcRealFeedController() {
     const onVisible = () => document.visibilityState === "visible" && void revisit();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [revisit, accountId]);
+  }, [revisit, scope]);
 
   useEffect(() => {
     if (accountId) void loadBlocked();
-  }, [loadBlocked, accountId]);
+  }, [loadBlocked, accountId, scope]);
 
   const isOwn = useCallback((post: McRealPost) => ownPosts.some((own) => own.id === post.id), [ownPosts]);
   const onVote = useCallback((post: McRealPost, pressed: "up" | "down") => void votePost(post.id, pressed).catch(failed), [votePost, failed]);

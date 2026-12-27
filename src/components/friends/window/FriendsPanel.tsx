@@ -3,6 +3,8 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore } from "../../../store/friends-store";
 import { useChatStore } from "../../../store/chat-store";
+import { useAccountScope } from "../../../hooks/useAccountScope";
+import { accountScope } from "../../../lib/account-scope";
 import { CountBadge } from "./CountBadge";
 import { FriendsListPane } from "./FriendsListPane";
 import { FriendsUnavailable } from "./FriendsUnavailable";
@@ -25,6 +27,7 @@ export function useFriendsRefresh({ friendsOnly = false }: { friendsOnly?: boole
   const lastRefreshAt = useRef(0);
   const inFlight = useRef<Promise<void> | null>(null);
   const offline = useFriendsStore((s) => s.offline);
+  const scope = useAccountScope();
 
   const refreshAll = useCallback(
     async ({ force = true, manual = false }: RefreshOptions = {}) => {
@@ -42,7 +45,8 @@ export function useFriendsRefresh({ friendsOnly = false }: { friendsOnly?: boole
         );
       };
       if (manual) setRefreshing(true);
-      inFlight.current ??= load().finally(() => (inFlight.current = null));
+      const isCurrent = accountScope.guard();
+      inFlight.current ??= load().finally(() => isCurrent() && (inFlight.current = null));
       await inFlight.current;
       if (manual) setRefreshing(false);
     },
@@ -50,8 +54,10 @@ export function useFriendsRefresh({ friendsOnly = false }: { friendsOnly?: boole
   );
 
   useEffect(() => {
+    inFlight.current = null;
+    lastRefreshAt.current = 0;
     void refreshAll();
-  }, [refreshAll]);
+  }, [refreshAll, scope]);
 
   useEffect(() => {
     const id = window.setInterval(

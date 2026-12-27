@@ -2,6 +2,7 @@ import { createHashRouter, Navigate } from "react-router-dom";
 import { App } from "../App";
 import { RouteErrorBoundary } from "../components/RouteErrorBoundary";
 import { PlayTab } from "../components/tabs/PlayTab";
+import { perAccount } from "../components/account/perAccount";
 // DISABLED: Advent Calendar (seasonal feature)
 // import { AdventCalendarTab } from "../components/advent-calendar/AdventCalendarTab";
 
@@ -22,10 +23,10 @@ const pages = {
     Component: (await import("../components/mods/ModDetailPage")).ModDetailPage,
   }),
   skins: async () => ({
-    Component: (await import("../components/tabs/SkinsTab")).SkinsTab,
+    Component: perAccount((await import("../components/tabs/SkinsTab")).SkinsTab),
   }),
   capes: async () => ({
-    Component: (await import("../components/tabs/StoreTab")).StoreTab,
+    Component: perAccount((await import("../components/tabs/StoreTab")).StoreTab),
   }),
   clips: async () => ({
     Component: (await import("../components/tabs/ClipsPage")).ClipsPage,

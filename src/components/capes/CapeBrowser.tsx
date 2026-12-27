@@ -40,7 +40,7 @@ import { ConfirmDeletionModal } from "./ConfirmDeletionModal";
 import { CapeGuidelinesModal } from "./CapeGuidelinesModal";
 import { isCapeInReview } from "../../utils/cape-error-translations";
 import { translateApiError } from "../../utils/nrc-error-translations";
-import { getLauncherConfig } from "../../services/launcher-config-service";
+import { isExperimentalMode } from "../../services/launcher-config-service";
 
 const PAGE_SIZE = 100;
 
@@ -83,9 +83,7 @@ export function CapeBrowser(): JSX.Element {
   const [isModerator, setIsModerator] = useState(false);
 
   useEffect(() => {
-    getLauncherConfig().then(config => {
-      setIsExperimental(config.is_experimental || false);
-    }).catch(() => {});
+    isExperimentalMode().then(setIsExperimental).catch(() => {});
   }, []);
 
   // Helper functions to get correct setters based on current filter
