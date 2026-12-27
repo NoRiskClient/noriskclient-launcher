@@ -13,6 +13,13 @@ test("a pack with resources and data follows the data pack tab", () => {
   assert.equal(dropTarget("/a/both.zip", "ResourceAndDataPack", "Mod"), "ResourcePack");
 });
 
+test("a mod that ends in .zip is a mod, except on the data pack tab", () => {
+  assert.equal(dropTarget("/a/minimap.zip", "Mod", null), "Mod");
+  assert.equal(dropTarget("/a/minimap.zip", "Mod", "ResourcePack"), "Mod");
+  assert.equal(dropTarget("/a/terrain.zip", "Mod", "DataPack"), "DataPack");
+  assert.equal(dropTarget("/a/sodium.jar", "Mod", "DataPack"), "Mod");
+});
+
 test("an unknown zip goes to the open tab, or to the modpack import without a matching one", () => {
   assert.equal(dropTarget("/a/odd.ZIP", "Unknown", "ShaderPack"), "ShaderPack");
   assert.equal(dropTarget("/a/odd.zip", "Unknown", "Mod"), "Modpack");
