@@ -1,6 +1,12 @@
-use log::info;
+use log::{info, warn};
+use std::future::Future;
+use std::pin::pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::time::timeout;
+
+const STILL_RUNNING_INTERVAL: Duration = Duration::from_secs(10);
 
 #[derive(Default, Debug)]
 pub struct DownloadStats {
@@ -84,6 +90,23 @@ impl LaunchSummary {
         }
     }
 
+    pub async fn launch_step<T>(&self, label: &str, work: impl Future<Output = T>) -> T {
+        let start = Instant::now();
+        let mut work = pin!(work);
+        let result = loop {
+            match timeout(STILL_RUNNING_INTERVAL, work.as_mut()).await {
+                Ok(result) => break result,
+                Err(_) => warn!(
+                    "[Launch] still busy with '{}' after {}",
+                    label,
+                    format_duration(start.elapsed().as_millis())
+                ),
+            }
+        };
+        self.record_phase(&format!("launch/{label}"), start.elapsed().as_millis());
+        result
+    }
+
     pub fn log(&self, profile_name: &str, mc_version: &str, loader: &str, total_ms: u128) {
         info!(
             "[Launch] {} {}/{} ready in {}",
@@ -145,7 +168,7 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn format_duration(ms: u128) -> String {
+pub fn format_duration(ms: u128) -> String {
     if ms >= 1000 {
         format!("{:.1}s", ms as f64 / 1000.0)
     } else {

@@ -1,8 +1,9 @@
+use crate::minecraft::launch::launch_summary::format_duration;
 use dashmap::DashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::time::{sleep, timeout};
 
@@ -26,8 +27,15 @@ impl UnpackTurns {
         if let Ok(free) = turn.clone().try_lock_owned() {
             return free;
         }
+        let start = Instant::now();
+        log::info!("[Launch] Another game in this folder is still loading its mods, waiting for it");
         when_busy.await;
-        turn.lock_owned().await
+        let turn = turn.lock_owned().await;
+        log::info!(
+            "[Launch] Waited {} for the other game in this folder",
+            format_duration(start.elapsed().as_millis())
+        );
+        turn
     }
 }
 

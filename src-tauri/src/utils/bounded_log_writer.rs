@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::minecraft::launch::game_start::GameStart;
 use log4rs::append::rolling_file::policy::compound::roll::fixed_window::FixedWindowRoller;
 use log4rs::append::rolling_file::policy::compound::roll::Roll;
 use tokio::fs::{File, OpenOptions};
@@ -115,8 +116,12 @@ fn io_err<E: std::fmt::Display>(e: E) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::Other, e.to_string())
 }
 
-pub async fn forward_pipe<R>(mut reader: R, writer: Arc<Mutex<BoundedLogWriter>>, tag: &'static str)
-where
+pub async fn forward_pipe<R>(
+    mut reader: R,
+    writer: Arc<Mutex<BoundedLogWriter>>,
+    tag: &'static str,
+    mut game_start: Option<GameStart>,
+) where
     R: AsyncRead + Unpin,
 {
     let mut buf = vec![0u8; FORWARD_BUF_BYTES];
@@ -126,6 +131,10 @@ where
         match reader.read(&mut buf).await {
             Ok(0) => return,
             Ok(n) => {
+                if let Some(start) = game_start.as_mut() {
+                    start.read(&buf[..n]);
+                }
+                game_start = game_start.filter(|start| !start.is_done());
                 if let Some(deadline) = retry_writes_at {
                     if Instant::now() < deadline {
                         continue;
