@@ -263,7 +263,37 @@ pub async fn build_crash_mod_manifest(
         Err(e) => log::warn!("[CrashManifest] Could not list sync pack mods: {}", e),
     }
 
+    match crate::utils::local_mods::switched_on(profile.id).await {
+        Ok(mods) => {
+            let unlisted = unlisted_local_mods(mods, &out);
+            out.extend(unlisted);
+        }
+        Err(e) => log::warn!("[CrashManifest] Could not list local mods: {}", e),
+    }
+
     out
+}
+
+pub fn unlisted_local_mods(mods: Vec<crate::utils::local_mods::LocalMod>, listed: &[CrashModInfo]) -> Vec<CrashModInfo> {
+    let is_listed = |file: &str| {
+        listed.iter().filter(|m| m.enabled).any(|m| {
+            m.filename.as_deref().is_some_and(|name| name.eq_ignore_ascii_case(file))
+                || jar_stem(file).is_some_and(|stem| m.id.eq_ignore_ascii_case(&stem))
+        })
+    };
+    mods.into_iter()
+        .filter(|m| !is_listed(&m.file_name))
+        .flat_map(|m| {
+            m.ids.into_iter().map(move |id| CrashModInfo {
+                name: Some(id.clone()),
+                id,
+                source: Some("local".to_string()),
+                enabled: true,
+                filename: Some(m.file_name.clone()),
+                ..Default::default()
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -1,4 +1,5 @@
 use crate::commands::content_command::InstallContentPayload;
+use crate::commands::file_command::set_file_enabled;
 use crate::error::{AppError, CommandError};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
@@ -6,6 +7,7 @@ use crate::state::profile_state::{installed_dependency, mod_platform_ids, Mod, M
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
+use crate::utils::local_mods::{self, LocalMod};
 use log::info;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -57,6 +59,7 @@ impl SyncPinRevert {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AppliedFix {
     Disable { profile_id: Uuid, mod_id: Uuid },
+    DisableFiles { files: Vec<String> },
     Enable { profile_id: Uuid, mod_id: Uuid },
     NoriskMod {
         profile_id: Uuid,
@@ -175,6 +178,37 @@ async fn find_target<'a>(state: &State, profile: &'a Profile, target: &str) -> R
         (Some(m), _) => Some(Installed::Profile(m)),
         (None, entry) => entry.map(Installed::Sync),
     })
+}
+
+pub fn local_mods_of(mods: Vec<LocalMod>, target: &str) -> Vec<LocalMod> {
+    let wanted = norm(target);
+    let (declared, others): (Vec<_>, Vec<_>) = mods.into_iter().partition(|m| m.ids.iter().any(|id| norm(id) == wanted));
+    if !declared.is_empty() || wanted.is_empty() {
+        return declared;
+    }
+    others.into_iter().filter(|m| m.ids.is_empty() && matches_target(target, None, Some(&m.file_name), None)).collect()
+}
+
+async fn switch_off_local_mods(profile_id: Uuid, target: &str, otherwise: SkipReason) -> Result<ApplyOutcome, CommandError> {
+    let mut files: Vec<String> = Vec::new();
+    for m in local_mods_of(local_mods::switched_on(profile_id).await?, target) {
+        if let Err(e) = set_file_enabled(m.path.clone(), false).await {
+            switch_on_files(files).await?;
+            return Err(e);
+        }
+        files.push(m.path);
+    }
+    if files.is_empty() {
+        return Ok(skip(target, otherwise));
+    }
+    Ok(ApplyOutcome::Applied { fix: AppliedFix::DisableFiles { files } })
+}
+
+async fn switch_on_files(files: Vec<String>) -> Result<(), CommandError> {
+    for file in files {
+        set_file_enabled(file, true).await?;
+    }
+    Ok(())
 }
 
 async fn sync_mod_versions(entry: &ProfileSyncPackMod, loader: &str) -> Result<Option<(Uuid, Vec<UnifiedVersion>)>, CommandError> {
@@ -402,7 +436,7 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
 
     match action.action_type.as_str() {
         "disable_mod" => match find_target(&state, &profile, &action.target).await? {
-            Some(Installed::Profile(m)) => {
+            Some(Installed::Profile(m)) if m.enabled => {
                 let mod_id = m.id;
                 pm.set_mod_enabled(profile_id, mod_id, false).await?;
                 Ok(ApplyOutcome::Applied { fix: AppliedFix::Disable { profile_id, mod_id } })
@@ -410,8 +444,8 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
             Some(Installed::Sync(entry)) if entry.is_switched_on() => {
                 Ok(ApplyOutcome::Applied { fix: set_sync_exclusion(&state, profile_id, &entry, true).await? })
             }
-            Some(Installed::Sync(_)) => Ok(skip(&action.target, SkipReason::AlreadyDisabled)),
-            None => Ok(skip(&action.target, SkipReason::NotFound)),
+            Some(_) => switch_off_local_mods(profile_id, &action.target, SkipReason::AlreadyDisabled).await,
+            None => switch_off_local_mods(profile_id, &action.target, SkipReason::NotFound).await,
         },
 
         "enable_mod" => match find_target(&state, &profile, &action.target).await? {
@@ -464,7 +498,10 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
                         fix: AppliedFix::Conflict { profile_id, mods: Vec::new(), sync_pins: vec![pin] },
                     });
                 }
-                None => return Ok(skip(&action.target, SkipReason::NotFound)),
+                None => {
+                    let by_hand = !local_mods_of(local_mods::switched_on(profile_id).await?, &action.target).is_empty();
+                    return Ok(skip(&action.target, if by_hand { SkipReason::ManualUpdate } else { SkipReason::NotFound }));
+                }
             };
             // platform from the installed mod's source (Modrinth or CurseForge); skip local/url mods
             let (platform, project_id, current_id) = match mod_platform_ids(&m.source) {
@@ -595,6 +632,7 @@ pub async fn revert_crash_fix(applied: AppliedFix) -> Result<(), CommandError> {
         AppliedFix::Disable { profile_id, mod_id } => {
             pm.set_mod_enabled(profile_id, mod_id, true).await?;
         }
+        AppliedFix::DisableFiles { files } => switch_on_files(files).await?,
         AppliedFix::Enable { profile_id, mod_id } => {
             pm.set_mod_enabled(profile_id, mod_id, false).await?;
         }

@@ -28,6 +28,8 @@ pub mod file_names;
 pub mod file_utils; // Utilities for file operations like reading archives
 #[cfg(desktop)]
 pub mod mod_config;
+#[cfg(desktop)]
+pub mod local_mods;
 pub mod mod_icon;
 #[cfg(desktop)]
 pub mod norisk_dependencies;
