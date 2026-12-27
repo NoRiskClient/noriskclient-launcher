@@ -154,16 +154,8 @@ export function ProfileDetailViewV3({
   // Stub — tabs handle their own refresh; mirrors V2's handleRefresh noop.
   const handleRefresh = useCallback(() => {}, []);
 
-  const refreshNoRiskMods = useCallback(async () => {
-    try {
-      await fetchProfiles();
-      setCurrentProfile((prev) => ({ ...prev }));
-    } catch (err) {
-      console.error("[V3] Failed to refresh profile data:", err);
-    }
-  }, [fetchProfiles]);
-
   const contentTab = contentTabOf(activeNavItem);
+  const listsMods = contentTab?.contentType === "Mod" || contentTab?.contentType === "NoRiskMod";
 
   const handleLaunchRequest = useCallback(async (params: {
     profileId: string;
@@ -644,7 +636,7 @@ export function ProfileDetailViewV3({
               itemTypeNamePlural={t(contentTab.pluralKey)}
               addContentButtonText={t(contentTab.addKey)}
               emptyStateIconOverride={contentTab.icon}
-              onRefreshRequired={contentTab.contentType === "NoRiskMod" ? refreshNoRiskMods : handleRefresh}
+              onRefreshRequired={listsMods ? fetchProfiles : handleRefresh}
             />
           )}
 

@@ -3,6 +3,14 @@ import type { UnifiedVersion } from '../types/unified';
 import type { ContentInstallStatus } from '../types/profile';
 import { DATAPACK_LOADER } from './mod-install';
 
+const MOD_LOADERS: string[] = ['fabric', 'forge', 'neoforge', 'quilt'];
+
+const isBuiltForAnotherLoader = (profile: Profile, version: UnifiedVersion): boolean => {
+  const modLoaders = version.loaders.map((l) => l.toLowerCase()).filter((l) => MOD_LOADERS.includes(l));
+  const usable: string[] = profile.loader === 'quilt' ? ['quilt', 'fabric'] : [profile.loader];
+  return modLoaders.length > 0 && !modLoaders.some((l) => usable.includes(l));
+};
+
 export const statusForNewInstall = (
   previous?: ContentInstallStatus | null,
 ): ContentInstallStatus => ({
@@ -34,5 +42,5 @@ export const findBestVersionForProfile = (
     if (byGameVersion) return byGameVersion;
   }
 
-  return versions[0];
+  return versions.find((v) => !isBuiltForAnotherLoader(profile, v)) ?? null;
 };

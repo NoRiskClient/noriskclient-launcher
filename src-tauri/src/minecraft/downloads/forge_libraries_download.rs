@@ -17,6 +17,7 @@ const DEFAULT_CONCURRENT_DOWNLOADS: usize = 10;
 const JAVA_FIXER_PATH: &str = "net/minecraftforge/lex/legacyjavafixer/1.0/legacyjavafixer-1.0.jar";
 const JAVA_FIXER_SHA1: &str = "a11b502bef19f49bfc199722b94da5f3d7b470a8";
 const OLDEST_FORGELOADER_VERSION: &str = "1.7.10";
+const FORGELOADER_1_17_JAVA: u32 = 17;
 const FORGELOADER_URL: &str = "https://assets.norisk.gg/api/v1/assets/forgeloader";
 
 pub fn has_forgeloader(minecraft_version: &str) -> bool {
@@ -27,6 +28,13 @@ pub fn forgeloader_minecraft_version<'a>(loader: &str, minecraft_version: &'a st
     match (loader, minecraft_version) {
         ("forge", "1.18" | "1.18.1") => "1.17.1",
         _ => minecraft_version,
+    }
+}
+
+pub fn required_java(loader: &str, minecraft_version: &str, minecraft_java: u32) -> u32 {
+    match (loader, minecraft_version) {
+        ("forge", "1.17.1") => minecraft_java.max(FORGELOADER_1_17_JAVA),
+        _ => minecraft_java,
     }
 }
 

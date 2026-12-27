@@ -16,6 +16,7 @@ use sanitize_filename;
 use async_zip::tokio::read::seek::ZipFileReader;
 use tokio::io::BufReader;
 use futures::future::try_join_all;
+use futures::stream::{self, StreamExt, TryStreamExt};
 use tempfile;
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 
@@ -563,6 +564,41 @@ pub struct CurseForgeModsResponse {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct CurseForgeFileResponse {
     pub data: CurseForgeFile,
+}
+
+const MAX_FILES_PER_PAGE: u32 = 50;
+const MAX_FILES_BEHIND_PAGES: u32 = 10_000;
+const PARALLEL_FILE_PAGES: usize = 6;
+
+pub fn following_page_starts(total_count: u32) -> impl Iterator<Item = u32> {
+    (MAX_FILES_PER_PAGE..total_count.min(MAX_FILES_BEHIND_PAGES)).step_by(MAX_FILES_PER_PAGE as usize)
+}
+
+pub async fn get_all_mod_files(
+    mod_id: u32,
+    game_version: Option<String>,
+    mod_loader_type: Option<CurseForgeModLoaderType>,
+) -> Result<CurseForgeFilesResponse> {
+    let page = |start: u32| {
+        get_mod_files(
+            mod_id,
+            game_version.clone(),
+            mod_loader_type.clone(),
+            None,
+            Some(start),
+            Some(MAX_FILES_PER_PAGE),
+        )
+    };
+
+    let mut files = page(0).await?;
+    let following: Vec<CurseForgeFilesResponse> =
+        stream::iter(following_page_starts(files.pagination.total_count).map(page))
+            .buffered(PARALLEL_FILE_PAGES)
+            .try_collect()
+            .await?;
+    files.data.extend(following.into_iter().flat_map(|response| response.data));
+    files.pagination.result_count = files.data.len() as u32;
+    Ok(files)
 }
 
 // Function to get files/versions for a specific CurseForge mod

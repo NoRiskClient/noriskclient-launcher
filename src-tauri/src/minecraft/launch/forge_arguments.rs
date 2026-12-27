@@ -3,9 +3,19 @@ use log::info;
 use std::path::PathBuf;
 
 const MAIN_CLASS_WITHOUT_JVM_ARGUMENTS: &str = "net.minecraftforge.bootstrap.ForgeBootstrap";
+const CLASSPATH_COPY: &str = "-DlegacyClassPath=${classpath}";
+const IGNORE_LIST_PROPERTY: &str = "-DignoreList=";
 const LIBRARY_DIRECTORY_PROPERTY: &str = "-DlibraryDirectory=";
 
 pub struct ForgeArguments;
+
+fn ignore_minecraft_jar(argument: &str) -> String {
+    if argument.starts_with(IGNORE_LIST_PROPERTY) && !argument.contains("${version_name}") {
+        format!("{argument},${{version_name}}.jar")
+    } else {
+        argument.to_string()
+    }
+}
 
 impl ForgeArguments {
     pub fn get_game_arguments(forge_version: &ForgeVersion) -> Vec<String> {
@@ -33,9 +43,10 @@ impl ForgeArguments {
             let mut jvm_args: Vec<String> = args
                 .jvm
                 .iter()
+                .filter(|arg| *arg != CLASSPATH_COPY)
                 .map(|arg| {
                     info!("Original argument: {}", arg);
-                    let replaced = arg
+                    let replaced = ignore_minecraft_jar(arg)
                         .replace("${library_directory}", &library_dir)
                         .replace("${classpath_separator}", classpath_separator)
                         .replace("${version_name}", version_name);

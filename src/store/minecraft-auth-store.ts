@@ -11,6 +11,9 @@ import { useLauncherThemeStore } from "./launcher-theme-store";
 import { accountScope, createScope } from "../lib/account-scope";
 import i18n from '../i18n/i18n';
 import { parseErrorMessage } from "../utils/error-utils";
+import { translateApiError } from "../utils/nrc-error-translations";
+
+const LOGIN_ERROR_DURATION = 6000;
 
 const refreshAccountData = () => {
   refreshPermissions().catch((error) => {
@@ -183,7 +186,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
           loading: i18n.t('auth.loading.browser_sign_in'),
           success: ({ newAccount }) =>
             i18n.t('auth.success.account_added', { username: newAccount.username }),
-          error: (err) => (get().awaitingUsername ? null : err.message),
+          error: (err) => (get().awaitingUsername ? null : translateApiError(err)),
         },
         {
           loading: {
@@ -193,7 +196,7 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
             duration: 1500,
           },
           error: {
-            duration: 1500,
+            duration: LOGIN_ERROR_DURATION,
           },
         },
       );
@@ -228,13 +231,12 @@ export const useMinecraftAuthStore = create<MinecraftAuthState>((set, get) => ({
         set({ isLoading: false, error: null });
         return false;
       }
-      const errorMessage =
-        parseErrorMessage(error);
-      
+      const errorMessage = translateApiError(error);
+
       // Only show error toast if using browser login (toast.promise already handles it)
       if (useBrowserLogin && !errorMessage.includes(i18n.t('auth.errors.login_cancelled'))) {
         toast.error(errorMessage || i18n.t('auth.errors.login_failed'), {
-          duration: 1500,
+          duration: LOGIN_ERROR_DURATION,
         });
       }
       

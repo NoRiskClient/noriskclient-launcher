@@ -466,6 +466,7 @@
   "auth.errors.load_accounts": "Не удалось загрузить аккаунты: {{error}}",
   "auth.errors.login_cancelled": "Вход отменён пользователем.",
   "auth.errors.login_failed": "Ошибка входа",
+  "auth.errors.minecraft_refused": "Minecraft отклонил вход (403 Forbidden). Проверьте, можете ли вы войти с той же учётной записью на minecraft.net. Если это работает, отключите VPN и попробуйте позже.",
   "auth.errors.add_account": "Не удалось добавить аккаунт: {{error}}",
   "auth.errors.remove_account": "Не удалось удалить аккаунт: {{error}}",
   "auth.errors.move_account": "Не удалось переместить аккаунт: {{error}}",
