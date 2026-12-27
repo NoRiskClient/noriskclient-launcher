@@ -1,4 +1,4 @@
-use noriskclient_launcher_v3_lib::utils::world_archive::{export_world, unpack_world};
+use noriskclient_launcher_v3_lib::utils::world_archive::{export_world, unpack_world, unpacked_world_size};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -49,6 +49,20 @@ fn a_world_is_found_at_the_top_and_inside_folders() {
         assert!(target.join(expected).is_file());
         assert!(!target.join("readme.txt").exists());
     }
+}
+
+#[test]
+fn a_world_that_contains_a_backup_of_itself_is_unpacked_as_one_world() {
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("target");
+    let names = ["Castle/backup/level.dat", "Castle/level.dat", "readme.txt"];
+    let archive = archive_with(temp.path(), &names);
+    unpack_world(&archive, &target).unwrap();
+
+    assert_eq!(fs::read_to_string(target.join("level.dat")).unwrap(), "Castle/level.dat");
+    assert!(target.join("backup/level.dat").is_file());
+    let unpacked = "Castle/backup/level.dat".len() + "Castle/level.dat".len();
+    assert_eq!(unpacked_world_size(&archive).unwrap(), unpacked as u64);
 }
 
 #[test]

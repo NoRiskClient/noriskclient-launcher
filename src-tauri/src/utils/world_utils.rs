@@ -1,7 +1,8 @@
 use crate::error::{AppError, Result};
 use crate::state::State;
+use crate::utils::disk_space_utils::DiskSpaceUtils;
 use crate::utils::import_safety::safe_file_component;
-use crate::utils::world_archive::{export_world, unpack_world};
+use crate::utils::world_archive::{export_world, unpack_world, unpacked_world_size};
 use fastnbt::{from_bytes, to_bytes, Value};
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -361,6 +362,10 @@ pub async fn import_world_from_external_path(
             .get_profile_instance_path(profile_id)
             .await?;
         fs::create_dir_all(&instance_path).await?;
+        let archive = source_world_path.clone();
+        let world_size = tokio::task::spawn_blocking(move || unpacked_world_size(&archive)).await??;
+        let unpacked_and_copied = world_size.min(i64::MAX as u64 / 2) * 2;
+        DiskSpaceUtils::ensure_space_for_download(&instance_path, unpacked_and_copied, 0.1).await?;
         let unpacked = tempfile::Builder::new()
             .prefix(".world-import-")
             .tempdir_in(&instance_path)?;
