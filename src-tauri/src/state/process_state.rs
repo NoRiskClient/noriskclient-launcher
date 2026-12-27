@@ -1,6 +1,7 @@
 use crate::minecraft::downloads::accepted_missing_files::AcceptedMissingFiles;
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::launch::game_start::GameStart;
 use crate::minecraft::launch::sandbox_runtime::GameCommand;
 use crate::minecraft::launch::unpack_turn::{hold_until_unpacked, UnpackTurn, UnpackTurns, MAX_UNPACK_TIME};
 use crate::minecraft::downloads::mod_resolver::{
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
 use tokio::fs::{self as async_fs};
 use tokio::sync::Mutex;
@@ -563,28 +565,30 @@ impl ProcessManager {
             }
         }
 
+        let spawned_at = Instant::now();
         let mut child = command.spawn().await.inspect_err(|e| {
             log::error!("Failed to spawn the game process: {}", e);
         })?;
 
+        let pid = child.id().ok_or_else(|| {
+            log::error!("Failed to get PID immediately after spawning process.");
+            AppError::ProcessSpawnFailed("Could not get PID".to_string())
+        })?;
+
         let (stdout, stderr) = child.take_output();
-        for (pipe, tag) in [(stdout, "stdout"), (stderr, "stderr")] {
+        let game_start = GameStart::new(pid, spawned_at);
+        for (pipe, tag, game_start) in [(stdout, "stdout", Some(game_start)), (stderr, "stderr", None)] {
             let Some(mut pipe) = pipe else { continue };
             let writer = log_writer_handle.clone();
             tokio::spawn(async move {
                 match writer {
-                    Some(writer) => crate::utils::bounded_log_writer::forward_pipe(pipe, writer, tag).await,
+                    Some(writer) => crate::utils::bounded_log_writer::forward_pipe(pipe, writer, tag, game_start).await,
                     None => {
                         tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await.ok();
                     }
                 }
             });
         }
-
-        let pid = child.id().ok_or_else(|| {
-            log::error!("Failed to get PID immediately after spawning process.");
-            AppError::ProcessSpawnFailed("Could not get PID".to_string())
-        })?;
 
         let unpacking = unpack_turn
             .zip(game_log)

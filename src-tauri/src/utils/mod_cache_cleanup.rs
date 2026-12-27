@@ -1,6 +1,7 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::AppError;
 use crate::integrations::norisk_packs;
+use crate::minecraft::launch::launch_summary::{format_duration, LaunchSummary};
 use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
 use crate::utils::file_utils::{remove_matching_older_than, ONE_DAY};
@@ -10,6 +11,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tokio::fs;
 use zip::ZipArchive;
 
@@ -178,21 +180,40 @@ pub async fn remove_stale_parts(dir: &Path) -> u32 {
     remove_matching_older_than(dir, ONE_DAY, |path| path.extension().is_some_and(|extension| extension == "part")).await
 }
 
-pub async fn remove_broken_fabric_files(game_directory: &Path, game_version: &str) {
-    remove_broken_jars(&game_directory.join(FABRIC_CACHE_DIR).join(FABRIC_UNPACKED_MODS)).await;
-    remove_damaged_game_copies(game_directory, game_version).await;
+pub async fn remove_broken_fabric_files(game_directory: &Path, game_version: &str, summary: &LaunchSummary) {
+    let unpacked_mods = game_directory.join(FABRIC_CACHE_DIR).join(FABRIC_UNPACKED_MODS);
+    summary.launch_step("check unpacked mods", remove_broken_jars(&unpacked_mods)).await;
+    summary
+        .launch_step("check game copy", remove_damaged_game_copies(game_directory, game_version))
+        .await;
 }
 
 pub async fn remove_broken_jars(dir: &Path) {
     let Ok(mut entries) = fs::read_dir(dir).await else {
         return;
     };
+    let mut checked = 0;
+    let mut slowest = (Duration::ZERO, PathBuf::new());
     while let Ok(Some(entry)) = entries.next_entry().await {
         let path = entry.path();
+        let start = Instant::now();
         if DownloadUtils::is_broken_jar(&path, &path).await {
             remove_broken_jar(&path).await;
         }
+        checked += 1;
+        if start.elapsed() > slowest.0 {
+            slowest = (start.elapsed(), path);
+        }
     }
+    if checked == 0 {
+        return;
+    }
+    log::info!(
+        "Checked {} unpacked mods, slowest {} for {:?}",
+        checked,
+        format_duration(slowest.0.as_millis()),
+        slowest.1.file_name().unwrap_or_default()
+    );
 }
 
 async fn remove_broken_jar(path: &Path) {

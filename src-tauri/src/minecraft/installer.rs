@@ -1096,13 +1096,15 @@ pub async fn install_minecraft_version(
         )
         .await?;
 
-        run_pre_launch_hook(hook, &game_directory).inspect_err(|e| error!("{}", e))?;
+        summary_phase!(summary, "pre-launch hook", {
+            run_pre_launch_hook(hook, &game_directory).inspect_err(|e| error!("{}", e))?
+        });
         info!("Pre-launch hook executed successfully");
     }
 
     // --- Launch Minecraft ---
     timed_step(&state, &summary, EventType::LaunchingMinecraft, profile.id, "launch", "Launching Minecraft", || async {
-        launcher.launch(&piston_meta, launch_params, Some(profile.clone())).await
+        launcher.launch(&piston_meta, launch_params, Some(profile.clone()), &summary).await
     }).await?;
 
     summary.log(&profile.name, version_id, modloader_str, total_start.elapsed().as_millis());
