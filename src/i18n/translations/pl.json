@@ -466,6 +466,7 @@
   "auth.errors.load_accounts": "Nie udało się załadować kont: {{error}}",
   "auth.errors.login_cancelled": "Logowanie anulowane przez użytkownika.",
   "auth.errors.login_failed": "Logowanie nie powiodło się",
+  "auth.errors.minecraft_refused": "Minecraft odrzucił logowanie (403 Forbidden). Sprawdź, czy możesz zalogować się tym samym kontem na minecraft.net. Jeśli to działa, wyłącz VPN i spróbuj ponownie później.",
   "auth.errors.add_account": "Nie udało się dodać konta: {{error}}",
   "auth.errors.remove_account": "Nie udało się usunąć konta: {{error}}",
   "auth.errors.move_account": "Nie udało się przenieść konta: {{error}}",

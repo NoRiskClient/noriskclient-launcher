@@ -464,6 +464,7 @@
   "auth.errors.load_accounts": "Error al cargar cuentas: {{error}}",
   "auth.errors.login_cancelled": "Inicio de sesión cancelado por el usuario.",
   "auth.errors.login_failed": "Inicio de sesión fallido",
+  "auth.errors.minecraft_refused": "Minecraft rechazó el inicio de sesión (403 Forbidden). Comprueba si puedes iniciar sesión con la misma cuenta en minecraft.net. Si funciona, desactiva la VPN e inténtalo más tarde.",
   "auth.errors.add_account": "Error al añadir cuenta: {{error}}",
   "auth.errors.remove_account": "Error al eliminar cuenta: {{error}}",
   "auth.errors.move_account": "Error al mover cuenta: {{error}}",

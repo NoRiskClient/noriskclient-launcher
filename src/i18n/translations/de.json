@@ -430,6 +430,7 @@
   "auth.errors.load_accounts": "Konten konnten nicht geladen werden: {{error}}",
   "auth.errors.login_cancelled": "Anmeldung vom Benutzer abgebrochen.",
   "auth.errors.login_failed": "Anmeldung fehlgeschlagen",
+  "auth.errors.minecraft_refused": "Minecraft hat die Anmeldung abgelehnt (403 Forbidden). Prüfe, ob du dich mit demselben Konto auf minecraft.net anmelden kannst. Klappt das, schalte ein VPN aus und versuche es später noch einmal.",
   "auth.errors.add_account": "Konto konnte nicht hinzugefügt werden: {{error}}",
   "auth.errors.remove_account": "Konto konnte nicht entfernt werden: {{error}}",
   "auth.errors.move_account": "Konto konnte nicht verschoben werden: {{error}}",

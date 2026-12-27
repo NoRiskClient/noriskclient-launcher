@@ -464,6 +464,7 @@
   "auth.errors.load_accounts": "Hesaplar yüklenemedi: {{error}}",
   "auth.errors.login_cancelled": "Giriş kullanıcı tarafından iptal edildi.",
   "auth.errors.login_failed": "Giriş başarısız",
+  "auth.errors.minecraft_refused": "Minecraft oturum açmayı reddetti (403 Forbidden). Aynı hesapla minecraft.net üzerinde oturum açıp açamadığını kontrol et. Orada çalışıyorsa VPN'i kapat ve daha sonra tekrar dene.",
   "auth.errors.add_account": "Hesap eklenemedi: {{error}}",
   "auth.errors.remove_account": "Hesap kaldırılamadı: {{error}}",
   "auth.errors.move_account": "Hesap taşınamadı: {{error}}",
