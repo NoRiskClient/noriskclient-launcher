@@ -28,33 +28,77 @@ pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
         .any(|version| compare_versions(version, FIRST_LAUNCHWRAPPER_FOR_JAVA_8).is_lt())
 }
 
-const MODLAUNCHER_FOR_OLD_JAVA_8: &str = "cpw.mods:modlauncher:8.0.";
-const MODLAUNCHER_FOR_ANY_JAVA_8: &str = "8.1.3";
-const MODLAUNCHER_FOR_ANY_JAVA_8_SHA1: &str = "6d0bfd78e025a87d43985e30907aa9ecbc51b2d6";
-const MODLAUNCHER_FOR_ANY_JAVA_8_SIZE: i64 = 126747;
+struct LibraryUpdate {
+    artifact: &'static str,
+    outdated: &'static str,
+    version: &'static str,
+    sha1: &'static str,
+    size: i64,
+}
 
-pub fn replace_modlauncher_for_old_java_8(forge_version: &mut ForgeVersion) {
-    let outdated = forge_version
-        .libraries
-        .iter_mut()
-        .find(|library| library.name.starts_with(MODLAUNCHER_FOR_OLD_JAVA_8));
-    let Some(library) = outdated else {
-        return;
-    };
+const UPDATES_FOR_CURRENT_JAVA: [LibraryUpdate; 2] = [
+    LibraryUpdate {
+        artifact: "modlauncher",
+        outdated: "8.0.",
+        version: "8.1.3",
+        sha1: "6d0bfd78e025a87d43985e30907aa9ecbc51b2d6",
+        size: 126747,
+    },
+    LibraryUpdate {
+        artifact: "securejarhandler",
+        outdated: "0.9.4",
+        version: "0.9.54",
+        sha1: "24b670f2c026ec9777e64a2c2126ebc8635dbe8d",
+        size: 79913,
+    },
+];
 
-    let version = MODLAUNCHER_FOR_ANY_JAVA_8;
-    info!("{} does not start on a current Java 8, using {}", library.name, version);
-    let path = format!("cpw/mods/modlauncher/{version}/modlauncher-{version}.jar");
-    library.name = format!("cpw.mods:modlauncher:{version}");
-    library.downloads = Some(ForgeLibraryDownloads {
-        artifact: Some(ForgeDownloadInfo {
-            url: format!("https://maven.minecraftforge.net/{path}"),
-            path,
-            sha1: Some(MODLAUNCHER_FOR_ANY_JAVA_8_SHA1.to_string()),
-            size: MODLAUNCHER_FOR_ANY_JAVA_8_SIZE,
-        }),
-        classifiers: Default::default(),
-    });
+pub fn replace_libraries_for_current_java(forge_version: &mut ForgeVersion) {
+    for update in &UPDATES_FOR_CURRENT_JAVA {
+        update.apply(forge_version);
+    }
+}
+
+impl LibraryUpdate {
+    fn apply(&self, forge_version: &mut ForgeVersion) {
+        let group = format!("cpw.mods:{}:", self.artifact);
+        for library in &mut forge_version.libraries {
+            let Some(declared) = library
+                .name
+                .strip_prefix(&group)
+                .filter(|version| version.starts_with(self.outdated))
+                .map(str::to_string)
+            else {
+                continue;
+            };
+
+            info!("{} does not start on a current Java, using {}", library.name, self.version);
+            library.name = format!("{group}{}", self.version);
+            library.downloads = Some(self.downloads());
+            if let Some(arguments) = &mut forge_version.arguments {
+                for argument in &mut arguments.jvm {
+                    *argument = argument.replace(&self.path(&declared), &self.path(self.version));
+                }
+            }
+        }
+    }
+
+    fn path(&self, version: &str) -> String {
+        format!("cpw/mods/{0}/{version}/{0}-{version}.jar", self.artifact)
+    }
+
+    fn downloads(&self) -> ForgeLibraryDownloads {
+        let path = self.path(self.version);
+        ForgeLibraryDownloads {
+            artifact: Some(ForgeDownloadInfo {
+                url: format!("https://maven.minecraftforge.net/{path}"),
+                path,
+                sha1: Some(self.sha1.to_string()),
+                size: self.size,
+            }),
+            classifiers: Default::default(),
+        }
+    }
 }
 
 pub struct ForgeInstaller {
@@ -189,7 +233,7 @@ impl ForgeInstaller {
         let (mut forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
             .extract_installer(&target_forge_version)
             .await?;
-        replace_modlauncher_for_old_java_8(&mut forge_version);
+        replace_libraries_for_current_java(&mut forge_version);
 
         state
             .emit_event(EventPayload {

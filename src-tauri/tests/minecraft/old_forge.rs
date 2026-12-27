@@ -3,13 +3,13 @@ use axum::routing::get;
 use axum::Router;
 use noriskclient_launcher_v3_lib::minecraft::downloads::copied_mods;
 use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download::{
-    fetch_forgeloader_resolution, forgeloader_minecraft_version, has_forgeloader, legacy_library_path,
+    fetch_forgeloader_resolution, forgeloader_minecraft_version, has_forgeloader, legacy_library_path, required_java,
 };
 use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
 use noriskclient_launcher_v3_lib::minecraft::launch::forge_arguments::ForgeArguments;
 use noriskclient_launcher_v3_lib::minecraft::modloader::forge_installer::{
-    predates_java_8, replace_modlauncher_for_old_java_8,
+    predates_java_8, replace_libraries_for_current_java,
 };
 use std::path::{Path, PathBuf};
 
@@ -155,7 +155,7 @@ fn modlauncher_used_for(declared: &str) -> (String, String) {
         ],
     }))
     .unwrap();
-    replace_modlauncher_for_old_java_8(&mut version);
+    replace_libraries_for_current_java(&mut version);
     assert_eq!(version.libraries.len(), 2);
     assert_eq!(version.libraries[0].name, "cpw.mods:grossjava9hacks:1.3.3");
     let library = version.libraries.remove(1);
@@ -175,5 +175,39 @@ fn only_a_modlauncher_that_breaks_on_a_current_java_8_is_replaced() {
     }
     for working in ["4.1.0", "5.1.2", "7.0.1", "8.1.3", "9.0.7", "10.0.9"] {
         assert_eq!(modlauncher_used_for(working), used(working));
+    }
+}
+
+#[test]
+fn forge_1_17_1_gets_the_java_its_forgeloader_needs() {
+    assert_eq!(required_java("forge", "1.17.1", 16), 17);
+    assert_eq!(required_java("fabric", "1.17.1", 16), 16);
+    assert_eq!(required_java("forge", "1.16.5", 8), 8);
+    assert_eq!(required_java("forge", "1.20.6", 21), 21);
+}
+
+#[test]
+fn an_old_securejarhandler_is_replaced_in_the_libraries_and_on_the_module_path() {
+    let used = |declared: &str| {
+        let path = |version: &str| format!("cpw/mods/securejarhandler/{version}/securejarhandler-{version}.jar");
+        let mut version: ForgeVersion = serde_json::from_value(serde_json::json!({
+            "id": "Forge", "time": "", "releaseTime": "", "type": "release",
+            "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+            "libraries": [{"name": format!("cpw.mods:securejarhandler:{declared}")}],
+            "arguments": {"jvm": ["-p", format!("${{library_directory}}/{}", path(declared))]},
+        }))
+        .unwrap();
+        replace_libraries_for_current_java(&mut version);
+        (version.libraries.remove(0).name, version.arguments.unwrap().jvm.remove(1))
+    };
+    let expected = |version: &str| {
+        (
+            format!("cpw.mods:securejarhandler:{version}"),
+            format!("${{library_directory}}/cpw/mods/securejarhandler/{version}/securejarhandler-{version}.jar"),
+        )
+    };
+    assert_eq!(used("0.9.46"), expected("0.9.54"));
+    for working in ["0.9.54", "1.0.8", "2.1.10"] {
+        assert_eq!(used(working), expected(working));
     }
 }
