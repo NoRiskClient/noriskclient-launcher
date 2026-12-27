@@ -1,6 +1,7 @@
 import UnifiedService from '../services/unified-service';
-import type { UnifiedModSearchResult, UnifiedVersion } from '../types/unified';
+import { ModPlatform, type UnifiedModSearchResult, type UnifiedVersion } from '../types/unified';
 import type { ContentType as NrContentType, InstallContentPayload } from '../types/content';
+import type { Profile } from '../types/profile';
 import { logInfo } from './logging-utils';
 import i18n from '../i18n/i18n';
 
@@ -67,17 +68,51 @@ export const preferFabric = (
   return candidates.find((v) => supportsFabric(v) && belongsToSameRelease(v, newest)) ?? newest;
 };
 
+const onlyOne = (values?: string[] | null): string[] | undefined =>
+  values?.length === 1 ? values : undefined;
+
+const curseForgeQueries = ({ gameVersions, loaders }: VersionFilters) => {
+  const gameVersion = onlyOne(gameVersions);
+  const loader = onlyOne(loaders);
+  return [
+    ...(gameVersion && loader ? [{ game_versions: gameVersion, loaders: loader }] : []),
+    ...(gameVersion ? [{ game_versions: gameVersion }] : []),
+    ...(loader ? [{ loaders: loader }] : []),
+    {},
+  ];
+};
+
+export const findVersions = async (
+  project: Pick<UnifiedModSearchResult, 'source' | 'project_id'>,
+  filters: VersionFilters = {},
+): Promise<UnifiedVersion[]> => {
+  const queries = project.source === ModPlatform.CurseForge ? curseForgeQueries(filters) : [{}];
+  for (const query of queries) {
+    const { versions } = await UnifiedService.getModVersions({
+      source: project.source,
+      project_id: project.project_id,
+      ...query,
+    });
+    if (versions?.length) return versions;
+  }
+  return [];
+};
+
+export const findVersionsForProfile = (
+  project: Pick<UnifiedModSearchResult, 'source' | 'project_id'>,
+  profile: Profile,
+): Promise<UnifiedVersion[]> =>
+  findVersions(project, { gameVersions: [profile.game_version], loaders: [profile.loader] });
+
 export const fetchVersions = async (
   project: UnifiedModSearchResult | any,
+  filters?: VersionFilters,
 ): Promise<UnifiedVersion[]> => {
-  const response = await UnifiedService.getModVersions({
-    source: project.source,
-    project_id: project.project_id,
-  });
-  if (!response.versions?.length) {
+  const versions = await findVersions(project, filters);
+  if (!versions.length) {
     throw new Error(i18n.t("mod_install.no_versions_found", { title: project.title }));
   }
-  return response.versions;
+  return versions;
 };
 
 export const selectVersion = (
@@ -129,11 +164,10 @@ export async function resolveVersionFiles(
 ): Promise<UnifiedVersion | null> {
   if (hasFiles(version)) return version;
 
-  const response = await UnifiedService.getModVersions({
-    source: project.source,
-    project_id: project.project_id,
+  const versions = await findVersions(project, {
+    gameVersions: [target.gameVersion],
+    loaders: [target.loader],
   });
-  const versions = response.versions || [];
   const resolved =
     versions.find((v) => v.id === version.id && hasFiles(v)) ??
     versions.find(

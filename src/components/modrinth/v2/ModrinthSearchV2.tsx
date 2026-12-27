@@ -6,6 +6,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { findBestVersionForProfile, statusForNewInstall } from '../../../utils/content-status';
 import {
   buildInstallPayload,
+  findVersionsForProfile,
   fetchVersions,
   profileTargetFor,
   resolveVersionFiles,
@@ -1474,18 +1475,15 @@ export function ModrinthSearchV2({
 
     try {
       // Fetch versions for this project
-      const response = await UnifiedService.getModVersions({
-        source: project.source,
-        project_id: project.project_id
-      });
-      if (!response.versions || response.versions.length === 0) {
+      const versions = await findVersionsForProfile(project, selectedProfile);
+      if (versions.length === 0) {
         toast.error(t('content.install.no_versions', { title: project.title }));
         setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: false }));
         return;
       }
 
       // Find best version for selected profile
-      const sortedVersions = response.versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
+      const sortedVersions = versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
       const bestVersion = findBestVersionForProfile(selectedProfile, sortedVersions);
 
       if (!bestVersion) {
@@ -1618,18 +1616,15 @@ export function ModrinthSearchV2({
 
     try {
       // Fetch versions for this project
-      const response = await UnifiedService.getModVersions({
-        source: project.source,
-        project_id: project.project_id
-      });
-      if (!response.versions || response.versions.length === 0) {
+      const versions = await findVersionsForProfile(project, profile);
+      if (versions.length === 0) {
         toast.error(t('content.install.no_versions', { title: project.title }));
         setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: false }));
         return;
       }
 
       // Find best version for selected profile
-      const sortedVersions = response.versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
+      const sortedVersions = versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
       const bestVersion = findBestVersionForProfile(profile, sortedVersions);
 
       if (!bestVersion) {
@@ -2354,12 +2349,8 @@ export function ModrinthSearchV2({
           loader = sourceProfile.loader || 'vanilla';
         }
       } else {
-        versionToInstall =
-          version ??
-          selectVersion(await fetchVersions(project), {
-            gameVersions: selectedGameVersions,
-            loaders: currentSelectedLoaders,
-          });
+        const filters = { gameVersions: selectedGameVersions, loaders: currentSelectedLoaders };
+        versionToInstall = version ?? selectVersion(await fetchVersions(project, filters), filters);
 
         if (!versionToInstall) {
           throw new Error(t("mod_install.no_versions_available", { title: project.title }));
@@ -2383,10 +2374,8 @@ export function ModrinthSearchV2({
       }
 
       if (!versionToInstall) {
-        versionToInstall = selectVersion(await fetchVersions(project), {
-          gameVersions: [gameVersion],
-          loaders: [loader],
-        });
+        const filters = { gameVersions: [gameVersion], loaders: [loader] };
+        versionToInstall = selectVersion(await fetchVersions(project, filters), filters);
         if (!versionToInstall) {
           throw new Error(t("mod_install.no_versions_available", { title: project.title }));
         }
