@@ -9,6 +9,8 @@ import { toast } from "../ui/GlobalToaster";
 import { useMcRealFeedback } from "./useMcRealFeedback";
 import type { McRealComment, McRealImageSlot, McRealPost } from "../../types/mcreal";
 import { useReportFlow } from "../moderation/useReportFlow";
+import { useBlockedPlayersStore } from "../../store/blocked-players-store";
+import { withoutBlocked } from "../../lib/blocked-content";
 
 export function useMcRealFeedController() {
   const { t } = useTranslation();
@@ -18,7 +20,9 @@ export function useMcRealFeedController() {
   const [openImage, setOpenImage] = useState<{ post: McRealPost; slot: McRealImageSlot } | null>(null);
   const [commentsFor, setCommentsFor] = useState<McRealPost | null>(null);
   const [actionsFor, setActionsFor] = useState<McRealPost | null>(null);
-  const { report, reporting, reportSheet } = useReportFlow();
+  const { report, block, reporting, reportSheet } = useReportFlow();
+  const blocked = useBlockedPlayersStore((s) => s.players);
+  const loadBlocked = useBlockedPlayersStore((s) => s.load);
   const { confirm, confirmDialog } = useConfirmDialog();
   const { failed, confirmDelete } = useMcRealFeedback(confirm);
   const unlocked = canSeeOthers(me);
@@ -31,6 +35,10 @@ export function useMcRealFeedController() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [revisit, accountId]);
 
+  useEffect(() => {
+    if (accountId) void loadBlocked();
+  }, [loadBlocked, accountId]);
+
   const isOwn = useCallback((post: McRealPost) => ownPosts.some((own) => own.id === post.id), [ownPosts]);
   const onVote = useCallback((post: McRealPost, pressed: "up" | "down") => void votePost(post.id, pressed).catch(failed), [votePost, failed]);
   const onLike = useCallback(
@@ -42,7 +50,10 @@ export function useMcRealFeedController() {
   );
   const onOpenImage = useCallback((post: McRealPost, slot: McRealImageSlot) => setOpenImage({ post, slot }), []);
   const isLocked = useCallback((post: McRealPost) => !unlocked && !isOwn(post), [unlocked, isOwn]);
-  const reelPosts = useMemo(() => [...ownPosts, ...posts.filter((post) => !isOwn(post))], [ownPosts, posts, isOwn]);
+  const reelPosts = useMemo(
+    () => [...ownPosts, ...withoutBlocked(posts, blocked).filter((post) => !isOwn(post))],
+    [ownPosts, posts, blocked, isOwn],
+  );
 
   const confirmDeletePost = async (post: McRealPost) => {
     setActionsFor(null);
@@ -63,6 +74,11 @@ export function useMcRealFeedController() {
     [report],
   );
 
+  const blockAuthor = (post: McRealPost) => {
+    setActionsFor(null);
+    return block({ kind: "player", accused: post.author, name: post.authorName ?? post.author });
+  };
+
   return {
     ...store,
     accountId,
@@ -80,6 +96,7 @@ export function useMcRealFeedController() {
     actionsFor,
     setActionsFor,
     reportPost,
+    blockAuthor,
     reporting,
     reportSheet,
     confirmDeletePost,

@@ -28,33 +28,107 @@ pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
         .any(|version| compare_versions(version, FIRST_LAUNCHWRAPPER_FOR_JAVA_8).is_lt())
 }
 
-const MODLAUNCHER_FOR_OLD_JAVA_8: &str = "cpw.mods:modlauncher:8.0.";
-const MODLAUNCHER_FOR_ANY_JAVA_8: &str = "8.1.3";
-const MODLAUNCHER_FOR_ANY_JAVA_8_SHA1: &str = "6d0bfd78e025a87d43985e30907aa9ecbc51b2d6";
-const MODLAUNCHER_FOR_ANY_JAVA_8_SIZE: i64 = 126747;
+struct LibraryUpdate {
+    group: &'static str,
+    artifact: &'static str,
+    outdated: &'static str,
+    version: &'static str,
+    sha1: &'static str,
+    size: i64,
+}
 
-pub fn replace_modlauncher_for_old_java_8(forge_version: &mut ForgeVersion) {
-    let outdated = forge_version
-        .libraries
-        .iter_mut()
-        .find(|library| library.name.starts_with(MODLAUNCHER_FOR_OLD_JAVA_8));
-    let Some(library) = outdated else {
-        return;
-    };
+const LIBRARY_UPDATES: [LibraryUpdate; 4] = [
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "modlauncher",
+        outdated: "8.0.",
+        version: "8.1.3",
+        sha1: "6d0bfd78e025a87d43985e30907aa9ecbc51b2d6",
+        size: 126747,
+    },
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "securejarhandler",
+        outdated: "0.9.4",
+        version: "0.9.54",
+        sha1: "24b670f2c026ec9777e64a2c2126ebc8635dbe8d",
+        size: 79913,
+    },
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "bootstraplauncher",
+        outdated: "0.1.15",
+        version: "0.1.17",
+        sha1: "899fb8e3912bb7d14a6f9611de117f77db710ec3",
+        size: 7542,
+    },
+    LibraryUpdate {
+        group: "org.openjdk.nashorn",
+        artifact: "nashorn-core",
+        outdated: "15.1.",
+        version: "15.3",
+        sha1: "43977e804697048fc8d81d333a36c17d07a5b3dd",
+        size: 2167288,
+    },
+];
 
-    let version = MODLAUNCHER_FOR_ANY_JAVA_8;
-    info!("{} does not start on a current Java 8, using {}", library.name, version);
-    let path = format!("cpw/mods/modlauncher/{version}/modlauncher-{version}.jar");
-    library.name = format!("cpw.mods:modlauncher:{version}");
-    library.downloads = Some(ForgeLibraryDownloads {
-        artifact: Some(ForgeDownloadInfo {
-            url: format!("https://maven.minecraftforge.net/{path}"),
-            path,
-            sha1: Some(MODLAUNCHER_FOR_ANY_JAVA_8_SHA1.to_string()),
-            size: MODLAUNCHER_FOR_ANY_JAVA_8_SIZE,
-        }),
-        classifiers: Default::default(),
-    });
+pub fn replace_outdated_libraries(forge_version: &mut ForgeVersion) {
+    for update in &LIBRARY_UPDATES {
+        update.apply(forge_version);
+    }
+}
+
+impl LibraryUpdate {
+    fn apply(&self, forge_version: &mut ForgeVersion) {
+        let coordinates = format!("{}:{}:", self.group, self.artifact);
+        for library in &mut forge_version.libraries {
+            let Some(declared) = library
+                .name
+                .strip_prefix(&coordinates)
+                .filter(|version| version.starts_with(self.outdated))
+                .map(str::to_string)
+            else {
+                continue;
+            };
+
+            info!("{} does not start here, using {}", library.name, self.version);
+            library.name = format!("{coordinates}{}", self.version);
+            library.downloads = Some(self.downloads());
+            if let Some(arguments) = &mut forge_version.arguments {
+                for argument in &mut arguments.jvm {
+                    *argument = argument
+                        .replace(&self.path(&declared), &self.path(self.version))
+                        .replace(&self.file_name(&declared), &self.file_name(self.version));
+                }
+            }
+        }
+    }
+
+    fn path(&self, version: &str) -> String {
+        format!(
+            "{}/{}/{version}/{}",
+            self.group.replace('.', "/"),
+            self.artifact,
+            self.file_name(version)
+        )
+    }
+
+    fn file_name(&self, version: &str) -> String {
+        format!("{}-{version}.jar", self.artifact)
+    }
+
+    fn downloads(&self) -> ForgeLibraryDownloads {
+        let path = self.path(self.version);
+        ForgeLibraryDownloads {
+            artifact: Some(ForgeDownloadInfo {
+                url: format!("https://maven.minecraftforge.net/{path}"),
+                path,
+                sha1: Some(self.sha1.to_string()),
+                size: self.size,
+            }),
+            classifiers: Default::default(),
+        }
+    }
 }
 
 pub struct ForgeInstaller {
@@ -189,7 +263,7 @@ impl ForgeInstaller {
         let (mut forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
             .extract_installer(&target_forge_version)
             .await?;
-        replace_modlauncher_for_old_java_8(&mut forge_version);
+        replace_outdated_libraries(&mut forge_version);
 
         state
             .emit_event(EventPayload {

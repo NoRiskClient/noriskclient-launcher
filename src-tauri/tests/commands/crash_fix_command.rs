@@ -1,7 +1,8 @@
-use noriskclient_launcher_v3_lib::commands::crash_fix_command::{enabled_copies, pick_conflict_target, pick_update_target, ModCopies, SkipReason};
+use noriskclient_launcher_v3_lib::commands::crash_fix_command::{enabled_copies, local_mods_of, pick_conflict_target, pick_update_target, ModCopies, SkipReason};
 use noriskclient_launcher_v3_lib::integrations::unified_mod::{ModPlatform, UnifiedVersion, UnifiedVersionFile, UnifiedVersionType};
 use noriskclient_launcher_v3_lib::state::profile_state::{Mod, Profile};
 use noriskclient_launcher_v3_lib::sync::profile_mods::{ProfileSyncModStatus, ProfileSyncPackMod};
+use noriskclient_launcher_v3_lib::utils::local_mods::LocalMod;
 use uuid::Uuid;
 
 fn version(number: &str, mc: &str, date: &str) -> UnifiedVersion {
@@ -160,7 +161,7 @@ fn disabling_a_mod_covers_every_sync_pack_that_brings_it() {
         sync_mod("Lithium", Some("lithium"), "lithium-fabric-0.11.jar", Active),
     ];
 
-    let copies = enabled_copies(&profile(Vec::new()), &packs, "veinminer").unwrap();
+    let copies = enabled_copies(&profile(Vec::new()), &packs, Vec::new(), "veinminer").unwrap();
 
     assert!(copies.mod_ids.is_empty());
     assert_eq!(copies.sync_mods, sync_keys(&[&packs[0], &packs[1], &packs[2]]));
@@ -177,9 +178,9 @@ fn disabling_a_mod_covers_the_profile_and_its_sync_packs() {
     let ids = vec![mods[0].id, mods[1].id];
     let pack = [sync_mod("Sodium", Some("AANobbMI"), "sodium-fabric-0.5.jar", ProfileSyncModStatus::Active)];
 
-    let copies = enabled_copies(&profile(mods), &pack, "sodium").unwrap();
+    let copies = enabled_copies(&profile(mods), &pack, Vec::new(), "sodium").unwrap();
 
-    assert_eq!(copies, ModCopies { mod_ids: ids, sync_mods: sync_keys(&[&pack[0]]) });
+    assert_eq!(copies, ModCopies { mod_ids: ids, sync_mods: sync_keys(&[&pack[0]]), files: Vec::new() });
 }
 
 #[test]
@@ -191,13 +192,49 @@ fn disabling_a_mod_keeps_its_addons() {
     ];
     let create = mods[0].id;
 
-    assert_eq!(enabled_copies(&profile(mods), &[], "create").unwrap().mod_ids, vec![create]);
+    assert_eq!(enabled_copies(&profile(mods), &[], Vec::new(), "create").unwrap().mod_ids, vec![create]);
 }
 
 #[test]
 fn disabling_tells_a_missing_mod_from_one_that_is_off() {
     let off = profile(vec![profile_mod("Sodium", local("sodium-fabric-0.5.jar"), false)]);
 
-    assert_eq!(enabled_copies(&off, &[], "sodium"), Some(ModCopies::default()));
-    assert_eq!(enabled_copies(&off, &[], "lithium"), None);
+    assert_eq!(enabled_copies(&off, &[], Vec::new(), "sodium"), Some(ModCopies::default()));
+    assert_eq!(enabled_copies(&off, &[], Vec::new(), "lithium"), None);
+}
+
+fn local_mod(file: &str, ids: &[&str]) -> LocalMod {
+    LocalMod { path: file.into(), file_name: file.to_string(), ids: ids.iter().map(|id| id.to_string()).collect() }
+}
+
+#[test]
+fn a_local_mod_is_found_by_its_id() {
+    let mods = vec![
+        local_mod("SomeClient-3.0.jar", &["some-client"]),
+        local_mod("some-1.0.jar", &["some"]),
+        local_mod("unreadable-1.0.jar", &[]),
+        local_mod("other-1.0.jar", &["another"]),
+    ];
+    let files = |target: &str| local_mods_of(mods.clone(), target).into_iter().map(|m| m.file_name).collect::<Vec<_>>();
+
+    assert_eq!(files("some_client"), ["SomeClient-3.0.jar"]);
+    assert_eq!(files("some"), ["some-1.0.jar"]);
+    assert_eq!(files("unreadable"), ["unreadable-1.0.jar"]);
+    assert!(files("other").is_empty());
+    assert!(files("").is_empty());
+}
+
+#[test]
+fn disabling_a_mod_covers_local_files_too() {
+    let on = profile(vec![profile_mod("Sodium", local("sodium-fabric-0.5.jar"), true)]);
+    let off = profile(vec![profile_mod("Sodium", local("sodium-fabric-0.5.jar"), false)]);
+    let files = || vec![local_mod("mods/sodium-0.4.jar", &["sodium"]), local_mod("mods/lithium.jar", &["lithium"])];
+    let copies = |profile: &Profile, target: &str| enabled_copies(profile, &[], files(), target);
+    let only_file = |file: &str| Some(ModCopies { files: vec![file.to_string()], ..Default::default() });
+
+    let both = ModCopies { mod_ids: vec![on.mods[0].id], sync_mods: Vec::new(), files: vec!["mods/sodium-0.4.jar".to_string()] };
+    assert_eq!(copies(&on, "sodium"), Some(both));
+    assert_eq!(copies(&off, "sodium"), only_file("mods/sodium-0.4.jar"));
+    assert_eq!(copies(&off, "lithium"), only_file("mods/lithium.jar"));
+    assert_eq!(copies(&off, "iris"), None);
 }

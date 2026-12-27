@@ -76,6 +76,7 @@ export function actionInstead(action: CrashAction, skipped: SkippedTarget[], act
 export function statusMessageText(r: CrashCheckResult, t: TFunction): string | null {
   if (r.actions.length > 0) return null;
   if (r.customMessage) return r.customMessage;
+  if (r.memoryFull) return null;
   if (r.status === "investigating") return t("crash_analysis.status.investigating");
   if (r.classification === "nrc-own" && !r.known) return t("crash_analysis.status.new_nrc_bug");
   if (r.classification === "nrc-own") return t("crash_analysis.status.nrc_own");
@@ -108,5 +109,6 @@ export function summaryText(r: CrashCheckResult, t: TFunction): string | null {
   if (primary?.type === "switch_pack") return t("crash_analysis.summary.switch_pack", { pack: primary.target });
   if (primary?.type === "repair_profile")
     return t("crash_analysis.summary.repair_profile", { mods: (primary.targets ?? [primary.target]).join(", ") });
+  if (r.memoryFull === "game" && !r.summary) return t("crash_analysis.summary.memory_full");
   return r.summary;
 }

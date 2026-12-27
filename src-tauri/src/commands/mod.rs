@@ -1,3 +1,4 @@
+pub mod account_deletion_commands;
 #[cfg(desktop)]
 pub mod ads_command;
 pub mod ads_choice_command;

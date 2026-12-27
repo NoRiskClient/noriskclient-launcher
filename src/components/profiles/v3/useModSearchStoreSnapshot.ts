@@ -1,7 +1,6 @@
-import { useEffect, useRef } from "react";
-import type { ModrinthProjectType } from "../../../types/modrinth";
-import type { UnifiedSortType } from "../../../types/unified";
+import { useLayoutEffect } from "react";
 import { useModSearchStore } from "../../../store/useModSearchStore";
+import { useThemeStore } from "../../../store/useThemeStore";
 
 /**
  * Snapshot/restore wrapper for the global `useModSearchStore`.
@@ -14,54 +13,22 @@ import { useModSearchStore } from "../../../store/useModSearchStore";
  * 1.7 + Forge. The store even persists to `sessionStorage` so the leak
  * survives reloads.
  *
- * While `active` is true we hold a snapshot taken at the moment of
- * activation; when `active` flips false (or the hook unmounts) we restore
- * the snapshot onto the store. The store itself is untouched — callers of
- * the standalone tab keep their existing filter-persistence behavior.
+ * While `active` is true we hold a snapshot of the whole store, taken before
+ * the search inside the sheet can write to it, and restore it when `active`
+ * flips false (or the hook unmounts). Results of the other mod source are
+ * dropped so that the standalone tab searches again.
  */
 
-interface Snapshot {
-  projectType: ModrinthProjectType;
-  searchTerm: string;
-  sortOrder: UnifiedSortType;
-  selectedGameVersions: string[];
-  selectedLoadersByProjectType: Record<ModrinthProjectType, string[]>;
-  selectedCategoriesByProjectType: Record<ModrinthProjectType, string[]>;
-  filterClientRequired: boolean;
-  filterServerRequired: boolean;
-}
+const NO_RESULTS = { searchResults: [], totalHits: 0, offset: 0, scrollPosition: 0 };
 
 export function useModSearchStoreSnapshot(active: boolean) {
-  const snapshotRef = useRef<Snapshot | null>(null);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
-    const s = useModSearchStore.getState();
-    snapshotRef.current = {
-      projectType: s.projectType,
-      searchTerm: s.searchTerm,
-      sortOrder: s.sortOrder,
-      // Clone collection fields — the store mutates via spread in its setters
-      // but we want our snapshot immune to any in-flight updates.
-      selectedGameVersions: [...s.selectedGameVersions],
-      selectedLoadersByProjectType: { ...s.selectedLoadersByProjectType },
-      selectedCategoriesByProjectType: { ...s.selectedCategoriesByProjectType },
-      filterClientRequired: s.filterClientRequired,
-      filterServerRequired: s.filterServerRequired,
-    };
+    const snapshot = useModSearchStore.getState();
+    const { modSource } = useThemeStore.getState();
     return () => {
-      const snap = snapshotRef.current;
-      if (!snap) return;
-      const store = useModSearchStore.getState();
-      store.setProjectType(snap.projectType);
-      store.setSearchTerm(snap.searchTerm);
-      store.setSortOrder(snap.sortOrder);
-      store.setSelectedGameVersions(snap.selectedGameVersions);
-      store.setSelectedLoadersByProjectType(snap.selectedLoadersByProjectType);
-      store.setSelectedCategoriesByProjectType(snap.selectedCategoriesByProjectType);
-      store.setFilterClientRequired(snap.filterClientRequired);
-      store.setFilterServerRequired(snap.filterServerRequired);
-      snapshotRef.current = null;
+      const isSameSource = useThemeStore.getState().modSource === modSource;
+      useModSearchStore.setState(isSameSource ? snapshot : { ...snapshot, ...NO_RESULTS });
     };
   }, [active]);
 }

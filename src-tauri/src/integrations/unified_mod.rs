@@ -719,14 +719,20 @@ pub async fn get_mod_versions_unified(
                 .and_then(|versions| versions.first())
                 .cloned();
 
-            match curseforge::get_mod_files(
-                mod_id,
-                game_version,
-                curseforge_loader,
-                None, // game_version_type_id - not used in unified interface for now
-                params.offset,
-                params.limit,
-            ).await {
+            let files = if params.limit.is_none() && params.offset.is_none() {
+                curseforge::get_all_mod_files(mod_id, game_version, curseforge_loader).await
+            } else {
+                curseforge::get_mod_files(
+                    mod_id,
+                    game_version,
+                    curseforge_loader,
+                    None, // game_version_type_id - not used in unified interface for now
+                    params.offset,
+                    params.limit,
+                ).await
+            };
+
+            match files {
                 Ok(response) => {
                     log::info!("CurseForge files successful: {} files", response.data.len());
                     let unified_versions: Vec<UnifiedVersion> = response.data

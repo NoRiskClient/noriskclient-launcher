@@ -1,6 +1,7 @@
 use super::mod_resolver::TargetMod;
 use crate::error::Result;
 use log::{info, warn};
+use std::collections::HashSet;
 use std::path::Path;
 use tokio::fs;
 
@@ -52,6 +53,12 @@ pub async fn remove(mods_dir: &Path) {
     if let Err(e) = updated {
         warn!("Could not update {}: {}", list_file.display(), e);
     }
+}
+
+pub fn names(mods_dir: &Path) -> HashSet<String> {
+    std::fs::read_to_string(mods_dir.join(LIST_FILE))
+        .map(|list| list.lines().map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 fn is_plain_file_name(name: &str) -> bool {

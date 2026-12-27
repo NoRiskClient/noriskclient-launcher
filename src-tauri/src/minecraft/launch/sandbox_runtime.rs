@@ -15,6 +15,8 @@ use crate::minecraft::launch::sandbox::{
     add_mods_lists, granted_paths, listed_mod_files, split_command, swap_access_token,
     SandboxSettings,
 };
+use crate::utils::quit_hold::{RunningGame, SANDBOXED_GAMES};
+use crate::utils::updater_utils::is_flatpak;
 
 const SANDBOX_API_PORT: u16 = 28891;
 
@@ -52,6 +54,9 @@ pub fn handle_helper_invocation() -> bool {
 }
 
 async fn sandbox_env() -> std::result::Result<SandboxEnv, String> {
+    if is_flatpak() {
+        return Err("the Flatpak version of the launcher does not support it yet".to_string());
+    }
     let mut env = ENV.lock().await;
     if let Some(env) = env.as_ref() {
         return Ok(env.clone());
@@ -186,7 +191,7 @@ pub enum GameCommand {
 
 pub enum GameChild {
     Native(tokio::process::Child),
-    Sandboxed(modrinth_sandbox::SandboxChild),
+    Sandboxed(modrinth_sandbox::SandboxChild, RunningGame),
 }
 
 pub type GameOutput = Box<dyn tokio::io::AsyncRead + Unpin + Send>;
@@ -195,7 +200,7 @@ impl GameChild {
     pub fn id(&self) -> Option<u32> {
         match self {
             GameChild::Native(child) => child.id(),
-            GameChild::Sandboxed(child) => child.id(),
+            GameChild::Sandboxed(child, _) => child.id(),
         }
     }
 
@@ -205,7 +210,7 @@ impl GameChild {
                 child.stdout.take().map(|pipe| Box::new(pipe) as GameOutput),
                 child.stderr.take().map(|pipe| Box::new(pipe) as GameOutput),
             ),
-            GameChild::Sandboxed(child) => (
+            GameChild::Sandboxed(child, _) => (
                 child.stdout.take().map(async_pipe),
                 child.stderr.take().map(async_pipe),
             ),
@@ -215,7 +220,7 @@ impl GameChild {
     pub async fn wait(&mut self) -> std::result::Result<Option<i32>, String> {
         match self {
             GameChild::Native(child) => child.wait().await.map(|status| status.code()).map_err(|e| e.to_string()),
-            GameChild::Sandboxed(child) => child.wait().await.map(|status| status.code()).map_err(|e| format!("{e:#}")),
+            GameChild::Sandboxed(child, _) => child.wait().await.map(|status| status.code()).map_err(|e| format!("{e:#}")),
         }
     }
 }
@@ -267,7 +272,7 @@ impl GameCommand {
                 .env
                 .spawn(launch.command)
                 .await
-                .map(GameChild::Sandboxed)
+                .map(|child| GameChild::Sandboxed(child, SANDBOXED_GAMES.game_started()))
                 .map_err(|e| AppError::ProcessSpawnFailed(format!("{e:#}"))),
         }
     }
