@@ -1526,9 +1526,9 @@ pub async fn copy_world(params: CopyWorldParams) -> Result<String, CommandError>
     Ok(generated_folder_name) // Return the actual folder name created
 }
 
-/// Imports a Minecraft world from an external path into a profile's saves directory.
+/// Imports the Minecraft worlds of an external folder or zip file into a profile's saves directory.
 #[tauri::command]
-pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandError> {
+pub async fn import_world(params: ImportWorldParams) -> Result<Vec<String>, CommandError> {
     info!(
         "Executing import_world command: importing world from '{}' to profile {} with name '{}'",
         params.source_world_path,
@@ -1536,12 +1536,9 @@ pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandEr
         params.target_world_name
     );
 
-    let source_world_path = std::path::PathBuf::from(&params.source_world_path);
-
-    // Call the utility function
-    let generated_folder_name = world_utils::import_world_from_external_path(
+    let imported = world_utils::import_worlds(
         params.profile_id,
-        source_world_path,
+        std::path::Path::new(&params.source_world_path),
         &params.target_world_name,
     )
     .await?;
@@ -1563,10 +1560,10 @@ pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandEr
     }
 
     info!(
-        "Successfully executed import_world command. New folder name: {}",
-        generated_folder_name
+        "Successfully executed import_world command. New folders: {:?}",
+        imported
     );
-    Ok(generated_folder_name) // Return the actual folder name created
+    Ok(imported)
 }
 
 #[tauri::command]

@@ -47,9 +47,9 @@ export const copyWorld = (params: CopyWorldParams): Promise<string> => {
 };
 
 /**
- * Imports a Minecraft world from an external path into a profile's saves directory.
+ * Imports the worlds of a folder or zip file into a profile and returns their folder names.
  */
-export const importWorld = (profileId: string, sourceWorldPath: string, targetWorldName: string): Promise<string> => {
+export const importWorld = (profileId: string, sourceWorldPath: string, targetWorldName: string): Promise<string[]> => {
   console.debug(`[WorldService] Importing world from ${sourceWorldPath} to profile ${profileId} as ${targetWorldName}`);
   return invoke('import_world', { 
     params: {

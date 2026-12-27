@@ -16,7 +16,7 @@ import { revealItemInDir } from "../../../../utils/opener-utils";
 import type { Profile } from "../../../../types/profile";
 import type { WorldInfo, ServerInfo, ServerPingInfo, ServerListEdit } from "../../../../types/minecraft";
 import * as WorldService from "../../../../services/world-service";
-import { worldNameOf } from "../../../../lib/dropped-content";
+import { importWorlds } from "../../../../lib/import-worlds";
 import { useThemeStore } from "../../../../store/useThemeStore";
 import { useStreamerMode } from "../../../../store/streamer-mode-store";
 import { maskSensitive } from "../../../../lib/streamer-mode";
@@ -370,28 +370,16 @@ export function WorldsTabV3({ profile, isActive = true, onRefresh, onLaunchReque
     try {
       const selectedPath = await openDialog({
         directory: source === "folder",
-        multiple: false,
+        multiple: source === "zip",
         title: t(source === "folder" ? "worlds.import_title" : "worlds.import_zip_title"),
         filters: source === "zip" ? [{ name: "Zip", extensions: ["zip"] }] : undefined,
       });
       if (!selectedPath) return;
-      const worldPath = typeof selectedPath === "string" ? selectedPath : selectedPath[0];
-      if (!worldPath) return;
-
-      const folderName = worldNameOf(worldPath) || t("worlds.imported_world");
-      await toast.promise(
-        WorldService.importWorld(profile.id, worldPath, folderName),
-        {
-          loading: t("worlds.importing", { name: folderName }),
-          success: t("worlds.import_success", { name: folderName }),
-          error: (err) => t("worlds.import_failed", { error: parseErrorMessage(err) }),
-        },
-      );
-      await loadData();
+      await importWorlds(profile.id, [selectedPath].flat());
     } catch (err) {
       console.error("[V3 Worlds] Import failed:", err);
     }
-  }, [profile.id, loadData, t]);
+  }, [profile.id, t]);
 
   const handleBatchDelete = useCallback(async () => {
     if (selectedIds.size === 0) return;
