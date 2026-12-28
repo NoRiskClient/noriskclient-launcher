@@ -27,6 +27,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { SearchWithFilters } from "../ui/SearchWithFilters";
+import { EmptyState } from "../ui/EmptyState";
+import { Button } from "../ui/buttons/Button";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useCapeFavoritesStore } from "../../store/useCapeFavoritesStore";
 import { useVanillaCapeStore } from "../../store/useVanillaCapeStore";
@@ -94,7 +96,7 @@ export function CapeBrowser(): JSX.Element {
 
   const accentColor = useThemeStore((state) => state.accentColor);
   const { favoriteCapeIds } = useCapeFavoritesStore();
-  const { ownedCapes: vanillaCapes, isLoading: isLoadingVanilla, error: vanillaError, fetchOwnedCapes, equippedCape } = useVanillaCapeStore();
+  const { ownedCapes: vanillaCapes, isLoading: isLoadingVanilla, loadFailed: vanillaLoadFailed, fetchOwnedCapes, equippedCape } = useVanillaCapeStore();
 
   // Computed loading states based on current filter or search
   const isLoading = useMemo(() => {
@@ -310,10 +312,10 @@ export function CapeBrowser(): JSX.Element {
 
   // Load VANILLA capes when account becomes available and vanilla tab is active
   useEffect(() => {
-    if (activeAccount && filters.showVanillaOnly && vanillaCapes.length === 0 && !isLoadingVanilla && !vanillaError) {
+    if (activeAccount && filters.showVanillaOnly && vanillaCapes.length === 0) {
       fetchOwnedCapes(activeAccount.id);
     }
-  }, [activeAccount, filters.showVanillaOnly, vanillaCapes.length, isLoadingVanilla, vanillaError, fetchOwnedCapes]);
+  }, [activeAccount?.id, filters.showVanillaOnly, fetchOwnedCapes]);
 
   const hasMoreItems = useMemo(() => {
     // Search results and vanilla capes don't have pagination
@@ -1034,31 +1036,47 @@ export function CapeBrowser(): JSX.Element {
             </>)}
 
             {/* Cape List */}
-            <CapeList
-              capes={capesForList}
-              onSelectCape={setSelectedCape}
-              onEquipCape={handleEquipCape}
-              selectedCapeId={panelSelection?.capeId ?? null}
-              isLoading={isLoading}
-              isEquippingCapeId={isEquippingCapeId}
-              equippedCapeId={equippedCapeId}
-              searchQuery={searchQuery}
-              canDelete={(filters.showOwnedOnly && !!activeAccount) && !(searchQuery && searchQuery.trim() !== "") && !filters.showVanillaOnly}
-              onDeleteCape={handleDeleteCapeClick}
-              loadMoreItems={loadMoreCapes}
-              hasMoreItems={hasMoreItems}
-              isFetchingMore={isFetchingMore}
-              loadMoreFailed={loadMoreFailed}
-              onTriggerUpload={activeAccount ? handleUploadClick : undefined}
-              onDownloadTemplate={activeAccount ? () => setShowTemplateMenu(true) : undefined}
-              groupFavoritesInHeader={filters.showFavoritesOnly}
-              showFavoritesOnly={filters.showFavoritesOnly}
-              isVanilla={filters.showVanillaOnly}
-              showReviewState={filters.showOwnedOnly}
-              isExperimental={isExperimental}
-              isModerator={isModerator && !filters.showOwnedOnly && !filters.showVanillaOnly}
-              onModeratorDeleteCape={isModerator && !filters.showVanillaOnly && !filters.showOwnedOnly ? handleModeratorDeleteCapeClick : undefined}
-            />
+            {activeAccount && filters.showVanillaOnly && vanillaLoadFailed ? (
+              <EmptyState
+                icon="solar:danger-triangle-bold"
+                message={t('capes.failedToLoadCapes')}
+                description={t('mcreal.error.body')}
+                smallDescription
+                compact
+                fullHeight={false}
+                action={
+                  <Button size="sm" disabled={isLoadingVanilla} onClick={() => fetchOwnedCapes(activeAccount.id, true)}>
+                    {t('common.try_again')}
+                  </Button>
+                }
+              />
+            ) : (
+              <CapeList
+                capes={capesForList}
+                onSelectCape={setSelectedCape}
+                onEquipCape={handleEquipCape}
+                selectedCapeId={panelSelection?.capeId ?? null}
+                isLoading={isLoading}
+                isEquippingCapeId={isEquippingCapeId}
+                equippedCapeId={equippedCapeId}
+                searchQuery={searchQuery}
+                canDelete={(filters.showOwnedOnly && !!activeAccount) && !(searchQuery && searchQuery.trim() !== "") && !filters.showVanillaOnly}
+                onDeleteCape={handleDeleteCapeClick}
+                loadMoreItems={loadMoreCapes}
+                hasMoreItems={hasMoreItems}
+                isFetchingMore={isFetchingMore}
+                loadMoreFailed={loadMoreFailed}
+                onTriggerUpload={activeAccount ? handleUploadClick : undefined}
+                onDownloadTemplate={activeAccount ? () => setShowTemplateMenu(true) : undefined}
+                groupFavoritesInHeader={filters.showFavoritesOnly}
+                showFavoritesOnly={filters.showFavoritesOnly}
+                isVanilla={filters.showVanillaOnly}
+                showReviewState={filters.showOwnedOnly}
+                isExperimental={isExperimental}
+                isModerator={isModerator && !filters.showOwnedOnly && !filters.showVanillaOnly}
+                onModeratorDeleteCape={isModerator && !filters.showVanillaOnly && !filters.showOwnedOnly ? handleModeratorDeleteCapeClick : undefined}
+              />
+            )}
       </div>
     </div>
   );
