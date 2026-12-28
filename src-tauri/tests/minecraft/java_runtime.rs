@@ -122,6 +122,20 @@ fn with_a_flipped_module_byte(mut archive: Vec<u8>) -> Vec<u8> {
     archive
 }
 
+fn flip_the_last_byte(path: &Path) {
+    let mut content = std::fs::read(path).unwrap();
+    *content.last_mut().unwrap() ^= 1;
+    std::fs::write(path, content).unwrap();
+}
+
+fn java_8() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
+        ("bin/java", b"binary".to_vec()),
+        ("lib/rt.jar", zip(&[("java/lang/Object.class", vec![1])])),
+        ("lib/amd64/jvm.cfg", b"-server KNOWN".to_vec()),
+    ]
+}
+
 fn cut_off(path: &Path) {
     let length = std::fs::metadata(path).unwrap().len();
     std::fs::File::options().write(true).open(path).unwrap().set_len(length - 1).unwrap();
@@ -142,11 +156,7 @@ async fn both_archive_types_install_a_usable_java() {
 #[tokio::test]
 async fn an_intact_java_of_an_older_launcher_is_kept() {
     let java_21 = Installation::installed_by_an_older_launcher(&java_21());
-    let java_8 = Installation::installed_by_an_older_launcher(&[
-        ("bin/java", b"binary".to_vec()),
-        ("lib/rt.jar", zip(&[("java/lang/Object.class", vec![1])])),
-        ("lib/amd64/jvm.cfg", b"-server KNOWN".to_vec()),
-    ]);
+    let java_8 = Installation::installed_by_an_older_launcher(&java_8());
 
     assert_eq!(java_21.find().await, Some(java_21.file("bin/java")));
     assert_eq!(java_8.find().await, Some(java_8.file("bin/java")));
@@ -171,12 +181,33 @@ async fn a_damaged_java_is_not_used_and_can_be_replaced() {
 }
 
 #[tokio::test]
+async fn classes_that_change_after_the_installation_are_noticed() {
+    for (files, classes) in [(java_21(), MODULES), (java_8(), "lib/rt.jar")] {
+        let java = Installation::empty();
+        assert!(java.install("java.tar.gz", &tar_gz(&files)).await, "{classes}");
+        flip_the_last_byte(&java.file(classes));
+
+        assert_eq!(java.find().await, None, "{classes}");
+
+        assert!(java.install("java.tar.gz", &tar_gz(&files)).await, "{classes}");
+        assert_eq!(java.find().await, Some(java.file("bin/java")), "{classes}");
+    }
+}
+
+#[tokio::test]
+async fn classes_of_an_older_launcher_are_watched_from_the_first_start_on() {
+    let java = Installation::installed_by_an_older_launcher(&java_21());
+    assert!(java.find().await.is_some());
+    assert!(java.find().await.is_some());
+
+    flip_the_last_byte(&java.file(MODULES));
+
+    assert_eq!(java.find().await, None);
+}
+
+#[tokio::test]
 async fn a_cut_off_class_archive_of_java_8_is_noticed() {
-    let java = Installation::installed_by_an_older_launcher(&[
-        ("bin/java", b"binary".to_vec()),
-        ("lib/rt.jar", zip(&[("java/lang/Object.class", vec![1])])),
-        ("lib/amd64/jvm.cfg", b"-server KNOWN".to_vec()),
-    ]);
+    let java = Installation::installed_by_an_older_launcher(&java_8());
     std::fs::File::options().write(true).open(java.file("lib/rt.jar")).unwrap().set_len(40).unwrap();
 
     assert_eq!(java.find().await, None);

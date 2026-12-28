@@ -1,4 +1,6 @@
 use crate::utils::download_utils::DownloadUtils;
+use crate::utils::hash_utils::calculate_sha1_from_file;
+use log::warn;
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Result};
 use std::path::{Path, PathBuf};
@@ -10,6 +12,8 @@ const MODULES_INDEX_LIMIT: u64 = 64 * 1024 * 1024;
 const CONTENT_OFFSET: u8 = 5;
 const COMPRESSED_SIZE: u8 = 6;
 const UNCOMPRESSED_SIZE: u8 = 7;
+const CHECKSUM_FILE: &str = "classes.sha1";
+const SHA1_HEX_LENGTH: usize = 40;
 
 pub async fn find_damage(java_binary: &Path) -> Option<String> {
     let java_binary = java_binary.to_path_buf();
@@ -19,10 +23,33 @@ pub async fn find_damage(java_binary: &Path) -> Option<String> {
         Err(e) => return Some(e.to_string()),
     };
 
+    let modules = lib_dir.join("modules");
+    if modules.exists() {
+        return find_changed_content(&modules).await;
+    }
     let class_archive = lib_dir.join("rt.jar");
-    let is_complete = lib_dir.join("modules").exists()
-        || DownloadUtils::is_zip_file_complete(&class_archive).await;
-    (!is_complete).then(|| format!("{} is missing or cut off", class_archive.display()))
+    if DownloadUtils::is_zip_file_complete(&class_archive).await {
+        return find_changed_content(&class_archive).await;
+    }
+    Some(format!("{} is missing or cut off", class_archive.display()))
+}
+
+async fn find_changed_content(classes: &Path) -> Option<String> {
+    let checksum = match calculate_sha1_from_file(classes).await {
+        Ok(checksum) => checksum,
+        Err(e) => return Some(format!("{} cannot be read: {}", classes.display(), e)),
+    };
+
+    let checksum_file = classes.with_file_name(CHECKSUM_FILE);
+    let known_checksum = tokio::fs::read_to_string(&checksum_file).await.unwrap_or_default();
+    if known_checksum.len() == SHA1_HEX_LENGTH {
+        return (known_checksum != checksum)
+            .then(|| format!("the content of {} has changed", classes.display()));
+    }
+    if let Err(e) = tokio::fs::write(&checksum_file, checksum).await {
+        warn!("Could not remember the checksum of {:?}: {}", classes, e);
+    }
+    None
 }
 
 fn check_libraries(java_binary: &Path) -> Result<PathBuf> {
