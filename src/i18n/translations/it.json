@@ -904,6 +904,7 @@
   "profiles.settings.width": "Larghezza",
   "profiles.settings.height": "Altezza",
   "profiles.settings.fullscreen": "Schermo intero",
+  "profiles.settings.fullscreenDescription": "Avvia il gioco a schermo intero. Se disattivato, vale l’impostazione del gioco (F11).",
   "profiles.deleteInitError": "Impossibile inizializzare eliminazione profilo",
   "profiles.wizard.nameRequired": "Il nome del profilo è obbligatorio",
   "profiles.wizard.createError": "Impossibile creare profilo: {{error}}",

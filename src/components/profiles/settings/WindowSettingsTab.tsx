@@ -88,6 +88,7 @@ export function WindowSettingsTab({ editedProfile, updateProfile }: WindowSettin
 
       <Section
         title={t("profiles.settings.fullscreen")}
+        description={t("profiles.settings.fullscreenDescription")}
         aside={
           <ToggleSwitch
             checked={editedProfile.settings?.fullscreen || false}

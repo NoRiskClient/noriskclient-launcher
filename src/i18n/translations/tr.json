@@ -903,6 +903,7 @@
   "profiles.settings.width": "Genişlik",
   "profiles.settings.height": "Yükseklik",
   "profiles.settings.fullscreen": "Tam Ekran",
+  "profiles.settings.fullscreenDescription": "Oyunu tam ekranda başlatır. Kapalıysa oyundaki ayar (F11) geçerli olur.",
   "profiles.deleteInitError": "Profil silme başlatılamadı",
   "profiles.wizard.nameRequired": "Profil adı gereklidir",
   "profiles.wizard.createError": "Profil oluşturulamadı: {{error}}",

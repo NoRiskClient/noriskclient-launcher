@@ -876,6 +876,7 @@
   "profiles.settings.width": "Width",
   "profiles.settings.height": "Height",
   "profiles.settings.fullscreen": "Fullscreen",
+  "profiles.settings.fullscreenDescription": "Starts the game in fullscreen. When off, the setting in the game (F11) decides.",
   "profiles.deleteInitError": "Failed to initialize profile deletion",
   "profiles.wizard.nameRequired": "Profile name is required",
   "profiles.wizard.createError": "Failed to create profile: {{error}}",

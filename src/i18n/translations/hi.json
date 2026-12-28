@@ -909,6 +909,7 @@
   "profiles.settings.width": "चौड़ाई",
   "profiles.settings.height": "ऊंचाई",
   "profiles.settings.fullscreen": "फुल-स्क्रीन",
+  "profiles.settings.fullscreenDescription": "गेम को फुल-स्क्रीन में शुरू करता है। बंद होने पर गेम की सेटिंग (F11) लागू होती है।",
   "profiles.deleteInitError": "प्रोफ़ाइल हटाने की शुरुआत में विफल",
   "profiles.wizard.nameRequired": "प्रोफ़ाइल नाम आवश्यक है",
   "profiles.wizard.createError": "प्रोफ़ाइल बनाने में विफल: {{error}}",

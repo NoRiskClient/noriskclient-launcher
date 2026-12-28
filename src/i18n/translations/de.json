@@ -876,6 +876,7 @@
   "profiles.settings.width": "Breite",
   "profiles.settings.height": "Höhe",
   "profiles.settings.fullscreen": "Vollbild",
+  "profiles.settings.fullscreenDescription": "Startet das Spiel im Vollbild. Ist der Schalter aus, gilt die Einstellung im Spiel (F11).",
   "profiles.deleteInitError": "Profillöschung konnte nicht initialisiert werden",
   "profiles.wizard.nameRequired": "Profilname ist erforderlich",
   "profiles.wizard.createError": "Profil konnte nicht erstellt werden: {{error}}",

@@ -906,6 +906,7 @@
   "profiles.settings.width": "Largura",
   "profiles.settings.height": "Altura",
   "profiles.settings.fullscreen": "Tela Cheia",
+  "profiles.settings.fullscreenDescription": "Inicia o jogo em tela cheia. Se desativado, vale a configuração do jogo (F11).",
   "profiles.deleteInitError": "Falha ao inicializar exclusão do perfil",
   "profiles.wizard.nameRequired": "Nome do perfil é obrigatório",
   "profiles.wizard.createError": "Falha ao criar perfil: {{error}}",
