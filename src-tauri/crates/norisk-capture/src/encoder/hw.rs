@@ -233,14 +233,4 @@ unsafe fn hand_out_one(frames_ctx: *mut ff::AVBufferRef) -> Result<()> {
     Ok(())
 }
 
-pub fn av_error(code: i32) -> String {
-    let mut buffer = [0i8; ff::AV_ERROR_MAX_STRING_SIZE];
-    unsafe {
-        if ff::av_strerror(code, buffer.as_mut_ptr(), buffer.len()) < 0 {
-            return format!("error {code}");
-        }
-        std::ffi::CStr::from_ptr(buffer.as_ptr())
-            .to_string_lossy()
-            .into_owned()
-    }
-}
+pub use crate::av::av_error;

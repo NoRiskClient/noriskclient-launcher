@@ -9,6 +9,7 @@ import { useThemeStore } from "../../../store/useThemeStore";
 import { Modal } from "../Modal";
 import { SearchWithFilters } from "../SearchWithFilters";
 import { SettingsSearchContext } from "./SettingsSearchContext";
+import { BetaBadge } from "../BetaBadge";
 
 export { useSettingsShellSearch } from "./settings-shell-model";
 export type { SettingsShellProps, SettingsShellSearch, SettingsShellTab } from "./settings-shell-model";
@@ -126,6 +127,7 @@ function DesktopSettingsShell<T extends SettingsShellTab>({
                     >
                       {tab.label}
                     </span>
+                    {tab.beta && <BetaBadge />}
                   </button>
                   {isActive && !query && renderTabExtra?.(tab)}
                 </div>

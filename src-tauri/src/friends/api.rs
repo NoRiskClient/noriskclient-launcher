@@ -1,16 +1,18 @@
+use crate::utils::api_base::api_url;
 use crate::config::HTTP_CLIENT;
 use crate::error::{AppError, Result};
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put};
 use crate::friends::models::{
     ApiFriendsFriendUser,
     ApiFriendsInformationDto, ApiFriendsUser, FriendRequestState, FriendRequestUser,
-    FriendRequestWithUsers, FriendsFriendUser, FriendsUser, OnlineState,
+    FriendRequestWithUsers, FriendsFriendUser, FriendsPresence, FriendsUser, OnlineState,
 };
-use crate::minecraft::api::norisk_api::NoRiskApi;
 use log::{debug, error, trace};
+use std::time::Duration;
 use uuid::Uuid;
 
 const MOJANG_API_URL: &str = "https://api.mojang.com";
+const PRESENCE_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct FriendsInformationDto {
     pub friends: Vec<FriendsFriendUser>,
@@ -72,8 +74,7 @@ impl FriendsApi {
         uuid: &Uuid,
         is_experimental: bool,
     ) -> Result<FriendsInformationDto> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/{}", base_url, uuid);
+        let url = api_url(is_experimental, &format!("friends/{}", uuid));
 
         trace!("[Friends API] Fetching friends for {}", uuid);
 
@@ -185,9 +186,9 @@ impl FriendsApi {
         norisk_token: &str,
         username: &str,
         is_experimental: bool,
+        launcher_is_live: bool,
     ) -> Result<FriendsUser> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/user", base_url);
+        let url = api_url(is_experimental, "friends/user");
 
         trace!("[Friends API] Fetching current user data");
 
@@ -196,7 +197,15 @@ impl FriendsApi {
             .json::<ApiFriendsUser>("Friends get user")
             .await?;
 
-        Ok(FriendsUser::from_api(api_response, username.to_string()))
+        Ok(FriendsUser::from_api(api_response, username.to_string(), launcher_is_live))
+    }
+
+    pub async fn get_presence(norisk_token: &str, is_experimental: bool) -> Result<FriendsPresence> {
+        nrc_get(&api_url(is_experimental, "chat/presence"))
+            .bearer(norisk_token)
+            .timeout(PRESENCE_TIMEOUT)
+            .json::<FriendsPresence>("Friends presence")
+            .await
     }
 
     pub async fn send_friend_request(
@@ -206,8 +215,7 @@ impl FriendsApi {
     ) -> Result<()> {
         let target_uuid = Self::get_uuid_from_username(target_name).await?;
 
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/{}/add", base_url, target_uuid);
+        let url = api_url(is_experimental, &format!("friends/{}/add", target_uuid));
 
         debug!("[Friends API] Sending friend request to {} ({})", target_name, target_uuid);
 
@@ -218,8 +226,7 @@ impl FriendsApi {
     }
 
     pub async fn accept_friend_request(norisk_token: &str, target_uuid: Uuid, is_experimental: bool) -> Result<()> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/{}/add", base_url, target_uuid);
+        let url = api_url(is_experimental, &format!("friends/{}/add", target_uuid));
         debug!("[Friends API] Friends accept request {}", target_uuid);
         nrc_post(&url)
             .bearer(norisk_token)
@@ -228,8 +235,7 @@ impl FriendsApi {
     }
 
     pub async fn remove_friend(norisk_token: &str, target_uuid: Uuid, is_experimental: bool) -> Result<()> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/{}/remove", base_url, target_uuid);
+        let url = api_url(is_experimental, &format!("friends/{}/remove", target_uuid));
         debug!("[Friends API] Friends remove {}", target_uuid);
         nrc_delete(&url)
             .bearer(norisk_token)
@@ -242,8 +248,7 @@ impl FriendsApi {
         new_status: OnlineState,
         is_experimental: bool,
     ) -> Result<OnlineState> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/status", base_url);
+        let url = api_url(is_experimental, "friends/status");
 
         debug!("[Friends API] Updating status to {:?}", new_status);
 
@@ -260,8 +265,6 @@ impl FriendsApi {
         value: bool,
         is_experimental: bool,
     ) -> Result<()> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-
         let endpoint = match setting {
             "showServer" => "show-server",
             "allowRequests" => "allow-friend-requests",
@@ -269,7 +272,7 @@ impl FriendsApi {
             _ => setting,
         };
 
-        let url = format!("{}/friends/privacy/{}", base_url, endpoint);
+        let url = api_url(is_experimental, &format!("friends/privacy/{}", endpoint));
 
         debug!("[Friends API] Updating privacy {} to {}", endpoint, value);
 
@@ -285,8 +288,7 @@ impl FriendsApi {
         target_uuid: Uuid,
         is_experimental: bool,
     ) -> Result<bool> {
-        let base_url = NoRiskApi::get_api_base(is_experimental);
-        let url = format!("{}/friends/{}/toggle-ping", base_url, target_uuid);
+        let url = api_url(is_experimental, &format!("friends/{}/toggle-ping", target_uuid));
 
         debug!("[Friends API] Toggling ping for {}", target_uuid);
 

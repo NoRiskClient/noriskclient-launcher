@@ -1,14 +1,23 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::Result;
-use crate::minecraft::dto::piston_meta::DownloadInfo;
+use crate::minecraft::dto::piston_meta::{DownloadInfo, PistonMeta};
 use crate::minecraft::launch::launch_summary::DownloadStats;
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
+use crate::utils::file_utils::write_atomic;
 use log::debug;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::fs;
 
 const VERSIONS_DIR: &str = "versions";
+
+pub async fn save_version_json(versions_dir: &Path, meta: &PistonMeta) -> Result<()> {
+    let path = versions_dir.join(&meta.id).join(format!("{}.json", meta.id));
+    if path.exists() {
+        return Ok(());
+    }
+    write_atomic(path, serde_json::to_vec(meta)?).await
+}
 
 pub struct MinecraftClientDownloadService {
     base_path: PathBuf,
@@ -63,5 +72,9 @@ impl MinecraftClientDownloadService {
 
         debug!("Client jar ready at: {}", target_path.display());
         Ok(())
+    }
+
+    pub async fn save_version_json(&self, meta: &PistonMeta) -> Result<()> {
+        save_version_json(&self.base_path, meta).await
     }
 }

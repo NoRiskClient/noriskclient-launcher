@@ -6,8 +6,10 @@ import {
   voteMcRealComment,
 } from "../../services/mcreal-service";
 import { commentsRemovedWith, mergeComments, replyThreadOf } from "../../lib/mcreal-comments";
+import { withoutBlocked } from "../../lib/blocked-content";
+import { useBlockedPlayersStore } from "../../store/blocked-players-store";
 import { nextVote, withVote } from "../../lib/mcreal-votes";
-import { createLatestRequestGuard } from "../../lib/mcreal-feed";
+import { createScope } from "../../lib/account-scope";
 import type { McRealComment } from "../../types/mcreal";
 
 const PAGE_SIZE = 25;
@@ -25,15 +27,16 @@ export function useMcRealComments(postId: string, onCountChange: (delta: number)
   const [threads, setThreads] = useState<CommentList>(emptyList);
   const [replies, setReplies] = useState<Record<string, CommentList & { open: boolean }>>({});
   const [error, setError] = useState<string | null>(null);
-  const [requests] = useState(createLatestRequestGuard);
+  const blocked = useBlockedPlayersStore((s) => s.players);
+  const [requests] = useState(createScope);
 
   const loadThreads = useCallback(
     async (page: number) => {
-      const request = requests.begin();
+      const isLatest = requests.begin();
       setThreads((list) => ({ ...list, loading: true }));
       try {
         const result = await getMcRealComments(postId, page, null);
-        if (!requests.isCurrent(request)) return;
+        if (!isLatest()) return;
         setThreads((list) => ({
           comments: page === 0 ? result.comments : mergeComments(list.comments, result.comments, "append"),
           page,
@@ -42,7 +45,7 @@ export function useMcRealComments(postId: string, onCountChange: (delta: number)
         }));
         setError(null);
       } catch (err) {
-        if (requests.isCurrent(request)) {
+        if (isLatest()) {
           setThreads((list) => ({ ...list, loading: false }));
           setError(String(err));
         }
@@ -145,9 +148,11 @@ export function useMcRealComments(postId: string, onCountChange: (delta: number)
     }
   };
 
+  const visible = <T extends CommentList>(list: T): T => ({ ...list, comments: withoutBlocked(list.comments, blocked) });
+
   return {
-    threads,
-    replies,
+    threads: visible(threads),
+    replies: Object.fromEntries(Object.entries(replies).map(([thread, list]) => [thread, visible(list)])),
     error,
     loadMoreThreads: () => !threads.loading && threads.hasMore && loadThreads(threads.page + 1),
     loadMoreReplies: (threadId: string) => loadReplies(threadId, (replies[threadId]?.page ?? -1) + 1),

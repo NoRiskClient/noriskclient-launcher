@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { isMobile } from "../../../lib/platform";
+import { paintsOnCpu } from "../../../utils/platform";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { SnowEffectToggle } from "../../ui/SnowEffectToggle";
 import { SettingsSection } from "../../ui/settings/SettingsSection";
@@ -29,7 +30,9 @@ export function AppearanceTab() {
     customMediaUrl, customMediaOpacity, customMediaBlur, customMediaQuality, customMediaOnlyOnPlay, customMediaHideEffects,
     setCustomMedia, setCustomMediaOpacity, setCustomMediaBlur, setCustomMediaQuality, setCustomMediaOnlyOnPlay, setCustomMediaHideEffects
   } = useBackgroundEffectStore();
-  const webglOk = isWebGLAvailable();
+  const cpuPainted = paintsOnCpu();
+  const cpuPaintedHint = cpuPainted ? t("settings.background.cpu_painted") : undefined;
+  const canAnimateSkin = isWebGLAvailable() && !cpuPainted;
   const { qualityLevel, setQualityLevel, cosmeticRenderer3d, setCosmeticRenderer3d } =
     useQualitySettingsStore();
 
@@ -90,11 +93,11 @@ export function AppearanceTab() {
             size="md"
           />
         </SettingRow>
-        <SettingRow label={t("settings.background.skin_animation")} description={webglOk ? undefined : t("webgl.unavailable")} searchKeywords={kw("settings.background.skin_animation", "skin", "animation", "cape", "3d")} disabled={saving}>
+        <SettingRow label={t("settings.background.skin_animation")} description={cpuPaintedHint ?? (canAnimateSkin ? undefined : t("webgl.unavailable"))} searchKeywords={kw("settings.background.skin_animation", "skin", "animation", "cape", "3d")} disabled={saving}>
           <ToggleSwitch
-            checked={cosmeticRenderer3d && webglOk}
+            checked={cosmeticRenderer3d && canAnimateSkin}
             onChange={() => setCosmeticRenderer3d(!cosmeticRenderer3d)}
-            disabled={saving || !webglOk}
+            disabled={saving || !canAnimateSkin}
             size="md"
           />
         </SettingRow>
@@ -103,8 +106,8 @@ export function AppearanceTab() {
             <ToggleSwitch checked={showNavLabels} onChange={toggleNavLabels} size="md" />
           </SettingRow>
         )}
-        <SettingRow label={t("settings.background.snow")} searchKeywords={kw("settings.background.snow", "snow", "schnee", "winter")} disabled={saving}>
-          <SnowEffectToggle showLabel={false} size="md" disabled={saving} />
+        <SettingRow label={t("settings.background.snow")} description={cpuPaintedHint} searchKeywords={kw("settings.background.snow", "snow", "schnee", "winter")} disabled={saving}>
+          <SnowEffectToggle showLabel={false} size="md" disabled={saving || cpuPainted} />
         </SettingRow>
         <SettingRow label={t("settings.background.quality")} searchKeywords={kw("settings.background.quality", "quality", "qualität", "performance", "leistung", "fps")} disabled={saving}>
           <div className="flex items-center gap-3">

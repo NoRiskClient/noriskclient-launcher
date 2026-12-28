@@ -237,6 +237,14 @@
         @apply bg-dark;
     }
 
+    select:enabled,
+    summary,
+    label:has(input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"]):enabled),
+    input:is([type="checkbox"], [type="radio"], [type="color"], [type="range"]):enabled,
+    [role="button"]:not([aria-disabled="true"]) {
+        cursor: pointer;
+    }
+
     body {
         @apply bg-dark text-white;
         background-size: cover;
@@ -255,6 +263,10 @@
         @apply font-smallcaps tracking-wider;
         font-weight: normal;
         user-select: none;
+    }
+
+    .iconify > * {
+        pointer-events: none;
     }
 
     button,
@@ -572,6 +584,12 @@ html.no-backdrop-blur *::after {
 
 html.no-backdrop-blur [class*="backdrop-blur"],
 html.no-backdrop-blur [style*="backdrop-filter"] {
+    isolation: isolate;
+}
+
+.flat-surface [class*="backdrop-blur"]:not(.glass-panel) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     isolation: isolate;
 }
 

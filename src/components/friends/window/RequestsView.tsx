@@ -7,6 +7,7 @@ import { useFriendsStore, type FriendRequestWithUsers } from "../../../store/fri
 import { toast } from "../../ui/GlobalToaster";
 import { translateApiError } from "../../../utils/nrc-error-translations";
 import { isMobile } from "../../../lib/platform";
+import { cn } from "../../../lib/utils";
 import { AddFriendForm } from "./AddFriendForm";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { ViewHeader } from "./ViewHeader";
@@ -31,18 +32,23 @@ export function RequestsView({ incoming, outgoing }: RequestsViewProps) {
     void loadBlocked();
   }, [loadBlocked]);
 
+  const tabs = (
+    <div className={cn("flex items-center gap-1", isMobile ? "px-5 pt-3" : "ml-2 border-l border-white/10 pl-3")} role="tablist">
+      <ViewTab active={view === "requests"} label={t("friends.requests_tab")} onClick={() => setView("requests")} />
+      <ViewTab
+        active={view === "blocked"}
+        label={`${t("moderation.blocked_section")} ${blocked.length || ""}`.trim()}
+        onClick={() => setView("blocked")}
+      />
+    </div>
+  );
+
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ViewHeader icon="solar:inbox-bold" title={t("friends.requests_title")}>
-        <div className="ml-2 flex items-center gap-1 border-l border-white/10 pl-3" role="tablist">
-          <ViewTab active={view === "requests"} label={t("friends.requests_tab")} onClick={() => setView("requests")} />
-          <ViewTab
-            active={view === "blocked"}
-            label={`${t("moderation.blocked_section")} ${blocked.length || ""}`.trim()}
-            onClick={() => setView("blocked")}
-          />
-        </div>
+        {!isMobile && tabs}
       </ViewHeader>
+      {isMobile && tabs}
       <div ref={setScroller} className="fw-scroll min-h-0 flex-1">
         {view === "blocked" ? (
           <div className="px-6 py-6">
@@ -114,7 +120,11 @@ function ViewTab({ active, label, onClick }: { active: boolean; label: string; o
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`themed-radius fw-meta px-2.5 py-1 transition-colors ${active ? "fw-ink bg-white/10" : "fw-faint bg-transparent hover:bg-white/5 hover:text-white"}`}
+      className={cn(
+        "themed-radius fw-meta px-2.5 transition-colors",
+        isMobile ? "flex-1 py-2.5" : "py-1",
+        active ? "fw-ink bg-white/10" : "fw-faint bg-transparent hover:bg-white/5 hover:text-white",
+      )}
     >
       {label}
     </button>
@@ -269,7 +279,6 @@ function RequestAction({
       className="group !rounded-full"
       onClick={onClick}
       disabled={disabled}
-      title={label}
       aria-label={label}
       icon={<Icon icon={busy ? "svg-spinners:ring-resize" : icon} className={`h-5 w-5 text-white/60 transition-colors ${tone}`} />}
     />

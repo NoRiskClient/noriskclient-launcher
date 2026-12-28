@@ -1,13 +1,15 @@
-use super::audio_thread::{AudioThread, StreamRequest};
-use super::view::{VoiceDevices, VoiceView};
 use crate::error::{AppError, Result};
 use crate::state::config_state::{PeerVoice, VoiceTuning};
 use crate::state::state_manager::State;
+use crate::voice::features::{CallFeatures, VoiceState};
+use crate::voice::share::Shares;
 use norisk_voice::audio::{AudioControls, AudioStarted, CaptureSink, MicTest, PlaybackSource, VoiceEngine};
+use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
 use norisk_voice::control::{SecretInfo, ServerControl, VoiceControl};
 use norisk_voice::desktop;
 use norisk_voice::session::{Session, SessionConfig, SessionEvent};
+use norisk_voice::view::{VoiceDevices, VoiceView};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -20,10 +22,10 @@ use uuid::Uuid;
 const SPEAKING_POLL: Duration = Duration::from_millis(150);
 const SPEAKING_HOLD_MS: u64 = 300;
 const EXIT_TIMEOUT: Duration = Duration::from_millis(500);
-const DIAL_TIMEOUT: Duration = Duration::from_secs(10);
 const LEVEL_POLL: Duration = Duration::from_millis(50);
 pub const BUSY: &str = "voice_busy";
 pub const OFFLINE: &str = "voice_offline";
+pub const DISABLED: &str = "voice_disabled";
 
 static VOICE: OnceLock<VoiceService> = OnceLock::new();
 static FRAMES: OnceLock<mpsc::UnboundedSender<(AppHandle, Inbound)>> = OnceLock::new();
@@ -32,7 +34,8 @@ enum Inbound {
     Frame(Vec<u8>),
     Reconnected,
     SignedOut,
-    DialTimedOut(u64),
+    FlagsChanged,
+    WatchOver(u64),
     AudioFailed(u64),
 }
 
@@ -67,8 +70,19 @@ pub fn signed_out(app: &AppHandle) {
     inbound(app, Inbound::SignedOut);
 }
 
+pub fn flags_changed(app: &AppHandle) {
+    inbound(app, Inbound::FlagsChanged);
+}
+
+pub fn window_gone(label: &str) {
+    if let Some(service) = VOICE.get() {
+        service.shares.window_gone(label);
+    }
+}
+
 pub fn shut_down() {
     let Some(service) = VOICE.get().filter(|_| State::initialized()) else { return };
+    service.shares.close();
     let (done, finished) = std::sync::mpsc::channel();
     tauri::async_runtime::spawn(async move {
         let hang_up = async {
@@ -90,7 +104,7 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -117,6 +131,7 @@ pub struct VoiceService {
     generation: AtomicU64,
     members: StdMutex<Vec<Uuid>>,
     heard: StdMutex<HashMap<Uuid, u64>>,
+    shares: Shares,
 }
 
 impl VoiceService {
@@ -136,16 +151,26 @@ impl VoiceService {
             generation: AtomicU64::new(0),
             members: StdMutex::default(),
             heard: StdMutex::default(),
+            shares: Shares::default(),
         }
     }
 
-    pub async fn view(&self) -> VoiceView {
+    pub async fn view(&self) -> VoiceState {
         Self::view_of(&*self.inner.lock().await)
     }
 
-    fn view_of(inner: &Inner) -> VoiceView {
+    fn view_of(inner: &Inner) -> VoiceState {
         let started = inner.session.is_some();
-        VoiceView { audio_connected: inner.audio_connected, microphone: !started || inner.microphone, ..VoiceView::of(&inner.machine) }
+        let view = VoiceView { audio_connected: inner.audio_connected, microphone: !started || inner.microphone, ..VoiceView::of(&inner.machine) };
+        CallFeatures::current().state_of(view)
+    }
+
+    pub fn shares(&self) -> &Shares {
+        &self.shares
+    }
+
+    pub(super) async fn with_machine<T>(&self, read: impl FnOnce(&CallMachine) -> T) -> T {
+        read(&self.inner.lock().await.machine)
     }
 
     pub async fn call(&self, app: &AppHandle, players: Vec<Uuid>) -> Result<()> {
@@ -200,10 +225,13 @@ impl VoiceService {
                 })
                 .await;
             }
+            Inbound::FlagsChanged => self.run(app, &state, |m| if CallFeatures::current().voice { Vec::new() } else { m.hang_up() }).await,
             Inbound::SignedOut => self.run(app, &state, CallMachine::disconnected).await,
-            Inbound::DialTimedOut(dial) => self.run(app, &state, |m| m.dial_timed_out(dial)).await,
+            Inbound::WatchOver(id) => self.run(app, &state, |m| m.watch_over(id)).await,
             Inbound::AudioFailed(generation) => self.recover_audio(app, generation).await,
             Inbound::Frame(body) => match ServerControl::decode(&body) {
+                Ok(Some(ServerControl::ShareToken(token))) => self.shares.on_token(token),
+                Ok(Some(ServerControl::ShareError { group, reason })) => self.shares.on_error(group, &reason),
                 Ok(Some(message)) => self.run(app, &state, |m| m.server(message)).await,
                 Ok(None) => {}
                 Err(e) => return Err(AppError::Other(format!("Broken voice frame: {e}"))),
@@ -213,6 +241,9 @@ impl VoiceService {
     }
 
     async fn run_live(&self, app: &AppHandle, step: impl FnOnce(&mut CallMachine) -> Vec<CallEffect>) -> Result<()> {
+        if !CallFeatures::current().voice {
+            return Err(AppError::Other(DISABLED.into()));
+        }
         let state = State::get().await?;
         if !state.live.is_connected().await {
             return Err(AppError::Other(OFFLINE.into()));
@@ -234,6 +265,7 @@ impl VoiceService {
         self.controls.set_muted(muted);
         self.controls.set_deafened(deafened);
         self.forget_departed(&inner.machine);
+        self.shares.follow(app, state, &inner.machine);
         let _ = app.emit("voice:state", Self::view_of(&inner));
     }
 
@@ -255,20 +287,6 @@ impl VoiceService {
         let control = VoiceControl::new(&state.live);
         for effect in effects {
             let sent = match effect {
-                CallEffect::Join => match state.minecraft_account_manager_v2.get_active_account().await {
-                    Ok(Some(account)) => control.join(&account.username),
-                    _ => false,
-                },
-                CallEffect::RequestSecret => control.request_secret(),
-                CallEffect::Call(players) => control.call(&players),
-                CallEffect::CallChat(chat) => control.call_chat(&chat),
-                CallEffect::Accept(group) => control.accept_call(group),
-                CallEffect::JoinCall(group) => control.join_call(group),
-                CallEffect::Decline(group) => control.decline_call(group),
-                CallEffect::Invite(group, players) => control.invite(group, &players),
-                CallEffect::Status { muted, deafened } => control.set_status(muted, deafened),
-                CallEffect::LeaveGroup => control.hang_up(),
-                CallEffect::Leave => control.leave(),
                 CallEffect::StartAudio(info) => {
                     if self.testing.swap(false, Ordering::SeqCst) {
                         if let Some(app) = app {
@@ -286,11 +304,11 @@ impl VoiceService {
                     self.stop_audio(inner);
                     true
                 }
-                CallEffect::WatchDial(dial) => {
+                CallEffect::Watch { id, after } => {
                     if let Some(app) = app.cloned() {
                         tauri::async_runtime::spawn(async move {
-                            tokio::time::sleep(DIAL_TIMEOUT).await;
-                            inbound(&app, Inbound::DialTimedOut(dial));
+                            tokio::time::sleep(after).await;
+                            inbound(&app, Inbound::WatchOver(id));
                         });
                     }
                     true
@@ -300,6 +318,22 @@ impl VoiceService {
                         let _ = app.emit("voice:ended", json!({ "reason": reason.as_str() }));
                     }
                     true
+                }
+                CallEffect::Missed(ring) => {
+                    if let Some(app) = app.filter(|_| CallFeatures::current().voice) {
+                        let _ = app.emit("voice:missed", json!({ "from": ring.from, "name": ring.from_name }));
+                    }
+                    true
+                }
+                CallEffect::NoAnswer(players) => {
+                    if let Some(app) = app {
+                        let _ = app.emit("voice:no_answer", json!({ "players": players }));
+                    }
+                    true
+                }
+                request => {
+                    let name = state.minecraft_account_manager_v2.get_active_account().await.ok().flatten().map(|a| a.username).unwrap_or_default();
+                    request.request(&name).is_some_and(|message| control.send(&message))
                 }
             };
             if !sent {

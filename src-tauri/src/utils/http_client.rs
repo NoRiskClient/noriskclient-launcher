@@ -31,6 +31,10 @@ pub fn nrc_put(url: impl IntoUrl) -> NrcRequest {
     NrcRequest::new(HTTP_CLIENT.put(url))
 }
 
+pub fn nrc_patch(url: impl IntoUrl) -> NrcRequest {
+    NrcRequest::new(HTTP_CLIENT.patch(url))
+}
+
 pub fn nrc_delete(url: impl IntoUrl) -> NrcRequest {
     NrcRequest::new(HTTP_CLIENT.delete(url))
 }

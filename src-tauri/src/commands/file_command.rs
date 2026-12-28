@@ -203,6 +203,11 @@ pub async fn delete_file(file_path: String) -> Result<(), CommandError> {
     Ok(())
 }
 
+#[tauri::command]
+pub async fn reveal_file(path: PathBuf) -> Result<(), CommandError> {
+    Ok(file_utils::reveal_in_file_manager(path).await?)
+}
+
 /// Opens the directory containing a file
 #[tauri::command]
 pub async fn open_file_directory(
@@ -322,6 +327,24 @@ pub async fn get_image_thumbnail(path: String, size: u32) -> Result<String, Comm
         .map_err(|e| CommandError::from(AppError::Other(format!("Thumbnail task failed: {e}"))))?
         .map_err(|e| CommandError::from(AppError::Other(format!("Could not create a thumbnail for {}: {}", path, e))))?;
     Ok(target.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn get_icon_thumbnail(path: String, size: u32) -> Result<String, CommandError> {
+    let source = PathBuf::from(&path);
+    let size = size.clamp(32, 1024);
+    let target = crate::utils::preview_cache::icon_thumbnail_path(&source, size)
+        .await
+        .ok_or_else(|| CommandError::from(AppError::FileNotFound(source.clone())))?;
+    if target.is_file() {
+        return Ok(target.to_string_lossy().into_owned());
+    }
+    let output = target.clone();
+    let shrunk = tokio::task::spawn_blocking(move || crate::utils::preview_cache::create_icon_thumbnail(&source, &output, size))
+        .await
+        .map_err(|e| CommandError::from(AppError::Other(format!("Icon thumbnail task failed: {e}"))))?
+        .map_err(|e| CommandError::from(AppError::Other(format!("Could not shrink the icon {}: {}", path, e))))?;
+    Ok(if shrunk { target.to_string_lossy().into_owned() } else { path })
 }
 
 /// Lists all launcher log files from the logs directory

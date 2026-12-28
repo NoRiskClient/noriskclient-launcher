@@ -453,16 +453,14 @@ pub async fn open_sync_pack_folder(
     };
 
     let display = path.to_string_lossy().into_owned();
-    let opener = app_handle.opener();
-    let result = if reveal {
-        opener.reveal_item_in_dir(&path)
+    if reveal {
+        crate::utils::file_utils::reveal_in_file_manager(path).await?;
     } else {
-        opener.open_path(&display, None::<&str>)
-    };
-
-    result.map_err(|e| {
-        AppError::Other(format!("Could not open the sync pack folder: {}", e))
-    })?;
+        app_handle
+            .opener()
+            .open_path(&display, None::<&str>)
+            .map_err(|e| AppError::Other(format!("Could not open the sync pack folder: {}", e)))?;
+    }
     Ok(display)
 }
 

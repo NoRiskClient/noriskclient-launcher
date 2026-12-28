@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "windows": {
+      "signCommand": {
+        "cmd": "pwsh",
+        "args": ["-NoProfile", "-NonInteractive", "-File", "../scripts/sign-windows-file.ps1", "%1"]
+      }
+    }
+  }
+}

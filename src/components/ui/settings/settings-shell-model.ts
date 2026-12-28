@@ -6,6 +6,7 @@ export interface SettingsShellTab {
   id: string;
   label: string;
   icon: string;
+  beta?: boolean;
 }
 
 export interface SettingsShellSearch {

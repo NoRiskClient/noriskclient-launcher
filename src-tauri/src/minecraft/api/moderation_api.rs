@@ -1,5 +1,5 @@
+use crate::utils::api_base::api_url;
 use crate::error::Result;
-use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::minecraft::dto::report::{BlockList, BlockedPlayer};
 use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put};
 use uuid::Uuid;
@@ -17,7 +17,7 @@ impl ModerationApi {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<()> {
-        nrc_post(format!("{}{path}", NoRiskApi::get_api_base(is_experimental)))
+        nrc_post(api_url(is_experimental, path))
             .bearer(token)
             .query(&[("uuid", account.to_string())])
             .json_body(body)
@@ -26,7 +26,7 @@ impl ModerationApi {
     }
 
     fn blocks_url(is_experimental: bool) -> String {
-        format!("{}/chat/blocks", NoRiskApi::get_api_base(is_experimental))
+        api_url(is_experimental, "chat/blocks")
     }
 
     pub async fn blocked(token: &str, is_experimental: bool) -> Result<Vec<BlockedPlayer>> {

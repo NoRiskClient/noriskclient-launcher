@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { VanillaCapeService } from "../services/vanilla-cape-service";
-import { invalidateEquippedCosmetics } from "../services/cosmetic-cache";
+import { equipVanillaCape, findEquipped, getOwnedVanillaCapes } from "../services/vanilla-cape-service";
+import { invalidateVanillaCape } from "../services/cosmetic-cache";
 import type { VanillaCape } from "../types/vanillaCapes";
+import { accountScope, forgetOnSwitch } from "../lib/account-scope";
 
 interface VanillaCapeState {
   ownedCapes: VanillaCape[];
@@ -10,7 +11,7 @@ interface VanillaCapeState {
   error: string | null;
   lastFetchTime: number | null;
 
-  fetchOwnedCapes: () => Promise<void>;
+  fetchOwnedCapes: (accountId: string) => Promise<void>;
   equipCape: (capeId: string | null) => Promise<void>;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
@@ -23,7 +24,7 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
   error: null,
   lastFetchTime: null,
 
-  fetchOwnedCapes: async () => {
+  fetchOwnedCapes: async (accountId: string) => {
     const now = Date.now();
     const lastFetch = get().lastFetchTime;
     
@@ -38,19 +39,19 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
       return;
     }
 
+    const setCurrent = accountScope.untilNext(set);
     set({ isLoading: true, error: null, lastFetchTime: now });
     try {
-      const ownedCapes = await VanillaCapeService.getOwnedVanillaCapes();
-      const equippedCape = await VanillaCapeService.getCurrentlyEquippedVanillaCape();
+      const ownedCapes = await getOwnedVanillaCapes(accountId);
       
-      set({ 
+      setCurrent({ 
         ownedCapes, 
-        equippedCape,
+        equippedCape: findEquipped(ownedCapes),
         isLoading: false 
       });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Failed to fetch owned capes";
-      set({ error: errorMessage, isLoading: false });
+      setCurrent({ error: errorMessage, isLoading: false });
       console.error("Failed to fetch owned vanilla capes:", error);
     }
   },
@@ -68,8 +69,8 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
         }
       }
 
-      await VanillaCapeService.equipVanillaCape(capeId);
-      invalidateEquippedCosmetics();
+      await equipVanillaCape(capeId);
+      invalidateVanillaCape();
 
       set(state => ({
         ownedCapes: state.ownedCapes.map(cape => ({
@@ -95,3 +96,5 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
     set({ error });
   },
 }));
+
+forgetOnSwitch(useVanillaCapeStore);

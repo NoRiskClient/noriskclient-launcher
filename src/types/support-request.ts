@@ -72,7 +72,13 @@ export const SUPPORT_ERROR_KINDS = [
   "invalid_code",
   "busy",
   "forbidden",
+  "unavailable",
+  "session_lost",
   "unknown",
 ] as const;
 
 export type SupportErrorKind = (typeof SUPPORT_ERROR_KINDS)[number];
+
+export const SUPPORT_ERROR_REASONS = ["login_expired", "already_answered", "ticket_closed"] as const;
+
+export type SupportErrorReason = SupportErrorKind | (typeof SUPPORT_ERROR_REASONS)[number];

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { UserNotification } from "../types/notification";
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from "../services/nrc-service";
+import { accountScope, forgetOnSwitch } from "../lib/account-scope";
 
 interface NotificationStoreState {
   notifications: UserNotification[];
@@ -21,6 +22,7 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
   error: null,
 
   fetchNotifications: async () => {
+    const setCurrent = accountScope.untilNext(set);
     set({ isLoading: true, error: null });
     try {
       const notifications = await getNotifications();
@@ -30,10 +32,10 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
         const dateB = b.notification.createdAt ? new Date(b.notification.createdAt).getTime() : 0;
         return dateB - dateA;
       });
-      set({ notifications: sorted, isLoading: false });
+      setCurrent({ notifications: sorted, isLoading: false });
     } catch (error) {
       console.error("[NotificationStore] Failed to fetch notifications:", error);
-      set({
+      setCurrent({
         error: error instanceof Error ? error.message : "Failed to fetch notifications",
         isLoading: false,
       });
@@ -69,6 +71,8 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
   openModal: () => set({ isModalOpen: true }),
   closeModal: () => set({ isModalOpen: false }),
 }));
+
+forgetOnSwitch(useNotificationStore, ["isModalOpen"]);
 
 // Selector for unread count
 export const useUnreadCount = () =>

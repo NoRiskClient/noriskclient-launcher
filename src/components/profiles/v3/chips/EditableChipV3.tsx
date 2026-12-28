@@ -28,6 +28,7 @@ interface EditableChipV3Props {
   onOpen?: () => void;
   disabled?: boolean;
   disabledReason?: string;
+  busyReason?: string;
   /** Render Save/Cancel footer. Default true. Set false for list-pickers. */
   withSaveCancel?: boolean;
   /** Tailwind width class understood by `ThemedDropdown` (w-48 … w-72). */
@@ -43,6 +44,7 @@ export function EditableChipV3({
   onOpen,
   disabled,
   disabledReason,
+  busyReason,
   withSaveCancel = true,
   width = "w-56",
 }: EditableChipV3Props) {
@@ -72,17 +74,20 @@ export function EditableChipV3({
       <button
         ref={triggerRef}
         type="button"
-        disabled={disabled}
-        onClick={() => !disabled && setOpen((v) => !v)}
-        title={disabled ? disabledReason : undefined}
+        disabled={disabled || !!busyReason}
+        aria-busy={!!busyReason}
+        onClick={() => setOpen((v) => !v)}
+        title={disabled ? disabledReason : busyReason}
         className={`group inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-minecraft transition-colors
           ${disabled
             ? "bg-black/20 border-white/5 text-white/30 cursor-not-allowed"
-            : open
-              ? "bg-black/40 border-white/25 text-white cursor-pointer"
-              : "bg-black/30 border-white/10 text-white/75 hover:bg-black/40 hover:border-white/20 hover:text-white cursor-pointer"}`}
+            : busyReason
+              ? "bg-black/40 border-white/25 text-white cursor-progress"
+              : open
+                ? "bg-black/40 border-white/25 text-white cursor-pointer"
+                : "bg-black/30 border-white/10 text-white/75 hover:bg-black/40 hover:border-white/20 hover:text-white cursor-pointer"}`}
       >
-        {icon && <Icon icon={icon} className="w-4 h-4 flex-shrink-0" />}
+        {icon && <Icon icon={busyReason ? "svg-spinners:ring-resize" : icon} className="w-4 h-4 flex-shrink-0" />}
         <span>{children}</span>
         {disabled ? (
           <Icon icon="solar:lock-keyhole-minimalistic-bold" className="w-3.5 h-3.5 text-white/30 ml-0.5 flex-shrink-0" />

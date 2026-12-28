@@ -1,7 +1,12 @@
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn main() {
-    eprintln!("The capture engine is Windows-only.");
+    eprintln!("The capture engine does not support this platform.");
     std::process::exit(1);
+}
+
+#[cfg(target_os = "linux")]
+fn main() {
+    norisk_capture::linux::run();
 }
 
 #[cfg(windows)]

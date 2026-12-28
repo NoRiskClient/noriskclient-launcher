@@ -92,12 +92,13 @@ use commands::analytics_command::track_analytics_event;
 use commands::font_command::list_system_fonts;
 #[cfg(desktop)]
 use commands::process_command::{
-    fetch_crash_report, focus_main_window, get_process, get_process_log_cursor,
+    fetch_crash_report, focus_main_window, get_log_view_rows, get_log_view_status,
+    get_log_view_text, get_process, get_process_log_cursor,
     get_processes, open_minecraft_log_window, open_single_log_window,
     set_discord_state, stop_process,
 };
 use commands::minecraft_auth_command::{
-    begin_login, cancel_login, get_accounts, get_active_account, is_flatpak, move_account, remove_account, set_active_account
+    begin_login, cancel_login, cancel_username_setup, check_username, choose_username, get_accounts, get_active_account, is_awaiting_username, is_flatpak, move_account, remove_account, review_login, set_active_account
 };
 use commands::twitch_command::{
     twitch_available_scopes, twitch_begin_device_login, twitch_cancel_login, twitch_is_linked,
@@ -117,6 +118,7 @@ use commands::minecraft_command::{
     get_user_skin_data,
     ping_minecraft_server,
     remove_skin,
+    save_skin_image,
     update_skin_properties,
 };
 #[cfg(desktop)]
@@ -126,11 +128,12 @@ use commands::profile_command::{
     create_profile, delete_profile, delete_world,
     export_profile, get_all_profiles_and_last_played, get_local_content,
     get_log_file_content,
-    get_norisk_packs_resolved, get_profile, get_profile_directory_level,
+    get_norisk_packs_resolved, get_profile, get_profile_directory_level, get_profile_directory_size, add_profile_files,
+    delete_profile_entry, rename_profile_entry,
     get_profile_directory_structure, get_profile_log_files,
     get_servers_for_profile, edit_servers_for_profile,
     get_default_jvm_args, get_default_memory_max_mb, patch_profile, get_system_ram_mb, get_worlds_for_profile,
-    import_profile, import_world, is_content_installed, is_profile_launching,
+    export_world, import_profile, import_world, is_content_installed, is_profile_launching, accept_missing_pack_files,
     launch_profile, list_profile_backups, list_profile_screenshots, rename_profile_screenshot, open_profile_folder,
     preview_import_pack, refresh_norisk_packs, refresh_standard_versions,
     repair_profile,
@@ -157,7 +160,7 @@ use commands::file_command::{get_icons_for_archives, list_launcher_logs, open_fi
 use commands::file_command::{delete_file, list_all_mc_logs, list_crash_reports, list_process_logs};
 
 // Import config commands
-use commands::config_commands::{get_app_version, get_launcher_config, is_streaming_detected, set_launcher_config};
+use commands::config_commands::{get_app_version, get_launcher_config, get_sandbox_unavailable_reason, is_experimental_mode, is_streaming_detected, set_launcher_config};
 use commands::legal_commands::{acknowledge_legal_documents, acknowledge_legal_notice, get_legal_status};
 #[cfg(desktop)]
 use tauri::{
@@ -186,7 +189,7 @@ use commands::icon_command::{
 
 // Import vanilla cape commands
 use commands::vanilla_cape_command::{
-    get_owned_vanilla_capes, get_currently_equipped_vanilla_cape, equip_vanilla_cape,
+    get_owned_vanilla_capes, equip_vanilla_cape,
 };
 
 // Import Assets commands
@@ -200,9 +203,10 @@ use commands::nrc_commands::{check_update_available_command, download_and_instal
 // Import Content commands
 #[cfg(desktop)]
 use commands::content_command::{
-    bulk_toggle_mod_updates, copy_contents_to_profile, install_content_to_profile, install_local_content_to_profile,
+    bulk_toggle_mod_updates, copy_contents_to_profile, detect_dropped_content, import_schematics_to_profile,
+    install_content_to_profile, install_local_content_to_profile,
     switch_content_version, toggle_content_from_profile, toggle_contents_from_profile,
-    update_contents_from_profile,
+    find_mod_conflicts, update_contents_from_profile,
     uninstall_contents_from_profile,
     toggle_mod_updates,
     uninstall_content_from_profile,
@@ -216,15 +220,26 @@ use commands::java_command::{
 };
 
 use commands::friends_command::{
-    get_friends, get_pending_requests, get_friends_user, send_friend_request,
+    get_friends, get_stored_friends, get_pending_requests, get_friends_user, send_friend_request,
     accept_friend_request, deny_friend_request, remove_friend, set_online_status,
     toggle_friend_ping, update_privacy_setting, get_or_create_chat,
-    get_private_chats, get_chat_messages, send_chat_message, edit_chat_message,
+    get_private_chats, get_chat_messages, get_stored_messages, sync_chat_messages, send_chat_message, send_chat_images, mark_chat_read,
+    chat_capabilities, edit_chat_message,
     delete_chat_message, add_message_reaction,
     remove_message_reaction,
 };
 #[cfg(desktop)]
 use commands::friends_command::{open_chat_window, open_friends_window};
+
+#[cfg(target_os = "macos")]
+pub fn restart_without_rosetta() {
+    utils::rosetta::restart_natively();
+}
+
+#[cfg(desktop)]
+pub fn handle_sandbox_helper() -> bool {
+    minecraft::launch::sandbox_runtime::handle_helper_invocation()
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -233,6 +248,12 @@ pub fn run() {
 
     #[cfg(target_os = "linux")]
     std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    #[cfg(target_os = "linux")]
+    let webkit_notes = [
+        utils::webkit_gpu_linux::prepare(),
+        utils::webkit_gpu_linux::keep_colors(),
+        utils::webkit_video_linux::prepare(),
+    ];
 
     let runtime = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     tauri::async_runtime::set(runtime.handle().clone());
@@ -244,7 +265,15 @@ pub fn run() {
         }
     });
 
+    #[cfg(desktop)]
+    utils::startup_failure::watch_for_panics();
+
     info!("Starting NoRiskClient Launcher...");
+    utils::api_base::log_active_overrides();
+    #[cfg(target_os = "linux")]
+    for note in webkit_notes.into_iter().flatten() {
+        info!("{note}");
+    }
 
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
@@ -285,10 +314,18 @@ pub fn run() {
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 utils::friends_window::destroyed(window.app_handle(), window.label());
+                voice::service::window_gone(window.label());
+            }
+        })
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                voice::service::window_gone(webview.label());
             }
         })
         .plugin(tauri_plugin_deep_link::init())
         .plugin(ads::plugin());
+    #[cfg(windows)]
+    let builder = builder.plugin(utils::window_borders::plugin());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_haptics::init());
     builder
@@ -328,35 +365,24 @@ pub fn run() {
                             DialogExt, MessageDialogButtons, MessageDialogKind,
                         };
 
-                        let reset = state_init_app_handle
-                            .dialog()
-                            .message(
-                                [
-                                    "The NoRisk Launcher could not start.".to_string(),
-                                    String::new(),
-                                    e.to_string(),
-                                    String::new(),
-                                    "If that does not help:".to_string(),
-                                    concat!(
-                                        "\"Reset database and restart\" keeps the old ",
-                                        "database as app.db.broken.<time> and restores ",
-                                        "your profiles from profiles.json.migrated."
-                                    )
-                                    .to_string(),
-                                    String::new(),
-                                    "Support: https://discord.norisk.gg".to_string(),
-                                ]
-                                .join("\n"),
-                            )
-                            .kind(MessageDialogKind::Error)
-                            .title("NoRisk Launcher - Startup Failed")
-                            .buttons(MessageDialogButtons::OkCancelCustom(
+                        let can_reset = e.is_database_failure();
+                        let buttons = if can_reset {
+                            MessageDialogButtons::OkCancelCustom(
                                 "Reset database and restart".to_string(),
                                 "Quit".to_string(),
-                            ))
+                            )
+                        } else {
+                            MessageDialogButtons::OkCustom("Quit".to_string())
+                        };
+                        let confirmed = state_init_app_handle
+                            .dialog()
+                            .message(utils::startup_failure::message(&e))
+                            .kind(MessageDialogKind::Error)
+                            .title(utils::startup_failure::TITLE)
+                            .buttons(buttons)
                             .blocking_show();
 
-                        if reset {
+                        if can_reset && confirmed {
                             match state::db::quarantine_database().await {
                                 Ok(moved) => {
                                     info!("Database moved aside to {:?}, restarting", moved);
@@ -420,13 +446,14 @@ pub fn run() {
                     utils::mod_cache_cleanup::run_startup_cleanup().await;
                 });
 
-                #[cfg(any(windows, target_os = "macos"))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 commands::clip_commands::start_on_launch(state_init_app_handle.clone());
 
                 #[cfg(desktop)]
                 {
                 utils::background_updater::install_from_last_session(&state_init_app_handle, updater_window.clone()).await;
                 utils::background_updater::spawn(state_init_app_handle.clone());
+                utils::asset_sync::spawn();
                 }
 
                 if let Some(win) = updater_window.await {
@@ -485,13 +512,18 @@ pub fn run() {
             });
 
             #[cfg(desktop)]
-            tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
+            let main_window = tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
+                .transparent(cfg!(not(target_os = "linux")))
                 .on_page_load(|webview, payload| {
                     if payload.event() == tauri::webview::PageLoadEvent::Started {
                         ads::launcher_page_reloaded(webview.app_handle());
                     }
                 })
-                .build()?;
+                .build();
+            #[cfg(desktop)]
+            if let Err(e) = main_window {
+                utils::startup_failure::quit(&utils::startup_failure::window_error(&app_handle, e));
+            }
             #[cfg(mobile)]
             if app.get_webview_window("main").is_none() {
                 tauri::WebviewWindowBuilder::from_config(&app_handle, &app.config().app.windows[0])?
@@ -549,10 +581,16 @@ pub fn run() {
 
             // --- Deep Link Setup ---
             // Register deep link schemes (needed for dev mode on Windows/Linux)
-            if let Err(e) = app.deep_link().register_all() {
+            if config::development_directory().is_some() {
+                info!("Deep link schemes left alone, this launcher runs in its own directory");
+            } else if let Err(e) = app.deep_link().register_all() {
                 error!("Failed to register deep link schemes: {}", e);
             } else {
                 info!("Deep link schemes registered successfully.");
+                #[cfg(target_os = "linux")]
+                if let Err(e) = utils::deep_link_entry_linux::add_icon(&app_handle) {
+                    error!("Failed to add the icon to the deep link entry: {}", e);
+                }
             }
 
             app.manage(utils::deep_link_utils::PendingDeepLinks::default());
@@ -675,6 +713,8 @@ pub fn run() {
             #[cfg(desktop)]
             is_profile_launching,
             #[cfg(desktop)]
+            accept_missing_pack_files,
+            #[cfg(desktop)]
             get_processes,
             #[cfg(desktop)]
             get_process,
@@ -689,7 +729,12 @@ pub fn run() {
             begin_login,
             cancel_login,
             is_flatpak,
+            is_awaiting_username,
+            check_username,
+            choose_username,
+            cancel_username_setup,
             remove_account,
+            review_login,
             move_account,
             get_active_account,
             set_active_account,
@@ -729,6 +774,12 @@ pub fn run() {
             #[cfg(desktop)]
             get_process_log_cursor,
             #[cfg(desktop)]
+            get_log_view_status,
+            #[cfg(desktop)]
+            get_log_view_rows,
+            #[cfg(desktop)]
+            get_log_view_text,
+            #[cfg(desktop)]
             fetch_crash_report,
             #[cfg(desktop)]
             get_system_ram_mb,
@@ -751,6 +802,7 @@ pub fn run() {
             #[cfg(desktop)]
             delete_file,
             open_file_directory,
+            commands::file_command::reveal_file,
             #[cfg(desktop)]
             download_and_install_modrinth_modpack,
             #[cfg(desktop)]
@@ -758,10 +810,26 @@ pub fn run() {
             #[cfg(desktop)]
             get_profile_directory_level,
             #[cfg(desktop)]
+            get_profile_directory_size,
+            #[cfg(desktop)]
+            commands::mod_config_command::list_mod_config_files,
+            #[cfg(desktop)]
+            commands::mod_config_command::read_mod_config_file,
+            #[cfg(desktop)]
+            commands::mod_config_command::write_mod_config_file,
+            #[cfg(desktop)]
+            add_profile_files,
+            #[cfg(desktop)]
+            rename_profile_entry,
+            #[cfg(desktop)]
+            delete_profile_entry,
+            #[cfg(desktop)]
             copy_profile,
             #[cfg(desktop)]
             export_profile,
             get_launcher_config,
+            is_experimental_mode,
+            get_sandbox_unavailable_reason,
             is_streaming_detected,
             get_legal_status,
             acknowledge_legal_documents,
@@ -781,6 +849,7 @@ pub fn run() {
             get_active_skin,
             get_all_skins,
             remove_skin,
+            save_skin_image,
             update_skin_properties,
             #[cfg(desktop)]
             set_discord_state,
@@ -826,6 +895,8 @@ pub fn run() {
             copy_world,
             #[cfg(desktop)]
             import_world,
+            #[cfg(desktop)]
+            export_world,
             ping_minecraft_server,
             #[cfg(desktop)]
             delete_world,
@@ -867,6 +938,8 @@ pub fn run() {
             #[cfg(desktop)]
             update_contents_from_profile,
             #[cfg(desktop)]
+            find_mod_conflicts,
+            #[cfg(desktop)]
             uninstall_contents_from_profile,
             #[cfg(desktop)]
             toggle_mod_updates,
@@ -874,10 +947,13 @@ pub fn run() {
             bulk_toggle_mod_updates,
             #[cfg(desktop)]
             install_content_to_profile,
+            commands::minecraft_command::get_account_skins,
+            commands::minecraft_command::get_applied_skin_ids,
             commands::minecraft_command::add_skin_locally,
             commands::minecraft_command::get_base64_from_skin_source_command,
             #[cfg(desktop)]
             commands::file_command::get_image_thumbnail,
+            commands::file_command::get_icon_thumbnail,
             commands::file_command::import_background_media,
             download_template_and_open_explorer,
             #[cfg(desktop)]
@@ -886,6 +962,10 @@ pub fn run() {
             get_local_content,
             #[cfg(desktop)]
             install_local_content_to_profile,
+            #[cfg(desktop)]
+            detect_dropped_content,
+            #[cfg(desktop)]
+            import_schematics_to_profile,
             #[cfg(desktop)]
             copy_contents_to_profile,
             #[cfg(desktop)]
@@ -934,7 +1014,6 @@ pub fn run() {
             commands::nrc_commands::mark_notification_read,
             get_capes_by_hashes,
             get_owned_vanilla_capes,
-            get_currently_equipped_vanilla_cape,
             equip_vanilla_cape,
             track_analytics_event,
             commands::analytics_command::get_system_os_info,
@@ -1023,6 +1102,7 @@ pub fn run() {
             get_friends,
             get_pending_requests,
             get_friends_user,
+            get_stored_friends,
             send_friend_request,
             accept_friend_request,
             deny_friend_request,
@@ -1036,7 +1116,12 @@ pub fn run() {
             get_or_create_chat,
             get_private_chats,
             get_chat_messages,
+            get_stored_messages,
+            sync_chat_messages,
             send_chat_message,
+            send_chat_images,
+            mark_chat_read,
+            chat_capabilities,
             edit_chat_message,
             delete_chat_message,
             commands::live_commands::send_typing_indicator,
@@ -1076,6 +1161,24 @@ pub fn run() {
             commands::voice_commands::voice_start_mic_test,
             #[cfg(desktop)]
             commands::voice_commands::voice_stop_mic_test,
+            #[cfg(desktop)]
+            commands::share_commands::share_availability,
+            #[cfg(desktop)]
+            commands::share_commands::share_own,
+            #[cfg(desktop)]
+            commands::share_commands::share_sources,
+            #[cfg(desktop)]
+            commands::share_commands::share_thumbnail,
+            #[cfg(desktop)]
+            commands::share_commands::share_start,
+            #[cfg(desktop)]
+            commands::share_commands::share_set_quality,
+            #[cfg(desktop)]
+            commands::share_commands::share_stop,
+            #[cfg(desktop)]
+            commands::share_commands::share_watch,
+            #[cfg(desktop)]
+            commands::share_commands::share_unwatch,
             add_message_reaction,
             remove_message_reaction,
             #[cfg(desktop)]
@@ -1101,6 +1204,9 @@ pub fn run() {
             commands::moderation_commands::block_player,
             commands::moderation_commands::unblock_player,
             commands::moderation_commands::get_blocked_players,
+            commands::account_deletion_commands::get_account_deletion,
+            commands::account_deletion_commands::request_account_deletion,
+            commands::account_deletion_commands::cancel_account_deletion,
             commands::mcreal_commands::mcreal_get_profile,
             #[cfg(desktop)]
             commands::support_command::support_request_fetch,
@@ -1124,6 +1230,7 @@ pub fn run() {
             commands::clip_commands::capture_status,
             #[cfg(desktop)]
             commands::clip_commands::capture_supported,
+            commands::config_commands::webview_paints_on_cpu,
             #[cfg(desktop)]
             commands::capture_permissions::capture_permissions,
             #[cfg(desktop)]
@@ -1136,6 +1243,12 @@ pub fn run() {
             commands::clip_commands::capture_show_overlay,
             #[cfg(desktop)]
             commands::clip_commands::capture_hide_overlay,
+            #[cfg(desktop)]
+            commands::clip_commands::capture_overlay_presentation,
+            #[cfg(desktop)]
+            commands::clip_commands::capture_notify,
+            #[cfg(desktop)]
+            commands::clip_commands::capture_native_toast,
             #[cfg(desktop)]
             commands::clip_commands::clip_list,
             #[cfg(desktop)]
@@ -1156,6 +1269,12 @@ pub fn run() {
             commands::clip_commands::clip_list_screens,
             #[cfg(desktop)]
             commands::clip_commands::clip_save_thumbnail,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_media_base_url,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_hotkey_setup,
+            #[cfg(desktop)]
+            commands::clip_commands::clip_hotkey_configure,
             #[cfg(desktop)]
             commands::clip_commands::clip_export_vertical,
             #[cfg(desktop)]
@@ -1187,7 +1306,17 @@ pub fn run() {
             #[allow(unused_variables)]
             |app_handle, event| {
                 #[cfg(desktop)]
-                if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+                if matches!(event, tauri::RunEvent::Ready) {
+                    utils::startup_failure::startup_finished();
+                }
+                #[cfg(desktop)]
+                if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+                    if *code != Some(tauri::RESTART_EXIT_CODE)
+                        && utils::main_window::hide_until_games_end(app_handle)
+                    {
+                        api.prevent_exit();
+                        return;
+                    }
                     utils::exit_guard::begin(app_handle);
                     utils::exit_guard::step("Closing the ad view", || ads::shut_down(app_handle));
                     utils::exit_guard::step("Hanging up voice", voice::service::shut_down);

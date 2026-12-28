@@ -59,17 +59,7 @@ pub struct AudioDevice {
     pub is_default: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AudioFormat {
-    pub sample_rate: u32,
-    pub channels: u16,
-}
-
-impl AudioFormat {
-    pub fn frame_count(&self, samples: usize) -> usize {
-        samples / self.channels.max(1) as usize
-    }
-}
+pub use super::format::AudioFormat;
 
 pub trait AudioSink: Send + 'static {
     fn on_samples(&mut self, samples: &[f32], timestamp_100ns: i64);

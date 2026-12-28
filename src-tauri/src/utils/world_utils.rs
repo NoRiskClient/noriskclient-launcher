@@ -1,5 +1,8 @@
 use crate::error::{AppError, Result};
 use crate::state::State;
+use crate::utils::disk_space_utils::DiskSpaceUtils;
+use crate::utils::import_safety::safe_file_component;
+use crate::utils::world_archive::{export_world, unpack_worlds, unpacked_worlds_size};
 use fastnbt::{from_bytes, to_bytes, Value};
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -321,36 +324,63 @@ pub async fn copy_world_directory(
     Ok(final_target_folder_name) // Return the generated folder name
 }
 
-/// Imports a Minecraft world directory from an external path into a profile's saves directory.
-///
-/// # Arguments
-///
-/// * `profile_id` - UUID of the profile where the world should be imported to.
-/// * `source_world_path` - The absolute path to the external world directory.
-/// * `target_world_name` - The desired display name for the world. A unique folder name will be generated.
-///
-/// # Returns
-///
-/// Returns `Ok(String)` with the generated target folder name on success, or an `AppError` variant on failure.
-pub async fn import_world_from_external_path(
+pub async fn import_worlds(profile_id: Uuid, source: &Path, name: &str) -> Result<Vec<String>> {
+    if name.is_empty() {
+        return Err(AppError::InvalidInput("Target world name cannot be empty.".to_string()));
+    }
+    if !source.is_file() {
+        return Ok(vec![import_world_folder(profile_id, source, name, Some(name)).await?]);
+    }
+
+    let instance_path = State::get()
+        .await?
+        .profile_manager
+        .get_profile_instance_path(profile_id)
+        .await?;
+    fs::create_dir_all(&instance_path).await?;
+    let archive = source.to_path_buf();
+    let size = tokio::task::spawn_blocking(move || unpacked_worlds_size(&archive)).await??;
+    let unpacked_and_copied = size.min(i64::MAX as u64 / 2) * 2;
+    DiskSpaceUtils::ensure_space_for_download(&instance_path, unpacked_and_copied, 0.1).await?;
+
+    let unpacked = tempfile::Builder::new()
+        .prefix(".world-import-")
+        .tempdir_in(&instance_path)?;
+    let archive = source.to_path_buf();
+    let target = unpacked.path().to_path_buf();
+    let worlds = tokio::task::spawn_blocking(move || unpack_worlds(&archive, &target)).await??;
+    if let [world] = worlds.as_slice() {
+        return Ok(vec![import_world_folder(profile_id, &world.path, name, Some(name)).await?]);
+    }
+
+    let mut imported = Vec::new();
+    for world in &worlds {
+        match import_world_folder(profile_id, &world.path, &world.name, None).await {
+            Ok(folder) => imported.push(folder),
+            Err(e) => {
+                let saves = instance_path.join("saves");
+                for folder in &imported {
+                    let _ = fs::remove_dir_all(saves.join(folder)).await;
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(imported)
+}
+
+async fn import_world_folder(
     profile_id: Uuid,
-    source_world_path: PathBuf,
-    target_world_name: &str,
+    source_world_path: &Path,
+    folder_name: &str,
+    level_name: Option<&str>,
 ) -> Result<String> {
     info!(
-        "Attempting to import world from external path '{}' to profile {} with desired name '{}'",
+        "Importing world '{}' into profile {} as '{}'",
         source_world_path.display(),
         profile_id,
-        target_world_name
+        folder_name
     );
-
-    // Validate target name
-    if target_world_name.is_empty() {
-        error!("Empty target world name provided.");
-        return Err(AppError::InvalidInput(
-            "Target world name cannot be empty.".to_string(),
-        ));
-    }
 
     // Validate source path
     if !source_world_path.is_dir() {
@@ -398,7 +428,7 @@ pub async fn import_world_from_external_path(
 
     // Find a unique folder name in the target saves directory
     let final_target_folder_name =
-        find_unique_world_folder_name(&target_saves_path, target_world_name).await?;
+        find_unique_world_folder_name(&target_saves_path, folder_name).await?;
     let target_world_path = target_saves_path.join(&final_target_folder_name);
 
     info!("Source world path: {}", source_world_path.display());
@@ -439,7 +469,7 @@ pub async fn import_world_from_external_path(
         }
     })?;
 
-    match copy_dir(&source_world_path, &target_world_path, &options) {
+    match copy_dir(source_world_path, &target_world_path, &options) {
         Ok(bytes_copied) => {
             info!(
                 "Successfully copied world directory content ({} bytes) from {} to {}",
@@ -460,21 +490,15 @@ pub async fn import_world_from_external_path(
         }
     }
 
-    // --- Modify level.dat in Target Directory ---
-    info!(
-        "Modifying level.dat in target directory: {}",
-        target_world_path.display()
-    );
-    let target_level_dat_path = target_world_path.join("level.dat");
-
-    if let Err(e) = modify_level_dat_name(&target_level_dat_path, target_world_name).await {
-        error!(
-            "Failed to modify level.dat name in target world '{}': {}. Cleaning up.",
-            final_target_folder_name, e
-        );
-        // Cleanup the copied directory if modifying level.dat fails
-        let _ = fs::remove_dir_all(&target_world_path).await;
-        return Err(e);
+    if let Some(level_name) = level_name {
+        if let Err(e) = modify_level_dat_name(&target_world_path.join("level.dat"), level_name).await {
+            error!(
+                "Failed to rename imported world '{}': {}. Cleaning up.",
+                final_target_folder_name, e
+            );
+            let _ = fs::remove_dir_all(&target_world_path).await;
+            return Err(e);
+        }
     }
 
     info!(
@@ -751,3 +775,28 @@ pub async fn delete_world_directory(profile_id: Uuid, world_folder: &str) -> Res
 // --- Error Enum Extension (add FsExtra and WorldLocked variants in error.rs) ---
 // Need to add these to the main AppError enum in src-tauri/src/error.rs
 // #[error("World '{world_folder}' in profile {profile_id} is currently locked (in use).")]
+
+pub async fn export_world_archive(
+    profile_id: Uuid,
+    world_folder: &str,
+    exports_dir: &Path,
+) -> Result<PathBuf> {
+    let world_folder = safe_file_component(world_folder)?;
+    let world_path = State::get()
+        .await?
+        .profile_manager
+        .get_profile_instance_path(profile_id)
+        .await?
+        .join("saves")
+        .join(&world_folder);
+    if !world_path.join("level.dat").is_file() {
+        return Err(AppError::WorldNotFound { profile_id, world_folder });
+    }
+    if session_lock_is_held(&world_path).await? {
+        return Err(AppError::WorldLocked { profile_id, world_folder });
+    }
+
+    fs::create_dir_all(exports_dir).await?;
+    let exports_dir = exports_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || export_world(&world_path, &world_folder, &exports_dir)).await?
+}

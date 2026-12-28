@@ -1,3 +1,4 @@
+pub mod account_deletion_commands;
 #[cfg(desktop)]
 pub mod ads_command;
 pub mod ads_choice_command;
@@ -36,6 +37,8 @@ pub mod java_command;
 pub mod minecraft_auth_command;
 pub mod minecraft_command;
 #[cfg(desktop)]
+pub mod mod_config_command;
+#[cfg(desktop)]
 pub mod modrinth_commands;
 pub mod nrc_commands;
 #[cfg(desktop)]
@@ -61,6 +64,8 @@ pub mod support_profile_command;
 pub mod sync_pack_command;
 pub mod twitch_command;
 pub mod vanilla_cape_command;
+#[cfg(desktop)]
+pub mod share_commands;
 #[cfg(desktop)]
 pub mod voice_commands;
 pub mod analytics_command;

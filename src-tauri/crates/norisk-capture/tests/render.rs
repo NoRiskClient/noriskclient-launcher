@@ -1,8 +1,8 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use norisk_capture::render::*;
 use norisk_capture::buffer::Packet;
-use norisk_capture::encoder::video::TIME_BASE_DEN;
+use norisk_capture::av::TIME_BASE_DEN;
 
 fn nine_by_sixteen() -> Ratio {
     norisk_ipc::ClipShape::Vertical.ratio().unwrap()
@@ -489,7 +489,7 @@ fn a_real_clip_takes_a_blur_an_arrow_and_some_text() {
 #[test]
 #[ignore = "needs a real clip in NRC_TEST_CLIP"]
 fn a_cut_render_runs_exactly_as_long_as_the_cut() {
-    use norisk_capture::encoder::video::TIME_BASE_DEN;
+    use norisk_capture::av::TIME_BASE_DEN;
 
     let source = std::path::PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap());
     let destination = std::env::temp_dir().join("nrc-cut-render-test.mp4");
@@ -541,7 +541,7 @@ fn a_cut_render_runs_exactly_as_long_as_the_cut() {
 #[test]
 #[ignore = "needs a real clip in NRC_TEST_CLIP"]
 fn a_stretch_cut_out_of_the_middle_shortens_picture_and_sound_alike() {
-    use norisk_capture::encoder::video::TIME_BASE_DEN;
+    use norisk_capture::av::TIME_BASE_DEN;
 
     let source = std::path::PathBuf::from(std::env::var("NRC_TEST_CLIP").unwrap());
     let destination = std::env::temp_dir().join("nrc-removed-render-test.mp4");

@@ -54,6 +54,7 @@ pub struct LegalPrompt {
 pub struct LegalStatus {
     prompt: Option<LegalPrompt>,
     notice: Option<PendingLegalDocument>,
+    first_run_skipped: bool,
 }
 
 async fn fetch_updates() -> Result<Vec<LegalDocumentUpdate>> {
@@ -182,6 +183,11 @@ fn pending_document(
 
 #[command]
 pub async fn get_legal_status(locale: String, accepted_legacy_terms: bool) -> Result<LegalStatus> {
+    if crate::config::first_run_skipped() {
+        info!("Skipping the questions of the first start, NRC_SKIP_FIRST_RUN is set");
+        return Ok(LegalStatus { first_run_skipped: true, ..LegalStatus::default() });
+    }
+
     let updates = match updates().await {
         Ok(updates) => updates,
         Err(e) => {
@@ -213,13 +219,13 @@ pub async fn get_legal_status(locale: String, accepted_legacy_terms: bool) -> Re
     if pending.iter().any(|doc| doc.kind == LegalDocumentKind::Consent) {
         return Ok(LegalStatus {
             prompt: Some(LegalPrompt { first_time, documents: pending }),
-            notice: None,
+            ..LegalStatus::default()
         });
     }
 
     Ok(LegalStatus {
-        prompt: None,
         notice: pending.into_iter().find(|doc| doc.kind == LegalDocumentKind::Notice),
+        ..LegalStatus::default()
     })
 }
 

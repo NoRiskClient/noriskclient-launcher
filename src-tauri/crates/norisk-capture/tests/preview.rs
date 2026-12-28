@@ -1,4 +1,4 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use norisk_capture::preview::{fresh_preview_dir, sweep_stale, write_wav};
 

@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useInView } from "react-intersection-observer";
+import { Button } from "../ui/buttons/Button";
 import type { CosmeticCape } from "../../types/noriskCapes";
 import type { VanillaCape } from "../../types/vanillaCapes";
 import { EmptyState } from "../ui/EmptyState";
@@ -310,6 +311,7 @@ export interface CapeListProps {
   loadMoreItems?: () => void;
   hasMoreItems?: boolean;
   isFetchingMore?: boolean;
+  loadMoreFailed?: boolean;
   onTriggerUpload?: () => void;
   onDownloadTemplate?: () => void;
   groupFavoritesInHeader?: boolean;
@@ -323,12 +325,29 @@ export interface CapeListProps {
 
 const PREFETCH_DISTANCE = "2000px 0px";
 
-function LoadMoreTrigger({ hasMore, fetching, onLoadMore }: { hasMore: boolean; fetching: boolean; onLoadMore?: () => void }) {
+interface LoadMoreTriggerProps {
+  hasMore: boolean;
+  fetching: boolean;
+  failed: boolean;
+  onLoadMore?: () => void;
+}
+
+function LoadMoreTrigger({ hasMore, fetching, failed, onLoadMore }: LoadMoreTriggerProps) {
+  const { t } = useTranslation();
   const { ref, inView } = useInView({ rootMargin: PREFETCH_DISTANCE });
   useEffect(() => {
-    if (inView && hasMore && !fetching) onLoadMore?.();
-  }, [inView, hasMore, fetching, onLoadMore]);
+    if (inView && hasMore && !fetching && !failed) onLoadMore?.();
+  }, [inView, hasMore, fetching, failed, onLoadMore]);
   if (!hasMore) return null;
+  if (failed) {
+    return (
+      <div className="col-span-full flex justify-center py-4">
+        <Button variant="flat-secondary" size="sm" onClick={onLoadMore}>
+          {t("common.try_again")}
+        </Button>
+      </div>
+    );
+  }
   return <div ref={ref} aria-hidden className="h-px w-full" />;
 }
 
@@ -346,6 +365,7 @@ export function CapeList({
   loadMoreItems,
   hasMoreItems = false,
   isFetchingMore = false,
+  loadMoreFailed = false,
   onTriggerUpload,
   onDownloadTemplate,
   groupFavoritesInHeader = true,
@@ -664,7 +684,7 @@ export function CapeList({
           })}
 
           {!showFavoritesOnly && (
-            <LoadMoreTrigger hasMore={hasMoreItems} fetching={isFetchingMore} onLoadMore={loadMoreItems} />
+            <LoadMoreTrigger hasMore={hasMoreItems} fetching={isFetchingMore} failed={loadMoreFailed} onLoadMore={loadMoreItems} />
           )}
           </div>
         </div>

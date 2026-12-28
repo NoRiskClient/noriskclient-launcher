@@ -1,11 +1,14 @@
 mod harness;
+mod active_skin_state;
 mod ads_choice_store;
 mod config_state;
 mod content_cache_state;
 mod db;
 mod event_state;
+mod launch_once;
 mod launcher_news_cache;
 mod player_names;
+mod process_identity;
 mod profile_patch;
 mod profile_state;
 mod profile_store;

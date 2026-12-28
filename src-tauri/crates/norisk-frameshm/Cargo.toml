@@ -1,0 +1,9 @@
+[package]
+name = "norisk-frameshm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Shared memory frame ring between the NoRisk GL hook and the Linux capture engine."
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

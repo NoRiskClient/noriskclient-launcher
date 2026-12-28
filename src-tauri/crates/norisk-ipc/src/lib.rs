@@ -4,6 +4,18 @@ use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 5;
 
+pub const LINUX_APP_ID: &str = "gg.norisk.NoRiskClientLauncherV3";
+
+const FRAME_SHM_PREFIX: &str = "/norisk-capture-";
+
+pub fn frame_shm_name(pid: u32) -> String {
+    format!("{FRAME_SHM_PREFIX}{pid}")
+}
+
+pub fn frame_shm_template() -> String {
+    format!("{FRAME_SHM_PREFIX}{{pid}}")
+}
+
 pub fn pipe_name(session_id: &str) -> String {
     format!(r"\\.\pipe\norisk-capture-{session_id}")
 }
@@ -143,6 +155,18 @@ pub struct EncoderCapability {
     pub detail: Option<String>,
     #[serde(default)]
     pub driver_too_old: bool,
+}
+
+pub fn settle_nvidia_driver(capabilities: &mut [EncoderCapability]) {
+    let is_nvenc = |c: &EncoderCapability| c.encoder == EncoderPreference::Nvenc;
+    let too_old = capabilities.iter().filter(|c| is_nvenc(c)).all(|c| c.driver_too_old);
+    for capability in capabilities.iter_mut().filter(|c| is_nvenc(c)) {
+        capability.driver_too_old = too_old;
+        if too_old {
+            capability.detail =
+                Some("the NVIDIA driver is too old for NVENC; version 570 or newer is needed".into());
+        }
+    }
 }
 
 impl EncoderPreference {
@@ -355,6 +379,7 @@ pub struct CaptureError {
 pub enum ErrorCode {
     WindowNotFound,
     EncoderUnavailable,
+    ScreenNotShared,
     GraphicsDevice,
     AudioDevice,
     ClipWrite,

@@ -1,5 +1,6 @@
 import { Icon } from "@iconify/react";
 import { ToggleSwitch } from "./ToggleSwitch";
+import { paintsOnCpu } from "../../utils/platform";
 import { useSnowEffectStore } from "../../store/snow-effect-store";
 import { SimpleTooltip } from "./Tooltip";
 import { cn } from "../../lib/utils";
@@ -21,7 +22,8 @@ export function SnowEffectToggle({
   variant = "full",
 }: SnowEffectToggleProps) {
   const { t } = useTranslation();
-  const { isEnabled, toggleSnowEffect } = useSnowEffectStore();
+  const { isEnabled: isWanted, toggleSnowEffect } = useSnowEffectStore();
+  const isEnabled = isWanted && !paintsOnCpu();
 
   if (variant === "compact") {
     return (

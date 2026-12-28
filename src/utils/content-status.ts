@@ -1,6 +1,15 @@
 import type { Profile } from '../types/profile';
 import type { UnifiedVersion } from '../types/unified';
 import type { ContentInstallStatus } from '../types/profile';
+import { DATAPACK_LOADER } from './mod-install';
+
+const MOD_LOADERS: string[] = ['fabric', 'forge', 'neoforge', 'quilt'];
+
+const isBuiltForAnotherLoader = (profile: Profile, version: UnifiedVersion): boolean => {
+  const modLoaders = version.loaders.map((l) => l.toLowerCase()).filter((l) => MOD_LOADERS.includes(l));
+  const usable: string[] = profile.loader === 'quilt' ? ['quilt', 'fabric'] : [profile.loader];
+  return modLoaders.length > 0 && !modLoaders.some((l) => usable.includes(l));
+};
 
 export const statusForNewInstall = (
   previous?: ContentInstallStatus | null,
@@ -19,11 +28,13 @@ export const findBestVersionForProfile = (
 ): UnifiedVersion | null => {
   if (!profile || !versions?.length) return null;
 
-  if (profile.game_version && profile.loader) {
-    const exact = versions.find(
-      (v) => v.game_versions.includes(profile.game_version) && v.loaders.includes(profile.loader),
+  for (const loader of [profile.loader, DATAPACK_LOADER]) {
+    const match = versions.find(
+      (v) =>
+        v.game_versions.includes(profile.game_version) &&
+        v.loaders.some((l) => l.toLowerCase() === loader?.toLowerCase()),
     );
-    if (exact) return exact;
+    if (match) return match;
   }
 
   if (profile.game_version) {
@@ -31,5 +42,5 @@ export const findBestVersionForProfile = (
     if (byGameVersion) return byGameVersion;
   }
 
-  return versions[0];
+  return versions.find((v) => !isBuiltForAnotherLoader(profile, v)) ?? null;
 };

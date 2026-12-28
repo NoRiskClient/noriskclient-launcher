@@ -8,8 +8,8 @@ use norisk_ipc::ticks_at;
 
 use crate::buffer::{Clip, Packet};
 use crate::codec::{planar_420, shown_at, Decoder, Frame};
-use crate::encoder::hw::av_error;
-use crate::encoder::video::TIME_BASE_DEN;
+use crate::av::av_error;
+use crate::av::TIME_BASE_DEN;
 use crate::writer::{write_mp4_with, TrackInfo};
 
 pub type Ratio = (i64, i64);
@@ -517,11 +517,11 @@ impl Encoder {
             };
             (*context).gop_size = (fps * 2) as i32;
             (*context).bit_rate = bitrate;
-            (*context).color_primaries = crate::encoder::video::COLOR_PRIMARIES;
-            (*context).color_trc = crate::encoder::video::COLOR_TRANSFER;
-            (*context).colorspace = crate::encoder::video::COLOR_SPACE;
-            (*context).color_range = crate::encoder::video::COLOR_RANGE;
-            (*context).chroma_sample_location = crate::encoder::video::CHROMA_LOCATION;
+            (*context).color_primaries = crate::av::COLOR_PRIMARIES;
+            (*context).color_trc = crate::av::COLOR_TRANSFER;
+            (*context).colorspace = crate::av::COLOR_SPACE;
+            (*context).color_range = crate::av::COLOR_RANGE;
+            (*context).chroma_sample_location = crate::av::CHROMA_LOCATION;
             (*context).flags |= ff::AV_CODEC_FLAG_GLOBAL_HEADER as i32;
             (*context).thread_count = 0;
             if hardware {

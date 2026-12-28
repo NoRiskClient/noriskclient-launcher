@@ -2,12 +2,14 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useVoiceStore } from "../../store/voice-store";
+import { useShareStore } from "../../store/share-store";
 import { useFriendsStore } from "../../store/friends-store";
 import { currentCall, isLinked, movedKey, type VoiceView } from "../../lib/voice-call";
 import { sameUuid } from "../../lib/uuid";
 import { Tooltip } from "../ui/Tooltip";
 import { usePlayerName } from "./hooks";
 import "./voice-call.css";
+import "./share.css";
 
 type Tone = "ok" | "wait" | "bad";
 
@@ -25,6 +27,8 @@ export function VoicePanel() {
   const { hangUp, takeOver } = useVoiceStore.getState();
   const friends = useFriendsStore((s) => s.friends);
   const openChat = useFriendsStore((s) => s.openChat);
+  const sharing = useShareStore((s) => s.own.phase !== "idle");
+  const stopSharing = useShareStore((s) => s.stop);
   const call = currentCall(view);
   const others = call ? [...call.members.map((m) => m.uuid), ...call.ringing.map((r) => r.uuid)].filter((u) => !sameUuid(u, view.me)) : [];
   const dialingPeer = useVoiceStore((s) => s.dialingPeer);
@@ -67,6 +71,13 @@ export function VoicePanel() {
               <Tooltip content={t("voice.take_over")} position="top">
                 <button type="button" className="fw-icon-btn vc-panel-btn" onClick={() => void takeOver()} aria-label={t("voice.take_over")}>
                   <Icon icon="solar:transfer-horizontal-bold" className="h-4 w-4" />
+                </button>
+              </Tooltip>
+            )}
+            {sharing && (
+              <Tooltip content={t("voice.share.stop")} position="top">
+                <button type="button" className="fw-icon-btn vc-panel-btn" data-on onClick={stopSharing} aria-label={t("voice.share.stop")}>
+                  <Icon icon="mdi:monitor-share" className="h-4 w-4" />
                 </button>
               </Tooltip>
             )}

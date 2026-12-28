@@ -138,13 +138,7 @@ impl CapeApi {
 
     /// Get the base URL for the cosmetics API
     fn get_api_base(is_experimental: bool) -> String {
-        if is_experimental {
-            debug!("[Cape API] Using experimental API endpoint");
-            String::from("https://api-staging.norisk.gg/api/v1/cosmetics")
-        } else {
-            debug!("[Cape API] Using production API endpoint");
-            String::from("https://api.norisk.gg/api/v1/cosmetics")
-        }
+        crate::utils::api_base::api_url(is_experimental, "cosmetics")
     }
 
     /// Browse capes with optional parameters
@@ -430,12 +424,10 @@ impl CapeApi {
         norisk_token: &str,
         is_experimental: bool,
     ) -> Result<bool> {
-        let base_url = if is_experimental {
-            "https://api-staging.norisk.gg/api/v1"
-        } else {
-            "https://api.norisk.gg/api/v1"
-        };
-        let url = format!("{}/core/permissions/is-moderator", base_url);
+        let url = format!(
+            "{}/permissions/is-moderator",
+            crate::utils::api_base::api_url(is_experimental, "core")
+        );
 
         debug!("[Cape API] Checking moderator status");
 

@@ -2,10 +2,11 @@ use crate::error::{AppError, Result};
 use crate::integrations::lenient;
 use log;
 use reqwest;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json;
 use std::collections::HashMap;
 
+use crate::utils::file_names::is_sources_jar;
 use crate::utils::string_utils::safe_truncate;
 
 // Base URL for Modrinth API v2
@@ -83,7 +84,7 @@ pub struct ModrinthVersion {
     pub game_versions: Vec<String>,            // Compatible game versions
     pub version_type: ModrinthVersionType,     // alpha, beta, release
     pub loaders: Vec<String>,                  // Compatible loaders
-    #[serde(default, deserialize_with = "lenient::vec")]
+    #[serde(default, deserialize_with = "files_with_playable_primary")]
     pub files: Vec<ModrinthFile>,              // Files associated with this version
     pub date_published: String,                // ISO 8601 timestamp
     #[serde(default)]
@@ -123,6 +124,29 @@ pub struct ModrinthFile {
     pub primary: bool,             // Whether this is the primary file for the version
     pub size: u64,                 // File size in bytes
     pub file_type: Option<String>, // Type of file (e.g., "required-resource-pack", null if main mod file)
+}
+
+fn files_with_playable_primary<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<ModrinthFile>, D::Error> {
+    let mut files: Vec<ModrinthFile> = lenient::vec(deserializer)?;
+    let picked = files.iter().find(|file| file.primary).or(files.first());
+    if picked.is_some_and(|file| is_sources_jar(&file.filename)) {
+        if let Some(playable) = files.iter().position(|file| is_playable_jar(&file.filename)) {
+            for (index, file) in files.iter_mut().enumerate() {
+                file.primary = index == playable;
+            }
+        }
+    }
+    Ok(files)
+}
+
+fn is_playable_jar(file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    name.ends_with(".jar")
+        && !["-sources.jar", "-javadoc.jar", "-dev.jar"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -769,6 +793,40 @@ pub async fn check_bulk_updates(
     );
 
     Ok(updates_map)
+}
+
+pub async fn get_multiple_versions(ids: Vec<String>) -> Result<Vec<ModrinthVersion>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids_json = serde_json::to_string(&ids).map_err(AppError::Json)?;
+    let url = reqwest::Url::parse_with_params(
+        &format!("{}/versions", MODRINTH_API_BASE_URL),
+        &[("ids", ids_json)],
+    )
+    .map_err(|e| AppError::Other(format!("Failed to build Modrinth bulk versions URL: {}", e)))?;
+
+    log::info!("Getting Modrinth details for {} versions", ids.len());
+
+    let response = crate::config::HTTP_CLIENT
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| AppError::RequestError(format!("Modrinth bulk versions request failed: {}", e)))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response.text().await.unwrap_or_default();
+        return Err(AppError::Other(format!(
+            "Modrinth API returned error {} getting bulk versions: {}",
+            status, error_text
+        )));
+    }
+
+    response
+        .json::<Vec<ModrinthVersion>>()
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to parse Modrinth bulk versions response: {}", e)))
 }
 
 /// Fetches project details for multiple projects from Modrinth using a list of IDs or slugs.

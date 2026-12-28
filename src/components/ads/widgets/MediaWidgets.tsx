@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAsyncResource } from "../../../hooks/useAsyncResource";
@@ -10,10 +9,10 @@ import { getImageThumbnail, listProfileScreenshots } from "../../../services/tau
 import { timeOf } from "../../../utils/profile-sort";
 import type { ScreenshotInfo } from "../../../types/profile";
 import { useShareDialog } from "../../../hooks/useShareDialog";
-import { useGlobalModal } from "../../../hooks/useGlobalModal";
+import { ABOVE_IMAGE_VIEWER, useGlobalModal } from "../../../hooks/useGlobalModal";
 import { ProfileScreenshotModal } from "../../profiles/ProfileScreenshotModal";
 import { ConfirmDeleteDialog } from "../../modals/ConfirmDeleteDialog";
-import { log } from "../../../utils/logging-utils";
+import { deleteScreenshots } from "../../../utils/screenshot-actions";
 import { useRecentProfiles } from "./useRecentProfiles";
 import { WidgetLoading, WidgetMessage } from "./WidgetParts";
 
@@ -82,7 +81,7 @@ export function ScreenshotsWidget() {
   const [profile] = useRecentProfiles(1);
   const [version, setVersion] = useState(0);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const { openShare, shareDialog, isSharing } = useShareDialog();
+  const { openShare, isSharing } = useShareDialog();
   const { showModal, hideModal } = useGlobalModal();
   const { data: tiles, loading } = useAsyncResource<ScreenshotTile[]>(
     profile
@@ -119,17 +118,16 @@ export function ScreenshotsWidget() {
         onClose={() => hideModal(DELETE_MODAL_ID)}
         onConfirm={async () => {
           try {
-            await invoke("delete_file", { filePath: shot.path });
-            toast.success(t("screenshots.deleted", { name: shot.filename }));
+            const deleted = await deleteScreenshots([shot], t);
+            if (deleted.size === 0) return;
             setOpenIndex(null);
             refresh();
-          } catch (error) {
-            log("error", `Failed to delete screenshot: ${error}`);
           } finally {
             hideModal(DELETE_MODAL_ID);
           }
         }}
       />,
+      ABOVE_IMAGE_VIEWER,
     );
 
   const rename = async (name: string) => {
@@ -161,7 +159,6 @@ export function ScreenshotsWidget() {
         position={openIndex !== null ? { index: openIndex, total: tiles.length } : undefined}
         onNavigate={(delta) => setOpenIndex((index) => (index === null ? null : Math.min(Math.max(index + delta, 0), tiles.length - 1)))}
       />
-      {shareDialog}
     </div>
   );
 }

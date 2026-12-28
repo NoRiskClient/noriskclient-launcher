@@ -7,19 +7,31 @@ plugins {
     id("rust")
 }
 
-val tauriProperties = Properties().apply {
-    val propFile = file("tauri.properties")
+fun loadProperties(propFile: File) = Properties().apply {
     if (propFile.exists()) {
         propFile.inputStream().use { load(it) }
     }
 }
 
+val tauriProperties = loadProperties(file("tauri.properties"))
+val keystoreProperties = loadProperties(rootProject.file("keystore.properties"))
+
 android {
+    signingConfigs {
+        if (keystoreProperties.containsKey("storeFile")) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
     compileSdk = 37
     namespace = "gg.norisk.NoRiskClientLauncherV3"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "gg.norisk.NoRiskClientLauncherV3"
+        applicationId = "gg.norisk.noriskclient"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -39,6 +51,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }

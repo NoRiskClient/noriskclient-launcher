@@ -17,16 +17,16 @@ interface EquippedCosmeticsDto {
   customCapeHash: string | null;
 }
 
-function capeCosmetic(hash: string): ResolvedCosmetic {
+export function capeCosmetic(capeId: string, texture: string): ResolvedCosmetic {
   return {
-    cosmeticId: `cape:${hash}`,
+    cosmeticId: `cape:${capeId}`,
     name: "Cape",
     type: "CAPE",
     urls: {
       geo: "",
-      texture: getCapeImageUrl(hash, false),
+      texture,
       metadataJson: {
-        id: `cape:${hash}`,
+        id: `cape:${capeId}`,
         name: "Cape",
         type: "CAPE",
         path: "cape",
@@ -45,7 +45,7 @@ function fromDto(dto: EquippedCosmeticsDto): EquippedCosmetics {
   const cosmetics = dto.cosmetics.map(toRendererCosmetic);
 
   const customCapeHash = dto.customCapeHash ?? null;
-  if (customCapeHash) cosmetics.push(capeCosmetic(customCapeHash));
+  if (customCapeHash) cosmetics.push(capeCosmetic(customCapeHash, getCapeImageUrl(customCapeHash, false)));
 
   return { cosmetics, customCapeHash };
 }

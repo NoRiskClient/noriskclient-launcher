@@ -2,10 +2,13 @@ use anyhow::{bail, Result};
 use ffmpeg_next::ffi as ff;
 
 use crate::buffer::Packet;
-use crate::encoder::hw::av_error;
+use crate::av::av_error;
+#[cfg(windows)]
 use crate::encoder::video::TIME_BASE_DEN;
+#[cfg(target_os = "linux")]
+use crate::linux::TIME_BASE_DEN;
 
-use super::wasapi::AudioFormat;
+use super::AudioFormat;
 
 pub const OUTPUT_SAMPLE_RATE: i32 = 48_000;
 pub const OUTPUT_CHANNELS: i32 = 2;

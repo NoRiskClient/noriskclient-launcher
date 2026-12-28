@@ -9,6 +9,7 @@ import { PlayerAvatar } from "../../../components/friends/window/PlayerAvatar";
 import { CountBadge } from "../../../components/friends/window/CountBadge";
 import { isOnlineState, statusMeta } from "../../../components/friends/window/status";
 import { formatListStamp } from "../../../components/friends/window/time";
+import { lastMessageText } from "../../../components/friends/window/chat/last-message";
 import { tapHaptic } from "../../../lib/haptics";
 import { MOBILE_TAB_BAR_SPACE } from "../../MobileTabBar";
 
@@ -164,13 +165,13 @@ const ConversationRow = memo(function ConversationRow({
   const { t } = useTranslation();
   const openChat = useFriendsStore((s) => s.openChat);
   const online = isOnlineState(friend.state);
-  const latest = chat?.latestMessage;
+  const latest = chat?.lastMessage;
   const ownLatest = !!latest && latest.senderId.toLowerCase() === me?.toLowerCase();
 
   const preview = latest
-    ? latest.deletedAt
+    ? latest.deleted
       ? t("chat.message_deleted")
-      : `${ownLatest ? `${t("chat.you_prefix")} ` : ""}${latest.content}`
+      : `${ownLatest ? `${t("chat.you_prefix")} ` : ""}${lastMessageText(latest, t)}`
     : online && friend.server
       ? t("friends.playing_on", { server: friend.server })
       : t(statusMeta(friend.state).labelKey);

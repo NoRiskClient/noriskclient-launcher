@@ -44,7 +44,15 @@ async fn tick() -> anyhow::Result<()> {
 
     let attached = supervisor.attached();
     let attached_screen = supervisor.attached_screen();
-    let front = crate::utils::game_detect::foreground_app();
+    #[cfg(target_os = "linux")]
+    let other_executable = clips.other_game.as_ref().map(|game| game.executable.clone());
+    let front = tokio::task::spawn_blocking(move || {
+        let front = crate::utils::game_detect::foreground_app();
+        #[cfg(target_os = "linux")]
+        let front = front.or_else(|| other_executable.as_deref().and_then(crate::utils::game_detect::running));
+        front
+    })
+    .await?;
 
     if let (Some(chosen), Some(front)) = (clips.other_game.as_ref(), front.as_ref()) {
         if clips.records(&front.executable) {
@@ -121,12 +129,12 @@ fn is_alive(pid: u32) -> bool {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, unix)))]
 fn is_alive(_pid: u32) -> bool {
     false
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn is_alive(pid: u32) -> bool {
     unsafe { libc::kill(pid as i32, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) }
 }

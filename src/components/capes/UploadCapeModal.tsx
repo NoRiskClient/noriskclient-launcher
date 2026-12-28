@@ -11,20 +11,34 @@ import { uploadCape } from "../../services/cape-service";
 import { humanizeTimestamps } from "../../utils/time-utils";
 import { toast } from "react-hot-toast";
 
-const padCapeToPreviewSize = (imageUrl: string): Promise<string> => {
+interface ImageSize {
+  width: number;
+  height: number;
+}
+
+const FULL_CAPE_SIZE: ImageSize = { width: 512, height: 256 };
+const CAPE_ONLY_SIZE: ImageSize = { width: 176, height: 136 };
+
+const isSameSize = (a: ImageSize, b: ImageSize) => a.width === b.width && a.height === b.height;
+
+const formatSize = ({ width, height }: ImageSize) => `${width}x${height}`;
+
+const padCapeToPreviewSize = (imageUrl: string, onSize: (size: ImageSize) => void): Promise<string> => {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      if (img.naturalWidth === 512 && img.naturalHeight === 256) {
+      const size = { width: img.naturalWidth, height: img.naturalHeight };
+      onSize(size);
+      if (isSameSize(size, FULL_CAPE_SIZE)) {
         resolve(imageUrl);
         return;
       }
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
       if (!ctx) { reject(new Error('Could not get canvas context')); return; }
-      canvas.width = 512;
-      canvas.height = 256;
+      canvas.width = FULL_CAPE_SIZE.width;
+      canvas.height = FULL_CAPE_SIZE.height;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0);
       resolve(canvas.toDataURL('image/png'));
@@ -51,14 +65,12 @@ export function UploadCapeModal({
 }: UploadCapeModalProps) {
   const { t } = useTranslation();
   const [paddedPreviewUrl, setPaddedPreviewUrl] = useState<string | null>(null);
-  const [isCapeOnly, setIsCapeOnly] = useState(false);
+  const [imageSize, setImageSize] = useState<ImageSize | null>(null);
+  const isCapeOnly = imageSize !== null && !isSameSize(imageSize, FULL_CAPE_SIZE);
+  const hasUnusualSize = isCapeOnly && !isSameSize(imageSize, CAPE_ONLY_SIZE);
 
   useEffect(() => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => setIsCapeOnly(img.naturalWidth !== 512 || img.naturalHeight !== 256);
-    img.src = previewImageUrl;
-    padCapeToPreviewSize(previewImageUrl)
+    padCapeToPreviewSize(previewImageUrl, setImageSize)
       .then(setPaddedPreviewUrl)
       .catch(() => setPaddedPreviewUrl(previewImageUrl));
   }, [previewImageUrl]);
@@ -120,6 +132,17 @@ export function UploadCapeModal({
             </p>
             <p className="text-yellow-300/70 text-xs font-minecraft text-center mt-2">
               {t('capes.reviewsCanTake24Hours')}
+            </p>
+          </div>
+        )}
+        {hasUnusualSize && (
+          <div className="mb-4 p-3 bg-yellow-900/20 border border-yellow-500/50 rounded-md">
+            <p className="text-yellow-400 text-sm font-minecraft text-center">
+              {t('capes.unusualSizeHint', {
+                size: formatSize(imageSize),
+                capeOnlySize: formatSize(CAPE_ONLY_SIZE),
+                fullSize: formatSize(FULL_CAPE_SIZE),
+              })}
             </p>
           </div>
         )}

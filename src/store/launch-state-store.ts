@@ -14,7 +14,9 @@ interface ProfileLaunchState {
   error: string | null;
   logHistory: string[];
   isButtonLaunching: boolean;
+  launchStartedAt: number;
   buttonStatusMessage: string | null;
+  retryLaunch: (() => void) | null;
 }
 
 interface LaunchStateStore {
@@ -24,7 +26,7 @@ interface LaunchStateStore {
   addLogEntry: (profileId: string, log: string) => void;
   getProfileState: (profileId: string) => ProfileLaunchState;
   setButtonStatusMessage: (profileId: string, message: string | null) => void;
-  initiateButtonLaunch: (profileId: string) => void;
+  initiateButtonLaunch: (profileId: string, retryLaunch: () => void) => void;
   finalizeButtonLaunch: (profileId: string, errorMsg?: string | null) => void;
 }
 
@@ -35,7 +37,9 @@ export const DEFAULT_PROFILE_STATE: ProfileLaunchState = {
   error: null,
   logHistory: [],
   isButtonLaunching: false,
+  launchStartedAt: 0,
   buttonStatusMessage: null,
+  retryLaunch: null,
 };
 
 export const useLaunchStateStore = create<LaunchStateStore>((set, get) => ({
@@ -122,7 +126,7 @@ export const useLaunchStateStore = create<LaunchStateStore>((set, get) => ({
     });
   },
 
-  initiateButtonLaunch: (profileId: string) => {
+  initiateButtonLaunch: (profileId: string, retryLaunch: () => void) => {
     set((state) => {
       if (!state.profiles[profileId]) {
         state.initializeProfile(profileId);
@@ -135,9 +139,11 @@ export const useLaunchStateStore = create<LaunchStateStore>((set, get) => ({
           [profileId]: {
             ...currentProfile,
             isButtonLaunching: true,
+            launchStartedAt: Date.now(),
             buttonStatusMessage: "Starting profile...",
             error: null,
             launchState: LaunchState.LAUNCHING,
+            retryLaunch,
           },
         },
       };

@@ -1,5 +1,6 @@
 #[cfg(desktop)]
-mod audio_thread;
+pub mod features;
 #[cfg(desktop)]
 pub mod service;
-pub mod view;
+#[cfg(desktop)]
+pub mod share;

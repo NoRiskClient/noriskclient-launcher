@@ -38,11 +38,7 @@ pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
     let norisk_creds = &selected_account_arc.norisk_credentials;
     let token = norisk_creds.get_token_for_mode(is_experimental)?;
 
-    let url_string = format!(
-        "https://api{}.norisk.gg/api/v1/core/oauth/discord?token={}",
-        if is_experimental { "-staging" } else { "" },
-        token
-    );
+    let url_string = oauth_link(is_experimental, "discord", &token);
     debug!("Generated Discord auth URL string: {}", url_string);
 
     let external_url = Url::parse(&url_string).map_err(|e| {
@@ -101,12 +97,7 @@ pub async fn discord_auth_link(app: AppHandle) -> Result<(), CommandError> {
         }) {
             Ok(current_url) => {
                 let current_url_str = current_url.as_str();
-                if current_url_str
-                    .starts_with("https://api.norisk.gg/api/v1/core/oauth/discord/complete")
-                    || current_url_str.starts_with(
-                        "https://api-staging.norisk.gg/api/v1/core/oauth/discord/complete",
-                    )
-                {
+                if is_oauth_complete_url(current_url_str, "discord") {
                     debug!("Discord authentication successful, closing window.");
                     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
                     window.close().map_err(|e_close| {
@@ -210,11 +201,7 @@ pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
     let norisk_creds = &selected_account_arc.norisk_credentials;
     let token = norisk_creds.get_token_for_mode(is_experimental)?;
 
-    let url_string = format!(
-        "https://api{}.norisk.gg/api/v1/core/oauth/github?token={}",
-        if is_experimental { "-staging" } else { "" },
-        token
-    );
+    let url_string = oauth_link(is_experimental, "github", &token);
     debug!("Generated GitHub auth URL string: {}", url_string);
 
     let external_url = Url::parse(&url_string).map_err(|e| {
@@ -273,12 +260,7 @@ pub async fn github_auth_link(app: AppHandle) -> Result<(), CommandError> {
         }) {
             Ok(current_url) => {
                 let current_url_str = current_url.as_str();
-                if current_url_str
-                    .starts_with("https://api.norisk.gg/api/v1/core/oauth/github/complete")
-                    || current_url_str.starts_with(
-                        "https://api-staging.norisk.gg/api/v1/core/oauth/github/complete",
-                    )
-                {
+                if is_oauth_complete_url(current_url_str, "github") {
                     debug!("GitHub authentication successful, closing window.");
                     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
                     window.close().map_err(|e_close| {
@@ -659,4 +641,18 @@ pub async fn get_unique_players_24h_command() -> Result<UniquePlayersResponse, C
     let state = State::get().await?;
     let is_experimental = state.config_manager.is_experimental_mode().await;
     Ok(NoRiskApi::get_unique_players_24h(is_experimental).await?)
+}
+
+pub fn oauth_link(is_experimental: bool, provider: &str, token: &str) -> String {
+    format!("{}?token={token}", oauth_url(is_experimental, provider))
+}
+
+fn oauth_url(is_experimental: bool, provider: &str) -> String {
+    crate::utils::api_base::api_url(is_experimental, &format!("core/oauth/{provider}"))
+}
+
+fn is_oauth_complete_url(url: &str, provider: &str) -> bool {
+    [false, true]
+        .into_iter()
+        .any(|is_experimental| url.starts_with(&format!("{}/complete", oauth_url(is_experimental, provider))))
 }

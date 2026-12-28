@@ -7,8 +7,7 @@ import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { LogWindowTitlebar } from "./LogWindowTitlebar";
 import { InstanceSidebar } from "./InstanceSidebar";
 import { LogViewerCore } from "./LogViewerCore";
-import { useProcessEvents, useProcessLogs } from "../../hooks/useProcessEvents";
-import { useProcessLogCursor } from "../../hooks/useProcessLogCursor";
+import { useProcessEvents } from "../../hooks/useProcessEvents";
 import { useProcessStore } from "../../store/useProcessStore";
 import type { ProcessMetadata } from "../../types/processState";
 import { useLauncherAdsStore } from "../../store/launcher-ads-store";
@@ -24,13 +23,11 @@ export function MinecraftLogWindow({ crashedProcess }: MinecraftLogWindowProps) 
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
 
   const { processes } = useProcessEvents({ autoFetch: true });
-  const { logs: rawLogs } = useProcessLogs(selectedInstanceId);
 
   const stoppedProcesses = useProcessStore((state) => state.stoppedProcesses);
   const launcherLogsMap = useProcessStore((state) => state.launcherLogs);
   const selectedProcessId = useProcessStore((state) => state.selectedProcessId);
   const selectProcess = useProcessStore((state) => state.selectProcess);
-  const clearLogs = useProcessStore((state) => state.clearLogs);
   const clearLauncherLogs = useProcessStore((state) => state.clearLauncherLogs);
   const markProcessStopped = useProcessStore((state) => state.markProcessStopped);
 
@@ -88,23 +85,12 @@ export function MinecraftLogWindow({ crashedProcess }: MinecraftLogWindowProps) 
     return { selectedProfileId: null, selectedSessionId: null };
   }, [selectedInstanceId, processes, stoppedProcesses]);
 
-  useProcessLogCursor(selectedSessionId, selectedInstanceId);
-
   const launcherLogs = useMemo(() => {
     if (!selectedProfileId) return [];
     return launcherLogsMap.get(selectedProfileId) || [];
   }, [selectedProfileId, launcherLogsMap]);
 
-  const displayLogs = useMemo(() => {
-    if (rawLogs.length > 0) {
-      return rawLogs;
-    }
-    return launcherLogs;
-  }, [rawLogs, launcherLogs]);
-
   const handleClear = () => {
-    if (!selectedInstanceId) return;
-    clearLogs(selectedInstanceId);
     if (selectedProfileId) {
       clearLauncherLogs(selectedProfileId);
     }
@@ -136,7 +122,8 @@ export function MinecraftLogWindow({ crashedProcess }: MinecraftLogWindowProps) 
             </div>
           ) : (
             <LogViewerCore
-              logs={displayLogs}
+              sessionId={selectedSessionId}
+              launcherLogs={launcherLogs}
               onClear={handleClear}
               noLogsIcon="solar:document-text-bold"
               noLogsTitle={t('logs.no_logs_yet')}

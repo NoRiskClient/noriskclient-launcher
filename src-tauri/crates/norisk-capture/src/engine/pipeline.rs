@@ -41,7 +41,7 @@ impl FrameSource {
 
     pub(super) fn state(&self) -> CaptureState {
         match self {
-            Self::Window(session) => session.state(),
+            Self::Window(session) => window_capture_state(session),
             Self::Hook(_) => CaptureState::Buffering,
         }
     }
@@ -363,7 +363,7 @@ fn start_source(
                 }
                 Target::Screen(screen) => crate::capture::wgc::Source::Screen(screen.monitor),
             };
-            FrameSource::Window(CaptureSession::start(device, capture, fps, sink)?)
+            FrameSource::Window(CaptureSession::start(device, capture, fps, false, sink)?)
         }
     })
 }
@@ -633,4 +633,17 @@ fn hook_handshake(
             }
         }
     }
+}
+
+const STALL_THRESHOLD: Duration = Duration::from_millis(1200);
+
+fn window_capture_state(session: &CaptureSession) -> CaptureState {
+    let window = session.window_state();
+    if !window.alive {
+        return CaptureState::Failed;
+    }
+    if window.should_produce_frames() && !session.is_screen() && session.since_last_frame() > STALL_THRESHOLD {
+        return CaptureState::BlockedFullscreenExclusive;
+    }
+    CaptureState::Buffering
 }

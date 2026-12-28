@@ -7,15 +7,30 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tokio::fs::File;
+use tokio::io::{AsyncBufRead, AsyncSeek};
 
 pub const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
+pub async fn reveal_in_file_manager(path: PathBuf) -> Result<()> {
+    tokio::task::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(path))
+        .await
+        .map_err(|e| AppError::Other(format!("Could not show the file in its folder: {e}")))?
+        .map_err(|e| AppError::Other(format!("Could not show the file in its folder: {e}")))
+}
+
 pub async fn remove_older_than(dir: &Path, max_age: std::time::Duration) -> u32 {
+    remove_matching_older_than(dir, max_age, |_| true).await
+}
+
+pub async fn remove_matching_older_than(dir: &Path, max_age: std::time::Duration, matches: impl Fn(&Path) -> bool) -> u32 {
     let mut removed = 0;
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return removed;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
+        if !matches(&entry.path()) {
+            continue;
+        }
         let Ok(meta) = entry.metadata().await else {
             continue;
         };
@@ -109,12 +124,11 @@ fn scan_object_store_sync(root: PathBuf) -> HashMap<String, u64> {
     files
 }
 
-/// Helper function to read a specific zip entry by index and encode it as Base64
-async fn read_zip_entry_as_base64(
-    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+pub(crate) async fn read_zip_entry_bytes<R: AsyncBufRead + AsyncSeek + Unpin>(
+    zip: &mut ZipFileReader<R>,
     entry_index: usize,
     entry_filename_for_error: &str,
-) -> Result<String> {
+) -> Result<Vec<u8>> {
     let mut entry_reader = zip.reader_with_entry(entry_index).await.map_err(|e| {
         AppError::ArchiveReadError(format!(
             "Failed to create reader for entry {}: {}",
@@ -129,13 +143,41 @@ async fn read_zip_entry_as_base64(
             entry_filename_for_error, e
         ))
     })?;
+    Ok(buffer)
+}
 
-    let base64_string = STANDARD.encode(&buffer);
-    Ok(base64_string)
+async fn read_zip_entry_as_base64(
+    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+    entry_index: usize,
+    entry_filename_for_error: &str,
+) -> Result<String> {
+    let buffer = read_zip_entry_bytes(zip, entry_index, entry_filename_for_error).await?;
+    Ok(STANDARD.encode(&buffer))
+}
+
+async fn find_declared_icon_index(
+    zip: &mut ZipFileReader<tokio::io::BufReader<tokio::fs::File>>,
+    filenames: &[Option<String>],
+) -> Option<usize> {
+    let index_of = |name: &str| filenames.iter().position(|f| f.as_deref() == Some(name));
+    for metadata_file in crate::utils::mod_icon::MOD_METADATA_FILES {
+        let Some(metadata_index) = index_of(metadata_file) else {
+            continue;
+        };
+        let Ok(bytes) = read_zip_entry_bytes(zip, metadata_index, metadata_file).await else {
+            continue;
+        };
+        let content = String::from_utf8_lossy(&bytes);
+        if let Some(icon_index) = crate::utils::mod_icon::declared_icon_path(metadata_file, &content)
+            .and_then(|icon_path| index_of(&icon_path))
+        {
+            return Some(icon_index);
+        }
+    }
+    None
 }
 
 /// Finds the first `.png` file within a zip or jar archive and returns its content as a Base64 encoded string.
-/// Prioritizes pack.png, then icon.png in root, then other root PNGs, then any subdirectory PNG.
 ///
 /// # Arguments
 ///
@@ -168,6 +210,16 @@ pub async fn find_first_png_in_archive_as_base64(archive_path: &Path) -> Result<
     })?;
 
     let entries = zip.file().entries().to_vec(); // Clone to allow mutable borrow of zip later
+
+    let filenames: Vec<Option<String>> = entries
+        .iter()
+        .map(|entry| entry.filename().as_str().ok().map(str::to_string))
+        .collect();
+    if let Some(icon_index) = find_declared_icon_index(&mut zip, &filenames).await {
+        let icon_name = filenames[icon_index].clone().unwrap_or_default();
+        debug!("Using declared mod icon: {}", icon_name);
+        return read_zip_entry_as_base64(&mut zip, icon_index, &icon_name).await;
+    }
 
     let mut root_pack_png_idx: Option<usize> = None;
     let mut root_icon_png_idx: Option<usize> = None;
@@ -281,7 +333,7 @@ pub async fn read_file_content_lossy(file_path: &Path) -> Result<String> {
         }
         Err(e) => {
             log::error!("Failed to read file content {}: {}", file_path.display(), e);
-            Err(AppError::Io(e))
+            Err(AppError::file_access(file_path)(e))
         }
     }
 }

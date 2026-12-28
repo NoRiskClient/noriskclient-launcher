@@ -1,11 +1,11 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 use ffmpeg_next::ffi as ff;
 use norisk_capture::buffer::{Packet, RingBuffer};
-use norisk_capture::encoder::hw::av_error;
+use norisk_capture::av::av_error;
 use norisk_capture::writer::{part_path, staged, sweep_parts, write_mp4, write_mp4_with, TrackInfo};
 use norisk_ipc::ClipCodec;
 

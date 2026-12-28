@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::{OnceCell, RwLock};
 
-const DEFAULT_FALLBACK_PACK_ID: &str = "norisk-stable";
+const DEFAULT_FALLBACK_PACK_ID: &str = "norisk-prod";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PackFallbackConfig {

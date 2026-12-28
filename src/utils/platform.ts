@@ -1,12 +1,21 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 let macOSClipsSupported = false;
+let webviewPaintsOnCpu = false;
 
 export async function initializeClipSupport(): Promise<void> {
   if (isMacOS() && isTauri()) {
     macOSClipsSupported = await invoke<boolean>("capture_supported");
   }
 }
+
+export async function initializePaintMode(): Promise<void> {
+  if (isLinux() && isTauri()) {
+    webviewPaintsOnCpu = await invoke<boolean>("webview_paints_on_cpu");
+  }
+}
+
+export const paintsOnCpu = () => webviewPaintsOnCpu;
 
 export function isWindows(): boolean {
   if (typeof navigator === "undefined") {
@@ -34,5 +43,5 @@ export function disableBackdropBlurOnLinux(): void {
 }
 
 export function supportsClips(): boolean {
-  return isWindows() || (isMacOS() && macOSClipsSupported);
+  return isWindows() || isLinux() || (isMacOS() && macOSClipsSupported);
 }

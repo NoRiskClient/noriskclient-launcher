@@ -1,7 +1,8 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Device, SampleFormat, SampleRate, Stream, StreamConfig};
+use cpal::{Device, FromSample, Sample, SampleFormat, SampleRate, SizedSample, Stream, StreamConfig, SupportedStreamConfigRange};
 
 use crate::audio::{AudioDevice, AudioError, AudioIo, AudioStarted, CaptureSink, FailureHook, PlaybackSource, SAMPLE_RATE};
+use crate::resample::{capture_at, playback_at};
 
 pub fn input_devices() -> Vec<AudioDevice> {
     let host = cpal::default_host();
@@ -45,15 +46,17 @@ fn config(device: &Device, input: bool) -> Result<(StreamConfig, SampleFormat), 
     } else {
         device.supported_output_configs().map_err(err)?.collect()
     };
-    let rate = SampleRate(SAMPLE_RATE as u32);
     let range = ranges
         .into_iter()
-        .filter(|r| r.min_sample_rate() <= rate && r.max_sample_rate() >= rate)
-        .filter(|r| matches!(r.sample_format(), SampleFormat::I16 | SampleFormat::F32))
-        .min_by_key(|r| (r.channels(), r.sample_format() != SampleFormat::F32))
-        .ok_or_else(|| AudioError(format!("device does not support {SAMPLE_RATE} Hz")))?;
-    let supported = range.with_sample_rate(rate);
+        .filter(|r| matches!(r.sample_format(), SampleFormat::F32 | SampleFormat::I16 | SampleFormat::I32 | SampleFormat::U16))
+        .min_by_key(|r| (closest_rate(r).0.abs_diff(SAMPLE_RATE as u32), r.channels(), r.sample_format() != SampleFormat::F32))
+        .ok_or_else(|| AudioError("device offers no usable sample format".into()))?;
+    let supported = range.with_sample_rate(closest_rate(&range));
     Ok((supported.config(), supported.sample_format()))
+}
+
+fn closest_rate(range: &SupportedStreamConfigRange) -> SampleRate {
+    SampleRate(SAMPLE_RATE as u32).clamp(range.min_sample_rate(), range.max_sample_rate())
 }
 
 fn err(e: impl std::fmt::Display) -> AudioError {
@@ -69,70 +72,73 @@ fn on_error(hook: Option<FailureHook>) -> impl FnMut(cpal::StreamError) + Send +
     }
 }
 
-fn to_i16(v: f32) -> i16 {
-    (v.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
-}
-
-fn build_input(device: &Device, mut sink: CaptureSink, hook: Option<FailureHook>) -> Result<Stream, AudioError> {
+fn build_input(device: &Device, sink: CaptureSink, hook: Option<FailureHook>) -> Result<Stream, AudioError> {
     let (cfg, format) = config(device, true)?;
-    let channels = usize::from(cfg.channels.max(1));
-    let mut mono = Vec::new();
-    let stream = match format {
-        SampleFormat::F32 => device.build_input_stream(
-            &cfg,
-            move |data: &[f32], _: &_| {
-                mono.clear();
-                mono.extend(data.chunks(channels).map(|c| to_i16(c.iter().sum::<f32>() / channels as f32)));
-                sink(&mono);
-            },
-            on_error(hook.clone()),
-            None,
-        ),
-        _ => device.build_input_stream(
-            &cfg,
-            move |data: &[i16], _: &_| {
-                mono.clear();
-                mono.extend(data.chunks(channels).map(|c| (c.iter().map(|&s| i32::from(s)).sum::<i32>() / channels as i32) as i16));
-                sink(&mono);
-            },
-            on_error(hook.clone()),
-            None,
-        ),
-    };
-    stream.map_err(err)
+    let sink = capture_at(cfg.sample_rate.0, sink);
+    match format {
+        SampleFormat::I16 => input_stream::<i16>(device, &cfg, sink, hook),
+        SampleFormat::I32 => input_stream::<i32>(device, &cfg, sink, hook),
+        SampleFormat::U16 => input_stream::<u16>(device, &cfg, sink, hook),
+        _ => input_stream::<f32>(device, &cfg, sink, hook),
+    }
 }
 
-fn build_output(device: &Device, mut source: PlaybackSource, hook: Option<FailureHook>) -> Result<Stream, AudioError> {
+fn input_stream<T: SizedSample>(device: &Device, cfg: &StreamConfig, mut sink: CaptureSink, hook: Option<FailureHook>) -> Result<Stream, AudioError>
+where
+    f32: FromSample<T>,
+{
+    let channels = usize::from(cfg.channels.max(1));
+    let mut mono: Vec<i16> = Vec::new();
+    device
+        .build_input_stream(
+            cfg,
+            move |data: &[T], _: &_| {
+                mono.clear();
+                mono.extend(data.chunks(channels).map(|frame| {
+                    let sum: f32 = frame.iter().map(|&sample| f32::from_sample(sample)).sum();
+                    i16::from_sample(sum / channels as f32)
+                }));
+                sink(&mono);
+            },
+            on_error(hook),
+            None,
+        )
+        .map_err(err)
+}
+
+fn build_output(device: &Device, source: PlaybackSource, hook: Option<FailureHook>) -> Result<Stream, AudioError> {
     let (cfg, format) = config(device, false)?;
+    let source = playback_at(cfg.sample_rate.0, source);
+    match format {
+        SampleFormat::I16 => output_stream::<i16>(device, &cfg, source, hook),
+        SampleFormat::I32 => output_stream::<i32>(device, &cfg, source, hook),
+        SampleFormat::U16 => output_stream::<u16>(device, &cfg, source, hook),
+        _ => output_stream::<f32>(device, &cfg, source, hook),
+    }
+}
+
+fn output_stream<T: SizedSample + FromSample<i16>>(
+    device: &Device,
+    cfg: &StreamConfig,
+    mut source: PlaybackSource,
+    hook: Option<FailureHook>,
+) -> Result<Stream, AudioError> {
     let channels = usize::from(cfg.channels.max(1));
     let mut mono = Vec::new();
-    let stream = match format {
-        SampleFormat::F32 => device.build_output_stream(
-            &cfg,
-            move |data: &mut [f32], _: &_| {
+    device
+        .build_output_stream(
+            cfg,
+            move |data: &mut [T], _: &_| {
                 mono.resize(data.len() / channels, 0);
                 source(&mut mono);
-                for (frame, &s) in data.chunks_mut(channels).zip(mono.iter()) {
-                    frame.fill(f32::from(s) / i16::MAX as f32);
+                for (frame, &sample) in data.chunks_mut(channels).zip(mono.iter()) {
+                    frame.fill(T::from_sample(sample));
                 }
             },
-            on_error(hook.clone()),
+            on_error(hook),
             None,
-        ),
-        _ => device.build_output_stream(
-            &cfg,
-            move |data: &mut [i16], _: &_| {
-                mono.resize(data.len() / channels, 0);
-                source(&mut mono);
-                for (frame, &s) in data.chunks_mut(channels).zip(mono.iter()) {
-                    frame.fill(s);
-                }
-            },
-            on_error(hook.clone()),
-            None,
-        ),
-    };
-    stream.map_err(err)
+        )
+        .map_err(err)
 }
 
 impl AudioIo for DesktopAudio {

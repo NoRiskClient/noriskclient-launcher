@@ -1,20 +1,15 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { Profile } from "../../types/profile";
 import { ProfileIconV2 } from "./ProfileIconV2";
 import { toast } from "react-hot-toast";
 import { ProfileActionButtons, type ProfileActionButton } from "../ui/ProfileActionButtons";
-import { SettingsContextMenu, menuBelow, type ContextMenuItem } from "../ui/SettingsContextMenu";
+import { SettingsContextMenu, menuBelow } from "../ui/SettingsContextMenu";
 import { Icon } from "@iconify/react";
-import { useProfileSettingsStore } from "../../store/profile-settings-store";
-import { useProfileDuplicateStore } from "../../store/profile-duplicate-store";
 import { useThemeStore } from "../../store/useThemeStore";
-import { useGlobalModal } from "../../hooks/useGlobalModal";
-import { ExportProfileModal } from "./ExportProfileModal";
 import { useProfileLaunch } from "../../hooks/useProfileLaunch.tsx";
 import { Tooltip } from "../ui/Tooltip";
-import { useProfileStore } from "../../store/profile-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
 import { parseMotdToHtml } from "../../utils/motd-utils";
@@ -23,7 +18,8 @@ import { usePinnedProfilesStore } from "../../store/usePinnedProfilesStore";
 import { useResolvedLoaderVersion } from "../../hooks/useResolvedLoaderVersion";
 import { loaderIconSrc } from "../../lib/loader-icons";
 import { ProfileCardBackdrop } from "./ProfileCardBackdrop";
-import { CardBackgroundPicker } from "./CardBackgroundPicker";
+import { usePrefetchProfileContent } from "../../hooks/usePrefetchProfileContent";
+import { useProfileMenuItems } from "../../hooks/useProfileMenuItems";
 
 function TemporaryTag() {
   const { t } = useTranslation();
@@ -60,7 +56,6 @@ interface ProfileCardV2Props {
   onSettings?: (profile: Profile) => void;
   onMods?: (profile: Profile) => void;
   onDelete?: (profileId: string, profileName: string) => void;
-  onOpenFolder?: (profile: Profile) => void;
   layoutMode?: "list" | "grid" | "compact";
   variant?: "default" | "3d";
 }
@@ -83,6 +78,32 @@ function IconLaunchButton({ launching, onLaunch }: { launching: boolean; onLaunc
   );
 }
 
+interface ProfileContextMenuProps {
+  profile: Profile;
+  position: { x: number; y: number };
+  onDelete?: (profileId: string, profileName: string) => void;
+  onClose: () => void;
+  triggerButtonRef: RefObject<HTMLElement>;
+}
+
+function ProfileContextMenu({ profile, position, onDelete, onClose, triggerButtonRef }: ProfileContextMenuProps) {
+  const items = useProfileMenuItems(profile, {
+    onDelete: (p) => onDelete?.(p.id, p.name),
+  });
+
+  return (
+    <SettingsContextMenu
+      target={profile}
+      isOpen
+      position={position}
+      items={profile.is_temporary ? items.filter((item) => item.id === "open-folder") : items}
+      onClose={onClose}
+      triggerButtonRef={triggerButtonRef}
+      compact
+    />
+  );
+}
+
 function PinnedMark() {
   return (
     <Icon
@@ -98,13 +119,13 @@ export function ProfileCardV2({
   onSettings,
   onMods,
   onDelete,
-  onOpenFolder,
   layoutMode = "list",
   variant = "default",
 }: ProfileCardV2Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isHovered, setIsHovered] = useState(false);
+  usePrefetchProfileContent(profile, isHovered);
   const accentColor = useThemeStore((state) => state.accentColor);
   const { openContextMenuId, setOpenContextMenuId } = useThemeStore();
   
@@ -114,18 +135,9 @@ export function ProfileCardV2({
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
-  const { isPinned, togglePin } = usePinnedProfilesStore();
+  const { isPinned } = usePinnedProfilesStore();
   const pinned = isPinned(profile.id);
   const temporary = profile.is_temporary === true;
-
-  // Profile settings store
-  const { openModal } = useProfileSettingsStore();
-  
-  // Profile duplicate store
-  const { openModal: openDuplicateModal } = useProfileDuplicateStore();
-
-  // Global modal system
-  const { showModal, hideModal } = useGlobalModal();
 
   const resolvedLoaderVersion = useResolvedLoaderVersion(profile);
 
@@ -142,120 +154,6 @@ export function ProfileCardV2({
     uuid: preferredAccount?.id,
     overlay: true,
   });
-
-  // Settings context menu items
-  const contextMenuItems: ContextMenuItem[] = [
-    {
-      id: "pin",
-      label: pinned ? t('profiles.unpin') : t('profiles.pin'),
-      icon: pinned ? "solar:pin-bold-duotone" : "solar:pin-bold",
-      onClick: (profile) => togglePin(profile.id),
-    },
-    {
-      id: "edit",
-      label: t('profiles.editProfile'),
-      icon: "solar:settings-bold",
-      onClick: (profile) => {
-        console.log("Edit Profile clicked for:", profile.name);
-        openModal(profile);
-      },
-    },
-    {
-      id: "card-background",
-      label: t('profiles.cardBackground.menu'),
-      icon: "solar:gallery-bold",
-      onClick: (profile) => {
-        showModal(`card-background-${profile.id}`, (
-          <CardBackgroundPicker profile={profile} onClose={() => hideModal(`card-background-${profile.id}`)} />
-        ));
-      },
-    },
-    {
-      id: "duplicate",
-      separator: true,
-      label: t('profiles.duplicate'),
-      icon: "solar:copy-bold",
-      onClick: (profile) => {
-        console.log("Duplicate Profile clicked for:", profile.name);
-        openDuplicateModal(profile);
-      },
-    },
-    {
-      id: "export",
-      label: t('profiles.export'),
-      icon: "solar:download-bold",
-      onClick: (profile) => {
-        showModal(`export-profile-${profile.id}`, (
-          <ExportProfileModal
-            profile={profile}
-            isOpen={true}
-            onClose={() => hideModal(`export-profile-${profile.id}`)}
-          />
-        ));
-      },
-    },
-    ...(profile.modpack_info?.source ? [{
-      id: "switch_modpack",
-      label: t('profiles.modpackVersions'),
-      icon: "solar:refresh-circle-bold",
-      onClick: (profile) => {
-        console.log("Switch modpack version for profile:", profile.name);
-        if (profile.modpack_info?.source) {
-          // Import ModpackVersionsModal dynamically to avoid circular imports
-          import("../modals/ModpackVersionsModal").then(({ ModpackVersionsModal }) => {
-            showModal(`modpack-versions-${profile.id}`, (
-              <ModpackVersionsModal
-                isOpen={true}
-                onClose={() => hideModal(`modpack-versions-${profile.id}`)}
-                versions={null}
-                modpackName={profile.name}
-                profileId={profile.id}
-                onSwitchComplete={async () => {
-                  console.log("Modpack version switched successfully for:", profile.name);
-                  // Refresh profiles to ensure the profile prop is updated
-                  try {
-                    const { fetchProfiles } = useProfileStore.getState();
-                    await fetchProfiles();
-                  } catch (err) {
-                    console.error("Failed to refresh profiles after modpack switch:", err);
-                  }
-                }}
-              />
-            ));
-          });
-        }
-      },
-    }] : []),
-    {
-      id: "open-folder",
-      separator: true,
-      label: t('profiles.openFolder'),
-      icon: "solar:folder-bold",
-      onClick: (profile) => {
-        if (onOpenFolder) {
-          onOpenFolder(profile);
-        } else {
-          toast.success(t('profiles.toast.opening_folder', { name: profile.name }));
-          console.log("Opening folder for profile:", profile.name);
-        }
-      },
-    },
-    {
-      id: "delete",
-      separator: true,
-      label: t('profiles.delete'),
-      icon: "solar:trash-bin-trash-bold",
-      destructive: true,
-      onClick: (profile) => {
-        if (onDelete) {
-          onDelete(profile.id, profile.name);
-        } else {
-          toast.error(t('profiles.toast.delete_fallback', { name: profile.name }));
-          console.log("Deleting profile:", profile.name);
-        }
-      },
-    },
-  ];
 
   // Profile launch hook
   const { isLaunching, statusMessage, handleLaunch } = useProfileLaunch({
@@ -406,6 +304,19 @@ export function ProfileCardV2({
     },
   ];
 
+  const contextMenu = isContextMenuOpen && (
+    <ProfileContextMenu
+      profile={profile}
+      position={contextMenuPosition}
+      onDelete={onDelete}
+      onClose={() => {
+        setIsContextMenuOpen(false);
+        setOpenContextMenuId(null);
+      }}
+      triggerButtonRef={settingsButtonRef}
+    />
+  );
+
   if (layoutMode === "compact") {
     return (
       <div
@@ -510,18 +421,7 @@ export function ProfileCardV2({
             </p>
           )}
         </div>
-        <SettingsContextMenu
-          target={profile}
-          isOpen={isContextMenuOpen}
-          position={contextMenuPosition}
-          items={contextMenuItems}
-          onClose={() => {
-            setIsContextMenuOpen(false);
-            setOpenContextMenuId(null);
-          }}
-          triggerButtonRef={settingsButtonRef}
-          compact
-        />
+        {contextMenu}
       </div>
     );
   }
@@ -624,18 +524,7 @@ export function ProfileCardV2({
           />
         </div>
 
-        <SettingsContextMenu
-          target={profile}
-          isOpen={isContextMenuOpen}
-          position={contextMenuPosition}
-          items={temporary ? contextMenuItems.filter((item) => item.id === "open-folder") : contextMenuItems}
-          onClose={() => {
-            setIsContextMenuOpen(false);
-            setOpenContextMenuId(null);
-          }}
-          triggerButtonRef={settingsButtonRef}
-          compact
-        />
+        {contextMenu}
       </div>
     );
   }
@@ -787,20 +676,7 @@ export function ProfileCardV2({
         flexSpacerAfterIndex={1}
       />
 
-             {/* Settings Context Menu */}
-       <SettingsContextMenu
-         target={profile}
-         isOpen={isContextMenuOpen}
-         position={contextMenuPosition}
-         items={temporary ? contextMenuItems.filter((item) => item.id === "open-folder") : contextMenuItems}
-         onClose={() => {
-           setIsContextMenuOpen(false);
-           setOpenContextMenuId(null);
-         }}
-         compact
-       />
-
-
+      {contextMenu}
     </div>
   );
 }

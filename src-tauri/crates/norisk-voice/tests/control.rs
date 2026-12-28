@@ -1,6 +1,6 @@
 mod support;
 
-use norisk_voice::control::{self, CallEndReason, CallMember, CallSnapshot, Ringing, ClientControl, GatewayTransport, GroupKind, PlayerState, ServerControl, VoiceControl};
+use norisk_voice::control::{self, CallEndReason, CallMember, CallSnapshot, Ringing, Sharer, ShareToken, ClientControl, GatewayTransport, GroupKind, PlayerState, ServerControl, VoiceControl};
 use std::sync::Mutex;
 use support::*;
 use uuid::Uuid;
@@ -132,9 +132,9 @@ fn voice_control_sends_through_transport() {
     let transport = Recorder::default();
     let voice = VoiceControl::new(&transport);
     let friend = Uuid::from_u128(9);
-    assert!(voice.join("Steve"));
-    assert!(voice.request_secret());
-    assert!(voice.call(&[friend]));
+    assert!(voice.send(&ClientControl::Join { name: "Steve" }));
+    assert!(voice.send(&ClientControl::RequestSecret));
+    assert!(voice.send(&ClientControl::Call(&[friend])));
     let sent = transport.0.lock().unwrap();
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[0], control::gateway_binary_frame(&ClientControl::Join { name: "Steve" }.encode()));
@@ -145,11 +145,11 @@ fn voice_control_sends_through_transport() {
 fn invalid_frames_are_not_sent() {
     let transport = Recorder::default();
     let voice = VoiceControl::new(&transport);
-    assert!(!voice.join("no spaces"));
-    assert!(!voice.call(&[]));
-    assert!(!voice.call(&[Uuid::from_u128(1); 10]));
-    assert!(!voice.invite(Uuid::from_u128(7), &[]));
-    assert!(!voice.call_chat("not-a-chat-id"));
+    assert!(!voice.send(&ClientControl::Join { name: "no spaces" }));
+    assert!(!voice.send(&ClientControl::Call(&[])));
+    assert!(!voice.send(&ClientControl::Call(&[Uuid::from_u128(1); 10])));
+    assert!(!voice.send(&ClientControl::CallInvite { group: Uuid::from_u128(7), players: &[] }));
+    assert!(!voice.send(&ClientControl::CallChat("not-a-chat-id")));
     assert!(transport.0.lock().unwrap().is_empty());
 }
 
@@ -170,22 +170,6 @@ fn call_bodies_match_the_server() {
     );
     assert_eq!(ClientControl::CallAccept(group).encode(), frame("nrc:call_accept", |o| uuid_bytes(o, group)));
     assert_eq!(ClientControl::CallDecline(group).encode(), frame("nrc:call_decline", |o| uuid_bytes(o, group)));
-}
-
-#[test]
-fn call_helpers_send_accept_decline_and_hang_up() {
-    let transport = Recorder::default();
-    let voice = VoiceControl::new(&transport);
-    let group = Uuid::from_u128(7);
-    assert!(voice.accept_call(group));
-    assert!(voice.decline_call(group));
-    assert!(voice.hang_up());
-    let sent = transport.0.lock().unwrap();
-    let bodies: Vec<Vec<u8>> = [ClientControl::CallAccept(group), ClientControl::CallDecline(group), ClientControl::LeaveGroup]
-        .iter()
-        .map(|c| control::gateway_binary_frame(&c.encode()))
-        .collect();
-    assert_eq!(*sent, bodies);
 }
 
 #[test]
@@ -271,11 +255,11 @@ fn private_call_bodies_match_the_server() {
 fn calls_reach_up_to_nine_friends_and_chat_ids_are_checked() {
     let transport = Recorder::default();
     let voice = VoiceControl::new(&transport);
-    assert!(voice.call(&[Uuid::from_u128(1); 9]));
-    assert!(voice.call_chat("65f0c0ffee0000000000abcd"));
-    assert!(voice.invite(Uuid::from_u128(7), &[Uuid::from_u128(2)]));
-    assert!(voice.join_call(Uuid::from_u128(7)));
-    assert!(voice.set_status(false, true));
+    assert!(voice.send(&ClientControl::Call(&[Uuid::from_u128(1); 9])));
+    assert!(voice.send(&ClientControl::CallChat("65f0c0ffee0000000000abcd")));
+    assert!(voice.send(&ClientControl::CallInvite { group: Uuid::from_u128(7), players: &[Uuid::from_u128(2)] }));
+    assert!(voice.send(&ClientControl::CallJoin(Uuid::from_u128(7))));
+    assert!(voice.send(&ClientControl::VoiceStatus { muted: false, deafened: true }));
     assert_eq!(transport.0.lock().unwrap().len(), 5);
 }
 
@@ -301,6 +285,7 @@ fn decodes_the_call_state_snapshot() {
             started_at: 1_700_000_000_000,
             members: vec![CallMember { player: caller, muted: true, deafened: false }],
             ringing: vec![Ringing { player: ringing, ms_left: 12_000 }],
+            sharers: vec![],
         }))
     );
 }
@@ -314,4 +299,52 @@ fn a_snapshot_with_too_many_members_is_rejected() {
         varint(o, 11);
     });
     assert!(ServerControl::decode(&body).is_err());
+}
+
+#[test]
+fn decodes_sharers_and_watchers_after_the_ringing_list() {
+    let (group, sharer, watcher) = (Uuid::from_u128(7), Uuid::from_u128(1), Uuid::from_u128(3));
+    let body = frame("nrc:call_state", |o| {
+        uuid_bytes(o, group);
+        uuid_bytes(o, sharer);
+        o.extend(0i64.to_be_bytes());
+        varint(o, 0);
+        varint(o, 0);
+        varint(o, 1);
+        uuid_bytes(o, sharer);
+        varint(o, 1);
+        uuid_bytes(o, watcher);
+    });
+    let Ok(Some(ServerControl::CallState(snapshot))) = ServerControl::decode(&body) else { panic!("no snapshot") };
+    assert_eq!(snapshot.sharers, vec![Sharer { player: sharer, watchers: vec![watcher] }]);
+}
+
+#[test]
+fn share_frames_match_the_server() {
+    let (group, sharer) = (Uuid::from_u128(7), Uuid::from_u128(2));
+    assert_eq!(ClientControl::ShareStart(group).encode(), frame("nrc:share_start", |o| uuid_bytes(o, group)));
+    assert_eq!(ClientControl::ShareStop(group).encode(), frame("nrc:share_stop", |o| uuid_bytes(o, group)));
+    assert_eq!(
+        ClientControl::ShareWatch { group, sharer }.encode(),
+        frame("nrc:share_watch", |o| {
+            uuid_bytes(o, group);
+            uuid_bytes(o, sharer);
+        })
+    );
+    let body = frame("nrc:share_token", |o| {
+        uuid_bytes(o, group);
+        uuid_bytes(o, sharer);
+        mc_string(o, "watch");
+        mc_string(o, "jwt");
+        mc_string(o, "https://share");
+    });
+    assert_eq!(
+        ServerControl::decode(&body).unwrap(),
+        Some(ServerControl::ShareToken(ShareToken { group, sharer, role: "watch".into(), token: "jwt".into(), url: "https://share".into() }))
+    );
+    let busy = frame("nrc:share_error", |o| {
+        uuid_bytes(o, group);
+        mc_string(o, "busy");
+    });
+    assert_eq!(ServerControl::decode(&busy).unwrap(), Some(ServerControl::ShareError { group, reason: "busy".into() }));
 }

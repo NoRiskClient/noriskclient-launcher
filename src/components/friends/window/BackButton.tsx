@@ -12,7 +12,6 @@ export function BackButton() {
       type="button"
       className="fw-icon-btn -ml-2 md:hidden"
       onClick={() => openView(null)}
-      title={t("common.back")}
       aria-label={t("common.back")}
     >
       <Icon icon="solar:alt-arrow-left-linear" className="h-5 w-5" />

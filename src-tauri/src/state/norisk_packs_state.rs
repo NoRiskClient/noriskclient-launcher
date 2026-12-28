@@ -3,6 +3,7 @@ use crate::error::Result;
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::state::post_init::PostInitializationHandler;
+use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace};
 use std::collections::HashMap;
@@ -26,7 +27,7 @@ pub fn norisk_packs_path_for(is_experimental: bool) -> PathBuf {
 }
 
 pub struct NoriskPackManager {
-    config: Arc<RwLock<NoriskModpacksConfig>>,
+    config: RwLock<Arc<NoriskModpacksConfig>>,
     config_path: PathBuf,
     save_lock: Mutex<()>,
 }
@@ -40,7 +41,7 @@ impl NoriskPackManager {
             config_path
         );
         Ok(Self {
-            config: Arc::new(RwLock::new(NoriskModpacksConfig::default())),
+            config: RwLock::default(),
             config_path,
             save_lock: Mutex::new(()),
         })
@@ -60,7 +61,7 @@ impl NoriskPackManager {
             });
         }
 
-        let data = fs::read_to_string(path).await?;
+        let data = read_file_content_lossy(path).await?;
 
         match serde_json::from_str(&data) {
             Ok(config) => Ok(config),
@@ -92,7 +93,7 @@ impl NoriskPackManager {
                 {
                     // Scope for the write lock
                     let mut config_guard = self.config.write().await;
-                    *config_guard = new_config;
+                    *config_guard = Arc::new(new_config);
                 } // Write lock released here
 
                 // Save the newly fetched config
@@ -121,7 +122,7 @@ impl NoriskPackManager {
         let config_data = {
             // Limit the scope of the read lock
             let config_guard = self.config.read().await;
-            serde_json::to_string_pretty(&*config_guard)?
+            serde_json::to_string_pretty(&**config_guard)?
         }; // Read lock is released here
 
         // Choose path based on experimental mode if available; fall back to manager's path
@@ -150,8 +151,7 @@ impl NoriskPackManager {
         Ok(())
     }
 
-    /// Returns a clone of the entire current NoriskModpacksConfig.
-    pub async fn get_config(&self) -> NoriskModpacksConfig {
+    pub async fn get_config(&self) -> Arc<NoriskModpacksConfig> {
         self.config.read().await.clone()
     }
 
@@ -159,7 +159,7 @@ impl NoriskPackManager {
     pub async fn update_config(&self, new_config: NoriskModpacksConfig) -> Result<()> {
         {
             let mut config_guard = self.config.write().await;
-            *config_guard = new_config;
+            *config_guard = Arc::new(new_config);
         }
         self.save_config().await // Save the updated config (already handles locking)
     }
@@ -183,7 +183,7 @@ impl PostInitializationHandler for NoriskPackManager {
         let loaded_config = self.load_config_internal(&load_path).await?;
         let pack_count = loaded_config.packs.len();
         let mut config_guard = self.config.write().await;
-        *config_guard = loaded_config;
+        *config_guard = Arc::new(loaded_config);
         drop(config_guard);
         info!("NoriskPackManager: {} packs loaded from {:?}", pack_count, load_path);
         Ok(())

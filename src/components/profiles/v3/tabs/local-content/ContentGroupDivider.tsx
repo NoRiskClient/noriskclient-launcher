@@ -28,7 +28,7 @@ export function ContentGroupDivider({
     <div className="flex items-center gap-2">
       <button
         onClick={onToggle}
-        className="group/divider flex min-w-0 flex-1 items-center gap-2.5 py-1 text-left"
+        className="group/divider flex min-w-0 flex-1 items-center gap-2.5 rounded py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-white/30"
       >
         <Icon
           icon="solar:alt-arrow-down-linear"

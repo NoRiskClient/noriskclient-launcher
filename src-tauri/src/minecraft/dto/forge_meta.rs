@@ -8,8 +8,6 @@ pub struct ForgeVersion {
     pub time: String,
     #[serde(rename = "releaseTime")]
     pub release_time: String,
-    #[serde(rename = "inheritsFrom")]
-    pub inherits_from: String,
     pub r#type: String,
     pub logging: Option<ForgeLogging>,
     #[serde(rename = "mainClass")]

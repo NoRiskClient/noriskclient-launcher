@@ -67,6 +67,12 @@ where
     Ok(())
 }
 
+async fn sync_usernames(state: Arc<State>) {
+    if let Err(e) = state.minecraft_account_manager_v2.sync_usernames().await {
+        log::warn!("Could not sync account names: {}", e);
+    }
+}
+
 impl State {
     // Initialize the global state
     pub async fn init(app: Arc<tauri::AppHandle>) -> Result<()> {
@@ -137,6 +143,8 @@ impl State {
         ready_step("ConfigManager", initial_state_arc.config_manager.on_state_ready(app.clone())).await?;
 
         // Must run after ConfigManager: meta_dir() resolves CUSTOM_GAME_DIR_CACHE.
+        #[cfg(desktop)]
+        crate::utils::backup_utils::move_backups_out_of_meta().await;
         crate::state::db::open_or_reopen(&initial_state_arc.db).await?;
 
         ready_step("ContentCacheManager", initial_state_arc.content_cache.on_state_ready(app.clone())).await?;
@@ -188,6 +196,8 @@ impl State {
             });
         }
         log::trace!("State::init - Auth handback watcher started.");
+
+        tokio::spawn(sync_usernames(initial_state_arc.clone()));
 
         ready_step("SkinManager", initial_state_arc.skin_manager.on_state_ready(app.clone())).await?;
         ready_step("ActiveSkinManager", initial_state_arc.active_skin_manager.on_state_ready(app.clone())).await?;

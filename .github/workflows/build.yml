@@ -23,7 +23,17 @@ jobs:
       - name: install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev
+          sudo apt-get remove -y libunwind-14-dev || true
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev libseccomp-dev
+
+      - name: fetch FFmpeg for the capture engine
+        run: node scripts/setup-native-deps.mjs --required
+
+      - name: setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -35,6 +45,8 @@ jobs:
 
       - name: cargo test
         working-directory: ./src-tauri
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/src-tauri/third-party/ffmpeg/lib
         run: cargo test --workspace
 
   # --- JOB 0a: decide whether the macOS icon catalog must be recompiled ---
@@ -121,13 +133,10 @@ jobs:
       matrix:
         include:
           - platform: 'macos-latest'
-            target: aarch64-apple-darwin
-            output_path: ./src-tauri/target/aarch64-apple-darwin/release/bundle
-            asset_name_base: NoRiskClient-MacOS-arm64
-          - platform: 'macos-latest'
-            target: x86_64-apple-darwin
-            output_path: ./src-tauri/target/x86_64-apple-darwin/release/bundle
-            asset_name_base: NoRiskClient-MacOS-x86_64
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            output_path: ./src-tauri/target/universal-apple-darwin/release/bundle
+            asset_name_base: NoRiskClient-MacOS
           - platform: 'ubuntu-22.04'
             target: '' # Kein explizites Target für Linux x86_64
             output_path: ./src-tauri/target/release/bundle
@@ -149,7 +158,12 @@ jobs:
       id-token: write # Azure OIDC login for Artifact Signing
     env:
       WINDOWS_LAUNCHER_EXE: ${{ github.workspace }}\src-tauri\target\release\noriskclient-launcher-v3.exe
-      WINDOWS_CAPTURE_EXE: ${{ github.workspace }}\src-tauri\binaries\norisk-capture-x86_64-pc-windows-msvc.exe
+      WINDOWS_CAPTURE_FILES: |
+        ${{ github.workspace }}\src-tauri\binaries\norisk-capture-x86_64-pc-windows-msvc.exe
+        ${{ github.workspace }}\src-tauri\binaries\avcodec-62.dll
+        ${{ github.workspace }}\src-tauri\binaries\avformat-62.dll
+        ${{ github.workspace }}\src-tauri\binaries\avutil-60.dll
+        ${{ github.workspace }}\src-tauri\binaries\swresample-6.dll
       CAPTURE_RUNTIME_ASSET: NoRiskClient-Windows-capture-runtime.zip
     steps:
       - name: Checkout repository
@@ -175,7 +189,8 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm libasound2-dev
+          sudo apt-get remove -y libunwind-14-dev || true
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm libasound2-dev libseccomp-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
 
       - name: setup node
         uses: actions/setup-node@v4
@@ -183,10 +198,16 @@ jobs:
           node-version: lts/*
           cache: 'yarn' # Switch cache to yarn
 
+      - name: setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets }}
 
       - name: Clean workspace (including node_modules)
         run: git clean -fdx
@@ -212,14 +233,14 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign norisk-capture.exe with Azure Artifact Signing
+      - name: Sign the capture engine and its FFmpeg libraries with Azure Artifact Signing
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ env.WINDOWS_CAPTURE_EXE }}
+          files: ${{ env.WINDOWS_CAPTURE_FILES }}
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -230,8 +251,11 @@ jobs:
         run: |
           az logout
           az account clear
-          $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_CAPTURE_EXE
-          if ($signature.Status -ne 'Valid') { throw "norisk-capture.exe is in state $($signature.Status) after signing" }
+          foreach ($file in $env:WINDOWS_CAPTURE_FILES.Trim() -split "`n") {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.Trim()
+            if ($signature.Status -ne 'Valid') { throw "$file is in state $($signature.Status) after signing" }
+          }
+          echo "SIGNING_PUBLISHER=$($signature.SignerCertificate.Subject)" >> $env:GITHUB_ENV
 
           $outDir = Join-Path $env:RUNNER_TEMP "capture-runtime"
           yarn pack-capture-runtime --out $outDir
@@ -243,6 +267,26 @@ jobs:
           echo "CAPTURE_RUNTIME_ZIP=$zip" >> $env:GITHUB_ENV
           echo "NRC_CAPTURE_RUNTIME_SHA256=$hash" >> $env:GITHUB_ENV
           echo "NRC_CAPTURE_RUNTIME_URL=https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$env:CAPTURE_RUNTIME_ASSET" >> $env:GITHUB_ENV
+
+      - name: Stage and pack the Linux capture runtime
+        if: matrix.platform == 'ubuntu-22.04' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get remove -y libunwind-14-dev || true
+          sudo apt-get install -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev zip
+          node scripts/setup-native-deps.mjs --required
+          yarn stage-native --required
+          out_dir="$RUNNER_TEMP/capture-runtime"
+          yarn pack-capture-runtime --out "$out_dir"
+          asset=NoRiskClient-Linux-capture-runtime.zip
+          zip="$out_dir/$asset"
+          hash=$(tr -d '[:space:]' < "$zip.sha256")
+          [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo "the capture runtime hash is not a SHA256 digest: '$hash'"; exit 1; }
+          echo "LINUX_CAPTURE_RUNTIME_ASSET=$asset" >> "$GITHUB_ENV"
+          echo "LINUX_CAPTURE_RUNTIME_ZIP=$zip" >> "$GITHUB_ENV"
+          echo "NRC_CAPTURE_RUNTIME_SHA256=$hash" >> "$GITHUB_ENV"
+          echo "NRC_CAPTURE_RUNTIME_URL=https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$asset" >> "$GITHUB_ENV"
 
       - name: Stage the macOS capture engine
         if: matrix.platform == 'macos-latest'
@@ -271,35 +315,22 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign the launcher with Azure Artifact Signing
+      - name: Bundle the Windows app
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ env.WINDOWS_LAUNCHER_EXE }}
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
+        run: yarn tauri bundle --verbose --config src-tauri/signing.windows.conf.json
 
-      - name: Azure logout and record the signed launcher
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
+      - name: Azure logout
+        if: always() && matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           az logout
           az account clear
-          $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_LAUNCHER_EXE
-          if ($signature.Status -ne 'Valid') { throw "the launcher is in state $($signature.Status) after signing" }
-          echo "SIGNED_LAUNCHER_SHA256=$((Get-FileHash -Algorithm SHA256 $env:WINDOWS_LAUNCHER_EXE).Hash)" >> $env:GITHUB_ENV
-          echo "SIGNED_LAUNCHER_THUMBPRINT=$($signature.SignerCertificate.Thumbprint)" >> $env:GITHUB_ENV
-
-      - name: Bundle the Windows app
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: yarn tauri bundle --verbose
 
       - name: Prepare macOS notarization credentials
         if: matrix.platform == 'macos-latest' && startsWith(github.ref, 'refs/tags/')
@@ -353,6 +384,7 @@ jobs:
           
           echo "Removing conflicting libraries..."
           find squashfs-root -name "*wayland*" -prune -exec rm -rf {} +
+          bash "$GITHUB_WORKSPACE/packaging/appimage/install-system-trust.sh" squashfs-root
           chmod -R a+rX squashfs-root
 
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
@@ -372,20 +404,37 @@ jobs:
           
           echo "--- Fix Complete ---"
 
-      - name: Verify the launcher and stage the capture runtime
+      - name: Verify the signatures of everything the installer ships
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
-          $hash = (Get-FileHash -Algorithm SHA256 $env:WINDOWS_LAUNCHER_EXE).Hash
-          $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_LAUNCHER_EXE
-          if ($hash -ne $env:SIGNED_LAUNCHER_SHA256) {
-            throw "the launcher does not match the signed file (expected $env:SIGNED_LAUNCHER_SHA256, got $hash)"
-          }
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SIGNED_LAUNCHER_THUMBPRINT) {
-            throw "the launcher signature check failed ($($signature.Status))"
-          }
-          Write-Host "launcher verified, signed by $($signature.SignerCertificate.Subject)"
+          $installers = @(Get-ChildItem -Path "${{ matrix.output_path }}\nsis" -Filter *.exe)
+          if ($installers.Count -ne 1) { throw "expected one installer, found $($installers.Count)" }
+          $installer = $installers[0].FullName
 
+          $unpackDir = Join-Path $env:RUNNER_TEMP "unpacked-installer"
+          7z x $installer "-o$unpackDir" -y
+          if ($LASTEXITCODE -ne 0) { throw "the installer could not be unpacked" }
+          $plugins = @(Get-ChildItem -LiteralPath (Join-Path $unpackDir '$PLUGINSDIR') -Filter *.dll)
+          if ($plugins.Count -eq 0) { throw "the installer contains no plugins to verify" }
+
+          $installDir = Join-Path $env:RUNNER_TEMP "installed-launcher"
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S", "/D=$installDir" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "the installer failed with exit code $($setup.ExitCode)" }
+          $launcher = Join-Path $installDir (Split-Path $env:WINDOWS_LAUNCHER_EXE -Leaf)
+          $uninstaller = Join-Path $installDir "uninstall.exe"
+
+          foreach ($file in @($installer, $launcher, $uninstaller) + $plugins.FullName) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid') { throw "$file is in state $($signature.Status)" }
+            if ($signature.SignerCertificate.Subject -ne $env:SIGNING_PUBLISHER) { throw "$file is signed by $($signature.SignerCertificate.Subject)" }
+            Write-Host "verified $file"
+          }
+
+      - name: Stage the Windows capture runtime
+        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
           $zipHash = (Get-FileHash -Algorithm SHA256 $env:CAPTURE_RUNTIME_ZIP).Hash.ToLower()
           if ($zipHash -ne $env:NRC_CAPTURE_RUNTIME_SHA256) {
             throw "the capture runtime archive changed after its hash was compiled in"
@@ -393,59 +442,22 @@ jobs:
           Copy-Item $env:CAPTURE_RUNTIME_ZIP "${{ matrix.output_path }}\nsis\"
           Write-Host "capture runtime $env:CAPTURE_RUNTIME_ASSET ($zipHash) staged for upload"
 
-      # --- Code Signing (Windows) via Azure Artifact Signing ---
-      - name: Find Windows EXE for Signing
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        id: find_exe
-        run: |
-          $NsisDir = "${{ github.workspace }}\src-tauri\target\release\bundle\nsis"
-          $ExeFile = Get-ChildItem -Path $NsisDir -Filter "*.exe" | Where-Object { $_.Name -notlike "*.sig" } | Select-Object -First 1
-          echo "EXE_PATH=$($ExeFile.FullName)" >> $env:GITHUB_OUTPUT
-          echo "NSIS_DIR=$NsisDir" >> $env:GITHUB_OUTPUT
-          echo "Found EXE: $($ExeFile.FullName)"
-        shell: pwsh
-
-      - name: Azure login (OIDC federated credential)
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Sign Windows EXE with Azure Artifact Signing
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ steps.find_exe.outputs.EXE_PATH }}
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      # tauri-action generated the .exe.sig before code signing changed the binary,
-      # so the updater signature no longer matches and has to be regenerated.
-      - name: Re-sign Windows EXE for Tauri Updater
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        env:
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: |
-          echo "Re-signing EXE for Tauri updater after code signing..."
-          yarn tauri signer sign --app-version "$(node -p "require('./src-tauri/tauri.conf.json').version")" "${{ steps.find_exe.outputs.EXE_PATH }}"
-          echo "Re-signing complete."
+      - name: Verify the Linux launcher and stage the capture runtime
+        if: matrix.platform == 'ubuntu-22.04' && startsWith(github.ref, 'refs/tags/')
         shell: bash
-
-      - name: Verify the Windows signature
-        if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
         run: |
-          $sig = Get-AuthenticodeSignature "${{ steps.find_exe.outputs.EXE_PATH }}"
-          $sig | Format-List Status, StatusMessage
-          $sig.SignerCertificate | Format-List Subject, Issuer, NotAfter
-          if ($sig.Status -ne 'Valid') { throw "Signature status is $($sig.Status)" }
+          set -euo pipefail
+          if ! grep -qa "$NRC_CAPTURE_RUNTIME_SHA256" src-tauri/target/release/noriskclient-launcher-v3; then
+            echo "the launcher was built without the current capture runtime hash; a cached build must have been reused"
+            exit 1
+          fi
+          zip_hash=$(sha256sum "$LINUX_CAPTURE_RUNTIME_ZIP" | cut -d' ' -f1)
+          if [ "$zip_hash" != "$NRC_CAPTURE_RUNTIME_SHA256" ]; then
+            echo "the capture runtime archive changed after its hash was compiled in"
+            exit 1
+          fi
+          cp "$LINUX_CAPTURE_RUNTIME_ZIP" "${{ matrix.output_path }}/appimage/"
+          echo "capture runtime $LINUX_CAPTURE_RUNTIME_ASSET ($zip_hash) staged for upload"
 
       # --- Umbenennen und Artefakte vorbereiten ---
       - name: Rename Linux Artifacts
@@ -537,14 +549,16 @@ jobs:
           ls -R "$ARTIFACT_DIR_APP" || true
           mkdir -p "$RENAMED_DIR"
           
-          # Verschiebe DMG (Wildcard sollte ok sein)
-          mv "$ARTIFACT_DIR_DMG"/*.dmg "$RENAMED_DIR"/${{ matrix.asset_name_base }}.dmg
-          
-          # Verschiebe App Tarball (expliziter Name)
-          mv "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz" "$RENAMED_DIR"/${{ matrix.asset_name_base }}.app.tar.gz
-          
-          # Verschiebe App Tarball Signatur (expliziter Name, ignoriere Fehler)
-          mv "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz.sig" "$RENAMED_DIR"/${{ matrix.asset_name_base }}.app.tar.gz.sig
+          for BINARY in "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app/Contents/MacOS"/*; do
+            lipo "$BINARY" -verify_arch arm64 x86_64
+          done
+
+          for ARCH in arm64 x86_64; do
+            ASSET="$RENAMED_DIR/${{ matrix.asset_name_base }}-$ARCH"
+            cp "$ARTIFACT_DIR_DMG"/*.dmg "$ASSET.dmg"
+            cp "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz" "$ASSET.app.tar.gz"
+            cp "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz.sig" "$ASSET.app.tar.gz.sig"
+          done
           
           echo "Final content of $RENAMED_DIR after move"
           ls -R "$RENAMED_DIR" || true
@@ -561,7 +575,9 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         with:
           name: artifact-${{ matrix.platform }}
-          path: ${{ matrix.output_path }}/appimage/${{ matrix.asset_name_base }}.*
+          path: |
+            ${{ matrix.output_path }}/appimage/${{ matrix.asset_name_base }}.*
+            ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/appimage/{1}', matrix.output_path, env.LINUX_CAPTURE_RUNTIME_ASSET) || '' }}
           if-no-files-found: error
 
       - name: Upload Windows Artifact
@@ -579,7 +595,7 @@ jobs:
         if: matrix.platform == 'macos-latest'
         with:
           name: artifact-${{ matrix.platform }}-${{ matrix.target }}
-          path: ${{ matrix.output_path }}/macos/renamed/${{ matrix.asset_name_base }}.*
+          path: ${{ matrix.output_path }}/macos/renamed/${{ matrix.asset_name_base }}-*
           if-no-files-found: error
 
   # --- JOB 2: Create Release --- 
@@ -641,5 +657,5 @@ jobs:
           curl -X POST \
                -H "Content-Type: application/json" \
                -H "Authorization: Bearer ${{ secrets.BACKEND_API_KEY }}" \
-               https://api-staging.norisk.gg/api/v1/launcher/releases/update
+               https://api.noriskclient.dev/api/v1/launcher/releases/update
         shell: bash

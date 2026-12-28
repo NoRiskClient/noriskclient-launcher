@@ -1,6 +1,7 @@
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
+import { DROP_TARGET_LABELS } from "../../lib/dropped-content";
 import { useAppDragDropStore, type DragHoverKind } from "../../store/appStore";
 import { useThemeStore } from "../../store/useThemeStore";
 
@@ -20,10 +21,14 @@ export function DragDropOverlay() {
 
   if (!dragHover) return null;
 
-  const { kind, fileNames } = dragHover;
+  const { kind, fileNames, targets = [] } = dragHover;
   const rejected = kind === "unsupported";
   const color = rejected ? "#f87171" : accentColor.value;
 
+  const types = targets
+    .flatMap((target) => DROP_TARGET_LABELS[target] ?? [])
+    .map((label) => t(label))
+    .join(", ");
   const named = fileNames.slice(0, MAX_NAMED_FILES);
   const remaining = fileNames.length - named.length;
 
@@ -44,6 +49,12 @@ export function DragDropOverlay() {
         <p className="text-2xl text-white font-minecraft tracking-wide text-center">
           {t(`dragdrop.overlay.${kind}`)}
         </p>
+
+        {types && (
+          <p className="text-lg text-white/80 font-minecraft tracking-wide text-center">
+            {t("dragdrop.overlay.detected", { types })}
+          </p>
+        )}
 
         {named.length > 0 && (
           <div className="flex flex-col items-center gap-1">

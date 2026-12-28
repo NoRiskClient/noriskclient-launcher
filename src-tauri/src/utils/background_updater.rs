@@ -114,7 +114,7 @@ pub fn discard_downloaded(dir: &Path) {
 }
 
 async fn update_channel() -> Option<bool> {
-    if cfg!(debug_assertions) || updater_utils::is_flatpak() {
+    if cfg!(debug_assertions) || !updater_utils::can_self_update() {
         return None;
     }
     let config = State::get().await.ok()?.config_manager.get_config().await;

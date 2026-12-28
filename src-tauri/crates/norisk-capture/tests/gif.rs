@@ -1,8 +1,8 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use norisk_capture::gif::*;
 use ffmpeg_next::ffi as ff;
-use norisk_capture::encoder::video::TIME_BASE_DEN;
+use norisk_capture::av::TIME_BASE_DEN;
 
 #[test]
 fn wide_clips_shrink_to_the_limit_and_keep_their_shape() {

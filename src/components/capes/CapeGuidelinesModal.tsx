@@ -22,7 +22,7 @@ export function CapeGuidelinesModal({ onAccept, onClose }: CapeGuidelinesModalPr
     <Modal
       title={t("capes.guidelines.title")}
       titleIcon={<Icon icon="solar:shield-warning-bold" className="w-7 h-7 text-yellow-400" />}
-      onClose={() => {}}
+      onClose={onClose}
       width="lg"
       closeOnClickOutside={false}
       footer={

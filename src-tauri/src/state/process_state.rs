@@ -1,5 +1,9 @@
+use crate::minecraft::downloads::accepted_missing_files::AcceptedMissingFiles;
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::launch::game_start::GameStart;
+use crate::minecraft::launch::sandbox_runtime::GameCommand;
+use crate::minecraft::launch::unpack_turn::{hold_until_unpacked, UnpackTurn, UnpackTurns, MAX_UNPACK_TIME};
 use crate::minecraft::downloads::mod_resolver::{
     ModOutcome, ModResolutionReport, ModResolutionStatus,
 };
@@ -7,31 +11,40 @@ use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::utils::file_utils::read_file_content_lossy;
+#[cfg(desktop)]
+use crate::utils::quit_hold::SANDBOXED_GAMES;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use dashmap::DashMap;
+use dashmap::{DashMap, Entry};
 use log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
-use std::process::ExitStatus;
 use std::sync::Arc;
+use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
 use tokio::fs::{self as async_fs};
 use tokio::sync::Mutex;
+use tokio::sync::OnceCell;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 use tokio::time::{interval, Duration};
 use uuid::Uuid;
 
 const PROCESSES_FILENAME: &str = "processes.json";
+const START_SLACK_SECS: i64 = 60;
 
 pub struct ProcessManager {
     app_handle: Arc<tauri::AppHandle>,
     processes: Arc<RwLock<HashMap<Uuid, Process>>>,
     processes_file_path: PathBuf,
     save_lock: Mutex<()>,
+    loaded: OnceCell<()>,
     launching_processes: Arc<DashMap<Uuid, JoinHandle<()>>>,
+    pub unpack_turns: UnpackTurns,
+    pub accepted_missing_files: AcceptedMissingFiles,
 
     crash_report_contents: Arc<DashMap<Uuid, String>>,
 }
@@ -254,7 +267,37 @@ pub async fn build_crash_mod_manifest(
         Err(e) => log::warn!("[CrashManifest] Could not list sync pack mods: {}", e),
     }
 
+    match crate::utils::local_mods::switched_on(profile.id).await {
+        Ok(mods) => {
+            let unlisted = unlisted_local_mods(mods, &out);
+            out.extend(unlisted);
+        }
+        Err(e) => log::warn!("[CrashManifest] Could not list local mods: {}", e),
+    }
+
     out
+}
+
+pub fn unlisted_local_mods(mods: Vec<crate::utils::local_mods::LocalMod>, listed: &[CrashModInfo]) -> Vec<CrashModInfo> {
+    let is_listed = |file: &str| {
+        listed.iter().filter(|m| m.enabled).any(|m| {
+            m.filename.as_deref().is_some_and(|name| name.eq_ignore_ascii_case(file))
+                || jar_stem(file).is_some_and(|stem| m.id.eq_ignore_ascii_case(&stem))
+        })
+    };
+    mods.into_iter()
+        .filter(|m| !is_listed(&m.file_name))
+        .flat_map(|m| {
+            m.ids.into_iter().map(move |id| CrashModInfo {
+                name: Some(id.clone()),
+                id,
+                source: Some("local".to_string()),
+                enabled: true,
+                filename: Some(m.file_name.clone()),
+                ..Default::default()
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -269,6 +312,20 @@ pub enum ProcessState {
 #[derive(Debug)]
 struct Process {
     metadata: ProcessMetadata,
+}
+
+pub fn started_with_game(launched_at: DateTime<Utc>, process_started_secs: u64) -> bool {
+    process_started_secs != 0
+        && process_started_secs as i64 <= launched_at.timestamp() + START_SLACK_SECS
+}
+
+fn find_game(sys: &System, pid: u32, launched_at: DateTime<Utc>) -> Option<&sysinfo::Process> {
+    let process = sys.process(Pid::from_u32(pid))?;
+    if started_with_game(launched_at, process.start_time()) {
+        return Some(process);
+    }
+    log::warn!("PID {} now belongs to another program, the game from {} is gone.", pid, launched_at);
+    None
 }
 
 impl ProcessManager {
@@ -290,9 +347,17 @@ impl ProcessManager {
             processes,
             processes_file_path,
             save_lock,
+            loaded: OnceCell::new(),
             launching_processes,
+            unpack_turns: UnpackTurns::default(),
+            accepted_missing_files: AcceptedMissingFiles::default(),
             crash_report_contents,
         })
+    }
+
+    async fn ensure_loaded(&self) -> Result<()> {
+        self.loaded.get_or_try_init(|| self.load_processes()).await?;
+        Ok(())
     }
 
     async fn load_processes(&self) -> Result<()> {
@@ -305,9 +370,7 @@ impl ProcessManager {
             return Ok(());
         }
         log::trace!("Loading processes metadata from '{:?}'...", file_path);
-        let json_content = async_fs::read_to_string(&file_path)
-            .await
-            .map_err(AppError::Io)?;
+        let json_content = read_file_content_lossy(file_path).await?;
 
         match serde_json::from_str::<Vec<ProcessMetadata>>(&json_content) {
             Ok(loaded_metadata) => {
@@ -328,8 +391,7 @@ impl ProcessManager {
                                                                              // Stattdessen app_handle verwenden oder für ProfileManager den State übergeben.
 
                 for mut metadata in loaded_metadata {
-                    let process_pid = Pid::from(metadata.pid as usize);
-                    if sys.process(process_pid).is_some() {
+                    if find_game(&sys, metadata.pid, metadata.start_time).is_some() {
                         if metadata.state == ProcessState::Starting
                             || metadata.state == ProcessState::Stopping
                         {
@@ -422,7 +484,7 @@ impl ProcessManager {
     pub async fn start_process(
         &self,
         profile_id: Uuid,
-        mut command: std::process::Command,
+        mut command: GameCommand,
         account_uuid: Option<String>,
         account_name: Option<String>,
         minecraft_version: Option<String>,
@@ -435,18 +497,12 @@ impl ProcessManager {
         memory_max_mb: u32,
         mods: Vec<CrashModInfo>,
         modpack: Option<CrashModpackInfo>,
+        unpack_turn: Option<UnpackTurn>,
     ) -> Result<Uuid> {
         log::info!("Attempting to start process for profile {}", profile_id);
 
-        #[cfg(unix)]
-        {
-            // Potentially unnecessary if handled by dropping Child, but kept for safety
-            // use std::os::unix::process::CommandExt;
-            // log::debug!("Applying setsid for Unix detachment.");
-            // command.setsid(); // Consider if really needed
-        }
         #[cfg(windows)]
-        {
+        if let GameCommand::Native(command) = &mut command {
             use std::os::windows::process::CommandExt;
             const DETACHED_PROCESS: u32 = 0x00000008;
             const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
@@ -460,6 +516,7 @@ impl ProcessManager {
         let session_start = Utc::now();
 
         let mut log_session_id: Option<String> = None;
+        let mut game_log: Option<PathBuf> = None;
         let mut log_writer_handle: Option<
             Arc<Mutex<crate::utils::bounded_log_writer::BoundedLogWriter>>,
         > = None;
@@ -484,8 +541,10 @@ impl ProcessManager {
                     .await
                     {
                         Ok(writer) => {
-                            command.stdout(std::process::Stdio::piped());
-                            command.stderr(std::process::Stdio::piped());
+                            if let GameCommand::Native(command) = &mut command {
+                                command.stdout(std::process::Stdio::piped());
+                                command.stderr(std::process::Stdio::piped());
+                            }
                             log_session_id = Some(session_id);
                             log_writer_handle = Some(Arc::new(Mutex::new(writer)));
                             log::info!(
@@ -493,6 +552,7 @@ impl ProcessManager {
                                 log_path,
                                 crate::utils::bounded_log_writer::MAX_LOG_BYTES / (1024 * 1024)
                             );
+                            game_log = Some(log_path);
                         }
                         Err(e) => log::warn!(
                             "Could not open {:?} for bounded stdout/stderr capture: {}",
@@ -505,34 +565,34 @@ impl ProcessManager {
             }
         }
 
-        let mut tokio_command = tokio::process::Command::from(command);
-        let mut child = tokio_command.spawn().map_err(|e| {
-            log::error!(
-                "Failed to spawn process using tokio::process::Command: {}",
-                e
-            );
-            AppError::ProcessSpawnFailed(e.to_string())
+        let spawned_at = Instant::now();
+        let mut child = command.spawn().await.inspect_err(|e| {
+            log::error!("Failed to spawn the game process: {}", e);
         })?;
-
-        if let Some(writer) = log_writer_handle.as_ref() {
-            if let Some(stdout) = child.stdout.take() {
-                let writer = writer.clone();
-                tokio::spawn(async move {
-                    crate::utils::bounded_log_writer::forward_pipe(stdout, writer, "stdout").await;
-                });
-            }
-            if let Some(stderr) = child.stderr.take() {
-                let writer = writer.clone();
-                tokio::spawn(async move {
-                    crate::utils::bounded_log_writer::forward_pipe(stderr, writer, "stderr").await;
-                });
-            }
-        }
 
         let pid = child.id().ok_or_else(|| {
             log::error!("Failed to get PID immediately after spawning process.");
             AppError::ProcessSpawnFailed("Could not get PID".to_string())
         })?;
+
+        let (stdout, stderr) = child.take_output();
+        let game_start = GameStart::new(pid, spawned_at);
+        for (pipe, tag, game_start) in [(stdout, "stdout", Some(game_start)), (stderr, "stderr", None)] {
+            let Some(mut pipe) = pipe else { continue };
+            let writer = log_writer_handle.clone();
+            tokio::spawn(async move {
+                match writer {
+                    Some(writer) => crate::utils::bounded_log_writer::forward_pipe(pipe, writer, tag, game_start).await,
+                    None => {
+                        tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await.ok();
+                    }
+                }
+            });
+        }
+
+        let unpacking = unpack_turn
+            .zip(game_log)
+            .map(|(turn, game_log)| tokio::spawn(hold_until_unpacked(turn, game_log, MAX_UNPACK_TIME)));
 
         let metadata = ProcessMetadata {
             id: process_id,
@@ -648,16 +708,19 @@ impl ProcessManager {
             );
 
             let exit_status_res = child.wait().await;
+            if let Some(unpacking) = unpacking {
+                unpacking.abort();
+            }
 
-            let exit_status: Option<ExitStatus> = match exit_status_res {
-                Ok(status) => {
+            let exit_code: Option<i32> = match exit_status_res {
+                Ok(code) => {
                     log::info!(
-                        "Process {} (PID: {}) exited with status: {:?}",
+                        "Process {} (PID: {}) exited with code: {:?}",
                         process_id,
                         pid,
-                        status
+                        code
                     );
-                    Some(status)
+                    code
                 }
                 Err(e) => {
                     log::error!(
@@ -670,7 +733,6 @@ impl ProcessManager {
                 }
             };
 
-            let exit_code: Option<i32> = exit_status.and_then(|s| s.code());
             let mut success: bool = exit_code == Some(0);
 
             let was_intentionally_stopped = {
@@ -854,7 +916,7 @@ impl ProcessManager {
             #[cfg(desktop)]
             if let Ok(global_state) = State::get().await {
                 let launcher_config = global_state.config_manager.get_config().await;
-                if launcher_config.hide_on_process_start {
+                if launcher_config.hide_on_process_start && !SANDBOXED_GAMES.is_quitting() {
                     log::info!("Showing main window after process exit (hide_on_process_start = true)");
                     crate::utils::main_window::show(&app_handle_clone_for_monitor);
                 }
@@ -930,7 +992,7 @@ impl ProcessManager {
             let pid_to_refresh = Pid::from(pid_to_kill as usize);
             sys.refresh_processes(ProcessesToUpdate::Some(&[pid_to_refresh]), false);
 
-            if let Some(sys_process) = sys.process(pid_to_refresh) {
+            if let Some(sys_process) = find_game(&sys, pid_to_kill, process.metadata.start_time) {
                 if sys_process.kill() {
                     log::info!("Kill signal sent successfully to PID {}.", pid_to_kill);
                     kill_successful = true;
@@ -982,6 +1044,23 @@ impl ProcessManager {
             .collect()
     }
 
+    pub async fn is_game_active(&self) -> bool {
+        let is_launching = self.launching_processes.iter().any(|launch| !launch.is_finished());
+        is_launching || !self.processes.read().await.is_empty()
+    }
+
+    pub async fn is_account_in_game(&self, account_id: Uuid) -> bool {
+        if let Err(e) = self.ensure_loaded().await {
+            log::warn!("Could not load the running games: {}", e);
+        }
+        let account_id = account_id.to_string();
+        self.processes
+            .read()
+            .await
+            .values()
+            .any(|process| process.metadata.account_uuid.as_ref() == Some(&account_id))
+    }
+
     async fn periodic_process_check(
         _app_handle: Arc<tauri::AppHandle>,
         processes_arc: Arc<RwLock<HashMap<Uuid, Process>>>,
@@ -993,7 +1072,7 @@ impl ProcessManager {
             interval.tick().await;
             log::trace!("Running periodic process check...");
 
-            let mut pids_to_check_in_map: Vec<(Uuid, u32)> = Vec::new();
+            let mut pids_to_check_in_map: Vec<(Uuid, u32, DateTime<Utc>)> = Vec::new();
             {
                 let processes_map_reader = processes_arc.read().await;
                 if processes_map_reader.is_empty() {
@@ -1001,7 +1080,7 @@ impl ProcessManager {
                 } else {
                     pids_to_check_in_map = processes_map_reader
                         .iter()
-                        .map(|(id, process)| (*id, process.metadata.pid))
+                        .map(|(id, process)| (*id, process.metadata.pid, process.metadata.start_time))
                         .collect();
                 }
             }
@@ -1018,13 +1097,12 @@ impl ProcessManager {
                 let mut sys = System::new();
                 let pids_to_refresh: Vec<Pid> = pids_to_check_in_map
                     .iter()
-                    .map(|(_, pid_u32)| Pid::from(*pid_u32 as usize)) // Dereferenzieren von pid_u32
+                    .map(|(_, pid, _)| Pid::from_u32(*pid))
                     .collect();
                 sys.refresh_processes(ProcessesToUpdate::Some(&pids_to_refresh), false);
 
-                for (id, pid) in pids_to_check_in_map {
-                    // Hier pids_to_check_in_map verwenden, nicht pids_to_refresh
-                    if sys.process(Pid::from(pid as usize)).is_none() {
+                for (id, pid, launched_at) in pids_to_check_in_map {
+                    if find_game(&sys, pid, launched_at).is_none() {
                         log::warn!("Periodic check found managed process {} (PID: {}) no longer running. Marking for removal.", id, pid);
                         dead_process_ids_from_map.push(id);
                     }
@@ -1288,10 +1366,8 @@ impl ProcessManager {
         }
     }
 
-    /// Adds a task handle to the launching_processes map
-    pub fn add_launching_process(&self, profile_id: Uuid, handle: JoinHandle<()>) {
-        log::info!("Adding launching task for profile ID: {}", profile_id);
-        self.launching_processes.insert(profile_id, handle);
+    pub fn launch_once(&self, profile_id: Uuid, launch: impl Future<Output = ()> + Send + 'static) {
+        spawn_once(&self.launching_processes, profile_id, launch);
     }
 
     /// Removes a task handle from the launching_processes map
@@ -1480,7 +1556,7 @@ impl PostInitializationHandler for ProcessManager {
     async fn on_state_ready(&self, app_handle: Arc<tauri::AppHandle>) -> Result<()> {
         log::trace!("ProcessManager: on_state_ready called. Performing post-initialization tasks.");
 
-        self.load_processes().await?;
+        self.ensure_loaded().await?;
         log::trace!("ProcessManager: Finished load_processes.");
 
         let manager_clone_periodic_check_processes = Arc::clone(&self.processes);
@@ -1498,6 +1574,22 @@ impl PostInitializationHandler for ProcessManager {
 
         log::trace!("ProcessManager: Successfully completed on_state_ready.");
         Ok(())
+    }
+}
+
+pub fn spawn_once(
+    launches: &DashMap<Uuid, JoinHandle<()>>,
+    profile_id: Uuid,
+    launch: impl Future<Output = ()> + Send + 'static,
+) {
+    match launches.entry(profile_id) {
+        Entry::Occupied(running) if !running.get().is_finished() => {
+            log::info!("Profile {} is already starting, ignoring the second start", profile_id);
+        }
+        entry => {
+            log::info!("Adding launching task for profile ID: {}", profile_id);
+            entry.insert(tokio::spawn(launch));
+        }
     }
 }
 

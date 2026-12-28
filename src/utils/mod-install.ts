@@ -1,6 +1,7 @@
 import UnifiedService from '../services/unified-service';
-import type { UnifiedModSearchResult, UnifiedVersion } from '../types/unified';
+import { ModPlatform, type UnifiedModSearchResult, type UnifiedVersion } from '../types/unified';
 import type { ContentType as NrContentType, InstallContentPayload } from '../types/content';
+import type { Profile } from '../types/profile';
 import { logInfo } from './logging-utils';
 import i18n from '../i18n/i18n';
 
@@ -13,6 +14,23 @@ export interface VersionFilters {
   gameVersions?: string[] | null;
   loaders?: string[] | null;
 }
+
+export const DATAPACK_LOADER = 'datapack';
+
+export const versionLoadersForProject = (
+  projectType?: string | null,
+  profileLoader?: string | null,
+): string[] | undefined =>
+  projectType === 'datapack' && profileLoader ? [DATAPACK_LOADER, profileLoader] : undefined;
+
+export const versionLoadersForContent = (
+  contentType: string,
+  profileLoader?: string | null,
+): string[] | undefined => {
+  if (contentType === 'DataPack') return [DATAPACK_LOADER];
+  const isMod = contentType === 'Mod' || contentType === 'NoRiskMod';
+  return isMod && profileLoader ? [profileLoader] : undefined;
+};
 
 export const hasFiles = (version?: UnifiedVersion | null): boolean =>
   !!version && Array.isArray(version.files) && version.files.length > 0;
@@ -50,17 +68,51 @@ export const preferFabric = (
   return candidates.find((v) => supportsFabric(v) && belongsToSameRelease(v, newest)) ?? newest;
 };
 
+const onlyOne = (values?: string[] | null): string[] | undefined =>
+  values?.length === 1 ? values : undefined;
+
+const curseForgeQueries = ({ gameVersions, loaders }: VersionFilters) => {
+  const gameVersion = onlyOne(gameVersions);
+  const loader = onlyOne(loaders);
+  return [
+    ...(gameVersion && loader ? [{ game_versions: gameVersion, loaders: loader }] : []),
+    ...(gameVersion ? [{ game_versions: gameVersion }] : []),
+    ...(loader ? [{ loaders: loader }] : []),
+    {},
+  ];
+};
+
+export const findVersions = async (
+  project: Pick<UnifiedModSearchResult, 'source' | 'project_id'>,
+  filters: VersionFilters = {},
+): Promise<UnifiedVersion[]> => {
+  const queries = project.source === ModPlatform.CurseForge ? curseForgeQueries(filters) : [{}];
+  for (const query of queries) {
+    const { versions } = await UnifiedService.getModVersions({
+      source: project.source,
+      project_id: project.project_id,
+      ...query,
+    });
+    if (versions?.length) return versions;
+  }
+  return [];
+};
+
+export const findVersionsForProfile = (
+  project: Pick<UnifiedModSearchResult, 'source' | 'project_id'>,
+  profile: Profile,
+): Promise<UnifiedVersion[]> =>
+  findVersions(project, { gameVersions: [profile.game_version], loaders: [profile.loader] });
+
 export const fetchVersions = async (
   project: UnifiedModSearchResult | any,
+  filters?: VersionFilters,
 ): Promise<UnifiedVersion[]> => {
-  const response = await UnifiedService.getModVersions({
-    source: project.source,
-    project_id: project.project_id,
-  });
-  if (!response.versions?.length) {
+  const versions = await findVersions(project, filters);
+  if (!versions.length) {
     throw new Error(i18n.t("mod_install.no_versions_found", { title: project.title }));
   }
-  return response.versions;
+  return versions;
 };
 
 export const selectVersion = (
@@ -79,10 +131,10 @@ export const selectVersion = (
 
   if (filters.loaders?.length) {
     const wanted = filters.loaders.map((l) => l.toLowerCase());
-    const matching = candidates.filter((v) =>
-      (v.loaders || []).some((l) => wanted.includes(l.toLowerCase())),
-    );
-    if (matching.length > 0) candidates = matching;
+    const supporting = (loaders: string[]) =>
+      candidates.filter((v) => (v.loaders || []).some((l) => loaders.includes(l.toLowerCase())));
+    const matching = [supporting(wanted), supporting([DATAPACK_LOADER])].find((m) => m.length > 0);
+    if (matching) candidates = matching;
   }
 
   const newest = [...candidates].sort((a, b) =>
@@ -101,7 +153,7 @@ export const profileTargetFor = (version: UnifiedVersion): ProfileTarget => {
     gameVersion,
     loader: supportsFabric(version)
       ? 'fabric'
-      : (version.loaders || [])[0]?.toLowerCase() || 'vanilla',
+      : (version.loaders || []).map((l) => l.toLowerCase()).find((l) => l !== DATAPACK_LOADER) || 'vanilla',
   };
 };
 
@@ -112,11 +164,10 @@ export async function resolveVersionFiles(
 ): Promise<UnifiedVersion | null> {
   if (hasFiles(version)) return version;
 
-  const response = await UnifiedService.getModVersions({
-    source: project.source,
-    project_id: project.project_id,
+  const versions = await findVersions(project, {
+    gameVersions: [target.gameVersion],
+    loaders: [target.loader],
   });
-  const versions = response.versions || [];
   const resolved =
     versions.find((v) => v.id === version.id && hasFiles(v)) ??
     versions.find(

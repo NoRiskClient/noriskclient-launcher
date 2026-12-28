@@ -25,6 +25,7 @@ import { useSettingsConfig, useSettingsKeywords } from "./settings-context";
 import { HotkeyInput } from "../../ui/HotkeyInput";
 import { MacCapturePermissions } from "../../clips/MacCapturePermissions";
 import { GamePicker } from "../../clips/GamePicker";
+import { LinuxHotkeyHint } from "../../clips/LinuxHotkeyHint";
 import { useClipsStore } from "../../../store/clips-store";
 import { useSettingsModalStore } from "../../../store/settings-modal-store";
 import { useStreamerMode } from "../../../store/streamer-mode-store";
@@ -283,6 +284,8 @@ export function ClipsTab() {
           message={t("settings.clips.hotkeys.warning")}
           className="mb-0 mt-3"
         />
+
+        <LinuxHotkeyHint hotkeys={[clips.hotkey_save, clips.hotkey_toggle]} />
 
         <SettingRow
           label={t("settings.clips.hotkeys.save")}
@@ -1375,8 +1378,10 @@ function BitrateNotice({
   const bpp = bitsPerPixel(spec);
   if (bpp >= 0.05) return null;
 
-  const suggested =
-    Math.ceil((spec.width * spec.height * spec.fps * 0.09) / 1000 / 1000) * 1000;
+  const suggested = Math.min(
+    Math.ceil((spec.width * spec.height * spec.fps * 0.09) / 1000 / 1000) * 1000,
+    Math.max(...CUSTOM_BITRATES_KBPS),
+  );
 
   return (
     <StatusMessage

@@ -9,6 +9,7 @@ import { SearchWithFilters } from "../SearchWithFilters";
 import { SettingsSearchContext } from "./SettingsSearchContext";
 import { useBackHandler } from "../../../mobile/useBackHandler";
 import { useSettingsShellSearch, type SettingsShellProps, type SettingsShellTab } from "./settings-shell-model";
+import { BetaBadge } from "../BetaBadge";
 
 export function MobileSettingsShell<T extends SettingsShellTab>({
   title,
@@ -98,6 +99,7 @@ export function MobileSettingsShell<T extends SettingsShellTab>({
                       <Icon icon={tab.icon} className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 flex-1 truncate font-smallcaps text-lg">{tab.label}</span>
+                    {tab.beta && <BetaBadge />}
                     <Icon icon="solar:alt-arrow-right-linear" className="h-5 w-5 text-white/40" />
                   </button>
                 ))}

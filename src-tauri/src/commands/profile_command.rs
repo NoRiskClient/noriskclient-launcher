@@ -14,8 +14,9 @@ use crate::state::state_manager::State;
 pub use crate::minecraft::temp_profile::TempLaunchArgs;
 use crate::minecraft::temp_profile::{build_temp_profile, prepare_temp_launch, run_temp_launch};
 use crate::commands::analytics_command::track_event as track_analytics;
+use crate::utils::export_utils::{ExportMode, PackExportOutcome};
 use crate::utils::mc_utils::{self, WorldInfo};
-use crate::utils::path_utils::{find_unique_profile_segment, copy_dir_recursively, count_files_recursively};
+use crate::utils::path_utils::find_unique_profile_segment;
 use crate::utils::profile_utils::{
     CheckContentParams, ContentInstallStatus, LoadItemsParams as ProfileUtilLoadItemsParams, LocalContentItem,
     LocalContentLoader as ProfileUtilLocalContentLoader, MigrationInfo, ScreenshotInfo,
@@ -85,6 +86,8 @@ pub struct ExportProfileParams {
     open_folder: bool, // Whether to open the exports folder after export
     #[serde(default)]
     format: ExportFormat,
+    #[serde(default)]
+    pub allow_missing_mods: bool,
 }
 
 // DTO for the new command
@@ -327,8 +330,7 @@ pub async fn launch_profile(
         );
     }
 
-    // Spawn the installation task and get the JoinHandle
-    let handle = tokio::spawn(async move {
+    state.process_manager.launch_once(profile_id, async move {
         let install_result = installer::install_minecraft_version(
             &version,
             &modloader.as_str(),
@@ -339,6 +341,7 @@ pub async fn launch_profile(
             migration_info_clone,
             Vec::new(),
             Vec::new(),
+            false,
             false,
         )
             .await;
@@ -385,28 +388,7 @@ pub async fn launch_profile(
                     }
                 }
                 Err(e) => {
-                    let error_message = e.to_string();
-                    info!(
-                        "Error installing/launching Minecraft for profile {}: {}",
-                        profile_id, error_message
-                    );
-
-                    // Emit an error event to the frontend
-                    let event_payload = EventPayload {
-                        event_id: uuid::Uuid::new_v4(), // A new UUID for this specific error event
-                        event_type: EventType::Error,   // Use the existing Error type
-                        target_id: Some(profile_id),
-                        message: error_message.clone(), // The error message for the 'message' field
-                        progress: None, // Progress is not relevant for a final error
-                        error: Some(error_message), // The error message for the 'error' field
-                    };
-
-                    if let Err(emit_err) = state.emit_event(event_payload).await {
-                        error!(
-                            "Failed to emit error event to frontend for profile {}: {}",
-                            profile_id, emit_err
-                        );
-                    }
+                    emit_launch_error(&state, profile_id, e).await;
                 }
             }
         } else {
@@ -417,11 +399,6 @@ pub async fn launch_profile(
             );
         }
     });
-
-    // Store the task handle for possible abortion
-    state
-        .process_manager
-        .add_launching_process(profile_id, handle);
 
     Ok(())
 }
@@ -694,7 +671,7 @@ pub async fn get_norisk_packs_resolved() -> Result<NoriskModpacksConfig, Command
     // Construct the final config object with the resolved packs
     let resolved_config = NoriskModpacksConfig {
         packs: resolved_packs, // Use the newly created map with resolved packs
-        repositories: base_config.repositories, // Copy repositories from base config
+        repositories: base_config.repositories.clone(),
     };
 
     Ok(resolved_config)
@@ -728,16 +705,18 @@ pub async fn get_default_jvm_args(profile: Profile, heap_mb: u32) -> Result<Stri
 pub async fn open_profile_folder(
     app_handle: tauri::AppHandle,
     profile_id: Uuid,
+    sub_path: Option<String>,
 ) -> Result<(), CommandError> {
     log::info!(
         "Received command open_profile_folder for profile {}",
         profile_id
     );
     let state = State::get().await?;
-    let profile_full_path = state
+    let instance_path = state
         .profile_manager
         .get_profile_instance_path(profile_id)
         .await?;
+    let profile_full_path = join_sub_path(instance_path, sub_path)?;
 
     // Check if the directory exists (optional but good practice)
     if !profile_full_path.is_dir() {
@@ -941,7 +920,7 @@ pub async fn import_profile(
     Ok(new_profile_id)
 }
 
-async fn profile_directory(profile_id: Uuid) -> Result<PathBuf, CommandError> {
+pub(crate) async fn profile_directory(profile_id: Uuid) -> Result<PathBuf, CommandError> {
     let state = State::get().await?;
 
     // Profil abrufen - versuche reguläres Profil oder Standard-Version
@@ -994,11 +973,68 @@ pub async fn get_profile_directory_level(
     profile_id: Uuid,
     sub_path: Option<String>,
 ) -> Result<path_utils::FileNode, CommandError> {
-    let mut path = profile_directory(profile_id).await?;
-    if let Some(sub_path) = sub_path.filter(|p| !p.is_empty()) {
-        path.push(crate::utils::import_safety::safe_relative_path(&sub_path)?);
-    }
+    let path = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
     Ok(path_utils::get_directory_level(&path, false).await?)
+}
+
+#[tauri::command]
+pub async fn get_profile_directory_size(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+) -> Result<u64, CommandError> {
+    let path = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
+    Ok(path_utils::calculate_dir_size_recursively(&path).await?)
+}
+
+fn join_sub_path(root: PathBuf, sub_path: Option<String>) -> Result<PathBuf, CommandError> {
+    match sub_path.filter(|p| !p.is_empty()) {
+        Some(sub_path) => Ok(root.join(crate::utils::import_safety::safe_relative_path(&sub_path)?)),
+        None => Ok(root),
+    }
+}
+
+#[tauri::command]
+pub async fn add_profile_files(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    sources: Vec<PathBuf>,
+) -> Result<Vec<String>, CommandError> {
+    let target = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
+    Ok(path_utils::copy_new_files(&sources, &target).await?)
+}
+
+#[tauri::command]
+pub async fn rename_profile_entry(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    name: String,
+    new_name: String,
+) -> Result<(), CommandError> {
+    let entry = profile_entry(profile_id, sub_path, &name).await?;
+    tokio::task::spawn_blocking(move || crate::utils::file_names::rename_entry(&entry, &new_name))
+        .await
+        .map_err(AppError::from)??;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_profile_entry(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    name: String,
+) -> Result<(), CommandError> {
+    let entry = profile_entry(profile_id, sub_path, &name).await?;
+    crate::utils::trash_utils::move_path_to_trash(&entry, Some("profile_files")).await?;
+    Ok(())
+}
+
+async fn profile_entry(
+    profile_id: Uuid,
+    sub_path: Option<String>,
+    name: &str,
+) -> Result<PathBuf, CommandError> {
+    let folder = join_sub_path(profile_directory(profile_id).await?, sub_path)?;
+    Ok(folder.join(crate::utils::import_safety::safe_relative_path(name)?))
 }
 
 /// Kopiert ein bestehendes Profil und erstellt ein neues mit den gleichen Eigenschaften,
@@ -1109,58 +1145,53 @@ pub async fn copy_profile(params: CopyProfileParams) -> Result<Uuid, CommandErro
         .calculate_instance_path_for_profile(&source_profile)?;
     // The calculate_instance_path_for_profile function has its own trace logging
 
-    // 8. Kopiere die Dateien basierend auf den Parametern
-    let files_copied = if let Some(include_files) = &params.include_files {
-        if !include_files.is_empty() {
-            // Wenn eine nicht-leere Include-Liste angegeben wurde, kopiere nur diese Dateien
-            info!(
-                "Copying only specified files ({} paths) to new profile {}",
-                include_files.len(),
-                new_profile.id
-            );
+    let new_instance_path = state
+        .profile_manager
+        .calculate_instance_path_for_profile(&new_profile)?;
 
-            // Die neue Funktion kümmert sich um alles in einem Schritt
-            path_utils::copy_profile_with_includes(
-                &source_full_path,
-                &new_profile_path,
-                include_files,
-            )
-                .await?
-        } else {
-            // Leere include_files bedeutet: kopiere nichts
-            info!(
-                "Empty include_files list, not copying any files to new profile {}",
-                new_profile.id
-            );
-            0
-        }
-    } else if params.copy_all_files == Some(false) {
-        // Explizit auf false gesetzt bedeutet: kopiere nichts
+    // 8. Kopiere die Dateien basierend auf den Parametern
+    let copies_nothing = params.include_files.as_ref().map_or(
+        params.copy_all_files == Some(false),
+        |include_files| include_files.is_empty(),
+    );
+    let files_copied = if new_instance_path == source_full_path {
         info!(
-            "copy_all_files explicitly set to false, not copying any files to new profile {}",
-            new_profile.id
+            "New profile {} keeps using the shared folder {}, not copying any files",
+            new_profile.id,
+            source_full_path.display()
         );
         0
+    } else if copies_nothing {
+        info!("No files requested for new profile {}", new_profile.id);
+        0
     } else {
-        // Default: kopiere alle Dateien (copy_all_files ist true oder nicht angegeben)
         info!(
-            "Copying all files recursively from {} to {} for new profile {}",
+            "Copying files from {} to {} for new profile {}",
             source_full_path.display(),
             new_profile_path.display(),
             new_profile.id
         );
-
-        let io_semaphore = state.io_semaphore.clone();
-        copy_dir_recursively(&source_full_path, &new_profile_path, io_semaphore).await?;
-        
-        // Zähle die kopierten Dateien für die Log-Ausgabe
-        let files_count = count_files_recursively(&new_profile_path).await.unwrap_or(0);
-        info!(
-            "Successfully copied all files ({} files) to new profile {}",
-            files_count,
-            new_profile.id
-        );
-        files_count as u64
+        path_utils::remove_dir_on_failure(&new_profile_path, async {
+            match &params.include_files {
+                Some(include_files) => {
+                    path_utils::copy_profile_with_includes(
+                        &source_full_path,
+                        &new_profile_path,
+                        include_files,
+                    )
+                    .await
+                }
+                None => {
+                    path_utils::copy_profile_dir(
+                        &source_full_path,
+                        &new_profile_path,
+                        state.io_semaphore.clone(),
+                    )
+                    .await
+                }
+            }
+        })
+        .await?
     };
 
     info!(
@@ -1192,7 +1223,7 @@ pub async fn copy_profile(params: CopyProfileParams) -> Result<Uuid, CommandErro
 pub async fn export_profile(
     app_handle: tauri::AppHandle,
     params: ExportProfileParams,
-) -> Result<String, CommandError> {
+) -> Result<PackExportOutcome, CommandError> {
     info!(
         "Executing export_profile command for profile {}",
         params.profile_id
@@ -1221,16 +1252,17 @@ pub async fn export_profile(
     info!("Exporting profile to {}", export_path.display());
 
     // Perform the export
-    let result_path = match params.format {
+    let outcome = match params.format {
         ExportFormat::Noriskpack => {
-            profile_utils::export_profile_to_noriskpack(
+            let path = profile_utils::export_profile_to_noriskpack(
                 params.profile_id,
                 Some(export_path.clone()),
                 params.include_files,
-                crate::utils::export_utils::ExportMode::Normal,
+                ExportMode::Normal,
                 None,
             )
-            .await?
+            .await?;
+            PackExportOutcome::Exported { path, missing_mods: Vec::new() }
         }
         ExportFormat::Mrpack => {
             crate::integrations::mrpack_export::export_profile_to_mrpack(
@@ -1238,6 +1270,7 @@ pub async fn export_profile(
                 export_path.clone(),
                 params.include_files,
                 None,
+                params.allow_missing_mods,
             )
             .await?
         }
@@ -1247,13 +1280,14 @@ pub async fn export_profile(
                 export_path.clone(),
                 params.include_files,
                 None,
+                params.allow_missing_mods,
             )
             .await?
         }
     };
 
     // Open the export directory if requested
-    if params.open_folder {
+    if params.open_folder && matches!(outcome, PackExportOutcome::Exported { .. }) {
         info!("Opening export directory: {}", exports_dir.display());
         if let Err(e) = app_handle
             .opener()
@@ -1264,7 +1298,7 @@ pub async fn export_profile(
         }
     }
 
-    Ok(result_path.to_string_lossy().to_string())
+    Ok(outcome)
 }
 
 /// Checks if a profile is currently being launched.
@@ -1275,16 +1309,22 @@ pub async fn is_profile_launching(profile_id: Uuid) -> Result<bool, CommandError
     Ok(state.process_manager.has_launching_process(profile_id))
 }
 
+#[tauri::command]
+pub async fn accept_missing_pack_files(profile_id: Uuid, mods: Vec<String>) -> Result<(), CommandError> {
+    State::get().await?.process_manager.accepted_missing_files.accept(profile_id, mods);
+    Ok(())
+}
+
 /// Fetches the latest Norisk packs configuration from the API and updates the local cache.
 #[tauri::command]
 pub async fn refresh_norisk_packs() -> Result<(), CommandError> {
     info!("Refreshing Norisk packs via command...");
     let state = State::get().await?;
-    let config = state.config_manager.get_config().await;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
 
     match state
         .norisk_pack_manager
-        .fetch_and_update_config(&"", config.is_experimental)
+        .fetch_and_update_config(&"", is_experimental)
         .await
     {
         Ok(_) => {
@@ -1304,11 +1344,11 @@ pub async fn refresh_norisk_packs() -> Result<(), CommandError> {
 pub async fn refresh_standard_versions() -> Result<Vec<Profile>, CommandError> {
     info!("Refreshing standard versions via command...");
     let state = State::get().await?;
-    let config = state.config_manager.get_config().await;
+    let is_experimental = state.config_manager.is_experimental_mode().await;
 
     match state
         .norisk_version_manager
-        .fetch_and_update_config(&"", config.is_experimental)
+        .fetch_and_update_config(&"", is_experimental)
         .await
     {
         Ok(_) => {
@@ -1486,9 +1526,9 @@ pub async fn copy_world(params: CopyWorldParams) -> Result<String, CommandError>
     Ok(generated_folder_name) // Return the actual folder name created
 }
 
-/// Imports a Minecraft world from an external path into a profile's saves directory.
+/// Imports the Minecraft worlds of an external folder or zip file into a profile's saves directory.
 #[tauri::command]
-pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandError> {
+pub async fn import_world(params: ImportWorldParams) -> Result<Vec<String>, CommandError> {
     info!(
         "Executing import_world command: importing world from '{}' to profile {} with name '{}'",
         params.source_world_path,
@@ -1496,12 +1536,9 @@ pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandEr
         params.target_world_name
     );
 
-    let source_world_path = std::path::PathBuf::from(&params.source_world_path);
-
-    // Call the utility function
-    let generated_folder_name = world_utils::import_world_from_external_path(
+    let imported = world_utils::import_worlds(
         params.profile_id,
-        source_world_path,
+        std::path::Path::new(&params.source_world_path),
         &params.target_world_name,
     )
     .await?;
@@ -1523,10 +1560,17 @@ pub async fn import_world(params: ImportWorldParams) -> Result<String, CommandEr
     }
 
     info!(
-        "Successfully executed import_world command. New folder name: {}",
-        generated_folder_name
+        "Successfully executed import_world command. New folders: {:?}",
+        imported
     );
-    Ok(generated_folder_name) // Return the actual folder name created
+    Ok(imported)
+}
+
+#[tauri::command]
+pub async fn export_world(profile_id: Uuid, world_folder: String) -> Result<String, CommandError> {
+    let exports_dir = LAUNCHER_DIRECTORY.root_dir().join("exports");
+    let archive = world_utils::export_world_archive(profile_id, &world_folder, &exports_dir).await?;
+    Ok(archive.to_string_lossy().into_owned())
 }
 
 /// Deletes a specific world directory from a profile after checking the session lock.
@@ -1713,7 +1757,6 @@ pub async fn get_local_content(
     // The loader_params creation is also simplified as params is already the correct type.
 
     match ProfileUtilLocalContentLoader::load_items(params.clone()).await {
-        // .clone() if params is used later, or pass directly
         Ok(items) => Ok(items),
         Err(e) => {
             error!(
@@ -1892,6 +1935,30 @@ pub async fn get_default_profile_path() -> Result<String, CommandError> {
 // CLI / runtime-override launch
 // ---------------------------------------------------------------------------
 
+async fn emit_launch_error(state: &State, profile_id: Uuid, e: AppError) {
+    let error_message = e.to_string();
+    info!(
+        "Error installing/launching Minecraft for profile {}: {}",
+        profile_id, error_message
+    );
+    let event_message = CommandError::from(e).event_message();
+    let event_payload = EventPayload {
+        event_id: uuid::Uuid::new_v4(),
+        event_type: EventType::Error,
+        target_id: Some(profile_id),
+        message: event_message,
+        progress: None,
+        error: Some(error_message),
+    };
+
+    if let Err(emit_err) = state.emit_event(event_payload).await {
+        error!(
+            "Failed to emit error event to frontend for profile {}: {}",
+            profile_id, emit_err
+        );
+    }
+}
+
 /// Runtime-only overrides applied to a cloned Profile right before launch.
 /// None fields fall through to the persisted profile values.
 #[derive(Deserialize, Debug, Default, Clone)]
@@ -1900,6 +1967,8 @@ pub struct LaunchOverrides {
     pub loader: Option<String>,
     pub loader_version: Option<String>,
     pub pack: Option<String>,
+    #[serde(skip)]
+    pub start_without_missing_files: bool,
 }
 
 /// Resolve `--mods` CLI entries to a flat list of existing `.jar` files: a file
@@ -1956,6 +2025,7 @@ pub async fn launch_profile_with_overrides(
     let state = State::get().await?;
     let mut profile = resolve_profile_ref(&state, &profile_ref).await?;
     let jvm_args = jvm_args.unwrap_or_default();
+    let start_without_missing_files = overrides.start_without_missing_files;
     apply_overrides(&mut profile, overrides)?;
 
     // Quick-play: explicit CLI value wins; otherwise fall back to the profile's
@@ -2001,7 +2071,8 @@ pub async fn launch_profile_with_overrides(
     let profile_id = profile.id;
     let profile_clone = profile.clone();
 
-    let handle = tokio::spawn(async move {
+    let launch_state = state.clone();
+    state.process_manager.launch_once(profile_id, async move {
         let install_result = installer::install_minecraft_version(
             &version,
             &modloader.as_str(),
@@ -2013,13 +2084,11 @@ pub async fn launch_profile_with_overrides(
             local_mod_paths,
             jvm_args,
             true,
+            start_without_missing_files,
         )
         .await;
 
-        if let Ok(state) = State::get().await {
-            state.process_manager.remove_launching_process(profile_id);
-        }
-
+        launch_state.process_manager.remove_launching_process(profile_id);
         match install_result {
             Ok(_) => log::info!(
                 "[CLI launch] Profile {} started ({} {}).",
@@ -2027,17 +2096,9 @@ pub async fn launch_profile_with_overrides(
                 version,
                 modloader.as_str()
             ),
-            Err(e) => log::error!(
-                "[CLI launch] install_minecraft_version failed for {}: {}",
-                profile_id,
-                e
-            ),
+            Err(e) => emit_launch_error(&launch_state, profile_id, e).await,
         }
     });
-
-    state
-        .process_manager
-        .add_launching_process(profile_id, handle);
 
     Ok(())
 }

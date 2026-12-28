@@ -52,6 +52,19 @@ test("the spring settles on its target", () => {
   assert.equal(state.position, 1);
 });
 
+test("the spring settles on its target even when frames come slowly", () => {
+  for (const dt of [33, 50, 64, 200]) {
+    let state = { position: 0, velocity: 0 };
+    let resting = false;
+    for (let frame = 0; frame < 60 && !resting; frame += 1) {
+      ({ resting, ...state } = springStep(state, 1, dt));
+      assert.ok(state.position < 1.1, `overshoots to ${state.position} at ${dt} ms`);
+    }
+    assert.ok(resting, `keeps moving at ${dt} ms`);
+    assert.equal(state.position, 1);
+  }
+});
+
 test("one wheel gesture moves only one slide", () => {
   assert.ok(isFreshWheel(1000, 0));
   assert.ok(!isFreshWheel(1100, 1000));

@@ -37,6 +37,15 @@ export const useImportConfirmStore = create<ImportConfirmState>((set, get) => ({
       logError(`[PackImport] Failed to preview '${filePath}': ${errorMessage}`);
       if (get().filePath !== filePath) return;
       set({ isOpen: false, isLoading: false, preview: null, filePath: null });
+      const kind = (err as { kind?: string })?.kind;
+      if (kind === "NotAModpack") {
+        toast(i18n.t("dragdrop.not_a_modpack"));
+        return;
+      }
+      if (kind === "DamagedModpack") {
+        toast.error(i18n.t("profiles.import.damaged_file"));
+        return;
+      }
       toast.error(i18n.t("profiles.import.preview_failed", { error: errorMessage }));
     }
   },

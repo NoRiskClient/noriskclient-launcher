@@ -22,7 +22,7 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
   const {
     me, feed, sort, hasMore, loading, error, refresh, reelIndex, rememberReelIndex, loadMore, chooseFeed, chooseSort, countComments,
     accountId, unlocked, reelPosts, isOwn, isLocked, onVote, onLike, onOpenImage, openImage, setOpenImage, commentsFor, setCommentsFor,
-    actionsFor, setActionsFor, reportPost, reportSheet, confirmDeletePost, confirmDelete, failed, confirmDialog,
+    actionsFor, setActionsFor, reportPost, blockAuthor, reportSheet, confirmDeletePost, confirmDelete, failed, confirmDialog,
   } = useMcRealFeedController();
   const onLoadMore = useCallback(() => void loadMore(), [loadMore]);
 
@@ -176,15 +176,23 @@ export function McRealScreen({ onOpenChat }: { onOpenChat: () => void }) {
               onClick={() => void confirmDeletePost(actionsFor)}
             />
           ) : (
-            <SheetAction
-              icon="solar:flag-bold"
-              label={t("mcreal.report.action")}
-              danger
-              onClick={() => {
-                reportPost(actionsFor, null);
-                setActionsFor(null);
-              }}
-            />
+            <>
+              <SheetAction
+                icon="solar:flag-bold"
+                label={t("mcreal.report.action")}
+                danger
+                onClick={() => {
+                  reportPost(actionsFor, null);
+                  setActionsFor(null);
+                }}
+              />
+              <SheetAction
+                icon="solar:forbidden-circle-bold"
+                label={t("moderation.block_action")}
+                danger
+                onClick={() => void blockAuthor(actionsFor)}
+              />
+            </>
           )}
         </MobileSheet>
       )}

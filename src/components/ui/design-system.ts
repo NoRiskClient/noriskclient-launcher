@@ -301,7 +301,7 @@ export const getToastBaseStyles = (config: ToastStyleConfig): React.CSSPropertie
   };
 };
 
-export const TOAST_BASE_CLASSES = "glass-panel font-smallcaps tracking-wider text-shadow-sm";
+export const TOAST_BASE_CLASSES = "glass-panel font-smallcaps tracking-wider text-shadow-sm [overflow-wrap:anywhere]";
 
 export const MENU_PANEL_CLASSES =
   "bg-black/90 backdrop-blur-sm border border-white/20 rounded-lg shadow-xl z-50 overflow-hidden";

@@ -1,4 +1,5 @@
 {
+  "identifier": "gg.norisk.mcreal",
   "build": {
     "beforeDevCommand": "yarn icons && yarn vite",
     "beforeBuildCommand": "yarn icons && yarn tsc && yarn vite build"

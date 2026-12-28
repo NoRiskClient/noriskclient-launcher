@@ -3,7 +3,9 @@ use crate::error::{AppError, Result};
 use crate::minecraft::api::forge_api::ForgeApi;
 use crate::minecraft::downloads::{ForgeLibrariesDownload, LoaderInstallerDownloadService, FORGE_INSTALLER};
 use crate::minecraft::dto::forge_install_profile::ForgeInstallProfile;
-use crate::minecraft::dto::forge_meta::ForgeVersion;
+use crate::minecraft::downloads::mod_resolver::TargetMod;
+use crate::minecraft::dto::forge_meta::{ForgeDownloadInfo, ForgeLibraryDownloads, ForgeVersion};
+use crate::minecraft::launch::version::compare_versions;
 use crate::minecraft::launch::forge_arguments::ForgeArguments;
 use crate::minecraft::ForgePatcher;
 use crate::state::event_state::{EventPayload, EventType};
@@ -13,6 +15,121 @@ use super::patched_jar::{patched_client_jar, processors_needed};
 use log::info;
 use std::path::PathBuf;
 use uuid::Uuid;
+
+const FIRST_LAUNCHWRAPPER_FOR_JAVA_8: &str = "1.11";
+
+const IGNORE_MINECRAFT_SIGNATURE: &str = "-Dfml.ignoreInvalidMinecraftCertificates=true";
+
+pub fn predates_java_8(forge_version: &ForgeVersion) -> bool {
+    forge_version
+        .libraries
+        .iter()
+        .filter_map(|library| library.name.strip_prefix("net.minecraft:launchwrapper:"))
+        .any(|version| compare_versions(version, FIRST_LAUNCHWRAPPER_FOR_JAVA_8).is_lt())
+}
+
+struct LibraryUpdate {
+    group: &'static str,
+    artifact: &'static str,
+    outdated: &'static str,
+    version: &'static str,
+    sha1: &'static str,
+    size: i64,
+}
+
+const LIBRARY_UPDATES: [LibraryUpdate; 4] = [
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "modlauncher",
+        outdated: "8.0.",
+        version: "8.1.3",
+        sha1: "6d0bfd78e025a87d43985e30907aa9ecbc51b2d6",
+        size: 126747,
+    },
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "securejarhandler",
+        outdated: "0.9.4",
+        version: "0.9.54",
+        sha1: "24b670f2c026ec9777e64a2c2126ebc8635dbe8d",
+        size: 79913,
+    },
+    LibraryUpdate {
+        group: "cpw.mods",
+        artifact: "bootstraplauncher",
+        outdated: "0.1.15",
+        version: "0.1.17",
+        sha1: "899fb8e3912bb7d14a6f9611de117f77db710ec3",
+        size: 7542,
+    },
+    LibraryUpdate {
+        group: "org.openjdk.nashorn",
+        artifact: "nashorn-core",
+        outdated: "15.1.",
+        version: "15.3",
+        sha1: "43977e804697048fc8d81d333a36c17d07a5b3dd",
+        size: 2167288,
+    },
+];
+
+pub fn replace_outdated_libraries(forge_version: &mut ForgeVersion) {
+    for update in &LIBRARY_UPDATES {
+        update.apply(forge_version);
+    }
+}
+
+impl LibraryUpdate {
+    fn apply(&self, forge_version: &mut ForgeVersion) {
+        let coordinates = format!("{}:{}:", self.group, self.artifact);
+        for library in &mut forge_version.libraries {
+            let Some(declared) = library
+                .name
+                .strip_prefix(&coordinates)
+                .filter(|version| version.starts_with(self.outdated))
+                .map(str::to_string)
+            else {
+                continue;
+            };
+
+            info!("{} does not start here, using {}", library.name, self.version);
+            library.name = format!("{coordinates}{}", self.version);
+            library.downloads = Some(self.downloads());
+            if let Some(arguments) = &mut forge_version.arguments {
+                for argument in &mut arguments.jvm {
+                    *argument = argument
+                        .replace(&self.path(&declared), &self.path(self.version))
+                        .replace(&self.file_name(&declared), &self.file_name(self.version));
+                }
+            }
+        }
+    }
+
+    fn path(&self, version: &str) -> String {
+        format!(
+            "{}/{}/{version}/{}",
+            self.group.replace('.', "/"),
+            self.artifact,
+            self.file_name(version)
+        )
+    }
+
+    fn file_name(&self, version: &str) -> String {
+        format!("{}-{version}.jar", self.artifact)
+    }
+
+    fn downloads(&self) -> ForgeLibraryDownloads {
+        let path = self.path(self.version);
+        ForgeLibraryDownloads {
+            artifact: Some(ForgeDownloadInfo {
+                url: format!("https://maven.minecraftforge.net/{path}"),
+                path,
+                sha1: Some(self.sha1.to_string()),
+                size: self.size,
+            }),
+            classifiers: Default::default(),
+        }
+    }
+}
 
 pub struct ForgeInstaller {
     java_path: PathBuf,
@@ -143,9 +260,10 @@ impl ForgeInstaller {
             })
             .await?;
 
-        let (forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
+        let (mut forge_version, profile_json): (ForgeVersion, Option<ForgeInstallProfile>) = forge_installer_download
             .extract_installer(&target_forge_version)
             .await?;
+        replace_outdated_libraries(&mut forge_version);
 
         state
             .emit_event(EventPayload {
@@ -162,7 +280,7 @@ impl ForgeInstaller {
             .download_libraries(&forge_version)
             .await?;
         let libraries = forge_libraries_download
-            .get_library_paths(&forge_version, profile_json.is_none())
+            .get_library_paths(&forge_version, profile_json.is_none(), &target_forge_version)
             .await?;
 
         info!("Forge Libraries: {:?}", libraries);
@@ -297,7 +415,14 @@ impl ForgeInstaller {
             }
         };
 
-        let result = ForgeInstallResult {
+        let predates_java_8 = predates_java_8(&forge_version);
+        let copied_mods = if predates_java_8 {
+            vec![forge_libraries_download.download_java_fixer().await?]
+        } else {
+            Vec::new()
+        };
+
+        let mut result = ForgeInstallResult {
             libraries,
             main_class: forge_version.main_class.clone(),
             jvm_args: ForgeArguments::get_jvm_arguments(
@@ -316,7 +441,11 @@ impl ForgeInstaller {
             game_args: ForgeArguments::get_game_arguments(&forge_version),
             minecraft_arguments: forge_version.minecraft_arguments.clone(),
             custom_client_path,
+            copied_mods,
         };
+        if predates_java_8 {
+            result.jvm_args.push(IGNORE_MINECRAFT_SIGNATURE.to_string());
+        }
 
         Ok(result)
     }
@@ -329,6 +458,7 @@ pub struct ForgeInstallResult {
     pub game_args: Vec<String>,
     pub minecraft_arguments: Option<String>,
     pub custom_client_path: Option<PathBuf>,
+    pub copied_mods: Vec<TargetMod>,
 }
 
 /// Forge's launch generations, which differ in how the Minecraft classes reach the JVM.

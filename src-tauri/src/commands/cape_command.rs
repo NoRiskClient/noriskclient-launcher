@@ -6,7 +6,6 @@ use log::{debug, error};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
 
 // Define a struct to hold all parameters for browse_capes
@@ -800,7 +799,6 @@ pub async fn unequip_cape(
 /// Downloads the template to the user's download directory and opens the folder
 #[tauri::command]
 pub async fn download_template_and_open_explorer(
-    app_handle: tauri::AppHandle,
     with_elytra: bool,
 ) -> Result<(), CommandError> {
     debug!("Command called: download_template_and_open_explorer (elytra: {})", with_elytra);
@@ -836,7 +834,6 @@ pub async fn download_template_and_open_explorer(
 
     let download_name = if with_elytra { "nrc_cape_template.png" } else { "nrc_cape_template_no_elytra.png" };
     let file_path = downloads_dir.join(download_name);
-    let file_path_str = file_path.to_string_lossy().to_string();
 
     // Download the template using reqwest
     let response = crate::config::HTTP_CLIENT
@@ -870,17 +867,7 @@ pub async fn download_template_and_open_explorer(
 
     debug!("Template downloaded to: {:?}", file_path);
 
-    // Use the Tauri opener plugin to reveal the file in the explorer
-    app_handle
-        .opener()
-        .reveal_item_in_dir(file_path_str)
-        .map_err(|e| {
-            error!("Error revealing file in directory: {:?}", e);
-            CommandError::from(AppError::Io(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Error revealing file in directory: {}", e),
-            )))
-        })?;
+    crate::utils::file_utils::reveal_in_file_manager(file_path).await?;
 
     debug!("File revealed in directory");
     debug!("Command completed: download_template_and_open_explorer");

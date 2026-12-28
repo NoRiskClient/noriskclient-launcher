@@ -1,6 +1,6 @@
+use crate::utils::api_base::api_url;
 use crate::error::Result;
 use crate::integrations::lenient;
-use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::state::content_cache_state::ContentCacheManager;
 use crate::utils::http_client::nrc_get;
 use log::warn;
@@ -41,7 +41,7 @@ pub struct LauncherNewsApi;
 
 impl LauncherNewsApi {
     async fn get_page(is_experimental: bool, page: u32, limit: u32) -> Result<LauncherNewsPage> {
-        let url = format!("{}/launcher/news", NoRiskApi::get_api_base(is_experimental));
+        let url = api_url(is_experimental, "launcher/news");
         nrc_get(&url)
             .query(&[("page", page.to_string()), ("limit", limit.to_string())])
             .timeout(NEWS_REQUEST_TIMEOUT)

@@ -1,0 +1,26 @@
+[package]
+name = "norisk-voice-jni"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Calls inside the game: the NoRisk voice client core behind a small JNI surface."
+
+[lib]
+name = "nrc_voice"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+test-api = []
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+log = { version = "0.4", features = ["std"] }
+norisk-voice = { path = "../norisk-voice", features = ["desktop-audio", "game-control"] }
+norisk-share = { path = "../norisk-share" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["net", "time", "sync", "rt", "macros"] }
+uuid = { version = "1.4", features = ["v4", "serde"] }
+
+[dev-dependencies]
+norisk-voice-jni = { path = ".", features = ["test-api"] }

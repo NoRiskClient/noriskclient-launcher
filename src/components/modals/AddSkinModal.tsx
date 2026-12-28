@@ -6,7 +6,7 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/buttons/Button";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { MinecraftSkinService } from "../../services/minecraft-skin-service";
 import { SkinRenderer } from "@noriskclient/nrc-skin-renderer/react";
 import { WebGLBoundary } from "../WebGLBoundary";
@@ -15,6 +15,7 @@ import { useIdleEmote } from "../../hooks/useIdleEmote";
 import { SearchStyleInput } from "../ui/Input";
 import { FieldLabel, SegmentedControl } from "../ui/SegmentedControl";
 import { parseErrorMessage } from "../../utils/error-utils";
+import { translateApiError } from "../../utils/nrc-error-translations";
 
 interface AddSkinModalProps {
   skin?: MinecraftSkin;
@@ -185,7 +186,7 @@ export const AddSkinModal = memo(
           stack: error instanceof Error ? error.stack : undefined,
           input: trimmedInput
         });
-        toast.error(t('skins.failedToLoadPreview', { error: parseErrorMessage(error) }));
+        toast.error(t('skins.failedToLoadPreview', { error: translateApiError(error) }));
       } finally {
         setIsPreviewLoading(false);
       }
@@ -212,6 +213,21 @@ export const AddSkinModal = memo(
       } catch (error) {
         console.error("Error opening file dialog:", error);
         toast.error(t('skins.failedToOpenFileDialog'));
+      }
+    };
+
+    const handleDownload = async () => {
+      if (!skin) return;
+      try {
+        const path = await save({
+          defaultPath: `${skin.name.replace(/[\\/:*?"<>|]/g, "_")}.png`,
+          filters: [{ name: t('skins.skinImage'), extensions: ["png"] }],
+        });
+        if (!path) return;
+        await MinecraftSkinService.saveSkinImage(skin.id, path);
+        toast.success(t('skins.downloaded', { name: skin.name }));
+      } catch (error) {
+        toast.error(t('skins.downloadFailed', { error: parseErrorMessage(error) }));
       }
     };
 
@@ -451,6 +467,17 @@ export const AddSkinModal = memo(
                 />
               </div>
 
+                {skin && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload()}
+                    disabled={busy}
+                    className="mt-auto self-start flex items-center gap-2 font-minecraft text-sm text-white/50 hover:text-white transition-colors"
+                  >
+                    <Icon icon="solar:download-bold" className="w-4 h-4" />
+                    {t('skins.download')}
+                  </button>
+                )}
                 {!skin && (
                   <button
                     type="button"

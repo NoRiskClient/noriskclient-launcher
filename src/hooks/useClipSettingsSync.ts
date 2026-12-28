@@ -6,6 +6,7 @@ import { applyClipSettings } from "../services/clip-service";
 import { useClipsStore } from "../store/clips-store";
 import type { LauncherConfig } from "../types/launcherConfig";
 import { supportsClips } from "../utils/platform";
+import { translateApiError } from "../utils/nrc-error-translations";
 
 function hotkeySignature(config: LauncherConfig): string {
   const clips = config.clips;
@@ -48,7 +49,7 @@ export function useClipSettingsSync(config: LauncherConfig | null, saving: boole
         }
       })
       .catch((error) => {
-        toast.error(t("settings.clips.apply_failed", { error: String(error) }));
+        toast.error(t("settings.clips.apply_failed", { error: translateApiError(error) }));
       })
       .finally(() => setApplying(false));
   }, [config, saving, setApplying, t]);

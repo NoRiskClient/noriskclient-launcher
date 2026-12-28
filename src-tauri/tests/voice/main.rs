@@ -1,3 +1,4 @@
 mod card;
 mod config;
-mod view;
+mod features;
+mod share;

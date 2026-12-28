@@ -1,7 +1,7 @@
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use norisk_voice::control::GatewayTransport;
-use noriskclient_launcher_v3_lib::error::Result;
+use noriskclient_launcher_v3_lib::error::{AppError, Result};
 use noriskclient_launcher_v3_lib::live::connection::{LiveAccess, LiveConnection, LiveEvents, LiveTarget};
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -126,7 +126,7 @@ fn access(address: Option<String>) -> Arc<Access> {
 #[tokio::test]
 async fn the_token_travels_as_a_bearer_header_and_events_reach_the_app() {
     let (address, mut gateway) =
-        fake_gateway(|_| vec![Message::Text(r#"nrc_chat:message 15 {"chatId":"c1"}"#.into())]).await;
+        fake_gateway(|_| vec![Message::Text(r#"nrc_chat:message 15 {"id":"m1","chatId":"c1","senderId":"26a4fcde-de39-4ff0-8ea1-786582b7d8ee","createdAt":1}"#.into())]).await;
     let recorded = Recorded::default();
     let live = LiveConnection::default();
 
@@ -266,6 +266,29 @@ async fn leaving_experimental_mode_drops_the_connection_and_tells_the_app() {
     assert_eq!(*app.3.lock().unwrap(), 1, "voice hangs up when nobody is signed in any more");
 }
 
+struct SignInFails;
+
+impl LiveAccess for SignInFails {
+    async fn target(&self, _fresh_token: bool) -> Result<Option<LiveTarget>> {
+        Err(AppError::NoCredentialsError)
+    }
+}
+
+#[tokio::test]
+async fn a_failed_sign_in_on_the_new_backend_still_leaves_the_old_one() {
+    let (address, mut gateway) = fake_gateway(|_| vec![]).await;
+    let live = LiveConnection::default();
+    live.connect(Recorded::default(), access(Some(address))).await.unwrap();
+    let _ = next(&mut gateway).await;
+
+    let app = Recorded::default();
+    assert!(live.reconnect(app.clone(), Arc::new(SignInFails)).await.is_err());
+
+    assert!(matches!(next(&mut gateway).await, Seen::Closed));
+    assert!(app.has("live:disconnected"));
+    assert!(!live.is_connected().await);
+}
+
 #[tokio::test]
 async fn voice_frames_from_the_gateway_reach_the_voice_module_and_not_the_app_events() {
     let body = vec![1u8, 2, 3];
@@ -310,4 +333,28 @@ async fn every_reconnect_tells_voice_so_it_can_rejoin() {
     live.connect(recorded.clone(), access(Some(address))).await.unwrap();
 
     eventually(|| *recorded.2.lock().unwrap() == 2).await;
+}
+
+#[tokio::test]
+async fn connecting_again_while_waiting_for_the_next_try_does_not_wait() {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let same = access(Some(format!("ws://127.0.0.1:{port}/launcher/ws")));
+    let live = LiveConnection::default();
+    let app = Recorded::default();
+    live.connect(app.clone(), same.clone()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(3_300)).await;
+    let _back = tokio::spawn(async move {
+        let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+        while socket.next().await.is_some() {}
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!live.is_connected().await);
+
+    live.connect(app.clone(), same).await.unwrap();
+
+    eventually(|| app.has("live:connected")).await;
 }

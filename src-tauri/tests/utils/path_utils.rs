@@ -45,6 +45,19 @@ async fn a_level_lists_only_the_direct_entries_folders_first() {
     assert_eq!(nested.children[0].path, assets);
 }
 
+#[tokio::test]
+async fn the_size_of_a_folder_counts_everything_below_it() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let region = root.path().join("saves").join("World").join("region");
+    std::fs::create_dir_all(&region).expect("region");
+    std::fs::write(region.join("r.0.0.mca"), [0; 40]).expect("region file");
+    std::fs::write(root.path().join("options.txt"), b"abc").expect("options");
+
+    assert_eq!(calculate_dir_size_recursively(root.path()).await.expect("size"), 43);
+    assert_eq!(calculate_dir_size_recursively(&region).await.expect("size"), 40);
+    assert_eq!(calculate_dir_size_recursively(&root.path().join("missing")).await.expect("size"), 0);
+}
+
 #[cfg(windows)]
 fn junction(link: &std::path::Path, target: &std::path::Path) {
     let status = std::process::Command::new("cmd")
@@ -135,4 +148,90 @@ async fn duplicating_a_profile_keeps_files_of_folders_linked_from_elsewhere() {
         .expect("copy");
 
     assert!(copy.join("config").join("options.txt").is_file());
+}
+
+#[tokio::test]
+async fn copying_new_files_keeps_what_is_already_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("downloads");
+    let target = dir.path().join("profile").join("schematics");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(source.join("house.litematic"), "new").unwrap();
+    std::fs::write(source.join("tower.litematic"), "new").unwrap();
+    std::fs::write(target.join("house.litematic"), "old").unwrap();
+
+    let sources = [source.join("house.litematic"), source.join("tower.litematic")];
+    let skipped = copy_new_files(&sources, &target).await.unwrap();
+
+    assert_eq!(skipped, ["house.litematic"]);
+    assert_eq!(std::fs::read_to_string(target.join("house.litematic")).unwrap(), "old");
+    assert_eq!(std::fs::read_to_string(target.join("tower.litematic")).unwrap(), "new");
+}
+
+fn io_limit() -> std::sync::Arc<tokio::sync::Semaphore> {
+    std::sync::Arc::new(tokio::sync::Semaphore::new(4))
+}
+
+#[tokio::test]
+async fn duplicating_a_profile_copies_every_file() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let profile = root.path().join("profile");
+    std::fs::create_dir_all(profile.join("saves/world")).expect("world");
+    std::fs::write(profile.join("options.txt"), b"abc").expect("options");
+    std::fs::write(profile.join("saves/world/level.dat"), b"level").expect("level");
+    let copy = root.path().join("copy");
+
+    let copied = copy_profile_dir(&profile, &copy, io_limit()).await.expect("copy");
+
+    assert_eq!(copied, 2);
+    assert_eq!(std::fs::read(copy.join("saves/world/level.dat")).expect("copied"), b"level");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn duplicating_a_profile_larger_than_the_disk_is_refused_and_leaves_nothing() {
+    use noriskclient_launcher_v3_lib::error::AppError;
+
+    let root = tempfile::tempdir().expect("temp dir");
+    let profile = root.path().join("profile");
+    std::fs::create_dir_all(&profile).expect("profile");
+    std::fs::write(profile.join("options.txt"), b"abc").expect("options");
+    std::fs::File::create(profile.join("huge.bin"))
+        .and_then(|file| file.set_len(8 << 40))
+        .expect("sparse file");
+    let copy = root.path().join("copy");
+
+    let result =
+        remove_dir_on_failure(&copy, copy_profile_dir(&profile, &copy, io_limit())).await;
+
+    assert!(matches!(result, Err(AppError::InsufficientDiskSpace { .. })), "{result:?}");
+    assert!(!copy.exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_that_cannot_be_copied_leaves_no_half_profile() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let profile = root.path().join("profile");
+    std::fs::create_dir_all(profile.join("mods")).expect("mods");
+    for index in 0..20 {
+        std::fs::write(profile.join("mods").join(format!("{index}.jar")), b"x").expect("jar");
+    }
+    let copy = root.path().join("copy");
+    std::fs::create_dir_all(copy.join("mods/7.jar")).expect("blocked target");
+
+    let result =
+        remove_dir_on_failure(&copy, copy_profile_dir(&profile, &copy, io_limit())).await;
+
+    assert!(result.is_err());
+    assert!(!copy.exists());
+}
+
+#[test]
+fn a_disabled_mod_file_stays_disabled_after_a_version_switch() {
+    let mods = std::path::Path::new("mods");
+    let replaced = |current: &str| replacement_path(&mods.join(current), "sodium-2.jar");
+    assert_eq!(replaced("sodium-1.jar.disabled"), mods.join("sodium-2.jar.disabled"));
+    assert_eq!(replaced("sodium-1.jar"), mods.join("sodium-2.jar"));
 }

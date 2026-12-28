@@ -15,6 +15,7 @@ import { SettingsSearchContext } from ".././ui/settings/SettingsSearchContext";
 import { openLauncherDirectory } from "../../services/tauri-service";
 import { DebugSection, getDebugTabs } from "./DebugSection";
 import { GeneralTab } from "./settings/GeneralTab";
+import { SandboxTab } from "./settings/SandboxTab";
 import { AppearanceTab } from "./settings/AppearanceTab";
 import { AdvancedTab } from "./settings/AdvancedTab";
 import { LegalTab } from "./settings/LegalTab";
@@ -28,13 +29,14 @@ import { useClipSettingsSync } from "../../hooks/useClipSettingsSync";
 import { applyClipSettings } from "../../services/clip-service";
 import { isMacOS, supportsClips } from "../../utils/platform";
 
-type SettingsTabId = "general" | "appearance" | "clips" | "ads" | "advanced" | "legal" | "debug";
+type SettingsTabId = "general" | "appearance" | "clips" | "ads" | "sandbox" | "advanced" | "legal" | "debug";
 
 const SETTINGS_TAB_IDS: SettingsTabId[] = [
   "general",
   "appearance",
   "clips",
   "ads",
+  "sandbox",
   "advanced",
   "debug",
 ];
@@ -106,6 +108,7 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
         ]
       : [],
     ads: [{ id: "ads", label: t("settings.sections.ads") }],
+    sandbox: [{ id: "sandbox", label: t("sandbox.title") }],
     advanced: [
       { id: "login_cache", label: t("settings.sections.login_cache") },
       { id: "gamedir", label: t("settings.game_data_dir.title") },
@@ -119,6 +122,7 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
     id: SettingsTabId;
     label: string;
     icon: string;
+    beta?: boolean;
     children?: { id: string; label: string }[];
   }[] = [
     { id: "general", label: t("settings.tabs.general"), icon: "solar:settings-bold", children: sectionDefs.general },
@@ -129,6 +133,9 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
     ...(adSettingsAvailable
       ? [{ id: "ads" as const, label: t("settings.tabs.ads"), icon: "solar:shield-check-bold", children: sectionDefs.ads }]
       : []),
+    ...(isMobile
+      ? []
+      : [{ id: "sandbox" as const, label: t("sandbox.title"), icon: "solar:shield-keyhole-bold", beta: true, children: sectionDefs.sandbox }]),
     { id: "advanced", label: t("settings.tabs.advanced"), icon: "solar:tuning-bold", children: sectionDefs.advanced },
     { id: "legal", label: t("legal.title"), icon: "solar:document-text-bold", children: sectionDefs.legal },
     { id: "debug", label: t("settings.tabs.debug"), icon: "solar:bug-bold", children: sectionDefs.debug },
@@ -350,6 +357,7 @@ export function SettingsTab({ onClose }: SettingsTabProps) {
       appearance: <AppearanceTab />,
       clips: <ClipsTab />,
       ads: <AdsTab />,
+      sandbox: <SandboxTab />,
       advanced: <AdvancedTab />,
       legal: <LegalTab />,
     };

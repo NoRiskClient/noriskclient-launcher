@@ -7,6 +7,7 @@ import { JavaSettingsTab } from "./settings/JavaSettingsTab";
 import { WindowSettingsTab } from "./settings/WindowSettingsTab";
 import { NRCTab } from "./settings/NRCTab";
 import { SymlinkSettingsTab } from "./settings/SymlinkSettingsTab";
+import { SandboxSettingsTab } from "./settings/SandboxSettingsTab";
 
 import { useProfileStore } from "../../store/profile-store";
 import * as ProfileService from "../../services/profile-service";
@@ -29,6 +30,7 @@ type SettingsTab =
   | "java"
   | "window"
   | "nrc"
+  | "sandbox"
   | "symlinks";
 
 export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
@@ -168,6 +170,7 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
     { id: "java", label: t('profiles.settings.javaMemory'), icon: "solar:code-bold" },
     { id: "window", label: t('profiles.settings.window'), icon: "solar:widget-bold" },
     { id: "nrc", label: t('profiles.settings.nrc'), icon: "solar:gamepad-bold" },
+    ...(currentProfile.is_standard_version ? [] : [{ id: "sandbox", label: t("sandbox.title"), icon: "solar:shield-check-bold", beta: true }]),
     { id: "symlinks", label: t('profiles.settings.symlinks'), icon: "solar:link-bold" },
   ];
 
@@ -221,6 +224,8 @@ export function ProfileSettings({ profile, onClose }: ProfileSettingsProps) {
           />
         );
 
+      case "sandbox":
+        return <SandboxSettingsTab editedProfile={editedProfile} updateProfile={updateProfileData} />;
       case "symlinks":
         return (
           <SymlinkSettingsTab

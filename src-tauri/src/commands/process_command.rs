@@ -1,6 +1,9 @@
 use crate::error::{AppError, CommandError};
 use crate::state::process_state::ProcessMetadata;
 use crate::state::state_manager::State;
+use crate::utils::log_view::{
+    log_view_rows, log_view_status, log_view_text, LogViewFilter, LogViewRows, LogViewStatus,
+};
 use chrono::{DateTime, Utc};
 use std::path::PathBuf;
 use tauri::Manager;
@@ -150,6 +153,50 @@ pub async fn get_process_log_cursor(
         output,
         new_file,
     })
+}
+
+async fn with_log_view<T: Send + 'static>(
+    session_id: String,
+    read: impl FnOnce(&std::path::Path) -> std::io::Result<T> + Send + 'static,
+) -> Result<T, CommandError> {
+    validate_log_session_id(&session_id)?;
+    let path = process_log_path(&session_id);
+    tokio::task::spawn_blocking(move || read(&path))
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))?
+        .map_err(|e| CommandError::from(AppError::Io(e)))
+}
+
+#[tauri::command]
+pub async fn get_log_view_status(
+    session_id: String,
+    filter: LogViewFilter,
+) -> Result<LogViewStatus, CommandError> {
+    with_log_view(session_id, move |path| log_view_status(path, &filter)).await
+}
+
+#[tauri::command]
+pub async fn get_log_view_rows(
+    session_id: String,
+    filter: LogViewFilter,
+    start: u64,
+    count: u32,
+) -> Result<LogViewRows, CommandError> {
+    with_log_view(session_id, move |path| log_view_rows(path, &filter, start, count)).await
+}
+
+#[tauri::command]
+pub async fn get_log_view_text(
+    session_id: String,
+    filter: LogViewFilter,
+    start: u64,
+    end: u64,
+    max_bytes: u64,
+) -> Result<String, CommandError> {
+    with_log_view(session_id, move |path| {
+        log_view_text(path, &filter, start, end, max_bytes)
+    })
+    .await
 }
 
 #[tauri::command]

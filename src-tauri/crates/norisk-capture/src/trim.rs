@@ -6,8 +6,8 @@ use ffmpeg_next::ffi as ff;
 use norisk_ipc::{ticks_at, ClipCodec};
 
 use crate::buffer::{Clip, Packet};
-use crate::encoder::hw::av_error;
-use crate::encoder::video::TIME_BASE_DEN;
+use crate::av::av_error;
+use crate::av::TIME_BASE_DEN;
 use crate::writer::{write_mp4, AudioTrack, TrackInfo, WrittenClip};
 
 #[derive(Debug, Clone)]

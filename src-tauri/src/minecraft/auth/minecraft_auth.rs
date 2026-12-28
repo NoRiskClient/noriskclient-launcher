@@ -1,4 +1,5 @@
 use crate::error::{AppError, Result};
+use crate::utils::api_base;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
@@ -39,11 +40,13 @@ use axum::{
 use tokio::net::TcpListener;
 
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
+use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
+use crate::minecraft::api::norisk_api::ReviewLogin;
 use crate::minecraft::auth::twitch_auth::{self, RefreshOutcome, TwitchToken};
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::state_manager::State;
-use crate::utils::file_utils::write_atomic;
+use crate::utils::file_utils::{read_file_content_lossy, write_atomic};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct NoRiskTokenClaims {
@@ -59,6 +62,7 @@ pub enum AuthFlow {
     Sisu,
     /// Direct OAuth flow (browser-based login, AuthMe style)
     Direct,
+    Review,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -82,6 +86,51 @@ pub struct Credentials {
     pub mc_access_token_expires: Option<DateTime<Utc>>,
     #[serde(default)]
     pub twitch_token: Option<TwitchToken>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_code: Option<String>,
+}
+
+impl Credentials {
+    pub fn is_review(&self) -> bool {
+        self.auth_flow == Some(AuthFlow::Review)
+    }
+
+    pub fn needs_staging(&self) -> bool {
+        self.is_review()
+    }
+
+    pub fn apply_refresh(&mut self, refreshed: Credentials) {
+        let username = std::mem::take(&mut self.username);
+        let ignore_child_protection_warning =
+            self.ignore_child_protection_warning || refreshed.ignore_child_protection_warning;
+        *self = Credentials {
+            username,
+            ignore_child_protection_warning,
+            active: self.active,
+            ..refreshed
+        };
+    }
+}
+
+#[derive(Clone)]
+struct MicrosoftSignIn {
+    access_token: String,
+    refresh_token: String,
+    expires: DateTime<Utc>,
+    mc_access_token_expires: DateTime<Utc>,
+    auth_flow: AuthFlow,
+}
+
+impl MicrosoftSignIn {
+    fn new(oauth: RequestWithDate<OAuthToken>, minecraft: MinecraftToken, auth_flow: AuthFlow) -> Self {
+        Self {
+            access_token: minecraft.access_token,
+            refresh_token: oauth.value.refresh_token,
+            expires: oauth.date + Duration::seconds(oauth.value.expires_in as i64),
+            mc_access_token_expires: mc_token_expiry(minecraft.expires_in),
+            auth_flow,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -93,7 +142,15 @@ pub struct NoRiskCredentials {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct NoRiskToken {
     pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
     //TODO habs nichts hinbekommen jetzt erstmal bei jedem restart, pub expires: DateTime<Utc>,
+}
+
+impl NoRiskToken {
+    pub fn issued_by(&self, backend: &str) -> bool {
+        self.domain.as_deref().unwrap_or(api_base::STAGING_DOMAIN) == backend
+    }
 }
 
 impl NoRiskCredentials {
@@ -107,13 +164,7 @@ impl NoRiskCredentials {
     /// A `Result` containing the token string if found, or an `AppError::NoCredentialsError`
     /// if the required token is not present.
     pub fn get_token_for_mode(&self, is_experimental: bool) -> Result<String> {
-        let token_option = if is_experimental {
-            self.experimental.as_ref()
-        } else {
-            self.production.as_ref()
-        };
-
-        token_option
+        self.current_token(is_experimental)
             .map(|token| token.value.clone())
             .ok_or_else(|| {
                 error!(
@@ -126,6 +177,14 @@ impl NoRiskCredentials {
                 );
                 AppError::NoCredentialsError
             })
+    }
+
+    pub fn current_token(&self, is_experimental: bool) -> Option<&NoRiskToken> {
+        if !is_experimental {
+            return self.production.as_ref();
+        }
+        let backend = api_base::domain(true);
+        self.experimental.as_ref().filter(|token| token.issued_by(&backend))
     }
 }
 
@@ -140,6 +199,7 @@ pub enum MinecraftAuthStep {
     MinecraftToken,
     MinecraftEntitlements,
     MinecraftProfile,
+    UsernameAvailability,
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -176,6 +236,8 @@ pub enum MinecraftAuthenticationError {
     NoUserHash,
     #[error("This Microsoft account does not have a Minecraft Java Edition license. You may only have Bedrock Edition.")]
     NoMinecraftLicense,
+    #[error("This Microsoft account does not have a Minecraft username yet.")]
+    NoMinecraftProfile,
     #[error("{0}")]
     XboxError(String),
 }
@@ -214,11 +276,21 @@ fn publish_log_redactions(accounts: &[Credentials]) {
     crate::utils::security_utils::set_known_accounts(&pairs);
 }
 
+pub fn active_needs_staging(accounts: &[Credentials]) -> bool {
+    accounts.iter().any(|account| account.active && account.needs_staging())
+}
+
+fn publish_accounts(accounts: &[Credentials]) {
+    publish_log_redactions(accounts);
+    api_base::set_account_needs_staging(active_needs_staging(accounts));
+}
+
 #[derive(Clone)]
 pub struct MinecraftAuthStore {
     accounts: Arc<RwLock<Vec<Credentials>>>,
     store_path: PathBuf,
     token: Arc<RwLock<Option<SaveDeviceToken>>>,
+    awaiting_username: Arc<RwLock<Option<MicrosoftSignIn>>>,
     save_lock: Arc<Mutex<()>>,
 }
 
@@ -233,7 +305,7 @@ impl MinecraftAuthStore {
         // Create accounts directory if it doesn't exist
         let accounts_path = LAUNCHER_DIRECTORY.root_dir();
         if !accounts_path.exists() {
-            std::fs::create_dir_all(&accounts_path)?;
+            std::fs::create_dir_all(&accounts_path).map_err(AppError::file_access(&accounts_path))?;
         }
 
         let store_path = accounts_path.join("accounts.json");
@@ -241,6 +313,7 @@ impl MinecraftAuthStore {
             accounts: Arc::new(RwLock::new(Vec::new())),
             store_path: store_path,
             token: Arc::new(RwLock::new(None)),
+            awaiting_username: Arc::new(RwLock::new(None)),
             save_lock: Arc::new(Mutex::new(())),
         };
 
@@ -251,12 +324,12 @@ impl MinecraftAuthStore {
     pub async fn load(&self) -> Result<()> {
         trace!("[Storage] Starting load operation");
 
-        if self.store_path.try_exists()? {
+        if self.store_path.try_exists().map_err(AppError::file_access(&self.store_path))? {
             trace!(
                 "[Storage] Account file exists at: {}",
                 self.store_path.display()
             );
-            let data = fs::read_to_string(&self.store_path).await?;
+            let data = read_file_content_lossy(&self.store_path).await?;
             trace!(
                 "[Storage] Successfully read data, length: {} bytes",
                 data.len()
@@ -282,7 +355,7 @@ impl MinecraftAuthStore {
             let has_device_token = store.token.is_some();
             let mut accounts = self.accounts.write().await;
             *accounts = store.accounts;
-            publish_log_redactions(&accounts);
+            publish_accounts(&accounts);
 
             // Also restore saved device token
             {
@@ -314,7 +387,7 @@ impl MinecraftAuthStore {
                 token: device_token.clone(),
             }
         };
-        publish_log_redactions(&store.accounts);
+        publish_accounts(&store.accounts);
         debug!(
             "[Storage] Saving AccountStore with {} accounts to: {}",
             store.accounts.len(),
@@ -446,64 +519,18 @@ impl MinecraftAuthStore {
 
     pub async fn login_begin(&self, redirect_uri: Option<&str>) -> Result<MinecraftLoginFlow> {
         info!("[Auth Flow] Starting login_begin process");
-        info!("[Auth Flow] Initializing device token refresh");
-        let (key, token, current_date, valid_date) =
+        let (key, token, current_date, is_new_key) =
             self.refresh_and_get_device_token(Utc::now(), false).await?;
 
-        info!("[Auth Flow] Generating OAuth challenge");
-        let verifier = generate_oauth_challenge();
-        let mut hasher = sha2::Sha256::new();
-        hasher.update(&verifier);
-        let result = hasher.finalize();
-        let challenge = BASE64_URL_SAFE_NO_PAD.encode(result);
-
-        match sisu_authenticate(&token.token, &challenge, &key, current_date, redirect_uri).await {
-            Ok((session_id, redirect_uri)) => {
-                info!("[Auth Flow] SISU authentication successful");
-                info!(
-                    "[Auth Flow] Session ID generated: {}",
-                    crate::utils::security_utils::mask_identifier(&session_id)
-                );
-                Ok(MinecraftLoginFlow {
-                    verifier,
-                    challenge,
-                    session_id,
-                    redirect_uri: redirect_uri.value.msa_oauth_redirect,
-                })
-            }
-            Err(err) => {
+        match begin_sisu_login(&token.token, &key, current_date, redirect_uri).await {
+            Err(err) if !is_new_key => {
                 info!("[Auth Flow] SISU authentication failed: {:?}", err);
-                if !valid_date {
-                    info!("[Auth Flow] Retrying with new device token due to invalid date");
-                    let (key, token, current_date, _) =
-                        self.refresh_and_get_device_token(Utc::now(), false).await?;
-
-                    info!("[Auth Flow] Regenerating OAuth challenge for retry");
-                    let verifier = generate_oauth_challenge();
-                    let mut hasher = sha2::Sha256::new();
-                    hasher.update(&verifier);
-                    let result = hasher.finalize();
-                    let challenge = BASE64_URL_SAFE_NO_PAD.encode(result);
-
-                    info!("[Auth Flow] Retrying SISU authentication");
-                    let (session_id, redirect_uri) =
-                        sisu_authenticate(&token.token, &challenge, &key, current_date, redirect_uri).await?;
-
-                    info!(
-                        "[Auth Flow] Retry successful - New session ID: {}",
-                        session_id
-                    );
-                    Ok(MinecraftLoginFlow {
-                        verifier,
-                        challenge,
-                        session_id,
-                        redirect_uri: redirect_uri.value.msa_oauth_redirect,
-                    })
-                } else {
-                    info!("[Auth Flow] Authentication failed and no retry possible");
-                    Err(err)
-                }
+                info!("[Auth Flow] Retrying with a new device token and the server's time");
+                let (key, token, current_date, _) =
+                    self.refresh_and_get_device_token(Utc::now(), true).await?;
+                begin_sisu_login(&token.token, &key, current_date, redirect_uri).await
             }
+            result => result,
         }
     }
 
@@ -626,40 +653,13 @@ impl MinecraftAuthStore {
             "Fetching Minecraft profile",
             Some(90.0),
         ).await?;
-        let profile = minecraft_profile(&minecraft_token.access_token).await
+        let credentials = self
+            .finish_sign_in(MicrosoftSignIn::new(oauth_token, minecraft_token, AuthFlow::Direct))
+            .await
             .map_err(|e| {
                 Self::emit_login_error_event(&state, event_id, format!("Failed to fetch Minecraft profile: {}", e));
                 e
             })?;
-        info!(
-            "[Direct OAuth Flow] Profile retrieved - ID: {:?}, Name: {}",
-            profile.id, profile.name
-        );
-        
-        let profile_id = profile.id.unwrap_or_default();
-        let existing_account = self.get_account_by_id(profile_id).await?;
-        
-        let credentials = Credentials {
-            id: profile_id,
-            active: true,
-            username: profile.name,
-            access_token: minecraft_token.access_token,
-            refresh_token: oauth_token.value.refresh_token,
-            expires: oauth_token.date + Duration::seconds(oauth_token.value.expires_in as i64),
-            norisk_credentials: match existing_account {
-                Some(ref account) => account.norisk_credentials.clone(),
-                None => NoRiskCredentials {
-                    production: None,
-                    experimental: None,
-                },
-            },
-            ignore_child_protection_warning: existing_account.as_ref().map(|a| a.ignore_child_protection_warning).unwrap_or(false),
-            auth_flow: Some(AuthFlow::Direct),
-            mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
-            twitch_token: existing_account.as_ref().and_then(|a| a.twitch_token.clone()),
-        };
-
-        self.update_or_insert(credentials.clone()).await?;
         info!("[Direct OAuth Flow] Login process completed successfully (auth_flow: Direct)");
         
         Ok(credentials)
@@ -699,88 +699,170 @@ impl MinecraftAuthStore {
         minecraft_entitlements(&minecraft_token.access_token).await?;
 
         info!("[Auth Flow] Fetching Minecraft profile");
-        let profile = minecraft_profile(&minecraft_token.access_token).await?;
-        info!(
-            "[Auth Flow] Profile retrieved - ID: {:?}, Name: {}",
-            profile.id, profile.name
-        );
-
-        let profile_id = profile.id.unwrap_or_default();
-        info!("[Auth Flow] Using profile ID: {}", profile_id);
-
-        let existing_account = self.get_account_by_id(profile_id).await?;
-        info!(
-            "[Auth Flow] Existing account found: {}",
-            existing_account.is_some()
-        );
-
-        let credentials = Credentials {
-            id: profile_id,
-            active: true,
-            username: profile.name,
-            access_token: minecraft_token.access_token,
-            refresh_token: oauth_token.value.refresh_token,
-            expires: oauth_token.date + Duration::seconds(oauth_token.value.expires_in as i64),
-            norisk_credentials: match existing_account {
-                Some(ref account) => account.norisk_credentials.clone(),
-                None => NoRiskCredentials {
-                    production: None,
-                    experimental: None,
-                },
-            },
-            ignore_child_protection_warning: existing_account.as_ref().map(|a| a.ignore_child_protection_warning).unwrap_or(false),
-            auth_flow: Some(AuthFlow::Sisu),
-            mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
-            twitch_token: existing_account.as_ref().and_then(|a| a.twitch_token.clone()),
-        };
-
-        info!(
-            "[Auth Flow] Updating/inserting credentials for account: {}",
-            credentials.username
-        );
-        self.update_or_insert(credentials.clone()).await?;
+        let credentials = self
+            .finish_sign_in(MicrosoftSignIn::new(oauth_token, minecraft_token, AuthFlow::Sisu))
+            .await?;
         info!("[Auth Flow] Login process completed successfully (auth_flow: Sisu)");
 
         Ok(credentials)
     }
 
-    fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
-        let mut maybe_update = false;
-        // Choose token based on experimental mode
-        let token_ref = if experimental_mode {
-            &creds.norisk_credentials.experimental
-        } else {
-            &creds.norisk_credentials.production
+    async fn finish_sign_in(&self, sign_in: MicrosoftSignIn) -> Result<Credentials> {
+        match minecraft_profile(&sign_in.access_token).await {
+            Ok(profile) => self.store_sign_in(sign_in, profile).await,
+            Err(MinecraftAuthenticationError::NoMinecraftProfile) => {
+                info!("[Auth Flow] Account has no Minecraft username yet, waiting for the user to choose one");
+                *self.awaiting_username.write().await = Some(sign_in);
+                Err(MinecraftAuthenticationError::NoMinecraftProfile.into())
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    async fn store_sign_in(&self, sign_in: MicrosoftSignIn, profile: MinecraftProfile) -> Result<Credentials> {
+        let id = profile.id;
+        let existing = self.get_account_by_id(id).await?;
+        let credentials = Credentials {
+            id,
+            active: true,
+            username: profile.name,
+            access_token: sign_in.access_token,
+            refresh_token: sign_in.refresh_token,
+            expires: sign_in.expires,
+            norisk_credentials: existing.as_ref().map_or(
+                NoRiskCredentials { production: None, experimental: None },
+                |a| a.norisk_credentials.clone(),
+            ),
+            ignore_child_protection_warning: existing
+                .as_ref()
+                .is_some_and(|a| a.ignore_child_protection_warning),
+            auth_flow: Some(sign_in.auth_flow),
+            mc_access_token_expires: Some(sign_in.mc_access_token_expires),
+            twitch_token: existing.and_then(|a| a.twitch_token),
+            review_code: None,
         };
 
-        if let Some(token) = token_ref {
-            let key = DecodingKey::from_secret(&[]);
-            let mut validation = Validation::new(Algorithm::HS256);
-            validation.insecure_disable_signature_validation();
-            match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
-                Ok(data) => {
-                    trace!(
-                        "[Token Refresh] Token expiration check - Expires at: {}",
-                        data.claims.exp
-                    );
-                    if data.claims.username != creds.username {
-                        info!(
-                            "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
-                            data.claims.username, creds.username
-                        );
-                        maybe_update = true;
-                    }
-                }
-                Err(error) => {
-                    maybe_update = true;
-                    info!("[Token Refresh] Error decoding token: {:?}", error);
-                }
+        self.rename_account(id, &credentials.username).await?;
+        self.update_or_insert(credentials.clone()).await?;
+        self.cancel_username_setup().await;
+        Ok(credentials)
+    }
+
+    pub async fn is_awaiting_username(&self) -> bool {
+        self.awaiting_username.read().await.is_some()
+    }
+
+    pub async fn cancel_username_setup(&self) {
+        *self.awaiting_username.write().await = None;
+    }
+
+    async fn sign_in_awaiting_username(&self) -> Result<MicrosoftSignIn> {
+        self.awaiting_username
+            .read()
+            .await
+            .clone()
+            .ok_or(AppError::NoCredentialsError)
+    }
+
+    pub async fn check_username(&self, username: &str) -> Result<UsernameAvailability> {
+        require_valid_username(username)?;
+        let sign_in = self.sign_in_awaiting_username().await?;
+        Ok(username_availability(&sign_in.access_token, username).await?)
+    }
+
+    pub async fn choose_username(&self, username: &str) -> Result<Credentials> {
+        require_valid_username(username)?;
+        let sign_in = self.sign_in_awaiting_username().await?;
+        let profile = match create_minecraft_profile(&sign_in.access_token, username).await {
+            Ok(profile) => profile,
+            Err(e) => {
+                warn!("[Auth Flow] Creating the Minecraft profile failed: {}", e);
+                minecraft_profile(&sign_in.access_token).await.map_err(|_| e)?
+            }
+        };
+        self.store_sign_in(sign_in, profile).await
+    }
+
+    async fn rename_account(&self, id: Uuid, username: &str) -> Result<()> {
+        {
+            let mut accounts = self.accounts.write().await;
+            let Some(account) = accounts
+                .iter_mut()
+                .find(|acc| acc.id == id && acc.username != username)
+            else {
+                return Ok(());
             };
-        } else {
-            debug!("[Token Refresh] No token found for the selected mode");
-            maybe_update = true;
+            info!("[Account Manager] The Minecraft name of account {} changed", id);
+            account.username = username.to_string();
         }
-        maybe_update
+        self.save().await?;
+        if let Err(e) = State::get().await?.event_state.accounts_renamed().await {
+            warn!("[Account Manager] Could not announce the new account name: {}", e);
+        }
+        Ok(())
+    }
+
+    pub async fn sync_usernames(&self) -> Result<()> {
+        let api = MinecraftApiService::new();
+        for account in self.get_all_accounts().await? {
+            if account.is_review() {
+                continue;
+            }
+            match api.get_user_profile(&account.id.simple().to_string()).await {
+                Ok(profile) => self.rename_account(account.id, &profile.name).await?,
+                Err(e) => debug!("[Account Manager] Could not look up the name of {}: {}", account.id, e),
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn login_review(&self, code: &str) -> Result<Credentials> {
+        let system_id = norisk_system_id().await?;
+        let login = NoRiskApi::review_login(code, &system_id, true).await?;
+        let credentials = review_credentials(login, code, true, Utc::now());
+        self.update_or_insert(credentials.clone()).await?;
+        info!("[Review Login] Review account signed in");
+        Ok(credentials)
+    }
+
+    pub fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
+        let Some(token) = creds.norisk_credentials.current_token(experimental_mode) else {
+            debug!("[Token Refresh] No token found for the selected backend");
+            return true;
+        };
+        if experimental_mode && token.domain.is_none() {
+            info!("[Token Refresh] Token was saved before staging moved");
+            return true;
+        }
+
+        let key = DecodingKey::from_secret(&[]);
+        let mut validation = Validation::new(Algorithm::HS256);
+        validation.insecure_disable_signature_validation();
+        validation.validate_exp = false;
+        match decode::<NoRiskTokenClaims>(&token.value, &key, &validation) {
+            Ok(data) => {
+                trace!(
+                    "[Token Refresh] Token expiration check - Expires at: {}",
+                    data.claims.exp
+                );
+                if (data.claims.exp as i64) <= (Utc::now() + Duration::minutes(5)).timestamp() {
+                    info!("[Token Refresh] NoRisk token expired or about to expire");
+                    return true;
+                }
+                if data.claims.username != creds.username {
+                    info!(
+                        "[Token Refresh] Username mismatch detected - Old: {}, New: {}",
+                        data.claims.username, creds.username
+                    );
+                    return true;
+                }
+                false
+            }
+            Err(error) => {
+                info!("[Token Refresh] Error decoding token: {:?}", error);
+                true
+            }
+        }
     }
 
     /// Returns the (possibly refreshed) credentials plus whether they actually changed,
@@ -807,22 +889,7 @@ impl MinecraftAuthStore {
                 }
             }
 
-            // Generate privacy-friendly hashed system identifier
-            // Hash a salt string with HWID for consistent but anonymous identification
-            #[cfg(desktop)]
-            let hwid = IdBuilder::new(Encryption::SHA256)
-                .add_component(HWIDComponent::SystemID)
-                .build("NRC")
-                .map_err(|e| AppError::Other(format!("HWID Error {:?}", e)))?;
-            #[cfg(mobile)]
-            let hwid = mobile_install_id().await?;
-
-            // Create deterministic hash by combining salt with HWID
-            use sha2::{Sha256, Digest};
-            let mut hasher = Sha256::new();
-            hasher.update(b"norisk-device-salt");
-            hasher.update(&hwid);
-            let system_id = format!("{:x}", hasher.finalize());
+            let system_id = norisk_system_id().await?;
 
             info!(
                 "[Token Refresh] Refreshing token - Force: {}, Maybe: {}, SystemID: {}",
@@ -844,18 +911,31 @@ impl MinecraftAuthStore {
 
             info!("[NoRisk Token] Account is known to have child protection enabled: {}", creds.ignore_child_protection_warning);
 
-            match NoRiskApi::refresh_norisk_token_v3(
-                &system_id,
-                &creds.username,
-                &creds.access_token,
-                &creds.id.to_string().replace("-", ""), // UUID without dashes
-                true,
-                experimental_mode,
-            )
-            .await
-            {
+            let backend = api_base::domain(experimental_mode);
+            let refreshed = match (creds.is_review(), creds.review_code.as_deref()) {
+                (true, Some(code)) => NoRiskApi::review_login(code, &system_id, experimental_mode)
+                    .await
+                    .map(|login| NoRiskToken { value: login.value, domain: None }),
+                (true, None) => Err(AppError::AccountError("Review account without code".to_string())),
+                (false, _) => {
+                    NoRiskApi::refresh_norisk_token_v3(
+                        &system_id,
+                        &creds.username,
+                        &creds.access_token,
+                        &creds.id.to_string().replace("-", ""),
+                        true,
+                        experimental_mode,
+                    )
+                    .await
+                }
+            };
+            match refreshed {
                 Ok(norisk_token) => {
                     info!("[NoRisk Token] Successfully refreshed token");
+                    let norisk_token = NoRiskToken {
+                        domain: Some(backend),
+                        ..norisk_token
+                    };
                     let mut copied_credentials = creds.clone();
 
                     if experimental_mode {
@@ -871,10 +951,10 @@ impl MinecraftAuthStore {
 
                     // Update the account in storage
                     info!("[NoRisk Token] Updating account in storage");
-                    self.update_or_insert(copied_credentials.clone()).await?;
+                    let stored = self.store_refreshed(copied_credentials).await?;
 
                     info!("[Token Refresh] Token refresh completed successfully");
-                    Ok((copied_credentials, true))
+                    Ok((stored, true))
                 }
                 Err(e) => {
                     info!("[NoRisk Token] Token refresh failed: {:?}", e);
@@ -896,6 +976,20 @@ impl MinecraftAuthStore {
         }
     }
 
+    async fn refresh_token_and_username(&self, creds: &Credentials) -> Result<Option<Credentials>> {
+        let Some(mut refreshed) = self.refresh_token(creds).await? else {
+            return Ok(None);
+        };
+        match minecraft_profile(&refreshed.access_token).await {
+            Ok(profile) => {
+                self.rename_account(refreshed.id, &profile.name).await?;
+                refreshed.username = profile.name;
+            }
+            Err(e) => warn!("[Token Refresh] Could not read the current name, keeping the old one: {}", e),
+        }
+        Ok(Some(refreshed))
+    }
+
     async fn refresh_token(&self, creds: &Credentials) -> Result<Option<Credentials>> {
         info!(
             "[Token Refresh] Starting token refresh for account: {} (auth_flow: {:?})",
@@ -911,6 +1005,7 @@ impl MinecraftAuthStore {
                 info!("[Token Refresh] Using Direct OAuth flow");
                 self.refresh_token_direct(creds, cred_id, profile_name).await
             }
+            Some(AuthFlow::Review) => Ok(Some(creds.clone())),
             Some(AuthFlow::Sisu) => {
                 info!("[Token Refresh] Using SISU flow");
                 self.refresh_token_sisu(creds, cred_id, profile_name).await
@@ -960,13 +1055,14 @@ impl MinecraftAuthStore {
             auth_flow: Some(AuthFlow::Direct),
             mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
             twitch_token: creds.twitch_token.clone(),
+            review_code: None,
         };
 
         info!("[Token Refresh] Updating account in storage");
-        self.update_or_insert(val.clone()).await?;
+        let stored = self.store_refreshed(val).await?;
         info!("[Token Refresh] Token refresh completed successfully (Direct flow)");
 
-        Ok(Some(val))
+        Ok(Some(stored))
     }
 
     /// Refresh token using SISU flow (device flow)
@@ -1014,13 +1110,14 @@ impl MinecraftAuthStore {
             auth_flow: Some(AuthFlow::Sisu),
             mc_access_token_expires: Some(mc_token_expiry(minecraft_token.expires_in)),
             twitch_token: creds.twitch_token.clone(),
+            review_code: None,
         };
 
         info!("[Token Refresh] Updating account in storage");
-        self.update_or_insert(val.clone()).await?;
+        let stored = self.store_refreshed(val).await?;
         info!("[Token Refresh] Token refresh completed successfully (SISU flow)");
 
-        Ok(Some(val))
+        Ok(Some(stored))
     }
 
     pub async fn get_account_by_id(&self, id: Uuid) -> Result<Option<Credentials>> {
@@ -1066,28 +1163,7 @@ impl MinecraftAuthStore {
                 .await?;
 
             if let Some(updated) = updated_account {
-                // Update account in storage after refresh
-                {
-                    debug!("[Account Manager] Acquiring write lock to update account");
-                    let mut accounts = self.accounts.write().await;
-                    debug!("[Account Manager] Successfully acquired write lock");
-                    if let Some(existing) = accounts.iter_mut().find(|acc| acc.id == updated.id) {
-                        debug!("[Account Manager] Updating account in list");
-                        // Preserve ignore flag from in-memory existing account to avoid
-                        // overwriting a recent user 'ignore' action performed concurrently.
-                        let existing_flag = existing.ignore_child_protection_warning;
-                        let mut merged = updated.clone();
-                        merged.ignore_child_protection_warning = existing_flag || merged.ignore_child_protection_warning;
-                        *existing = merged;
-                    }
-                    debug!("[Account Manager] Releasing write lock");
-                } // Write-Lock wird hier freigegeben
-
-                debug!("[Account Manager] Saving updated account");
-                self.save().await?;
-                debug!("[Account Manager] Successfully saved account");
-
-                Ok(Some(updated))
+                Ok(Some(self.store_refreshed(updated).await?))
             } else {
                 debug!("[Account Manager] Token refresh returned None, using original credentials");
                 Ok(Some(creds))
@@ -1098,6 +1174,21 @@ impl MinecraftAuthStore {
         }
     }
 
+    async fn store_refreshed(&self, refreshed: Credentials) -> Result<Credentials> {
+        let stored = {
+            let mut accounts = self.accounts.write().await;
+            match accounts.iter_mut().find(|acc| acc.id == refreshed.id) {
+                Some(existing) => {
+                    existing.apply_refresh(refreshed);
+                    existing.clone()
+                }
+                None => refreshed,
+            }
+        };
+        self.save().await?;
+        Ok(stored)
+    }
+
     pub async fn update_or_insert(&self, credentials: Credentials) -> Result<()> {
         debug!("[Account Manager] Starting account update/insert operation");
         debug!("[Account Manager] Account ID: {}", credentials.id);
@@ -1105,9 +1196,10 @@ impl MinecraftAuthStore {
 
         {
             let mut accounts = self.accounts.write().await;
+            let activate = credentials.active;
 
             // If new credentials are active, deactivate all other accounts first
-            if credentials.active {
+            if activate {
                 debug!("[Account Manager] New account is active, deactivating all other accounts");
                 for account in accounts.iter_mut() {
                     account.active = false;
@@ -1117,14 +1209,9 @@ impl MinecraftAuthStore {
             // Wenn der Account existiert, aktualisiere ihn
             if let Some(existing) = accounts.iter_mut().find(|acc| acc.id == credentials.id) {
                 debug!("[Account Manager] Found existing account, updating credentials");
-                // Preserve the existing ignore_child_protection_warning flag to avoid
-                // races where another concurrent flow set the flag while this flow
-                // was constructing credentials from stale data.
-                let existing_flag = existing.ignore_child_protection_warning;
-                let mut merged = credentials.clone();
-                merged.ignore_child_protection_warning = existing_flag || merged.ignore_child_protection_warning;
-                *existing = merged;
-                info!("[Account Manager] Account successfully updated (merged ignore flag)");
+                existing.apply_refresh(credentials);
+                existing.active |= activate;
+                info!("[Account Manager] Account successfully updated");
             } else {
                 // Wenn der Account nicht existiert, füge ihn hinzu
                 debug!("[Account Manager] No existing account found, creating new account");
@@ -1206,12 +1293,11 @@ impl MinecraftAuthStore {
             creds.expires
         );
 
-        // Refresh on the Minecraft token's own expiry (12h buffer, Prism-style); None = legacy
-        // account → refresh once to populate the field.
-        if mc_token_stale(creds) {
+        let in_game = is_account_in_game(creds.id).await?;
+        if mc_token_stale(creds, in_game) {
             let _refreshing = MC_TOKEN_REFRESH.lock().await;
             if let Some(stored) = self.get_account_by_id(creds.id).await? {
-                if !mc_token_stale(&stored) {
+                if !mc_token_stale(&stored, in_game) {
                     return Ok(Some(stored));
                 }
             }
@@ -1222,7 +1308,7 @@ impl MinecraftAuthStore {
             info!("[Token Check] Minecraft token stale or nearing expiry, initiating proactive refresh");
             let old_credentials = creds.clone();
 
-            let res = self.refresh_token(&old_credentials).await;
+            let res = self.refresh_token_and_username(&old_credentials).await;
 
             match res {
                 Ok(val) => {
@@ -1313,28 +1399,7 @@ impl MinecraftAuthStore {
                 .await?;
 
             if let Some(updated) = updated_account {
-                // Aktualisiere den Account in der Liste
-                {
-                    debug!("[Account Manager] Acquiring write lock to update account");
-                    let mut accounts = self.accounts.write().await;
-                    debug!("[Account Manager] Successfully acquired write lock");
-                    if let Some(existing) = accounts.iter_mut().find(|acc| acc.id == updated.id) {
-                        debug!("[Account Manager] Updating account in list");
-                        // Preserve ignore flag from in-memory existing account to avoid
-                        // overwriting a recent user 'ignore' action performed concurrently.
-                        let existing_flag = existing.ignore_child_protection_warning;
-                        let mut merged = updated.clone();
-                        merged.ignore_child_protection_warning = existing_flag || merged.ignore_child_protection_warning;
-                        *existing = merged;
-                    }
-                    debug!("[Account Manager] Releasing write lock");
-                } // Write-Lock wird hier freigegeben
-
-                debug!("[Account Manager] Saving updated account");
-                self.save().await?;
-                debug!("[Account Manager] Successfully saved account");
-
-                Ok(Some(updated))
+                Ok(Some(self.store_refreshed(updated).await?))
             } else {
                 Ok(Some(account))
             }
@@ -1376,17 +1441,16 @@ impl MinecraftAuthStore {
             let mut accounts = self.accounts.write().await;
             debug!("[Account Manager] Successfully acquired write lock");
 
-            let initial_count = accounts.len();
+            let known = accounts.len();
             accounts.retain(|acc| acc.id != id);
-            let final_count = accounts.len();
 
-            if initial_count == final_count {
+            if accounts.len() == known {
                 info!("[Account Manager] Warning: No account found with ID {}", id);
             } else {
                 info!("[Account Manager] Successfully removed account");
             }
             debug!("[Account Manager] Releasing write lock");
-        } // Write-Lock wird hier freigegeben
+        }
 
         debug!("[Account Manager] Saving changes after account removal");
         self.save().await?;
@@ -1480,10 +1544,65 @@ static NORISK_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
 static REFRESH_UNREACHABLE: std::sync::Mutex<Option<(Uuid, std::time::Instant)>> =
     std::sync::Mutex::new(None);
 
-fn mc_token_stale(creds: &Credentials) -> bool {
-    creds
-        .mc_access_token_expires
-        .map_or(true, |exp| exp <= Utc::now() + Duration::hours(12))
+pub fn review_credentials(
+    login: ReviewLogin,
+    code: &str,
+    experimental_mode: bool,
+    now: DateTime<Utc>,
+) -> Credentials {
+    let token = Some(NoRiskToken {
+        value: login.value,
+        domain: Some(api_base::domain(experimental_mode)),
+    });
+    let (production, experimental) = if experimental_mode { (None, token) } else { (token, None) };
+    Credentials {
+        id: login.uuid,
+        username: login.username,
+        access_token: String::new(),
+        refresh_token: String::new(),
+        expires: now,
+        norisk_credentials: NoRiskCredentials { production, experimental },
+        active: true,
+        ignore_child_protection_warning: false,
+        auth_flow: Some(AuthFlow::Review),
+        mc_access_token_expires: None,
+        twitch_token: None,
+        review_code: Some(code.to_string()),
+    }
+}
+
+pub async fn norisk_system_id() -> Result<String> {
+    #[cfg(desktop)]
+    let hwid = IdBuilder::new(Encryption::SHA256)
+        .add_component(HWIDComponent::SystemID)
+        .build("NRC")
+        .map_err(|e| AppError::Other(format!("HWID Error {:?}", e)))?;
+    #[cfg(mobile)]
+    let hwid = mobile_install_id().await?;
+
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"norisk-device-salt");
+    hasher.update(&hwid);
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+pub fn mc_token_stale(creds: &Credentials, in_game: bool) -> bool {
+    let renew_before_expiry = if in_game { Duration::zero() } else { Duration::hours(12) };
+    !creds.is_review()
+        && creds
+            .mc_access_token_expires
+            .is_none_or(|expires| expires <= Utc::now() + renew_before_expiry)
+}
+
+#[cfg(desktop)]
+async fn is_account_in_game(id: Uuid) -> Result<bool> {
+    Ok(State::get().await?.process_manager.is_account_in_game(id).await)
+}
+
+#[cfg(mobile)]
+async fn is_account_in_game(_id: Uuid) -> Result<bool> {
+    Ok(false)
 }
 
 fn refresh_unreachable_recently(id: Uuid) -> bool {
@@ -1556,6 +1675,30 @@ pub async fn device_token(
 #[serde(rename_all = "PascalCase")]
 struct RedirectUri {
     pub msa_oauth_redirect: String,
+}
+
+async fn begin_sisu_login(
+    token: &str,
+    key: &DeviceTokenKey,
+    current_date: DateTime<Utc>,
+    redirect_uri: Option<&str>,
+) -> Result<MinecraftLoginFlow> {
+    let verifier = generate_oauth_challenge();
+    let challenge = BASE64_URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(&verifier));
+
+    let (session_id, redirect_uri) =
+        sisu_authenticate(token, &challenge, key, current_date, redirect_uri).await?;
+    info!(
+        "[Auth Flow] SISU authentication successful, session ID: {}",
+        crate::utils::security_utils::mask_identifier(&session_id)
+    );
+
+    Ok(MinecraftLoginFlow {
+        verifier,
+        challenge,
+        session_id,
+        redirect_uri: redirect_uri.value.msa_oauth_redirect,
+    })
 }
 
 async fn sisu_authenticate(
@@ -2109,8 +2252,8 @@ async fn minecraft_token(
 }
 
 #[derive(Deserialize, Debug)]
-struct MinecraftProfile {
-    pub id: Option<Uuid>,
+pub struct MinecraftProfile {
+    pub id: Uuid,
     pub name: String,
 }
 
@@ -2131,6 +2274,32 @@ async fn minecraft_profile(
         step: MinecraftAuthStep::MinecraftProfile,
     })?;
 
+    read_profile_response(res).await
+}
+
+async fn create_minecraft_profile(
+    token: &str,
+    username: &str,
+) -> std::result::Result<MinecraftProfile, MinecraftAuthenticationError> {
+    let res = HTTP_CLIENT
+        .post("https://api.minecraftservices.com/minecraft/profile")
+        .header("Accept", "application/json")
+        .timeout(AUTH_REQUEST_TIMEOUT)
+        .bearer_auth(token)
+        .json(&json!({ "profileName": username }))
+        .send()
+        .await
+        .map_err(|source| MinecraftAuthenticationError::Request {
+            source,
+            step: MinecraftAuthStep::MinecraftProfile,
+        })?;
+
+    read_profile_response(res).await
+}
+
+async fn read_profile_response(
+    res: Response,
+) -> std::result::Result<MinecraftProfile, MinecraftAuthenticationError> {
     let status = res.status();
     let text = res
         .text()
@@ -2139,15 +2308,87 @@ async fn minecraft_profile(
             source,
             step: MinecraftAuthStep::MinecraftProfile,
         })?;
+    parse_profile_response(status, text)
+}
 
-    serde_json::from_str(&text).map_err(|source| {
-        MinecraftAuthenticationError::DeserializeResponse {
-            source,
-            raw: text,
-            step: MinecraftAuthStep::MinecraftProfile,
-            status_code: status,
-        }
+pub fn parse_profile_response(
+    status: reqwest::StatusCode,
+    text: String,
+) -> std::result::Result<MinecraftProfile, MinecraftAuthenticationError> {
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(MinecraftAuthenticationError::NoMinecraftProfile);
+    }
+    parse_auth_response(status, text, MinecraftAuthStep::MinecraftProfile)
+}
+
+fn parse_auth_response<T: DeserializeOwned>(
+    status: reqwest::StatusCode,
+    text: String,
+    step: MinecraftAuthStep,
+) -> std::result::Result<T, MinecraftAuthenticationError> {
+    serde_json::from_str(&text).map_err(|source| MinecraftAuthenticationError::DeserializeResponse {
+        source,
+        raw: text,
+        step,
+        status_code: status,
     })
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum UsernameAvailability {
+    Available,
+    Duplicate,
+    NotAllowed,
+}
+
+pub fn is_valid_username(username: &str) -> bool {
+    (3..=16).contains(&username.len())
+        && username.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn require_valid_username(username: &str) -> Result<()> {
+    if is_valid_username(username) {
+        Ok(())
+    } else {
+        Err(AppError::InvalidInput("Not a valid Minecraft username".to_string()))
+    }
+}
+
+async fn username_availability(
+    token: &str,
+    username: &str,
+) -> std::result::Result<UsernameAvailability, MinecraftAuthenticationError> {
+    let request_error = |source| MinecraftAuthenticationError::Request {
+        source,
+        step: MinecraftAuthStep::UsernameAvailability,
+    };
+    let res = HTTP_CLIENT
+        .get(format!(
+            "https://api.minecraftservices.com/minecraft/profile/name/{username}/available"
+        ))
+        .header("Accept", "application/json")
+        .timeout(AUTH_REQUEST_TIMEOUT)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(request_error)?;
+    let status = res.status();
+    let text = res.text().await.map_err(request_error)?;
+    parse_availability_response(status, text)
+}
+
+pub fn parse_availability_response(
+    status: reqwest::StatusCode,
+    text: String,
+) -> std::result::Result<UsernameAvailability, MinecraftAuthenticationError> {
+    #[derive(Deserialize)]
+    struct Availability {
+        status: UsernameAvailability,
+    }
+
+    parse_auth_response::<Availability>(status, text, MinecraftAuthStep::UsernameAvailability)
+        .map(|body| body.status)
 }
 
 #[derive(Deserialize, Debug)]

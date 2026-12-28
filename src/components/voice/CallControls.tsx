@@ -7,11 +7,12 @@ import { DeviceMenu } from "./DeviceMenu";
 import { InviteMenu } from "./InviteMenu";
 import "./voice-call.css";
 
-function SegmentButton({
+export function SegmentButton({
   label,
   icon,
   onClick,
   off,
+  on,
   narrow,
   buttonRef,
   expanded,
@@ -20,6 +21,7 @@ function SegmentButton({
   icon: string;
   onClick: () => void;
   off?: boolean;
+  on?: boolean;
   narrow?: boolean;
   buttonRef?: RefObject<HTMLButtonElement>;
   expanded?: boolean;
@@ -30,6 +32,7 @@ function SegmentButton({
       type="button"
       className="vc-segment-btn no-radius"
       data-off={off}
+      data-on={on}
       data-narrow={narrow}
       onClick={onClick}
       aria-label={label}

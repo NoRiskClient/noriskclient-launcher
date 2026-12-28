@@ -1,10 +1,12 @@
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::api::version_refresh::claim_refresh;
 use crate::minecraft::dto::neo_forge_maven_meta::NeoForgeMavenMetadata;
 use crate::utils::file_utils::write_atomic;
 use log::{debug, error, info};
 use quick_xml::de::from_str;
 use std::path::PathBuf;
+use std::time::Instant;
 use tokio::fs as tokio_fs;
 
 const NEO_FORGE_MAVEN_METADATA_URL: &str =
@@ -79,12 +81,14 @@ impl NeoForgeApi {
                 Ok(cached_xml) => {
                     match from_str::<NeoForgeMavenMetadata>(&cached_xml) {
                         Ok(cached_metadata) => {
-                            let base_url = self.base_url.clone();
-                            let cache_path_clone = cache_path.clone();
-                            
-                            tokio::spawn(async move {
-                                Self::background_update(base_url, cache_path_clone).await;
-                            });
+                            if claim_refresh(&cache_path, Instant::now()) {
+                                let base_url = self.base_url.clone();
+                                let cache_path_clone = cache_path.clone();
+
+                                tokio::spawn(async move {
+                                    Self::background_update(base_url, cache_path_clone).await;
+                                });
+                            }
                             
                             return Ok(cached_metadata);
                         }

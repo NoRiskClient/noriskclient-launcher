@@ -1,5 +1,5 @@
+use crate::utils::api_base::api_url;
 use crate::error::{AppError, Result};
-use crate::minecraft::api::norisk_api::NoRiskApi;
 use crate::minecraft::dto::mcreal::{
     McRealComment, McRealCommentPage, McRealCommentText, McRealFeed, McRealId, McRealImage,
     McRealImageSlot, McRealMe, McRealPost, McRealProfile, McRealReport, McRealSort,
@@ -11,11 +11,7 @@ pub struct McRealApi;
 
 impl McRealApi {
     fn url(is_experimental: bool, path: &str) -> String {
-        format!(
-            "{}/mcreal{}",
-            NoRiskApi::get_api_base(is_experimental),
-            path
-        )
+        api_url(is_experimental, &format!("mcreal{path}"))
     }
 
     pub async fn profile(

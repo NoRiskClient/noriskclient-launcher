@@ -8,7 +8,7 @@ use crate::state::profile_state::{ModLoader, ModSource, Profile};
 use crate::state::state_manager::State;
 use crate::utils::export_utils::{
     collect_export_entries, locate_mod_jar, mod_file_name, resolve_export_loader_version,
-    write_export_archive,
+    write_export_archive, write_pack_unless_missing, PackExportOutcome,
 };
 use crate::utils::hash_utils;
 use log::{info, warn};
@@ -24,7 +24,8 @@ pub async fn export_profile_to_mrpack(
     output_path: PathBuf,
     include_files: Option<Vec<PathBuf>>,
     version_id: Option<String>,
-) -> Result<PathBuf> {
+    allow_missing_mods: bool,
+) -> Result<PackExportOutcome> {
     info!("Exporting profile {} to .mrpack", profile_id);
 
     let state = State::get().await?;
@@ -42,7 +43,7 @@ pub async fn export_profile_to_mrpack(
         .iter()
         .filter_map(|entry| entry.path.rsplit('/').next().map(|name| name.to_string()))
         .collect();
-    let entries = collect_export_entries(
+    let (entries, missing_mods) = collect_export_entries(
         &state,
         &profile,
         &instance_path,
@@ -63,20 +64,19 @@ pub async fn export_profile_to_mrpack(
     };
     let index_json = serde_json::to_vec_pretty(&index)?;
 
-    write_export_archive(
-        &state,
-        profile_id,
-        &output_path,
-        entries,
-        vec![(INDEX_FILE_NAME.to_string(), index_json)],
+    write_pack_unless_missing(
+        output_path.clone(),
+        missing_mods,
+        allow_missing_mods,
+        write_export_archive(
+            &state,
+            profile_id,
+            &output_path,
+            entries,
+            vec![(INDEX_FILE_NAME.to_string(), index_json)],
+        ),
     )
-    .await?;
-
-    info!(
-        "Successfully exported profile to: {}",
-        output_path.display()
-    );
-    Ok(output_path)
+    .await
 }
 
 async fn build_dependencies(state: &State, profile: &Profile) -> Result<HashMap<String, String>> {
@@ -112,7 +112,7 @@ async fn build_index_files(
     let mut candidates: Vec<(String, String)> = Vec::new();
     let mut bundled: Vec<String> = Vec::new();
 
-    for mod_info in profile.mods.iter().filter(|m| m.enabled) {
+    for mod_info in &profile.mods {
         let Some(filename) = mod_file_name(mod_info) else {
             continue;
         };

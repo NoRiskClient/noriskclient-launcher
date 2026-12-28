@@ -8,8 +8,7 @@ export interface UpdateInfo {
   date?: string;
   /** Release notes or changelog (optional) */
   body?: string;
-  /** Download URL for the update (optional) */
-  download_url?: string;
+  from_store: boolean;
 }
 
 export interface LauncherUpdate extends UpdateInfo {

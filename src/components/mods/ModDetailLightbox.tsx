@@ -113,10 +113,12 @@ export function ModDetailLightbox({
         onClick={(e) => e.stopPropagation()}
       >
         <img
+          key={currentImage.url}
           src={currentImage.url}
+          style={{ backgroundImage: `url("${currentImage.thumbnail_url}")` }}
           alt={currentImage.title || `Image ${currentIndex + 1}`}
           className={`
-            w-full h-full object-contain
+            w-full h-full object-contain bg-contain bg-center bg-no-repeat
             transition-transform duration-300 cursor-pointer
             ${isZoomed ? "scale-150" : "scale-100"}
           `}

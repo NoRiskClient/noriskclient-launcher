@@ -17,6 +17,8 @@ export const DESK = {
   MIN_FLICK: 0.25,
   VELOCITY_WINDOW_MS: 90,
   RESPONSE_MS: 400,
+  MAX_FRAME_MS: 64,
+  MAX_STEP_MS: 20,
   DAMPING: 0.9,
   REST: 0.0005,
 } as const;
@@ -65,10 +67,15 @@ export interface SpringState {
 
 export function springStep(state: SpringState, target: number, dtMs: number): SpringState & { resting: boolean } {
   const omega = (2 * Math.PI) / (DESK.RESPONSE_MS / 1000);
-  const dt = Math.min(dtMs, 64) / 1000;
-  const acceleration = -omega * omega * (state.position - target) - 2 * DESK.DAMPING * omega * state.velocity;
-  const velocity = state.velocity + acceleration * dt;
-  const position = state.position + velocity * dt;
+  const frameMs = Math.min(dtMs, DESK.MAX_FRAME_MS);
+  const steps = Math.ceil(frameMs / DESK.MAX_STEP_MS);
+  const dt = frameMs / steps / 1000;
+  let { position, velocity } = state;
+  for (let step = 0; step < steps; step += 1) {
+    const acceleration = -omega * omega * (position - target) - 2 * DESK.DAMPING * omega * velocity;
+    velocity += acceleration * dt;
+    position += velocity * dt;
+  }
   const resting = Math.abs(position - target) < DESK.REST && Math.abs(velocity) < DESK.REST * 10;
   return resting ? { position: target, velocity: 0, resting } : { position, velocity, resting };
 }

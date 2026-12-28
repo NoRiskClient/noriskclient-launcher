@@ -4,7 +4,7 @@ use anyhow::{bail, Context, Result};
 use ffmpeg_next::ffi as ff;
 
 use crate::codec::{planar_420, shown_at, Decoder, Frame};
-use crate::encoder::video::TIME_BASE_DEN;
+use crate::av::TIME_BASE_DEN;
 
 pub const MAX_WIDTH: u32 = 400;
 const TARGET_FPS: u32 = 12;

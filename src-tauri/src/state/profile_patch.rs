@@ -56,6 +56,7 @@ pub struct ProfileSettingsPatch {
     pub jvm_args: Option<String>,
     #[serde(default, deserialize_with = "nullable")]
     pub quick_play_path: Option<Option<String>>,
+    pub sandbox: Option<crate::minecraft::launch::sandbox::SandboxOverrides>,
 }
 
 fn set<T>(target: &mut T, value: Option<T>) {
@@ -116,6 +117,7 @@ impl ProfileSettingsPatch {
         set(&mut settings.use_custom_jvm_args, self.use_custom_jvm_args);
         set(&mut settings.jvm_args, self.jvm_args);
         set(&mut settings.quick_play_path, self.quick_play_path);
+        set(&mut settings.sandbox, self.sandbox);
 
         if settings.use_overwrite_loader_version {
             if let Some(version) = settings

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=NoRisk Launcher
+Exec=noriskclient-launcher-v3
+Type=Application
+Icon=noriskclient-launcher-v3
+Categories=Game;
+NoDisplay=true

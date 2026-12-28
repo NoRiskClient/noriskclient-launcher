@@ -60,6 +60,7 @@ impl LaunchArgs {
                 loader: arg_str(sub, "loader"),
                 loader_version: arg_str(sub, "loader-version"),
                 pack: arg_str(sub, "pack"),
+                start_without_missing_files: true,
             },
             quick_play: QuickPlay::from_matches(sub)?,
             local_mods: arg_list(sub, "mods"),
@@ -158,6 +159,11 @@ pub fn dispatch_cold_start(app: &AppHandle) -> bool {
             app.exit(0);
             true
         }
+        "clip" => {
+            println!("The launcher is not running, so there is no clip to save");
+            app.exit(0);
+            true
+        }
         "launch" => {
             match LaunchArgs::from_matches(&sub) {
                 Ok(args) => spawn_dispatch_after_state_init(
@@ -223,6 +229,17 @@ pub fn dispatch_hot_start(app: &AppHandle, argv: Vec<String>) -> bool {
         return false;
     };
     info!("[CLI hot] subcommand '{}'", sub.name);
+
+    if sub.name == "clip" {
+        match arg_str(&sub, "action").as_deref() {
+            Some("save") => crate::utils::clip_trigger::fire(crate::utils::clip_trigger::ClipAction::Save, "command"),
+            Some("toggle") => {
+                crate::utils::clip_trigger::fire(crate::utils::clip_trigger::ClipAction::ToggleBuffering, "command")
+            }
+            other => error!("[CLI hot] clip: unknown action {:?}", other),
+        }
+        return true;
+    }
 
     let action = match sub.name.as_str() {
         "launch" => match LaunchArgs::from_matches(&sub) {

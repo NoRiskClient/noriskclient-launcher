@@ -184,6 +184,9 @@ export function GamePicker({
                   </span>
                   <span className="h-1 w-8 rounded-b bg-white/20" />
                   <span className="font-minecraft text-sm text-white/90">{name}</span>
+                  {shown.label && (
+                    <span className="max-w-full truncate font-minecraft text-xs text-white/60">{shown.label}</span>
+                  )}
                   <span className="font-minecraft text-xs text-white/40">
                     {shown.width} × {shown.height}
                     {shown.primary ? ` · ${t("settings.clips.games.screen.primary")}` : ""}

@@ -1,9 +1,17 @@
 use crate::{
     error::Result,
     minecraft::dto::norisk_user::NoRiskUserMinimal,
-    utils::http_client::{nrc_get, nrc_post},
+    utils::http_client::{nrc_delete, nrc_get, nrc_post},
 };
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDeletion {
+    #[serde(default)]
+    pub due_at: Option<i64>,
+}
 
 pub struct CoreApi;
 
@@ -12,12 +20,8 @@ impl CoreApi {
         Self
     }
 
-    pub fn get_api_base(is_experimental: bool) -> &'static str {
-        if is_experimental {
-            "https://api-staging.norisk.gg/api/v1/core"
-        } else {
-            "https://api.norisk.gg/api/v1/core"
-        }
+    pub fn get_api_base(is_experimental: bool) -> String {
+        crate::utils::api_base::api_url(is_experimental, "core")
     }
 
     pub async fn get_minimal_user_info(
@@ -34,6 +38,22 @@ impl CoreApi {
             .bearer(norisk_token)
             .json::<NoRiskUserMinimal>("Minimal user info")
             .await
+    }
+
+    fn deletion_url(is_experimental: bool) -> String {
+        format!("{}/user/deletion", Self::get_api_base(is_experimental))
+    }
+
+    pub async fn account_deletion(token: &str, is_experimental: bool) -> Result<AccountDeletion> {
+        nrc_get(Self::deletion_url(is_experimental)).bearer(token).json("Account deletion").await
+    }
+
+    pub async fn request_account_deletion(token: &str, is_experimental: bool) -> Result<AccountDeletion> {
+        nrc_post(Self::deletion_url(is_experimental)).bearer(token).json("Request account deletion").await
+    }
+
+    pub async fn cancel_account_deletion(token: &str, is_experimental: bool) -> Result<AccountDeletion> {
+        nrc_delete(Self::deletion_url(is_experimental)).bearer(token).json("Cancel account deletion").await
     }
 
     pub async fn get_minimal_users(

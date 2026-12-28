@@ -2,9 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { parseErrorMessage } from "../utils/error-utils";
 import {
   SUPPORT_ERROR_KINDS,
+  SUPPORT_ERROR_REASONS,
   type PrepareSupportRequestResult,
   type SupportActionResult,
   type SupportErrorKind,
+  type SupportErrorReason,
   type SupportRequestInfo,
   type SupportSubmitResult,
 } from "../types/support-request";
@@ -17,6 +19,7 @@ export interface ShareChoice {
 
 export interface SupportRequestErrorInfo {
   kind: SupportErrorKind;
+  reason: SupportErrorReason;
   raw: string;
   otherAccounts: boolean;
 }
@@ -27,7 +30,8 @@ export function parseSupportRequestError(e: unknown): SupportRequestErrorInfo {
   const kind = (SUPPORT_ERROR_KINDS as readonly string[]).includes(match)
     ? (match as SupportErrorKind)
     : "unknown";
-  return { kind, raw, otherAccounts: kind === "not_found" && raw.includes("other_accounts_available") };
+  const reason = SUPPORT_ERROR_REASONS.find((r) => raw.endsWith(r)) ?? kind;
+  return { kind, reason, raw, otherAccounts: kind === "not_found" && raw.includes("other_accounts_available") };
 }
 
 export const SupportRequestService = {

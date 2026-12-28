@@ -1,13 +1,15 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
-use crate::state::profile_state::{self, Mod, Profile};
+use crate::minecraft::downloads::mod_downloader::ModDownloadService;
+use crate::state::profile_state::{self, Mod, ModSource, Profile};
 use crate::state::state_manager::State;
-use crate::utils::import_safety::safe_file_component;
+use crate::utils::import_safety::{mod_label, safe_file_component};
 use async_zip::tokio::write::ZipFileWriter;
 use async_zip::{Compression, ZipEntryBuilder};
 use futures::future::{join_all, BoxFuture};
 use log::{debug, info, warn};
 use std::collections::HashSet;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -18,6 +20,7 @@ use uuid::Uuid;
 pub(crate) const MOD_CACHE_DIR_NAME: &str = "mod_cache";
 pub(crate) const OVERRIDES_DIR_NAME: &str = "overrides";
 pub const OVERRIDES_MODS_PREFIX: &str = "overrides/mods/";
+pub(crate) const DISABLED_SUFFIX: &str = ".disabled";
 
 const NEVER_EXPORTABLE_PREFIXES: &[&str] = &[
     "profile.json",
@@ -73,6 +76,24 @@ impl ExportStep {
         (self.phase != ExportPhase::Checking && self.total > 0)
             .then(|| self.done.min(self.total) as f64 / self.total as f64)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct MissingMod {
+    pub name: String,
+    pub file_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum PackExportOutcome {
+    Exported {
+        path: PathBuf,
+        missing_mods: Vec<MissingMod>,
+    },
+    MissingMods {
+        missing_mods: Vec<MissingMod>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -485,14 +506,15 @@ pub fn override_zip_path(rel_path: &str) -> Option<String> {
     Some(format!("{}/{}", OVERRIDES_DIR_NAME, rel_path))
 }
 
-pub(crate) fn mod_file_name(mod_info: &Mod) -> Option<String> {
+pub fn mod_file_name(mod_info: &Mod) -> Option<String> {
     let raw = match &mod_info.file_name_override {
         Some(name) => Ok(name.clone()),
         None => profile_state::get_profile_mod_filename(&mod_info.source),
     };
 
     match raw.and_then(|name| safe_file_component(&name)) {
-        Ok(name) => Some(name),
+        Ok(name) if mod_info.enabled => Some(name),
+        Ok(name) => Some(format!("{}{}", name, DISABLED_SUFFIX)),
         Err(e) => {
             warn!("Skipping mod without resolvable filename: {}", e);
             None
@@ -506,6 +528,7 @@ pub(crate) async fn locate_mod_jar(
     instance_path: &Path,
     filename: &str,
 ) -> Option<PathBuf> {
+    let filename = filename.strip_suffix(DISABLED_SUFFIX).unwrap_or(filename);
     let mut candidates = vec![instance_path.join("mods").join(filename)];
     if let Ok(managed_dir) = state.profile_manager.get_profile_mods_path(profile) {
         candidates.push(managed_dir.join(filename));
@@ -529,6 +552,37 @@ pub(crate) async fn locate_mod_jar(
     None
 }
 
+pub(crate) async fn download_missing_jars(
+    state: &State,
+    profile: &Profile,
+    instance_path: &Path,
+    filenames: &[String],
+) {
+    let mut missing: HashSet<&String> = HashSet::new();
+    for filename in filenames {
+        if locate_mod_jar(state, profile, instance_path, filename).await.is_none() {
+            missing.insert(filename);
+        }
+    }
+    let mods: Vec<Mod> = profile
+        .mods
+        .iter()
+        .filter(|m| mod_file_name(m).is_some_and(|name| missing.contains(&name)))
+        .map(|m| Mod { enabled: true, ..m.clone() })
+        .collect();
+    if mods.is_empty() {
+        return;
+    }
+
+    let concurrency = state.config_manager.get_config().await.concurrent_downloads;
+    if let Err(e) = ModDownloadService::with_concurrency(concurrency)
+        .download_mod_list_to_cache(&mods)
+        .await
+    {
+        warn!("Could not download every mod for the export: {}", e);
+    }
+}
+
 pub(crate) async fn collect_export_entries(
     state: &State,
     profile: &Profile,
@@ -536,9 +590,15 @@ pub(crate) async fn collect_export_entries(
     include_files: Option<&Vec<PathBuf>>,
     indexed_mod_filenames: &HashSet<String>,
     bundled_mod_filenames: &[String],
-) -> Result<Vec<ExportEntry>> {
+) -> Result<(Vec<ExportEntry>, Vec<MissingMod>)> {
     let mut claimed_zip_paths: HashSet<String> = HashSet::new();
     let mut entries: Vec<ExportEntry> = Vec::new();
+    let disabled_mods: HashSet<String> = profile
+        .mods
+        .iter()
+        .filter(|m| !m.enabled)
+        .filter_map(mod_file_name)
+        .collect();
 
     for source_path in select_export_files(instance_path, include_files, ExportMode::Normal).await? {
         let Some(rel_path) = relative_zip_path(instance_path, &source_path) else {
@@ -549,7 +609,9 @@ pub(crate) async fn collect_export_entries(
         };
         if let Some(rest) = zip_path.strip_prefix(OVERRIDES_MODS_PREFIX) {
             let name = rest.rsplit('/').next().unwrap_or(rest);
-            if indexed_mod_filenames.contains(name) {
+            let is_disabled_leftover = is_in_managed_mod_dir(&rel_path)
+                && disabled_mods.contains(&format!("{}{}", name, DISABLED_SUFFIX));
+            if indexed_mod_filenames.contains(name) || is_disabled_leftover {
                 continue;
             }
         }
@@ -562,6 +624,8 @@ pub(crate) async fn collect_export_entries(
         });
     }
 
+    download_missing_jars(state, profile, instance_path, bundled_mod_filenames).await;
+    let mut unavailable: HashSet<String> = HashSet::new();
     for filename in bundled_mod_filenames {
         let zip_path = format!("{}{}", OVERRIDES_MODS_PREFIX, filename);
         if claimed_zip_paths.contains(&zip_path) {
@@ -575,12 +639,49 @@ pub(crate) async fn collect_export_entries(
                     zip_path,
                 });
             }
-            None => warn!(
-                "Could not locate jar for mod '{}', it will be missing from the exported pack",
-                filename
-            ),
+            None => {
+                unavailable.insert(filename.clone());
+            }
         }
     }
 
-    Ok(entries)
+    Ok((entries, missing_mods(&profile.mods, &unavailable)))
+}
+
+pub fn missing_mods(mods: &[Mod], unavailable: &HashSet<String>) -> Vec<MissingMod> {
+    mods.iter()
+        .filter(|m| !matches!(m.source, ModSource::Embedded { .. }))
+        .filter_map(|m| {
+            let file_name = mod_file_name(m);
+            let is_missing = file_name
+                .as_ref()
+                .is_none_or(|name| unavailable.contains(name));
+            is_missing.then(|| MissingMod {
+                name: mod_label(m),
+                file_name,
+            })
+        })
+        .collect()
+}
+
+pub async fn write_pack_unless_missing(
+    output_path: PathBuf,
+    missing_mods: Vec<MissingMod>,
+    allow_missing_mods: bool,
+    write_pack: impl Future<Output = Result<()>>,
+) -> Result<PackExportOutcome> {
+    if !missing_mods.is_empty() && !allow_missing_mods {
+        return Ok(PackExportOutcome::MissingMods { missing_mods });
+    }
+
+    write_pack.await?;
+    info!(
+        "Exported profile to {} ({} mods missing)",
+        output_path.display(),
+        missing_mods.len()
+    );
+    Ok(PackExportOutcome::Exported {
+        path: output_path,
+        missing_mods,
+    })
 }

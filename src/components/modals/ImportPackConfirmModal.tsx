@@ -23,7 +23,6 @@ export function ImportPackConfirmModal() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isOpen, isLoading, preview, filePath, close } = useImportConfirmStore();
-  const [isImporting, setIsImporting] = useState(false);
   const [name, setName] = useState("");
   const [group, setGroup] = useState("");
   const [useNoriskPack, setUseNoriskPack] = useState(false);
@@ -51,7 +50,6 @@ export function ImportPackConfirmModal() {
     const target = preview?.filePath ?? filePath;
     if (!target || !trimmedName) return;
 
-    setIsImporting(true);
     close();
     const newProfileId = await runPackImport(target, {
       name: trimmedName,
@@ -59,7 +57,6 @@ export function ImportPackConfirmModal() {
       noriskPackId: useNoriskPack ? preview?.noriskPack.packId : undefined,
       clearNoriskPack: !useNoriskPack,
     });
-    setIsImporting(false);
     if (newProfileId) {
       navigate(`/profilesv2/${newProfileId}`);
     }
@@ -67,14 +64,14 @@ export function ImportPackConfirmModal() {
 
   const renderFooter = () => (
     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-      <Button variant="secondary" onClick={close} size="md" disabled={isImporting}>
+      <Button variant="secondary" onClick={close} size="md">
         {t("common.cancel")}
       </Button>
       <Button
         variant="default"
         onClick={handleConfirm}
         size="md"
-        disabled={isLoading || isImporting || !trimmedName}
+        disabled={isLoading || !trimmedName}
         icon={<Icon icon="solar:download-bold" className="w-5 h-5 text-white" />}
       >
         {t("profiles.import.confirm")}

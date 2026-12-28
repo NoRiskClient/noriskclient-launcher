@@ -6,7 +6,7 @@ use ffmpeg_next::ffi as ff;
 use norisk_ipc::ClipCodec;
 
 use crate::buffer::Clip;
-use crate::encoder::hw::av_error;
+use crate::av::av_error;
 
 #[derive(Debug, Clone)]
 pub struct WrittenClip {
@@ -97,19 +97,58 @@ pub fn staged<T>(destination: &Path, write: impl FnOnce(&Path) -> Result<T>) -> 
     Ok(written)
 }
 
-pub(crate) fn room_for(path: &Path, bytes: u64) -> Result<()> {
+#[cfg(windows)]
+fn free_bytes(folder: &Path) -> Option<u64> {
     use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
-    let Some(folder) = path.parent() else {
-        return Ok(());
-    };
     let mut free = 0u64;
     let asked = unsafe {
         GetDiskFreeSpaceExW(&windows::core::HSTRING::from(folder), Some(&mut free), None, None)
     };
-    if asked.is_err() {
-        return Ok(());
+    asked.is_ok().then_some(free)
+}
+
+#[cfg(unix)]
+fn free_bytes(folder: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let folder = CString::new(folder.as_os_str().as_bytes()).ok()?;
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(folder.as_ptr(), &mut stats) } != 0 {
+        return None;
     }
+    Some(stats.f_bavail as u64 * stats.f_frsize as u64)
+}
+
+pub fn reserve_path(dir: &std::path::Path, stamp: &str, reason: &str) -> std::path::PathBuf {
+    let _ = std::fs::create_dir_all(dir);
+    let candidates = std::iter::once(format!("{stamp}_{reason}.mp4"))
+        .chain((2..=99).map(|attempt| format!("{stamp}_{reason}-{attempt}.mp4")));
+    for name in candidates {
+        let candidate = dir.join(name);
+        if !candidate.exists() && claim(&candidate) {
+            return candidate;
+        }
+    }
+
+    dir.join(format!("{stamp}_{reason}-{}.mp4", std::process::id()))
+}
+
+fn claim(destination: &std::path::Path) -> bool {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(part_path(destination))
+        .is_ok()
+}
+
+pub(crate) fn room_for(path: &Path, bytes: u64) -> Result<()> {
+    let Some(folder) = path.parent() else {
+        return Ok(());
+    };
+    let Some(free) = free_bytes(folder) else {
+        return Ok(());
+    };
 
     let needed = bytes + bytes / 10 + SPARE_BYTES;
     if free < needed {
@@ -203,11 +242,11 @@ fn mux(
         (*params).width = track.width as i32;
         (*params).height = track.height as i32;
         (*params).format = ff::AVPixelFormat::AV_PIX_FMT_YUV420P as i32;
-        (*params).color_primaries = crate::encoder::video::COLOR_PRIMARIES;
-        (*params).color_trc = crate::encoder::video::COLOR_TRANSFER;
-        (*params).color_space = crate::encoder::video::COLOR_SPACE;
-        (*params).color_range = crate::encoder::video::COLOR_RANGE;
-        (*params).chroma_location = crate::encoder::video::CHROMA_LOCATION;
+        (*params).color_primaries = crate::av::COLOR_PRIMARIES;
+        (*params).color_trc = crate::av::COLOR_TRANSFER;
+        (*params).color_space = crate::av::COLOR_SPACE;
+        (*params).color_range = crate::av::COLOR_RANGE;
+        (*params).chroma_location = crate::av::CHROMA_LOCATION;
 
         let extradata = ff::av_malloc(track.extradata.len() + ff::AV_INPUT_BUFFER_PADDING_SIZE as usize)
             as *mut u8;
