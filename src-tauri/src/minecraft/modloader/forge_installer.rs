@@ -425,6 +425,7 @@ impl ForgeInstaller {
         let mut result = ForgeInstallResult {
             libraries,
             main_class: forge_version.main_class.clone(),
+            loader_version: target_forge_version.clone(),
             jvm_args: ForgeArguments::get_jvm_arguments(
                 &forge_version,
                 &LAUNCHER_DIRECTORY.libraries_dir(),
@@ -454,6 +455,7 @@ impl ForgeInstaller {
 pub struct ForgeInstallResult {
     pub libraries: Vec<PathBuf>,
     pub main_class: String,
+    pub loader_version: String,
     pub jvm_args: Vec<String>,
     pub game_args: Vec<String>,
     pub minecraft_arguments: Option<String>,
