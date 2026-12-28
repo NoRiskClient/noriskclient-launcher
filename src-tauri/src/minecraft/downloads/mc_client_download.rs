@@ -4,6 +4,7 @@ use crate::minecraft::dto::piston_meta::{DownloadInfo, PistonMeta};
 use crate::minecraft::launch::launch_summary::DownloadStats;
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::file_utils::write_atomic;
+use crate::utils::verified_files;
 use log::debug;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,6 +34,10 @@ impl MinecraftClientDownloadService {
         Self { base_path, stats: None }
     }
 
+    pub async fn check_again_on_next_start() {
+        verified_files::forget_in(&LAUNCHER_DIRECTORY.meta_dir().join(VERSIONS_DIR)).await;
+    }
+
     pub fn with_stats(mut self, stats: Arc<DownloadStats>) -> Self {
         self.stats = Some(stats);
         self
@@ -52,7 +57,6 @@ impl MinecraftClientDownloadService {
 
         let mut config = DownloadConfig::new()
             .with_size(client_info.size as u64)
-            .with_trust_verified_files(false)
             .with_streaming(true)
             .with_retries(3)
             .with_stats(self.stats.clone());

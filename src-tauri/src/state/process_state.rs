@@ -10,6 +10,7 @@ use crate::minecraft::downloads::mod_resolver::{
 use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
+use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
 use crate::state::{self, post_init::PostInitializationHandler, State};
 use crate::utils::file_utils::read_file_content_lossy;
 #[cfg(desktop)]
@@ -750,6 +751,9 @@ impl ProcessManager {
                     process_id
                 );
                 success = true;
+            }
+            if !success {
+                MinecraftClientDownloadService::check_again_on_next_start().await;
             }
 
             let exiting_process_metadata_clone: Option<ProcessMetadata> = {
