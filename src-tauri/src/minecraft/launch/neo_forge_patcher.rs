@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
-use crate::minecraft::dto::neo_forge_install_profile::{NeoForgeInstallProfile, NeoForgeProcessor};
+use crate::minecraft::dto::forge_install_profile::ForgeProcessor;
+use crate::minecraft::dto::neo_forge_install_profile::NeoForgeInstallProfile;
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::state_manager::State;
 use async_zip::tokio::read::seek::ZipFileReader;
@@ -175,7 +176,7 @@ impl NeoForgePatcher {
     fn parse_arguments(
         &self,
         install_profile: &NeoForgeInstallProfile,
-        processor: &NeoForgeProcessor,
+        processor: &ForgeProcessor,
         is_client: bool,
         installer_path: &PathBuf,
     ) -> Result<Vec<String>> {
@@ -301,7 +302,7 @@ impl NeoForgePatcher {
         Ok(path)
     }
 
-    fn build_classpath(&self, processor: &NeoForgeProcessor) -> Result<String> {
+    fn build_classpath(&self, processor: &ForgeProcessor) -> Result<String> {
         let mut paths = Vec::new();
 
         // Add additional classpath entries if they exist

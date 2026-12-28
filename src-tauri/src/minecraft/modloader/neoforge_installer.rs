@@ -10,7 +10,7 @@ use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
 use log::info;
 use std::path::PathBuf;
-use super::patched_jar::{patched_client_jar, processors_needed, remember_patched};
+use super::patched_jar::{built_jars, processors_needed, remember_built};
 use uuid::Uuid;
 
 pub struct NeoForgeInstaller {
@@ -186,14 +186,12 @@ impl NeoForgeInstaller {
                 .download_installer_libraries(&neoforge_profile)
                 .await?;
 
-            let patched_client_jar = patched_client_jar(
-                neoforge_profile
-                    .data
-                    .get("PATCHED")
-                    .map(|patched| patched.client.as_str()),
+            let built_jars = built_jars(
+                &neoforge_profile.data,
+                &neoforge_profile.processors,
+                &LAUNCHER_DIRECTORY.libraries_dir(),
             );
-            let should_run_patcher =
-                processors_needed(patched_client_jar.as_deref(), None, "NeoForge").await;
+            let should_run_patcher = processors_needed(&built_jars, "NeoForge").await;
 
             if should_run_patcher {
                 state
@@ -213,7 +211,7 @@ impl NeoForgeInstaller {
                     .with_profile_id(profile.id)
                     .apply_processors(&neoforge_profile, version_id, true, &installer_path)
                     .await?;
-                remember_patched(patched_client_jar.as_deref()).await;
+                remember_built(&built_jars).await;
             } else {
                 state
                     .emit_event(EventPayload {

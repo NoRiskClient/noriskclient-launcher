@@ -1,6 +1,6 @@
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_install_profile::ForgeInstallProfile;
 use noriskclient_launcher_v3_lib::minecraft::modloader::patched_jar::{
-    declared_patched_client_jar, declared_patched_client_sha1, processors_needed,
+    built_jars, declared_patched_client_jar, processors_needed, remove_built_jars, BuiltJar,
 };
 use noriskclient_launcher_v3_lib::utils::hash_utils::calculate_sha1_from_bytes;
 use std::fs::File;
@@ -24,6 +24,8 @@ fn install_profile(outputs: serde_json::Value) -> ForgeInstallProfile {
         "data": {
             "PATCHED": {"client": "[net.minecraftforge:forge:1.21.1-52.1.22:client]", "server": ""},
             "PATCHED_SHA": {"client": "'1a83ce5a'", "server": "'95003ff2'"},
+            "MC_SLIM": {"client": "[net.minecraft:client:1.21.1:slim]", "server": ""},
+            "MC_SRG": {"client": "[net.minecraft:client:1.21.1:srg]", "server": ""},
         },
         "processors": [
             {"jar": "net.minecraftforge:installertools:1.4.3", "outputs": {"{MOJMAPS}": "{MOJMAPS_SHA}"}},
@@ -34,13 +36,26 @@ fn install_profile(outputs: serde_json::Value) -> ForgeInstallProfile {
     .unwrap()
 }
 
+fn built(path: &Path, sha1: Option<&str>) -> BuiltJar {
+    BuiltJar { path: path.to_path_buf(), sha1: sha1.map(str::to_owned) }
+}
+
 #[test]
-fn the_checksum_comes_from_the_processor_that_writes_the_jar() {
+fn every_jar_the_game_loads_is_checked_with_the_checksum_of_the_processor_that_writes_it() {
+    let patched = Path::new("libs/net/minecraftforge/forge/1.21.1-52.1.22/forge-1.21.1-52.1.22-client.jar");
+    let renamed = Path::new("libs/net/minecraft/client/1.21.1/client-1.21.1-srg.jar");
+
     let declared = install_profile(serde_json::json!({"{PATCHED}": "{PATCHED_SHA}"}));
-    assert_eq!(declared_patched_client_sha1(&declared), Some("1a83ce5a"));
+    assert_eq!(
+        built_jars(&declared.data, &declared.processors, Path::new("libs")),
+        [built(patched, Some("1a83ce5a")), built(renamed, None)]
+    );
 
     let not_promised = install_profile(serde_json::Value::Null);
-    assert_eq!(declared_patched_client_sha1(&not_promised), None);
+    assert_eq!(
+        built_jars(&not_promised.data, &not_promised.processors, Path::new("libs")),
+        [built(patched, None), built(renamed, None)]
+    );
 }
 
 #[tokio::test]
@@ -50,33 +65,63 @@ async fn a_jar_with_another_checksum_than_declared_is_patched_again() {
     write_jar(&jar, &["net/minecraft/client/Minecraft.class"]);
     let sha1 = calculate_sha1_from_bytes(&std::fs::read(&jar).unwrap());
 
-    assert!(!processors_needed(Some(&jar), Some(&sha1.to_uppercase()), "Forge").await);
+    assert!(!processors_needed(&[built(&jar, Some(&sha1.to_uppercase()))], "Forge").await);
     write_jar(&jar, &["net/minecraft/client/Other.class"]);
-    assert!(processors_needed(Some(&jar), Some(&sha1), "Forge").await);
+    assert!(processors_needed(&[built(&jar, Some(&sha1))], "Forge").await);
 }
 
 #[tokio::test]
 async fn without_a_checksum_an_empty_or_damaged_jar_is_patched_again() {
     let dir = tempfile::tempdir().unwrap();
-    let jar = dir.path().join("neoforge-client.jar");
-    write_jar(&jar, &["net/minecraft/client/Minecraft.class"]);
-    assert!(!processors_needed(Some(&jar), None, "NeoForge").await);
+    let patched = dir.path().join("neoforge-client.jar");
+    let renamed = dir.path().join("client-srg.jar");
+    let jars = [built(&patched, None), built(&renamed, None)];
+    write_jar(&patched, &["net/minecraft/client/Minecraft.class"]);
+    write_jar(&renamed, &["net/minecraft/client/Minecraft.class"]);
+    assert!(!processors_needed(&jars, "NeoForge").await);
 
-    let mut bytes = std::fs::read(&jar).unwrap();
+    let mut bytes = std::fs::read(&renamed).unwrap();
     let position = bytes.windows(CLASS_CONTENT.len()).position(|part| part == CLASS_CONTENT).unwrap();
     bytes[position] ^= 0x80;
-    std::fs::write(&jar, bytes).unwrap();
-    assert!(processors_needed(Some(&jar), None, "NeoForge").await);
+    std::fs::write(&renamed, bytes).unwrap();
+    assert!(processors_needed(&jars, "NeoForge").await);
 
-    write_jar(&jar, &[]);
-    assert!(processors_needed(Some(&jar), None, "NeoForge").await);
+    write_jar(&renamed, &[]);
+    assert!(processors_needed(&jars, "NeoForge").await);
 }
 
 #[tokio::test]
 async fn a_missing_jar_is_patched() {
     let dir = tempfile::tempdir().unwrap();
-    assert!(processors_needed(Some(&dir.path().join("missing.jar")), None, "Forge").await);
-    assert!(processors_needed(None, None, "Forge").await);
+    let patched = dir.path().join("forge-client.jar");
+    write_jar(&patched, &["net/minecraft/client/Minecraft.class"]);
+    let missing = dir.path().join("missing.jar");
+
+    assert!(processors_needed(&[built(&patched, None), built(&missing, None)], "Forge").await);
+    assert!(processors_needed(&[], "Forge").await);
+}
+
+#[tokio::test]
+async fn a_repair_removes_the_built_jars_of_this_minecraft_version_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let built = dir.path().join("net/minecraft/client");
+    for version in ["1.20.1", "1.20.1-20230612.114412", "1.20-20230608.053357", "1.20.10"] {
+        std::fs::create_dir_all(built.join(version)).unwrap();
+        write_jar(&built.join(version).join("srg.jar"), &["net/minecraft/client/Minecraft.class"]);
+    }
+
+    remove_built_jars(dir.path(), "1.20.1").await.unwrap();
+
+    assert!(!built.join("1.20.1").exists());
+    assert!(!built.join("1.20.1-20230612.114412").exists());
+    assert!(built.join("1.20-20230608.053357/srg.jar").exists());
+    assert!(built.join("1.20.10/srg.jar").exists());
+}
+
+#[tokio::test]
+async fn a_repair_without_built_jars_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    remove_built_jars(dir.path(), "1.20.1").await.unwrap();
 }
 
 #[test]
