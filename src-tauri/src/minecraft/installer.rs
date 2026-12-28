@@ -500,15 +500,17 @@ pub async fn install_minecraft_version(
             libraries_service.download_libraries(&piston_meta.libraries).await
         }).await?;
 
-        timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", "Extracting natives", || async {
-            natives_service.extract_natives(&piston_meta.libraries, version_id, cache_natives).await
+        let natives_in_use = timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", "Extracting natives", || async {
+            let is_version_running = state.process_manager.is_version_running(version_id);
+            natives_service.prepare_for_launch(&piston_meta.libraries, version_id, cache_natives, is_version_running).await
         }).await?;
 
         summary_phase!(summary, "assets", {
             assets_service
                 .download_assets_with_progress(&piston_meta.asset_index, profile.id)
                 .await
-        })
+        })?;
+        Ok::<_, AppError>(natives_in_use)
     };
 
     let norisk_overrides_step = async {
@@ -525,7 +527,7 @@ pub async fn install_minecraft_version(
     };
 
     let (vanilla_result, norisk_overrides_result) = tokio::join!(vanilla_steps, norisk_overrides_step);
-    vanilla_result?;
+    let _natives_in_use = vanilla_result?;
     norisk_overrides_result?;
 
     NoriskNativesDownloadService::install_in_background(&FFMPEG);
