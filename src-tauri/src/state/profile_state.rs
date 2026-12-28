@@ -720,6 +720,25 @@ pub fn upsert_mod_from_payload(
     }
 }
 
+pub fn upsert_mod(existing: &[Mod], entry: Mod) -> ModUpsert {
+    let Some(index) = find_mod_by_project(existing, &entry.source) else {
+        return ModUpsert::Added(entry);
+    };
+    let current = &existing[index];
+    if mod_platform_ids(&current.source) == mod_platform_ids(&entry.source) {
+        return ModUpsert::Unchanged;
+    }
+
+    ModUpsert::Replaced(Mod {
+        id: current.id,
+        modpack_origin: current.modpack_origin.clone(),
+        updates_enabled: current.updates_enabled,
+        force_include_versions: current.force_include_versions.clone(),
+        extra: current.extra.clone(),
+        ..entry
+    })
+}
+
 pub fn find_mod_for_version_switch(
     mods: &[Mod],
     current_item: &crate::utils::profile_utils::LocalContentItem,
