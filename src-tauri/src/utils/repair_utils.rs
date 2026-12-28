@@ -84,7 +84,7 @@ pub async fn repair_profile_libraries(profile_id: Uuid) -> Result<()> {
         .await?;
     debug!("Libraries verified for version {}", version_id);
 
-    let client_service = MinecraftClientDownloadService::new().with_verify_hashes(true);
+    let client_service = MinecraftClientDownloadService::new();
     client_service
         .download_client(&piston_meta.downloads.client, &piston_meta.id)
         .await?;
