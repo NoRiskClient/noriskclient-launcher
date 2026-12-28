@@ -82,7 +82,8 @@ export function BrowseContentSideSheetV3({
   // Isolate the profile-scoped filters from the standalone /mods tab —
   // otherwise the game_version / loader auto-applied inside the sheet bleed
   // into the next time the user visits the standalone search.
-  useModSearchStoreSnapshot(open);
+  const targetId = isPackTarget ? installTarget.packId : profile.id;
+  const isSearchReady = useModSearchStoreSnapshot(open, `${targetId}:${projectType}`);
 
   useEffect(() => {
     if (!open) return;
@@ -106,7 +107,7 @@ export function BrowseContentSideSheetV3({
     };
   }, [open, onClose, detail]);
 
-  if (!open) return null;
+  if (!open || !isSearchReady) return null;
 
   const title =
     isPackTarget                   ? t("profiles.content.addMods") :
