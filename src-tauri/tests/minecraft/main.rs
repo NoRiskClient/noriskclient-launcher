@@ -28,6 +28,7 @@ mod piston_meta;
 mod review_account;
 mod sandbox_launch;
 mod player_skin;
+mod profile_mod_links;
 mod quick_play;
 mod quilt_versions;
 mod pre_launch_hook;

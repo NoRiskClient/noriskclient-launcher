@@ -2,6 +2,7 @@ use crate::error::Result;
 use crate::integrations::fabric_manifest::is_newer_version;
 use crate::integrations::norisk_packs::{self, NoriskModSourceDefinition, NoriskModpacksConfig};
 use crate::minecraft::downloads::duplicate_mods::{find_older_copies, find_shadowed};
+use crate::minecraft::downloads::profile_mod_links::{link_cached_mods, profile_links_dir};
 use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
@@ -1067,9 +1068,16 @@ pub async fn build_forge_add_mods_meta(
         profile_id, minecraft_version
     ));
 
+    let mod_paths = link_cached_mods(
+        target_mods,
+        &LAUNCHER_DIRECTORY.meta_dir().join("mod_cache"),
+        &profile_links_dir(profile_id, minecraft_version),
+    )
+    .await?;
+
     let mut meta_contents = String::new();
-    for tm in target_mods {
-        let p = tm.cache_path.to_string_lossy().replace("\\", "/");
+    for path in mod_paths {
+        let p = path.to_string_lossy().replace("\\", "/");
         meta_contents.push_str(&p);
         meta_contents.push('\n');
     }
