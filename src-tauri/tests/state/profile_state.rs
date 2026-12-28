@@ -288,6 +288,45 @@ fn replacing_keeps_the_entry_identity_and_user_choices() {
 }
 
 #[test]
+fn a_file_of_a_mod_that_is_already_there_replaces_its_version() {
+    let mut existing = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", false);
+    existing.updates_enabled = false;
+    existing.force_include_versions = vec!["26.2".to_string()];
+    let dropped = modrinth_mod("P7dR8mSH", "zGF3drOQ", "fabric-api-0.141.5.jar", true);
+
+    let ModUpsert::Replaced(entry) = upsert_mod(&[existing.clone()], dropped.clone()) else {
+        panic!("the installed version was not replaced");
+    };
+    assert_eq!(entry.id, existing.id);
+    assert_eq!(entry.source, dropped.source);
+    assert!(entry.enabled);
+    assert!(!entry.updates_enabled);
+    assert_eq!(entry.force_include_versions, existing.force_include_versions);
+}
+
+#[test]
+fn the_same_file_twice_changes_nothing() {
+    let existing = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", true);
+    let dropped = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", true);
+
+    assert!(matches!(
+        upsert_mod(&[existing], dropped),
+        ModUpsert::Unchanged
+    ));
+}
+
+#[test]
+fn a_file_of_another_mod_is_added() {
+    let existing = modrinth_mod("mOgUt4GM", "cLkYaVuL", "modmenu-17.0.1.jar", true);
+    let dropped = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", true);
+
+    let ModUpsert::Added(entry) = upsert_mod(&[existing], dropped.clone()) else {
+        panic!("the new mod was not added");
+    };
+    assert_eq!(entry.id, dropped.id);
+}
+
+#[test]
 #[allow(deprecated)]
 fn local_mods_never_match_a_platform_project() {
     let mods = vec![Mod {

@@ -251,6 +251,13 @@ fn files_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path())
 }
 
+pub async fn is_damaged_jar(jar: &Path) -> bool {
+    let jar = jar.to_path_buf();
+    tokio::task::spawn_blocking(move || has_damaged_content(&jar))
+        .await
+        .unwrap_or(false)
+}
+
 fn has_damaged_content(jar: &Path) -> bool {
     let Ok(file) = File::open(jar) else {
         return false;
@@ -258,7 +265,7 @@ fn has_damaged_content(jar: &Path) -> bool {
     let Ok(mut archive) = ZipArchive::new(BufReader::new(file)) else {
         return true;
     };
-    (0..archive.len()).any(|index| match archive.by_index(index) {
+    archive.is_empty() || (0..archive.len()).any(|index| match archive.by_index(index) {
         Ok(mut entry) => std::io::copy(&mut entry, &mut std::io::sink()).is_err(),
         Err(_) => true,
     })

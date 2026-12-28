@@ -8,6 +8,7 @@ interface CachedCapes {
   accountId: string;
   expiresAt: number;
   capes: Promise<VanillaCape[]>;
+  failed?: boolean;
 }
 
 let cached: CachedCapes | null = null;
@@ -21,10 +22,16 @@ export function getOwnedVanillaCapes(accountId: string): Promise<VanillaCape[]> 
     capes: invoke<VanillaCape[]>("get_owned_vanilla_capes"),
   };
   entry.capes.catch(() => {
+    entry.failed = true;
     entry.expiresAt = Date.now() + RETRY_AFTER_FAILURE_MS;
   });
   cached = entry;
   return entry.capes;
+}
+
+export function retryOwnedVanillaCapes(accountId: string): Promise<VanillaCape[]> {
+  if (cached?.failed) cached = null;
+  return getOwnedVanillaCapes(accountId);
 }
 
 export async function getEquippedVanillaCape(accountId: string): Promise<VanillaCape | null> {

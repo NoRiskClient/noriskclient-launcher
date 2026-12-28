@@ -1,6 +1,7 @@
 use crate::state::content_cache_state::FileHashEntry;
 use crate::state::State;
 use crate::utils::hash_utils;
+use log::warn;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -56,4 +57,13 @@ pub async fn mark_verified(path: &Path, sha1: Option<&str>) {
             FileHashEntry { size, mtime_ms, sha1 },
         )])
         .await;
+}
+
+pub async fn forget_in(dir: &Path) {
+    let Some(state) = state().await else {
+        return;
+    };
+    if let Err(e) = state.content_cache.forget_file_hashes_in(dir).await {
+        warn!("Could not forget the verified files in {:?}: {}", dir, e);
+    }
 }
