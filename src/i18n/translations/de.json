@@ -434,6 +434,7 @@
   "auth.errors.login_cancelled": "Anmeldung vom Benutzer abgebrochen.",
   "auth.errors.login_failed": "Anmeldung fehlgeschlagen",
   "auth.errors.minecraft_refused": "Minecraft hat die Anmeldung abgelehnt (403 Forbidden). Prüfe, ob du dich mit demselben Konto auf minecraft.net anmelden kannst. Klappt das, schalte ein VPN aus und versuche es später noch einmal.",
+  "auth.errors.minecraft_rate_limited": "Minecraft nimmt gerade keine weiteren Anmeldungen an (429 Too Many Requests). Warte ein paar Minuten, ohne es erneut zu versuchen, und melde dich dann noch einmal an.",
   "auth.errors.add_account": "Konto konnte nicht hinzugefügt werden: {{error}}",
   "auth.errors.remove_account": "Konto konnte nicht entfernt werden: {{error}}",
   "auth.errors.move_account": "Konto konnte nicht verschoben werden: {{error}}",

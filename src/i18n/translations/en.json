@@ -434,6 +434,7 @@
   "auth.errors.login_cancelled": "Login cancelled by user.",
   "auth.errors.login_failed": "Login failed",
   "auth.errors.minecraft_refused": "Minecraft refused the sign-in (403 Forbidden). Check whether you can sign in with the same account at minecraft.net. If that works, turn off any VPN and try again later.",
+  "auth.errors.minecraft_rate_limited": "Minecraft is not accepting any more sign-ins right now (429 Too Many Requests). Wait a few minutes without trying again, then sign in once more.",
   "auth.errors.add_account": "Failed to add account: {{error}}",
   "auth.errors.remove_account": "Failed to remove account: {{error}}",
   "auth.errors.move_account": "Failed to move account: {{error}}",

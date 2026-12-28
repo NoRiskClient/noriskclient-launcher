@@ -322,6 +322,17 @@ impl From<AppError> for CommandError {
                 args: None,
                 status: Some(StatusCode::FORBIDDEN.as_u16()),
             },
+            AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::DeserializeResponse {
+                step: MinecraftAuthStep::MinecraftToken,
+                status_code: StatusCode::TOO_MANY_REQUESTS,
+                ..
+            }) => CommandError {
+                message: error.to_string(),
+                kind: "MinecraftSignInRateLimited".to_string(),
+                translatable_key: Some("auth.errors.minecraft_rate_limited".to_string()),
+                args: None,
+                status: Some(StatusCode::TOO_MANY_REQUESTS.as_u16()),
+            },
             AppError::InvalidSkinImage => CommandError {
                 message: error.to_string(),
                 kind: "InvalidSkinImage".to_string(),
