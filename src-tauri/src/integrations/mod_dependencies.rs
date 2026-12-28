@@ -55,26 +55,6 @@ pub fn pick_version<'a>(
         })
 }
 
-pub async fn resolve_required_dependencies(
-    platform: &ModPlatform,
-    dependencies: &[UnifiedDependency],
-    parent_date: &str,
-    target: &DependencyTarget,
-    max_depth: u8,
-) -> Vec<ResolvedDependency> {
-    let mut seen = HashSet::new();
-    resolve_required_dependencies_seen(
-        platform,
-        dependencies,
-        parent_date,
-        target,
-        max_depth,
-        &mut seen,
-        &mut Vec::new(),
-    )
-    .await
-}
-
 pub async fn resolve_required_dependencies_seen(
     platform: &ModPlatform,
     dependencies: &[UnifiedDependency],
@@ -169,13 +149,23 @@ pub async fn resolve_required_dependencies_seen(
     resolved
 }
 
-pub async fn titles_on(platform: &ModPlatform, ids: Vec<String>) -> HashMap<String, String> {
+async fn titles_on(platform: &ModPlatform, ids: Vec<String>) -> HashMap<String, String> {
     match platform {
         ModPlatform::Modrinth => project_titles(ids, Vec::new()).await,
         ModPlatform::CurseForge => {
             project_titles(Vec::new(), ids.iter().filter_map(|id| id.parse().ok()).collect()).await
         }
     }
+}
+
+pub async fn names_on(platform: &ModPlatform, ids: Vec<String>) -> Vec<String> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let titles = titles_on(platform, ids.clone()).await;
+    ids.into_iter()
+        .map(|id| titles.get(&id).cloned().unwrap_or(id))
+        .collect()
 }
 
 pub async fn version_details(

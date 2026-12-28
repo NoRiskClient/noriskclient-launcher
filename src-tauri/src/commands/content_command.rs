@@ -1523,6 +1523,7 @@ pub struct BulkModUpdateEntry {
 pub struct BatchUpdateResult {
     pub applied: Vec<usize>,
     pub failed: Vec<usize>,
+    pub missing_dependencies: Vec<String>,
 }
 
 #[tauri::command]
@@ -1569,7 +1570,8 @@ pub async fn update_contents_from_profile(
             .update_mods_with_switch_payloads(profile_id, &group)
             .await
         {
-            Ok(applied) => {
+            Ok((applied, missing)) => {
+                result.missing_dependencies.extend(missing);
                 let done: HashSet<usize> = applied.iter().copied().collect();
                 for (offset, slot) in slots.iter().enumerate() {
                     if done.contains(&offset) {
@@ -1590,7 +1592,10 @@ pub async fn update_contents_from_profile(
 
     for slot in leftovers {
         match switch_content_version(payloads[slot].clone()).await {
-            Ok(()) => result.applied.push(slot),
+            Ok(missing) => {
+                result.missing_dependencies.extend(missing);
+                result.applied.push(slot);
+            }
             Err(e) => {
                 log::error!("Batch update fell back and failed: {}", e.message);
                 result.failed.push(slot);
@@ -1619,7 +1624,7 @@ pub async fn find_mod_conflicts(profile_id: Uuid) -> Result<Vec<ModConflict>, Co
 #[tauri::command]
 pub async fn switch_content_version(
     payload: SwitchContentVersionPayload,
-) -> Result<(), CommandError> {
+) -> Result<Vec<String>, CommandError> {
     let current_item_details = payload.current_item_details.as_ref().ok_or_else(|| {
         AppError::InvalidInput("Missing current_item_details in payload.".to_string())
     })?;
@@ -1676,7 +1681,7 @@ pub async fn switch_content_version(
                     primary_file.hashes.get("sha1").map(|x| x.as_str()),
                 ).await?;
 
-                Ok(())
+                Ok(Vec::new())
             }
         }
         profile_utils::ContentType::ResourcePack => {
@@ -1706,8 +1711,8 @@ pub async fn switch_content_version(
                 &rp_info,
                 &modrinth_version,
             )
-            .await
-            .map_err(CommandError::from)
+            .await?;
+            Ok(Vec::new())
         }
         profile_utils::ContentType::ShaderPack => {
             let profile = state_manager
@@ -1736,8 +1741,8 @@ pub async fn switch_content_version(
                 &sp_info,
                 &modrinth_version,
             )
-            .await
-            .map_err(CommandError::from)
+            .await?;
+            Ok(Vec::new())
         }
         profile_utils::ContentType::DataPack => {
             let profile = state_manager
@@ -1759,8 +1764,8 @@ pub async fn switch_content_version(
             let modrinth_version: crate::integrations::modrinth::ModrinthVersion = payload.new_version_details.clone().into();
 
             datapack_utils::update_datapack_from_modrinth(&profile, &dp_info, &modrinth_version)
-                .await
-                .map_err(CommandError::from)
+                .await?;
+            Ok(Vec::new())
         }
         profile_utils::ContentType::NoRiskMod => {
             log::error!("Switching version for NoRiskMod is not supported via this command.");

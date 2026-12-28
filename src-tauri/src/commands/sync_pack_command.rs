@@ -378,7 +378,7 @@ pub struct AddContentToSyncPackParams {
 #[tauri::command]
 pub async fn add_content_to_sync_pack(
     params: AddContentToSyncPackParams,
-) -> Result<(), CommandError> {
+) -> Result<Vec<String>, CommandError> {
     Ok(ingest::add_content(params.pack_id, &params.payload, params.pin_version).await?)
 }
 

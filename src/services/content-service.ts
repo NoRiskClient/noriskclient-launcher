@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import i18n from '../i18n/i18n';
 import { ContentType } from '../types/content';
 import type { ContentInstallTarget, UninstallContentPayload, ToggleContentPayload, InstallContentPayload, InstalledContent, InstallLocalContentPayload, SwitchContentVersionPayload, ToggleModUpdatesPayload, BulkToggleModUpdatesPayload, CopyContentsRequest, CopyContentsResult } from '../types/content';
+import { warnAboutMissingDependencies } from '../utils/missing-dependency-warning';
 import { addContentToSyncPack, removeContentFromSyncPack } from './sync-pack-service';
 
 /**
@@ -100,12 +101,7 @@ export async function installContentToProfile(
     if (payload.content_type === ContentType.DataPack && installed.content_type === ContentType.Mod) {
       toast(i18n.t('content.install.datapack_as_mod', { title }));
     }
-    if (installed.missing_dependencies.length > 0) {
-      toast(
-        i18n.t('content.install.missing_dependencies', { title, mods: installed.missing_dependencies.join(', ') }),
-        { icon: "⚠️", duration: 10000 },
-      );
-    }
+    warnAboutMissingDependencies('content.install.missing_dependencies', installed.missing_dependencies, title);
     console.log(
       `Successfully requested content installation for profile ${payload.profile_id}, type: ${payload.content_type}, source: ${payload.source}, name: ${payload.content_name || payload.file_name} with criteria:`,
       payload
