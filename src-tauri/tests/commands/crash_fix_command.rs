@@ -196,6 +196,23 @@ fn disabling_a_mod_keeps_its_addons() {
 }
 
 #[test]
+fn a_mod_is_found_by_its_whole_name_in_a_title_or_file() {
+    let finds = |target: &str, name: &str, file: &str| {
+        enabled_copies(&profile(vec![profile_mod(name, local(file), true)]), &[], Vec::new(), target).is_some()
+    };
+
+    assert!(finds("citresewn_neopatcher", "Renamed", "citresewn_neopatcher-1.2.0-1.2.2.jar"));
+    assert!(finds("citresewn_neopatcher", "CITResewnNeoPatcher 1.2.0-1.2.2-1.21.1", "renamed.jar"));
+    assert!(finds("fabric-api", "Renamed", "fabric-api-0.92.2+1.20.1.jar"));
+    assert!(finds("3dskinlayers", "Renamed", "3dskinlayers-fabric-1.6.2-mc1.20.1.jar"));
+    assert!(finds("cloth_config", "Renamed", "cloth-config-11.1.118-fabric.jar"));
+    assert!(finds("customskinloader", "Renamed", "CustomSkinLoader_Universal-15.2.jar"));
+
+    assert!(!finds("citresewn", "CITResewnNeoPatcher 1.2.0", "citresewn_neopatcher-1.2.0-1.2.2.jar"));
+    assert!(!finds("sodium", "Sodium Extra 0.5", "sodium-extra-0.5.jar"));
+}
+
+#[test]
 fn disabling_tells_a_missing_mod_from_one_that_is_off() {
     let off = profile(vec![profile_mod("Sodium", local("sodium-fabric-0.5.jar"), false)]);
 

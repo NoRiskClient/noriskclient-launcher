@@ -165,22 +165,18 @@ fn source_file_name(m: &Mod) -> Option<&str> {
     }
 }
 
-/// mod-id token from a jar name, e.g. "sodium-fabric-mc1.21.11-0.6.20.jar" -> "sodium".
-fn mod_id_from_file(fname: &str) -> String {
-    let base = fname.strip_suffix(".jar").unwrap_or(fname).to_lowercase();
-    for marker in ["-fabric", "-forge", "-neoforge", "-quilt", "-mc", "_fabric", "_forge", "_neoforge"] {
-        if let Some(i) = base.find(marker) {
-            return base[..i].to_string();
-        }
-    }
-    base.split(|c| c == '-' || c == '_').next().unwrap_or(&base).to_string()
+fn is_mod_title(text: &str, wanted: &str) -> bool {
+    let words: Vec<String> = text_words(&text.to_lowercase()).map(norm).filter(|word| !word.is_empty()).collect();
+    let mut title = String::new();
+    words.iter().enumerate().any(|(i, word)| {
+        title.push_str(word);
+        title == wanted && words.get(i + 1).map_or(true, |next| ends_title(next))
+    })
 }
 
 fn matches_target(target: &str, name: Option<&str>, file: Option<&str>, project_id: Option<&str>) -> bool {
-    let t = norm(target);
-    name.map_or(false, |d| norm(d) == t)
-        || file.map_or(false, |f| mod_id_from_file(f) == target.to_lowercase())
-        || project_id.map_or(false, |p| norm(p) == t)
+    let wanted = norm(target);
+    [name, file].into_iter().flatten().any(|text| is_mod_title(text, &wanted)) || project_id.is_some_and(|p| norm(p) == wanted)
 }
 
 /// find the installed mod for a mod-id, preferring the enabled instance (a disabled one isn't the
@@ -212,10 +208,16 @@ fn is_version_word(word: &str) -> bool {
     number.starts_with(|c: char| c.is_ascii_digit())
 }
 
+fn ends_title(word: &str) -> bool {
+    is_version_word(word) || LOADER_NAMES.contains(&word) || word == "universal"
+}
+
+fn text_words(lowercase: &str) -> impl Iterator<Item = &str> {
+    lowercase.trim_end_matches(".jar").split(['-', '_', '+', ' '])
+}
+
 fn title_from_file(file: &str) -> String {
-    file.to_lowercase()
-        .trim_end_matches(".jar")
-        .split(['-', '_', '+', ' '])
+    text_words(&file.to_lowercase())
         .take_while(|word| !is_version_word(word))
         .filter(|word| !LOADER_NAMES.contains(word))
         .collect()
