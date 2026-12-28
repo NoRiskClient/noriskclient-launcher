@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
-import { formatGb, leavesLittleMemory, memoryAfterCrash } from "../../lib/memory";
-import { getGlobalMemorySettings, setGlobalMemorySettings } from "../../services/launcher-config-service";
+import { formatGb, leavesLittleMemory, maxHeapOf, memoryAfterCrash, withMaxHeap } from "../../lib/memory";
+import { getGlobalJvmArgs, getGlobalMemorySettings, setGlobalJvmArgs, setGlobalMemorySettings } from "../../services/launcher-config-service";
 import * as ProfileService from "../../services/profile-service";
 import { useProfileStore } from "../../store/profile-store";
 import type { FullMemory } from "../../types/crash-analysis";
 import type { MemorySettings } from "../../types/launcherConfig";
+import type { ProfileSettings } from "../../types/profile";
 import { logError } from "../../utils/logging-utils";
 import { Button } from "../ui/buttons/Button";
 import { RangeSlider } from "../ui/RangeSlider";
@@ -15,12 +16,33 @@ import { RangeSlider } from "../ui/RangeSlider";
 const STEP_MB = 512;
 const LEAST_MB = 2048;
 
+interface MemorySetup {
+  memory: MemorySettings;
+  ownArgs: string | null;
+}
+
 interface Memory {
-  before: MemorySettings;
+  before: MemorySetup;
+  currentMb: number;
   suggestedMb: number;
   systemMb: number;
   forAllStandard: boolean;
 }
+
+async function loadGlobalSetup(): Promise<MemorySetup> {
+  const [memory, args] = await Promise.all([getGlobalMemorySettings(), getGlobalJvmArgs()]);
+  return { memory, ownArgs: args.use_global_jvm_args ? args.global_jvm_args : null };
+}
+
+const profileSetup = ({ memory, use_custom_jvm_args, jvm_args }: ProfileSettings): MemorySetup => ({
+  memory,
+  ownArgs: use_custom_jvm_args ? jvm_args : null,
+});
+
+const withMax = ({ memory, ownArgs }: MemorySetup, max: number): MemorySetup => ({
+  memory: { ...memory, max },
+  ownArgs: ownArgs && withMaxHeap(ownArgs, max),
+});
 
 async function loadMemory(profileId: string, full: FullMemory): Promise<Memory | null> {
   const [profile, systemMb, defaultMb] = await Promise.all([
@@ -28,9 +50,10 @@ async function loadMemory(profileId: string, full: FullMemory): Promise<Memory |
     ProfileService.getSystemRamMb(),
     ProfileService.getDefaultMemoryMaxMb(),
   ]);
-  const before = profile.is_standard_version ? await getGlobalMemorySettings() : profile.settings.memory;
-  const suggestedMb = memoryAfterCrash(full, before.max, defaultMb, systemMb);
-  return suggestedMb === null ? null : { before, suggestedMb, systemMb, forAllStandard: profile.is_standard_version };
+  const before = profile.is_standard_version ? await loadGlobalSetup() : profileSetup(profile.settings);
+  const currentMb = maxHeapOf(before.ownArgs ?? "") ?? before.memory.max;
+  const suggestedMb = memoryAfterCrash(full, currentMb, defaultMb, systemMb);
+  return suggestedMb === null ? null : { before, currentMb, suggestedMb, systemMb, forAllStandard: profile.is_standard_version };
 }
 
 export function CrashMemoryFix({ profileId, full }: { profileId: string; full: FullMemory }) {
@@ -57,14 +80,21 @@ export function CrashMemoryFix({ profileId, full }: { profileId: string; full: F
 
   if (!memory) return null;
 
-  const [min, max] = full === "game" ? [memory.before.max, memory.systemMb] : [Math.min(LEAST_MB, memory.suggestedMb), memory.before.max];
+  const [min, max] = full === "game" ? [memory.currentMb, memory.systemMb] : [Math.min(LEAST_MB, memory.suggestedMb), memory.currentMb];
+
+  const save = async ({ memory: settings, ownArgs }: MemorySetup) => {
+    if (!memory.forAllStandard) {
+      await patchProfile(profileId, { settings: { memory: settings, ...(ownArgs !== null && { jvm_args: ownArgs }) } });
+      return;
+    }
+    await setGlobalMemorySettings(settings);
+    if (ownArgs !== null) await setGlobalJvmArgs({ global_jvm_args: ownArgs });
+  };
 
   const toggle = async () => {
-    const next = applied ? memory.before : { ...memory.before, max: selectedMb };
     setBusy(true);
     try {
-      if (memory.forAllStandard) await setGlobalMemorySettings(next);
-      else await patchProfile(profileId, { settings: { memory: next } });
+      await save(applied ? memory.before : withMax(memory.before, selectedMb));
       setApplied(!applied);
     } catch (e) {
       logError(`Could not change the memory after a crash: ${e}`);
@@ -79,7 +109,7 @@ export function CrashMemoryFix({ profileId, full }: { profileId: string; full: F
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-base text-white/90">{t(`crash_analysis.memory.${full}_title`)}</p>
-          <p className="text-sm text-white/50">{t(`crash_analysis.memory.${full}_text`, { current: formatGb(memory.before.max) })}</p>
+          <p className="text-sm text-white/50">{t(`crash_analysis.memory.${full}_text`, { current: formatGb(memory.currentMb) })}</p>
         </div>
         <span className="shrink-0 text-2xl text-white">{formatGb(selectedMb)}</span>
       </div>
@@ -112,7 +142,7 @@ export function CrashMemoryFix({ profileId, full }: { profileId: string; full: F
         <Button
           variant={applied ? "secondary" : "success"}
           size="xs"
-          disabled={busy || (!applied && selectedMb === memory.before.max)}
+          disabled={busy || (!applied && selectedMb === memory.currentMb)}
           icon={<Icon icon={busy ? "svg-spinners:ring-resize" : applied ? "solar:check-circle-bold" : "solar:arrow-right-bold"} className="h-4 w-4" />}
           iconPosition="right"
           onClick={toggle}
