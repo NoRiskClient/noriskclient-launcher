@@ -72,11 +72,23 @@ fn only_versions_before_1_7_10_run_without_the_forgeloader() {
 }
 
 #[test]
-fn forge_1_18_and_1_18_1_use_the_forgeloader_of_1_17_1() {
-    assert_eq!(forgeloader_minecraft_version("forge", "1.18"), "1.17.1");
-    assert_eq!(forgeloader_minecraft_version("forge", "1.18.1"), "1.17.1");
-    assert_eq!(forgeloader_minecraft_version("forge", "1.18.2"), "1.18.2");
-    assert_eq!(forgeloader_minecraft_version("neoforge", "1.21.1"), "1.21.1");
+fn forge_builds_without_the_new_locator_use_the_forgeloader_of_1_17_1() {
+    for (minecraft, forge, expected) in [
+        ("1.18", "1.18-38.0.17", "1.17.1"),
+        ("1.18.1", "1.18.1-39.1.0", "1.17.1"),
+        ("1.18.2", "1.18.2-40.0.0", "1.17.1"),
+        ("1.18.2", "1.18.2-40.1.59", "1.17.1"),
+        ("1.18.2", "1.18.2-40.1.60", "1.18.2"),
+        ("1.18.2", "1.18.2-40.3.12", "1.18.2"),
+        ("1.19", "1.19-41.0.33", "1.17.1"),
+        ("1.19", "1.19-41.0.34", "1.19"),
+        ("1.19", "1.19-41.1.0", "1.19"),
+        ("1.19.2", "1.19.2-43.0.0", "1.19.2"),
+    ] {
+        assert_eq!(forgeloader_minecraft_version("forge", minecraft, Some(forge)), expected, "{forge}");
+    }
+    assert_eq!(forgeloader_minecraft_version("forge", "1.18.2", None), "1.18.2");
+    assert_eq!(forgeloader_minecraft_version("neoforge", "1.21.1", Some("21.1.1")), "1.21.1");
 }
 
 async fn forgeloader_service_answering(status: StatusCode, body: &'static str) -> String {

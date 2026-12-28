@@ -17,6 +17,8 @@ const DEFAULT_CONCURRENT_DOWNLOADS: usize = 10;
 const JAVA_FIXER_PATH: &str = "net/minecraftforge/lex/legacyjavafixer/1.0/legacyjavafixer-1.0.jar";
 const JAVA_FIXER_SHA1: &str = "a11b502bef19f49bfc199722b94da5f3d7b470a8";
 const OLDEST_FORGELOADER_VERSION: &str = "1.7.10";
+const FIRST_1_18_2_FORGE_WITH_NEW_LOCATOR: &str = "1.18.2-40.1.60";
+const FIRST_1_19_FORGE_WITH_NEW_LOCATOR: &str = "1.19-41.0.34";
 const FORGELOADER_1_17_JAVA: u32 = 17;
 const FORGELOADER_URL: &str = "https://assets.norisk.gg/api/v1/assets/forgeloader";
 
@@ -24,11 +26,22 @@ pub fn has_forgeloader(minecraft_version: &str) -> bool {
     compare_versions(minecraft_version, OLDEST_FORGELOADER_VERSION) != Ordering::Less
 }
 
-pub fn forgeloader_minecraft_version<'a>(loader: &str, minecraft_version: &'a str) -> &'a str {
-    match (loader, minecraft_version) {
-        ("forge", "1.18" | "1.18.1") => "1.17.1",
-        _ => minecraft_version,
-    }
+pub fn forgeloader_minecraft_version<'a>(
+    loader: &str,
+    minecraft_version: &'a str,
+    loader_version: Option<&str>,
+) -> &'a str {
+    let is_before = |build: &str| {
+        loader_version.is_some_and(|version| compare_versions(version, build) == Ordering::Less)
+    };
+    let needs_old_forgeloader = loader == "forge"
+        && match minecraft_version {
+            "1.18" | "1.18.1" => true,
+            "1.18.2" => is_before(FIRST_1_18_2_FORGE_WITH_NEW_LOCATOR),
+            "1.19" => is_before(FIRST_1_19_FORGE_WITH_NEW_LOCATOR),
+            _ => false,
+        };
+    if needs_old_forgeloader { "1.17.1" } else { minecraft_version }
 }
 
 pub fn required_java(loader: &str, minecraft_version: &str, minecraft_java: u32) -> u32 {
@@ -397,11 +410,12 @@ impl ForgeLibrariesDownload {
         &self,
         minecraft_version: &str,
         loader: &str,
+        loader_version: Option<&str>,
     ) -> Result<Option<PathBuf>> {
         if !has_forgeloader(minecraft_version) {
             return Ok(None);
         }
-        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version);
+        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version, loader_version);
         match fetch_forgeloader_resolution(FORGELOADER_URL, loader, minecraft_version).await {
             Ok(None) => {
                 info!("There is no forgeloader for {} {}", loader, minecraft_version);
