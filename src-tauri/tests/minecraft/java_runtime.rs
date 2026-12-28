@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 const MODULES: &str = "lib/modules";
 const JVM_CONFIG: &str = "lib/jvm.cfg";
+const CHECKSUM_FILE: &str = "lib/classes.sha1";
 const SECURITY_CONFIG: &str = "conf/security/java.security";
 const JAVA_8_SECURITY_CONFIG: &str = "lib/security/java.security";
 const OLD_ARCHIVE: &str = "java.tar.gz";
@@ -209,6 +210,32 @@ async fn classes_of_an_older_launcher_are_watched_from_the_first_start_on() {
     flip_the_last_byte(&java.file(MODULES));
 
     assert_eq!(java.find().await, None);
+}
+
+#[tokio::test]
+async fn a_checksum_lost_in_a_power_cut_does_not_make_java_unusable() {
+    let java = Installation::installed_by_an_older_launcher(&java_21());
+    assert!(java.find().await.is_some());
+
+    std::fs::write(java.file(CHECKSUM_FILE), [0; 40]).unwrap();
+    assert!(java.find().await.is_some());
+
+    flip_the_last_byte(&java.file(MODULES));
+    assert_eq!(java.find().await, None);
+}
+
+#[tokio::test]
+async fn a_signed_macos_bundle_is_left_as_it_is() {
+    let in_bundle: Vec<(String, Vec<u8>)> = java_21()
+        .into_iter()
+        .map(|(name, content)| (format!("Contents/Home/{name}"), content))
+        .chain([("Contents/_CodeSignature/CodeResources".to_string(), b"sealed".to_vec())])
+        .collect();
+    let in_bundle: Vec<(&str, Vec<u8>)> = in_bundle.iter().map(|(name, content)| (name.as_str(), content.clone())).collect();
+    let java = Installation::installed_by_an_older_launcher(&in_bundle);
+
+    assert_eq!(java.find().await, Some(java.file("Contents/Home/bin/java")));
+    assert!(!java.file("Contents/Home").join(CHECKSUM_FILE).exists());
 }
 
 #[tokio::test]

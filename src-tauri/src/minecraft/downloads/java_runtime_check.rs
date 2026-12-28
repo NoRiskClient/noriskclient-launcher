@@ -14,6 +14,7 @@ const COMPRESSED_SIZE: u8 = 6;
 const UNCOMPRESSED_SIZE: u8 = 7;
 const CHECKSUM_FILE: &str = "classes.sha1";
 const SHA1_HEX_LENGTH: usize = 40;
+const BUNDLE_SIGNATURE: &str = "_CodeSignature";
 
 const SECURITY_CONFIG: &str = "conf/security/java.security";
 const JAVA_8_SECURITY_CONFIG: &str = "lib/security/java.security";
@@ -38,6 +39,9 @@ pub async fn find_damage(java_binary: &Path) -> Option<String> {
 }
 
 async fn find_changed_content(classes: &Path) -> Option<String> {
+    if is_in_signed_bundle(classes) {
+        return None;
+    }
     let checksum = match calculate_sha1_from_file(classes).await {
         Ok(checksum) => checksum,
         Err(e) => return Some(format!("{} cannot be read: {}", classes.display(), e)),
@@ -45,7 +49,7 @@ async fn find_changed_content(classes: &Path) -> Option<String> {
 
     let checksum_file = classes.with_file_name(CHECKSUM_FILE);
     let known_checksum = tokio::fs::read_to_string(&checksum_file).await.unwrap_or_default();
-    if known_checksum.len() == SHA1_HEX_LENGTH {
+    if is_sha1(&known_checksum) {
         return (known_checksum != checksum)
             .then(|| format!("the content of {} has changed", classes.display()));
     }
@@ -53,6 +57,14 @@ async fn find_changed_content(classes: &Path) -> Option<String> {
         warn!("Could not remember the checksum of {:?}: {}", classes, e);
     }
     None
+}
+
+fn is_in_signed_bundle(path: &Path) -> bool {
+    path.ancestors().any(|dir| dir.join(BUNDLE_SIGNATURE).is_dir())
+}
+
+fn is_sha1(text: &str) -> bool {
+    text.len() == SHA1_HEX_LENGTH && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn check_libraries(java_binary: &Path) -> Result<PathBuf> {
