@@ -13,6 +13,7 @@ use crate::state::event_state::{
 use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
 use crate::utils::file_utils::read_file_content_lossy;
+use crate::utils::mod_cache_cleanup::check_unpacked_mods_again;
 #[cfg(desktop)]
 use crate::utils::quit_hold::SANDBOXED_GAMES;
 use async_trait::async_trait;
@@ -754,6 +755,11 @@ impl ProcessManager {
             }
             if !success {
                 check_files_again_on_next_start().await;
+                if let Ok(state) = &state_for_monitor_res {
+                    if let Ok(folder) = state.profile_manager.get_profile_instance_path(profile_id).await {
+                        check_unpacked_mods_again(&folder).await;
+                    }
+                }
             }
 
             let exiting_process_metadata_clone: Option<ProcessMetadata> = {
