@@ -1,5 +1,6 @@
 use crate::utils::download_utils::DownloadUtils;
 use crate::utils::hash_utils::calculate_sha1_from_file;
+use crate::utils::verified_files;
 use log::warn;
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Result};
@@ -42,20 +43,32 @@ async fn find_changed_content(classes: &Path) -> Option<String> {
     if is_in_signed_bundle(classes) {
         return None;
     }
+    let checksum_file = classes.with_file_name(CHECKSUM_FILE);
+    let known_checksum = tokio::fs::read_to_string(&checksum_file)
+        .await
+        .ok()
+        .filter(|text| is_sha1(text));
+    if known_checksum.is_some() && verified_files::is_verified(classes, known_checksum.as_deref()).await {
+        return None;
+    }
+
     let checksum = match calculate_sha1_from_file(classes).await {
         Ok(checksum) => checksum,
         Err(e) => return Some(format!("{} cannot be read: {}", classes.display(), e)),
     };
 
-    let checksum_file = classes.with_file_name(CHECKSUM_FILE);
-    let known_checksum = tokio::fs::read_to_string(&checksum_file).await.unwrap_or_default();
-    if is_sha1(&known_checksum) {
-        return (known_checksum != checksum)
-            .then(|| format!("the content of {} has changed", classes.display()));
+    match known_checksum {
+        Some(known) if known != checksum => {
+            return Some(format!("the content of {} has changed", classes.display()));
+        }
+        Some(_) => {}
+        None => {
+            if let Err(e) = tokio::fs::write(&checksum_file, &checksum).await {
+                warn!("Could not remember the checksum of {:?}: {}", classes, e);
+            }
+        }
     }
-    if let Err(e) = tokio::fs::write(&checksum_file, checksum).await {
-        warn!("Could not remember the checksum of {:?}: {}", classes, e);
-    }
+    verified_files::mark_verified(classes, Some(&checksum)).await;
     None
 }
 

@@ -620,7 +620,7 @@ pub async fn install_minecraft_version(
             modloader_installer.install(version_id, &install_profile).await
         });
         if modloader_result.is_err() {
-            MinecraftClientDownloadService::check_again_on_next_start().await;
+            crate::minecraft::downloads::check_files_again_on_next_start().await;
         }
         let modloader_result = modloader_result?;
 
