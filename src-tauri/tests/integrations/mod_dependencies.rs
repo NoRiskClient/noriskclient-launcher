@@ -32,6 +32,7 @@ async fn a_project_the_caller_already_resolved_is_not_looked_up_again() {
         &target(),
         DEPENDENCY_DEPTH,
         &mut seen,
+        &mut Vec::new(),
     )
     .await;
 
@@ -58,6 +59,7 @@ async fn optional_dependencies_never_reach_the_network() {
         &target(),
         DEPENDENCY_DEPTH,
         &mut seen,
+        &mut Vec::new(),
     )
     .await;
 
@@ -85,6 +87,7 @@ async fn a_dependency_without_a_project_id_is_skipped() {
         &target(),
         DEPENDENCY_DEPTH,
         &mut seen,
+        &mut Vec::new(),
     )
     .await;
 
@@ -103,6 +106,7 @@ async fn curseforge_is_deduped_the_same_way() {
         &target(),
         DEPENDENCY_DEPTH,
         &mut seen,
+        &mut Vec::new(),
     )
     .await;
 

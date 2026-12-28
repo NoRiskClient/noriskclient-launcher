@@ -1117,10 +1117,16 @@ pub async fn copy_contents_to_profile(
     Ok(crate::utils::content_copy::copy_contents(request).await?)
 }
 
+#[derive(Serialize, Debug)]
+pub struct InstalledContent {
+    content_type: ContentType,
+    missing_dependencies: Vec<String>,
+}
+
 #[tauri::command]
 pub async fn install_content_to_profile(
     payload: InstallContentPayload,
-) -> Result<ContentType, CommandError> {
+) -> Result<InstalledContent, CommandError> {
     let content_type = payload.target_content_type();
     log::info!(
         "Executing install_content_to_profile for profile {} with content type {:?} from source {:?}",
@@ -1129,6 +1135,7 @@ pub async fn install_content_to_profile(
         payload.source
     );
 
+    let mut missing_dependencies = Vec::new();
     let installed: Result<(), CommandError> = match content_type {
         profile_utils::ContentType::Mod => {
             match payload.source {
@@ -1148,7 +1155,8 @@ pub async fn install_content_to_profile(
                     let profile_manager = &state.profile_manager;
 
                     // Use the new unified method for both platforms with dependency installation
-                    profile_manager.add_mod_from_payload(&payload, true).await.map_err(CommandError::from)
+                    missing_dependencies = profile_manager.add_mod_from_payload(&payload, true).await?;
+                    Ok(())
                 }
             }
         }
@@ -1210,7 +1218,10 @@ pub async fn install_content_to_profile(
             .map_err(CommandError::from)
         }
     };
-    installed.map(|()| content_type)
+    installed.map(|()| InstalledContent {
+        content_type,
+        missing_dependencies,
+    })
 }
 
 // --- New Struct and Command for Installing Local Content (e.g., JARs) ---

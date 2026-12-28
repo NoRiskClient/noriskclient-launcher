@@ -1151,6 +1151,7 @@
   "content.search.sort.updated": "Zaktualizowane",
   "content.install.missing_info": "Brakuje wymaganych informacji o instalacji",
   "content.install.datapack_as_mod": "{{title}} zainstalowano jako mod. Znajdziesz go w zakładce Mody.",
+  "content.install.missing_dependencies": "{{title}} wymaga {{mods}}, ale żadna wersja nie pasuje do tego profilu. Gra prawdopodobnie się nie uruchomi.",
   "content.install.no_file": "Brak pliku do pobrania dla wybranej wersji.",
   "content.install.modpack_as_profile": "Modpacki muszą być instalowane jako nowe profile.",
   "content.install.failed": "Nie udało się zainstalować: {{error}}",

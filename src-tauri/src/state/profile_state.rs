@@ -1350,7 +1350,7 @@ impl ProfileManager {
         &self,
         payload: &crate::commands::content_command::InstallContentPayload,
         add_dependencies: bool,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::unified_mod::ModPlatform;
 
         let display_name_log = payload.content_name.as_deref().unwrap_or(&payload.project_id);
@@ -1417,10 +1417,10 @@ impl ProfileManager {
 
         // Install dependencies if requested
         if add_dependencies {
-            self.install_dependencies_for_mod(payload, display_name_log, platform_name).await?;
+            return self.install_dependencies_for_mod(payload, display_name_log, platform_name).await;
         }
 
-        Ok(())
+        Ok(Vec::new())
     }
 
     // Helper method to install dependencies for a mod
@@ -1429,7 +1429,7 @@ impl ProfileManager {
         payload: &crate::commands::content_command::InstallContentPayload,
         display_name_log: &str,
         platform_name: &str,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::unified_mod::ModPlatform;
 
         info!(
@@ -1457,7 +1457,7 @@ impl ProfileManager {
                             "Failed to get Modrinth version {} for dependency resolution: {}",
                             payload.version_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 }
             }
@@ -1469,7 +1469,7 @@ impl ProfileManager {
                             "Invalid CurseForge project ID '{}' for dependency resolution: {}",
                             payload.project_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 };
                 let file_id = match payload.version_id.parse::<u32>() {
@@ -1479,7 +1479,7 @@ impl ProfileManager {
                             "Invalid CurseForge file ID '{}' for dependency resolution: {}",
                             payload.version_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 };
 
@@ -1490,7 +1490,7 @@ impl ProfileManager {
                             "Failed to get CurseForge file {} for dependency resolution: {}",
                             file_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 }
             }
@@ -3038,9 +3038,9 @@ impl ProfileManager {
         &self,
         profile_id: Uuid,
         parents: &[&UnifiedVersion],
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::mod_dependencies::{
-            resolve_required_dependencies_seen, DependencyTarget, DEPENDENCY_DEPTH,
+            resolve_required_dependencies_seen, titles_on, DependencyTarget, DEPENDENCY_DEPTH,
         };
 
         let profile = self.get_profile(profile_id).await?;
@@ -3051,7 +3051,9 @@ impl ProfileManager {
 
         let mut seen = HashSet::new();
         let mut resolved = Vec::new();
+        let mut missing = Vec::new();
         for parent in parents {
+            let mut unavailable = Vec::new();
             resolved.extend(
                 resolve_required_dependencies_seen(
                     &parent.source,
@@ -3060,9 +3062,19 @@ impl ProfileManager {
                     &target,
                     DEPENDENCY_DEPTH,
                     &mut seen,
+                    &mut unavailable,
                 )
                 .await,
             );
+            unavailable.retain(|id| !installed_dependency(&profile, id).is_some_and(|m| m.enabled));
+            if !unavailable.is_empty() {
+                let titles = titles_on(&parent.source, unavailable.clone()).await;
+                missing.extend(
+                    unavailable
+                        .into_iter()
+                        .map(|id| titles.get(&id).cloned().unwrap_or(id)),
+                );
+            }
         }
 
         let mut requiring: Vec<UnifiedVersion> =
@@ -3150,7 +3162,8 @@ impl ProfileManager {
         }
 
         self.update_outdated_dependencies(profile_id, &requiring, present)
-            .await
+            .await?;
+        Ok(missing)
     }
 
     async fn replace_with_fitting_version(
