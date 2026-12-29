@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 pub const MAX_CRASH_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+const CLOCK_TOLERANCE: Duration = Duration::from_secs(60);
 
 const ALLOWED_SUFFIXES: &[&str] = &[".log", ".txt", ".json"];
 const HEAD_SHARE_PERCENT: u64 = 40;
@@ -63,6 +64,10 @@ pub fn resolve_safe_file(root: &Path, relative: &Path) -> Result<Option<PathBuf>
     Ok(Some(canonical))
 }
 
+pub fn is_crash_report(name: &str) -> bool {
+    name.starts_with("crash-") && name.ends_with(".txt")
+}
+
 pub fn newest_matching(
     root: &Path,
     dir: &Path,
@@ -83,6 +88,9 @@ pub fn newest_matching(
         else {
             continue;
         };
+        if modified > now + CLOCK_TOLERANCE {
+            continue;
+        }
         if max_age.is_some_and(|max| now.duration_since(modified).unwrap_or_default() > max) {
             continue;
         }

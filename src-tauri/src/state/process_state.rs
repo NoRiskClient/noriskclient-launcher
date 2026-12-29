@@ -12,6 +12,7 @@ use crate::state::event_state::{
 };
 use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::support::files::{is_crash_report, newest_matching};
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::mod_cache_cleanup::check_unpacked_mods_again;
 #[cfg(desktop)]
@@ -23,7 +24,7 @@ use log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
@@ -1289,42 +1290,11 @@ impl ProcessManager {
             return Ok(None);
         }
         
-        // 2. Find the latest crash-*.txt file by modification time
-        let mut latest_crash_file: Option<(PathBuf, std::time::SystemTime)> = None;
-        
-        let mut entries = async_fs::read_dir(&crash_reports_dir).await.map_err(AppError::Io)?;
-        while let Some(entry) = entries.next_entry().await.map_err(AppError::Io)? {
-            let path = entry.path();
-            if path.is_file() {
-                if let Some(file_name) = path.file_name() {
-                    let name_str = file_name.to_string_lossy();
-                    if name_str.starts_with("crash-") && name_str.ends_with(".txt") {
-                        if let Ok(metadata) = async_fs::metadata(&path).await {
-                            if let Ok(modified) = metadata.modified() {
-                                // Skip crash reports that are older than the process start time
-                                if let Some(start_time) = process_start_time {
-                                    let start_system_time: std::time::SystemTime = start_time.into();
-                                    if modified < start_system_time {
-                                        log::debug!("Skipping crash report {:?} - created before process start time", path);
-                                        continue;
-                                    }
-                                }
-                                match &latest_crash_file {
-                                    None => latest_crash_file = Some((path.clone(), modified)),
-                                    Some((_, latest_time)) if modified > *latest_time => {
-                                        latest_crash_file = Some((path.clone(), modified));
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        // 3. If found, read content and optionally emit events
-        if let Some((crash_file_path, _)) = latest_crash_file {
+        let since_start = process_start_time.map(|start| (Utc::now() - start).to_std().unwrap_or_default());
+        let latest_crash_file = newest_matching(&crash_reports_dir, Path::new(""), is_crash_report, since_start);
+
+        // 2. If found, read content and optionally emit events
+        if let Some(crash_file_path) = latest_crash_file.map(|name| crash_reports_dir.join(name)) {
             log::info!("Found latest crash report: {:?}", crash_file_path);
             
             match async_fs::read_to_string(&crash_file_path).await {
