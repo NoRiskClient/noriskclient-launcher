@@ -17,7 +17,7 @@ pub fn begin<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     log::info!("[Exit] Exit requested, hiding windows");
-    for (label, window) in app.webview_windows() {
+    for (label, window) in app.windows() {
         if let Err(e) = window.hide() {
             log::warn!("[Exit] Could not hide window {label}: {e}");
         }
