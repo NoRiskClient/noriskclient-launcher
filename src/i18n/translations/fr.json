@@ -468,6 +468,7 @@
   "auth.errors.login_cancelled": "Connexion annulée par l'utilisateur.",
   "auth.errors.login_failed": "Échec de la connexion",
   "auth.errors.minecraft_refused": "Minecraft a refusé la connexion (403 Forbidden). Vérifie si tu peux te connecter avec le même compte sur minecraft.net. Si cela fonctionne, désactive ton VPN et réessaie plus tard.",
+  "auth.errors.minecraft_rate_limited": "Minecraft n'accepte plus de connexions pour le moment (429 Too Many Requests). Attends quelques minutes sans réessayer, puis reconnecte-toi.",
   "auth.errors.add_account": "Échec de l'ajout du compte: {{error}}",
   "auth.errors.remove_account": "Échec de la suppression du compte: {{error}}",
   "auth.errors.move_account": "Échec du déplacement du compte: {{error}}",

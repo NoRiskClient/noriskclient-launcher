@@ -21,7 +21,8 @@ const MODS: [&str; 2] = ["nrc-abstraction", "nrc-compat"];
 
 fn jar_bytes(mod_id: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+    let same_time = zip::write::SimpleFileOptions::default().last_modified_time(zip::DateTime::default());
+    zip.start_file("fabric.mod.json", same_time).unwrap();
     zip.write_all(json!({ "schemaVersion": 1, "id": mod_id, "version": "1" }).to_string().as_bytes()).unwrap();
     zip.finish().unwrap().into_inner()
 }

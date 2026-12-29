@@ -468,6 +468,7 @@
   "auth.errors.login_cancelled": "Login cancelado pelo usuário.",
   "auth.errors.login_failed": "Falha no login",
   "auth.errors.minecraft_refused": "O Minecraft recusou o login (403 Forbidden). Verifique se você consegue entrar com a mesma conta em minecraft.net. Se funcionar, desative a VPN e tente novamente mais tarde.",
+  "auth.errors.minecraft_rate_limited": "O Minecraft não está aceitando mais logins no momento (429 Too Many Requests). Espere alguns minutos sem tentar de novo e depois entre mais uma vez.",
   "auth.errors.add_account": "Falha ao adicionar conta: {{error}}",
   "auth.errors.remove_account": "Falha ao remover conta: {{error}}",
   "auth.errors.move_account": "Falha ao mover conta: {{error}}",
