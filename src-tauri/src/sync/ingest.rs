@@ -1,7 +1,8 @@
 use crate::commands::content_command::InstallContentPayload;
 use crate::error::{AppError, Result};
 use crate::integrations::mod_dependencies::{
-    resolve_required_dependencies, version_details, DependencyTarget, DEPENDENCY_DEPTH,
+    names_on, resolve_required_dependencies_seen, version_details, DependencyTarget,
+    ResolvedDependency, DEPENDENCY_DEPTH,
 };
 use crate::integrations::mod_lookup::{identify_jar, mod_from_unified_version};
 use crate::integrations::unified_mod::ModPlatform;
@@ -18,6 +19,7 @@ use crate::sync::{paths, shortcuts, subscribers};
 use crate::utils::profile_utils::ContentType;
 use crate::utils::path_utils;
 use log::{info, warn};
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -27,6 +29,7 @@ pub struct DroppedSyncResult {
     pub target: Option<SyncTarget>,
     pub identified_mods: Vec<String>,
     pub local_jars: Vec<String>,
+    pub missing_dependencies: Vec<String>,
 }
 
 fn is_jar(name: &str) -> bool {
@@ -80,6 +83,7 @@ pub async fn add_dropped_path(pack_id: Uuid, source: &Path) -> Result<DroppedSyn
     paths::ensure_pack_dirs(pack_id).await?;
 
     if metadata.is_dir() && name.eq_ignore_ascii_case("mods") {
+        let mut unavailable = Vec::new();
         let mut entries = tokio::fs::read_dir(source).await?;
         while let Some(entry) = entries.next_entry().await? {
             let path = entry.path();
@@ -89,13 +93,15 @@ pub async fn add_dropped_path(pack_id: Uuid, source: &Path) -> Result<DroppedSyn
             if !is_jar(&file_name) || entry.file_type().await.map(|t| t.is_dir()).unwrap_or(false) {
                 continue;
             }
-            add_jar(pack_id, &path, &file_name, &mut result).await?;
+            unavailable.extend(add_jar(pack_id, &path, &file_name, &mut result).await?);
         }
+        result.missing_dependencies = missing_in_pack(pack_id, unavailable).await;
         return Ok(result);
     }
 
     if !metadata.is_dir() && is_jar(&name) {
-        add_jar(pack_id, source, &name, &mut result).await?;
+        let unavailable = add_jar(pack_id, source, &name, &mut result).await?;
+        result.missing_dependencies = missing_in_pack(pack_id, unavailable).await;
         return Ok(result);
     }
 
@@ -129,7 +135,7 @@ async fn add_jar(
     source: &Path,
     file_name: &str,
     result: &mut DroppedSyncResult,
-) -> Result<()> {
+) -> Result<Vec<UnavailableDependency>> {
     if let Some(entry) = identify_jar(source).await {
         let state = State::get().await?;
         let pack = state.sync_pack_manager.require_pack(pack_id).await?;
@@ -149,7 +155,7 @@ async fn add_jar(
         );
 
         if let Some((platform, project_id, version_id)) = mod_platform_ids(&entry.source) {
-            add_dependencies(
+            return Ok(add_dependencies(
                 pack_id,
                 &platform,
                 &project_id,
@@ -160,9 +166,9 @@ async fn add_jar(
                     .as_ref()
                     .and_then(|list| list.first().cloned()),
             )
-            .await;
+            .await);
         }
-        return Ok(());
+        return Ok(Vec::new());
     }
 
     info!(
@@ -171,7 +177,7 @@ async fn add_jar(
     );
     copy_jar(pack_id, source, file_name).await?;
     result.local_jars.push(file_name.to_string());
-    Ok(())
+    Ok(Vec::new())
 }
 
 async fn copy_jar(pack_id: Uuid, source: &Path, file_name: &str) -> Result<()> {
@@ -235,7 +241,7 @@ pub async fn add_content(
     pack_id: Uuid,
     payload: &InstallContentPayload,
     pin_version: bool,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let content_type = payload.target_content_type();
     if content_type != ContentType::Mod {
         return Err(AppError::Other(format!(
@@ -291,7 +297,7 @@ pub async fn add_content(
         }
     }
 
-    add_dependencies(
+    let unavailable = add_dependencies(
         pack_id,
         &payload.source,
         &payload.project_id,
@@ -300,7 +306,7 @@ pub async fn add_content(
         payload.game_versions.as_ref().and_then(|g| g.first().cloned()),
     )
     .await;
-    Ok(())
+    Ok(missing_in_pack(pack_id, unavailable).await)
 }
 
 async fn pin_for_matching_versions(
@@ -359,26 +365,57 @@ async fn pin_for_matching_versions(
     Ok(())
 }
 
-pub async fn add_dependencies(
+type UnavailableDependency = (ModPlatform, String);
+
+async fn missing_in_pack(pack_id: Uuid, unavailable: Vec<UnavailableDependency>) -> Vec<String> {
+    if unavailable.is_empty() {
+        return Vec::new();
+    }
+    let Ok(state) = State::get().await else {
+        return Vec::new();
+    };
+    let Ok(Some(pack)) = state.sync_pack_manager.get_pack(pack_id).await else {
+        return Vec::new();
+    };
+    let present = pack.plain_mods();
+
+    let mut missing = Vec::new();
+    for platform in [ModPlatform::Modrinth, ModPlatform::CurseForge] {
+        let mut ids: Vec<String> = unavailable
+            .iter()
+            .filter(|(source, id)| {
+                *source == platform && find_mod_by_project_id(&present, id).is_none()
+            })
+            .map(|(_, id)| id.clone())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        missing.extend(names_on(&platform, ids).await);
+    }
+    missing
+}
+
+async fn add_dependencies(
     pack_id: Uuid,
     platform: &ModPlatform,
     project_id: &str,
     version_id: &str,
     loader: Option<String>,
     game_version: Option<String>,
-) {
+) -> Vec<UnavailableDependency> {
     let (Some(loader), Some(game_version)) = (loader, game_version) else {
-        return;
+        return Vec::new();
     };
 
     let Some(version) = version_details(platform, project_id, version_id).await else {
-        return;
+        return Vec::new();
     };
     if version.dependencies.is_empty() {
-        return;
+        return Vec::new();
     }
 
-    let resolved = resolve_required_dependencies(
+    let mut unavailable = Vec::new();
+    let resolved = resolve_required_dependencies_seen(
         platform,
         &version.dependencies,
         &version.date_published,
@@ -387,17 +424,27 @@ pub async fn add_dependencies(
             game_version,
         },
         DEPENDENCY_DEPTH,
+        &mut HashSet::new(),
+        &mut unavailable,
     )
     .await;
+
+    if let Err(e) = add_resolved(pack_id, resolved).await {
+        warn!("Could not add dependencies to sync pack {}: {}", pack_id, e);
+    }
+    unavailable
+        .into_iter()
+        .map(|id| (platform.clone(), id))
+        .collect()
+}
+
+async fn add_resolved(pack_id: Uuid, resolved: Vec<ResolvedDependency>) -> Result<()> {
     if resolved.is_empty() {
-        return;
+        return Ok(());
     }
 
-    let Ok(state) = State::get().await else { return };
-    let Ok(Some(pack)) = state.sync_pack_manager.get_pack(pack_id).await else {
-        return;
-    };
-    let existing = pack.plain_mods();
+    let state = State::get().await?;
+    let existing = state.sync_pack_manager.require_pack(pack_id).await?.plain_mods();
 
     let to_add: Vec<Mod> = resolved
         .into_iter()
@@ -410,10 +457,8 @@ pub async fn add_dependencies(
         .collect();
 
     if to_add.is_empty() {
-        return;
+        return Ok(());
     }
-
-    if let Err(e) = state.sync_pack_manager.add_mods(pack_id, &to_add).await {
-        warn!("Could not add dependencies to sync pack {}: {}", pack_id, e);
-    }
+    state.sync_pack_manager.add_mods(pack_id, &to_add).await?;
+    Ok(())
 }

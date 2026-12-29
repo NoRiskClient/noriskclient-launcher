@@ -14,6 +14,7 @@ import type { CacheBehaviour, ModPackSource } from "../types/profile";
 import type { SwitchContentVersionPayload, ContentType } from "../types/content";
 import type { LocalContentItem } from "../types/profile";
 import { invoke } from "@tauri-apps/api/core";
+import { warnAboutMissingDependencies } from "../utils/missing-dependency-warning";
 
 export interface ModConflict {
     name: string;
@@ -25,6 +26,7 @@ export interface ModConflict {
 export interface BatchUpdateResult {
     applied: number[];
     failed: number[];
+    missing_dependencies: string[];
 }
 
 class UnifiedService {
@@ -66,7 +68,7 @@ class UnifiedService {
         contentType: ContentType,
         currentItem: LocalContentItem,
         newVersion: UnifiedVersion
-    ): Promise<void> {
+    ): Promise<string[]> {
         const payload = UnifiedService.buildSwitchContentVersionPayload(
             profileId,
             contentType,
@@ -80,7 +82,9 @@ class UnifiedService {
     static async switchContentVersions(
         payloads: SwitchContentVersionPayload[]
     ): Promise<BatchUpdateResult> {
-        return invoke<BatchUpdateResult>("update_contents_from_profile", { payloads });
+        const result = await invoke<BatchUpdateResult>("update_contents_from_profile", { payloads });
+        warnAboutMissingDependencies("content_manager.missing_dependencies", result.missing_dependencies);
+        return result;
     }
 
     static async findModConflicts(profileId: string): Promise<ModConflict[]> {
