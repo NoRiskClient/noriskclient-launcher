@@ -10,8 +10,10 @@ use crate::minecraft::downloads::mod_resolver::{
 use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
+use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
 use crate::utils::file_utils::read_file_content_lossy;
+use crate::utils::mod_cache_cleanup::check_unpacked_mods_again;
 #[cfg(desktop)]
 use crate::utils::quit_hold::SANDBOXED_GAMES;
 use async_trait::async_trait;
@@ -751,6 +753,14 @@ impl ProcessManager {
                 );
                 success = true;
             }
+            if !success {
+                check_files_again_on_next_start().await;
+                if let Ok(state) = &state_for_monitor_res {
+                    if let Ok(folder) = state.profile_manager.get_profile_instance_path(profile_id).await {
+                        check_unpacked_mods_again(&folder).await;
+                    }
+                }
+            }
 
             let exiting_process_metadata_clone: Option<ProcessMetadata> = {
                 let processes_map_reader = processes_arc_clone.read().await;
@@ -1047,6 +1057,18 @@ impl ProcessManager {
     pub async fn is_game_active(&self) -> bool {
         let is_launching = self.launching_processes.iter().any(|launch| !launch.is_finished());
         is_launching || !self.processes.read().await.is_empty()
+    }
+
+    pub async fn is_version_running(&self, minecraft_version: &str) -> bool {
+        if let Err(e) = self.ensure_loaded().await {
+            log::warn!("Could not load the running games: {}", e);
+            return true;
+        }
+        self.processes
+            .read()
+            .await
+            .values()
+            .any(|process| process.metadata.minecraft_version.as_deref().is_none_or(|version| version == minecraft_version))
     }
 
     pub async fn is_account_in_game(&self, account_id: Uuid) -> bool {

@@ -4,7 +4,7 @@ use crate::integrations::unified_mod::{
 };
 use crate::integrations::mod_lookup::project_titles;
 use log::{error, info, warn};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 pub const DEPENDENCY_DEPTH: u8 = 20;
 
@@ -55,25 +55,6 @@ pub fn pick_version<'a>(
         })
 }
 
-pub async fn resolve_required_dependencies(
-    platform: &ModPlatform,
-    dependencies: &[UnifiedDependency],
-    parent_date: &str,
-    target: &DependencyTarget,
-    max_depth: u8,
-) -> Vec<ResolvedDependency> {
-    let mut seen = HashSet::new();
-    resolve_required_dependencies_seen(
-        platform,
-        dependencies,
-        parent_date,
-        target,
-        max_depth,
-        &mut seen,
-    )
-    .await
-}
-
 pub async fn resolve_required_dependencies_seen(
     platform: &ModPlatform,
     dependencies: &[UnifiedDependency],
@@ -81,6 +62,7 @@ pub async fn resolve_required_dependencies_seen(
     target: &DependencyTarget,
     max_depth: u8,
     seen: &mut HashSet<String>,
+    unavailable: &mut Vec<String>,
 ) -> Vec<ResolvedDependency> {
     let mut resolved = Vec::new();
     let mut queue: VecDeque<(Vec<UnifiedDependency>, String, u8)> = VecDeque::new();
@@ -129,6 +111,7 @@ pub async fn resolve_required_dependencies_seen(
                 &batch_parent_date,
             ) else {
                 warn!("No compatible version found for dependency '{}'", project_id);
+                unavailable.push(project_id);
                 continue;
             };
 
@@ -158,17 +141,31 @@ pub async fn resolve_required_dependencies_seen(
     }
 
     let ids: Vec<String> = resolved.iter().map(|d| d.project_id.clone()).collect();
-    let titles = match platform {
-        ModPlatform::Modrinth => project_titles(ids, Vec::new()).await,
-        ModPlatform::CurseForge => {
-            project_titles(Vec::new(), ids.iter().filter_map(|id| id.parse().ok()).collect()).await
-        }
-    };
+    let titles = titles_on(platform, ids).await;
     for dependency in &mut resolved {
         dependency.title = titles.get(&dependency.project_id).cloned();
     }
 
     resolved
+}
+
+async fn titles_on(platform: &ModPlatform, ids: Vec<String>) -> HashMap<String, String> {
+    match platform {
+        ModPlatform::Modrinth => project_titles(ids, Vec::new()).await,
+        ModPlatform::CurseForge => {
+            project_titles(Vec::new(), ids.iter().filter_map(|id| id.parse().ok()).collect()).await
+        }
+    }
+}
+
+pub async fn names_on(platform: &ModPlatform, ids: Vec<String>) -> Vec<String> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let titles = titles_on(platform, ids.clone()).await;
+    ids.into_iter()
+        .map(|id| titles.get(&id).cloned().unwrap_or(id))
+        .collect()
 }
 
 pub async fn version_details(

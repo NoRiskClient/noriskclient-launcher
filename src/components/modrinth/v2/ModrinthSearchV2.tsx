@@ -49,6 +49,7 @@ import * as ProfileService from '../../../services/profile-service';
 import { toast } from 'react-hot-toast';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { EventType, type EventPayload } from '../../../types/events';
+import { LoadMoreTrigger } from '../../ui/LoadMoreTrigger';
 import { ProgressToast } from '../../ui/ProgressToast';
 import { ModrinthQuickInstallModalV2 } from './ModrinthQuickInstallModalV2'; // Import the quick install modal
 // Removed ModrinthInstallModalV2 - now using the universal ModrinthQuickInstallProfilesModal
@@ -80,6 +81,7 @@ import type { ContentInstallStatus, ContentCheckRequest } from '../../../types/p
 
 import { useProfileStore } from '../../../store/profile-store'; // Hinzufügen des ProfileStore Imports
 import { useModSearchStore } from '../../../store/useModSearchStore';
+import { keepSameSelection } from '../../../lib/keep-unchanged';
 import { Virtuoso } from 'react-virtuoso'; // Import Virtuoso
 import { useNavigate } from 'react-router-dom';
 import { useGlobalModal } from '../../../hooks/useGlobalModal';
@@ -120,6 +122,8 @@ export interface ModrinthSearchV2Props {
   installTarget?: ContentInstallTarget;
   installedOverride?: { projectIds: string[]; versionIds: string[] } | null;
 }
+
+const RESULTS_PREFETCH_DISTANCE = 600;
 
 const ALL_MODRINTH_PROJECT_TYPES: ModrinthProjectType[] = ['modpack', 'mod', 'resourcepack', 'shader', 'datapack'];
 
@@ -450,7 +454,8 @@ export function ModrinthSearchV2({
       if (isStale()) return;
 
       setSearchResults(prevResults => newSearch ? response.results : [...prevResults, ...response.results]);
-      setTotalHits(response.pagination.total_count);
+      const reachedEnd = !newSearch && response.results.length === 0;
+      setTotalHits(reachedEnd ? offset : response.pagination.total_count);
       if (!newSearch) {
         setOffset(prevOffset => prevOffset + response.results.length);
       } else {
@@ -1365,23 +1370,24 @@ export function ModrinthSearchV2({
     }
   }, [selectedProfileId, projectType]);
 
+  const profileGameVersion = selectedProfile?.game_version;
+  const profileLoader = selectedProfile?.loader;
+
   // Apply profile filters when selected profile changes - only set relevant filters based on project type
   useEffect(() => {
-    if (selectedProfile) {
-      // Set game version filter from profile - applicable to all project types
-      if (selectedProfile.game_version) {
-        setSelectedGameVersions([selectedProfile.game_version]);
-      }
-      
-      // Set loader filter from profile - only for project types that use loaders
-      if (selectedProfile.loader && ['mod', 'modpack'].includes(projectType)) {
-        setSelectedLoadersByProjectType(prev => ({
-          ...prev,
-          [projectType]: [selectedProfile.loader]
-        }));
-      }
+    // Set game version filter from profile - applicable to all project types
+    if (profileGameVersion) {
+      setSelectedGameVersions(prev => keepSameSelection(prev, [profileGameVersion]));
     }
-  }, [selectedProfile, projectType]);
+
+    // Set loader filter from profile - only for project types that use loaders
+    if (profileLoader && ['mod', 'modpack'].includes(projectType)) {
+      setSelectedLoadersByProjectType(prev => {
+        const loaders = keepSameSelection(prev[projectType], [profileLoader]);
+        return loaders === prev[projectType] ? prev : { ...prev, [projectType]: loaders };
+      });
+    }
+  }, [selectedProfile?.id, profileGameVersion, profileLoader, projectType]);
 
   // New state for quick install modal
   const [quickInstallModalOpen, setQuickInstallModalOpen] = useState(false);
@@ -2865,17 +2871,14 @@ export function ModrinthSearchV2({
                   );
                 })}
 
-                {/* Load more button for non-virtualized mode */}
-                {!loading && searchResults.length > 0 && searchResults.length < totalHits && (
-                  <div className="flex justify-center p-4">
-                    <button
-                      onClick={loadMoreResults}
-                      className="px-4 py-2 bg-black/30 hover:bg-black/40 text-white/70 hover:text-white border border-white/10 hover:border-white/20 rounded-lg font-smallcaps text-base transition-all duration-200"
-                    >
-                      {t('content.search.load_more', { remaining: totalHits - searchResults.length })}
-                    </button>
-                  </div>
-                )}
+                <LoadMoreTrigger
+                  hasMore={searchResults.length < totalHits}
+                  fetching={loading}
+                  failed={hasSearchFailed}
+                  onLoadMore={loadMoreResults}
+                  prefetchDistance={RESULTS_PREFETCH_DISTANCE}
+                  scrollArea={searchResultsAreaRef.current}
+                />
 
                 {/* Loading indicator */}
                 {loading && searchResults.length > 0 && (

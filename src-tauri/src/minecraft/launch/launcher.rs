@@ -1,5 +1,6 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadService;
 use crate::minecraft::downloads::norisk_asset_bucket::NoriskAssetBucket;
 use crate::minecraft::downloads::norisk_natives_download::NoriskNativesDownloadService as Natives;
 use crate::minecraft::downloads::mod_resolver::ModResolutionReport;
@@ -10,7 +11,7 @@ use crate::minecraft::launch::sandbox::{is_known_source, should_sandbox, Sandbox
 use crate::minecraft::launch::sandbox_runtime::{self, GameCommand, SandboxInput};
 use crate::minecraft::minecraft_auth::Credentials;
 use crate::minecraft::ClasspathBuilder;
-use crate::minecraft::GameArguments;
+use crate::minecraft::{window_arguments, GameArguments};
 use crate::minecraft::JvmArguments;
 use crate::minecraft::{sets_gc, DEFAULT_GC_ARGS};
 use crate::minecraft::installer::emit_progress_event;
@@ -38,6 +39,7 @@ pub struct MinecraftLaunchParameters {
     pub memory_max_mb: u32,
     pub is_experimental_mode: bool,
     pub resolution: Option<WindowSize>,
+    pub fullscreen: bool,
     pub quick_play_singleplayer: Option<String>,
     pub quick_play_multiplayer: Option<String>,
     pub mod_resolution: Option<ModResolutionReport>,
@@ -58,6 +60,7 @@ impl MinecraftLaunchParameters {
             memory_max_mb,
             is_experimental_mode: false,
             resolution: None,
+            fullscreen: false,
             quick_play_singleplayer: None,
             quick_play_multiplayer: None,
             mod_resolution: None,
@@ -116,6 +119,11 @@ impl MinecraftLaunchParameters {
 
     pub fn with_resolution(mut self, res: Option<WindowSize>) -> Self {
         self.resolution = res;
+        self
+    }
+
+    pub fn with_fullscreen(mut self, fullscreen: bool) -> Self {
+        self.fullscreen = fullscreen;
         self
     }
 
@@ -332,10 +340,7 @@ impl MinecraftLauncher {
             }
         }
 
-        // Define paths
-        let natives_path = LAUNCHER_DIRECTORY.meta_dir()
-            .join("natives")
-            .join(&piston_meta.id);
+        let natives_path = MinecraftNativesDownloadService::new().natives_dir(&piston_meta.libraries, &piston_meta.id);
 
         // Build classpath first as it's needed for JVM arguments
         let classpath = if let Some(client_jar) = params.custom_client_jar {
@@ -541,17 +546,7 @@ impl MinecraftLauncher {
             }
         }
 
-        // Add resolution arguments if custom resolution is set
-        if let Some(res) = &params.resolution {
-            info!(
-                "Appending custom resolution arguments: --width {} --height {}",
-                res.width, res.height
-            );
-            command.arg("--width");
-            command.arg(res.width.to_string());
-            command.arg("--height");
-            command.arg(res.height.to_string());
-        }
+        command.args(window_arguments(params.resolution.as_ref(), params.fullscreen));
 
         command.args(
             quick_play_arguments(
@@ -657,7 +652,7 @@ impl MinecraftLauncher {
                         .await;
                     (
                         Some(p.loader.as_str().to_string()),
-                        p.loader_version,
+                        params.loader_version,
                         effective_pack,
                         Some(p.name),
                         image_url,

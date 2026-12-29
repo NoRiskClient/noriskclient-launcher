@@ -720,6 +720,25 @@ pub fn upsert_mod_from_payload(
     }
 }
 
+pub fn upsert_mod(existing: &[Mod], entry: Mod) -> ModUpsert {
+    let Some(index) = find_mod_by_project(existing, &entry.source) else {
+        return ModUpsert::Added(entry);
+    };
+    let current = &existing[index];
+    if mod_platform_ids(&current.source) == mod_platform_ids(&entry.source) {
+        return ModUpsert::Unchanged;
+    }
+
+    ModUpsert::Replaced(Mod {
+        id: current.id,
+        modpack_origin: current.modpack_origin.clone(),
+        updates_enabled: current.updates_enabled,
+        force_include_versions: current.force_include_versions.clone(),
+        extra: current.extra.clone(),
+        ..entry
+    })
+}
+
 pub fn find_mod_for_version_switch(
     mods: &[Mod],
     current_item: &crate::utils::profile_utils::LocalContentItem,
@@ -1350,7 +1369,7 @@ impl ProfileManager {
         &self,
         payload: &crate::commands::content_command::InstallContentPayload,
         add_dependencies: bool,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::unified_mod::ModPlatform;
 
         let display_name_log = payload.content_name.as_deref().unwrap_or(&payload.project_id);
@@ -1417,10 +1436,10 @@ impl ProfileManager {
 
         // Install dependencies if requested
         if add_dependencies {
-            self.install_dependencies_for_mod(payload, display_name_log, platform_name).await?;
+            return self.install_dependencies_for_mod(payload, display_name_log, platform_name).await;
         }
 
-        Ok(())
+        Ok(Vec::new())
     }
 
     // Helper method to install dependencies for a mod
@@ -1429,7 +1448,7 @@ impl ProfileManager {
         payload: &crate::commands::content_command::InstallContentPayload,
         display_name_log: &str,
         platform_name: &str,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::unified_mod::ModPlatform;
 
         info!(
@@ -1457,7 +1476,7 @@ impl ProfileManager {
                             "Failed to get Modrinth version {} for dependency resolution: {}",
                             payload.version_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 }
             }
@@ -1469,7 +1488,7 @@ impl ProfileManager {
                             "Invalid CurseForge project ID '{}' for dependency resolution: {}",
                             payload.project_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 };
                 let file_id = match payload.version_id.parse::<u32>() {
@@ -1479,7 +1498,7 @@ impl ProfileManager {
                             "Invalid CurseForge file ID '{}' for dependency resolution: {}",
                             payload.version_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 };
 
@@ -1490,7 +1509,7 @@ impl ProfileManager {
                             "Failed to get CurseForge file {} for dependency resolution: {}",
                             file_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 }
             }
@@ -2894,12 +2913,12 @@ impl ProfileManager {
         &self,
         profile_id: Uuid,
         payloads: &[&crate::commands::content_command::SwitchContentVersionPayload],
-    ) -> Result<Vec<usize>> {
+    ) -> Result<(Vec<usize>, Vec<String>)> {
+        let mut applied = Vec::new();
         if payloads.is_empty() {
-            return Ok(Vec::new());
+            return Ok((applied, Vec::new()));
         }
 
-        let mut applied = Vec::new();
         let mut touched: Vec<Uuid> = Vec::new();
         let mut enabled_updates: Vec<&UnifiedVersion> = Vec::new();
         {
@@ -2942,7 +2961,7 @@ impl ProfileManager {
         }
 
         if applied.is_empty() {
-            return Ok(applied);
+            return Ok((applied, Vec::new()));
         }
 
         self.save_mods(profile_id, &touched).await?;
@@ -2953,18 +2972,22 @@ impl ProfileManager {
             profile_id
         );
 
-        if let Err(e) = self.install_missing_dependencies(profile_id, &enabled_updates).await {
-            error!("Bulk update could not install dependencies: {}", e);
-        }
+        let missing = self
+            .install_missing_dependencies(profile_id, &enabled_updates)
+            .await
+            .unwrap_or_else(|e| {
+                error!("Bulk update could not install dependencies: {}", e);
+                Vec::new()
+            });
 
-        Ok(applied)
+        Ok((applied, missing))
     }
 
     pub async fn update_mod_with_switch_content_version_payload(
         &self,
         profile_id: Uuid,
         payload: &crate::commands::content_command::SwitchContentVersionPayload,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         info!(
             "Updating mod in profile {} using unified version switch",
             profile_id
@@ -3022,25 +3045,25 @@ impl ProfileManager {
 
         if is_enabled && !payload.new_version_details.dependencies.is_empty() {
             info!("Processing {} dependencies for updated mod", payload.new_version_details.dependencies.len());
-            if let Err(e) = self
+            return Ok(self
                 .install_missing_dependencies(profile_id, &[&payload.new_version_details])
                 .await
-            {
-                error!("Failed to install dependencies: {}", e);
-                // Don't fail the entire operation if dependency installation fails
-            }
+                .unwrap_or_else(|e| {
+                    error!("Failed to install dependencies: {}", e);
+                    Vec::new()
+                }));
         }
 
-        Ok(())
+        Ok(Vec::new())
     }
 
     async fn install_missing_dependencies(
         &self,
         profile_id: Uuid,
         parents: &[&UnifiedVersion],
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::mod_dependencies::{
-            resolve_required_dependencies_seen, DependencyTarget, DEPENDENCY_DEPTH,
+            names_on, resolve_required_dependencies_seen, DependencyTarget, DEPENDENCY_DEPTH,
         };
 
         let profile = self.get_profile(profile_id).await?;
@@ -3051,7 +3074,9 @@ impl ProfileManager {
 
         let mut seen = HashSet::new();
         let mut resolved = Vec::new();
+        let mut missing = Vec::new();
         for parent in parents {
+            let mut unavailable = Vec::new();
             resolved.extend(
                 resolve_required_dependencies_seen(
                     &parent.source,
@@ -3060,9 +3085,12 @@ impl ProfileManager {
                     &target,
                     DEPENDENCY_DEPTH,
                     &mut seen,
+                    &mut unavailable,
                 )
                 .await,
             );
+            unavailable.retain(|id| !installed_dependency(&profile, id).is_some_and(|m| m.enabled));
+            missing.extend(names_on(&parent.source, unavailable).await);
         }
 
         let mut requiring: Vec<UnifiedVersion> =
@@ -3150,7 +3178,8 @@ impl ProfileManager {
         }
 
         self.update_outdated_dependencies(profile_id, &requiring, present)
-            .await
+            .await?;
+        Ok(missing)
     }
 
     async fn replace_with_fitting_version(
