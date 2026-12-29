@@ -1,7 +1,8 @@
 use crate::error::{AppError, Result};
 use crate::state::config_state::{PeerVoice, VoiceTuning};
 use crate::state::state_manager::State;
-use crate::voice::share::{self, Shares};
+use crate::voice::features::{CallFeatures, VoiceState};
+use crate::voice::share::Shares;
 use norisk_voice::audio::{AudioControls, AudioStarted, CaptureSink, MicTest, PlaybackSource, VoiceEngine};
 use norisk_voice::audio_thread::{AudioThread, StreamRequest};
 use norisk_voice::call::{CallEffect, CallMachine};
@@ -24,6 +25,7 @@ const EXIT_TIMEOUT: Duration = Duration::from_millis(500);
 const LEVEL_POLL: Duration = Duration::from_millis(50);
 pub const BUSY: &str = "voice_busy";
 pub const OFFLINE: &str = "voice_offline";
+pub const DISABLED: &str = "voice_disabled";
 
 static VOICE: OnceLock<VoiceService> = OnceLock::new();
 static FRAMES: OnceLock<mpsc::UnboundedSender<(AppHandle, Inbound)>> = OnceLock::new();
@@ -153,17 +155,14 @@ impl VoiceService {
         }
     }
 
-    pub async fn view(&self) -> VoiceView {
+    pub async fn view(&self) -> VoiceState {
         Self::view_of(&*self.inner.lock().await)
     }
 
-    fn view_of(inner: &Inner) -> VoiceView {
+    fn view_of(inner: &Inner) -> VoiceState {
         let started = inner.session.is_some();
-        let mut view = VoiceView { audio_connected: inner.audio_connected, microphone: !started || inner.microphone, ..VoiceView::of(&inner.machine) };
-        if !share::is_enabled() {
-            view.calls.iter_mut().for_each(|call| call.shares.clear());
-        }
-        view
+        let view = VoiceView { audio_connected: inner.audio_connected, microphone: !started || inner.microphone, ..VoiceView::of(&inner.machine) };
+        CallFeatures::current().state_of(view)
     }
 
     pub fn shares(&self) -> &Shares {
@@ -226,7 +225,7 @@ impl VoiceService {
                 })
                 .await;
             }
-            Inbound::FlagsChanged => self.run(app, &state, |_| Vec::new()).await,
+            Inbound::FlagsChanged => self.run(app, &state, |m| if CallFeatures::current().voice { Vec::new() } else { m.hang_up() }).await,
             Inbound::SignedOut => self.run(app, &state, CallMachine::disconnected).await,
             Inbound::WatchOver(id) => self.run(app, &state, |m| m.watch_over(id)).await,
             Inbound::AudioFailed(generation) => self.recover_audio(app, generation).await,
@@ -242,6 +241,9 @@ impl VoiceService {
     }
 
     async fn run_live(&self, app: &AppHandle, step: impl FnOnce(&mut CallMachine) -> Vec<CallEffect>) -> Result<()> {
+        if !CallFeatures::current().voice {
+            return Err(AppError::Other(DISABLED.into()));
+        }
         let state = State::get().await?;
         if !state.live.is_connected().await {
             return Err(AppError::Other(OFFLINE.into()));
@@ -318,7 +320,7 @@ impl VoiceService {
                     true
                 }
                 CallEffect::Missed(ring) => {
-                    if let Some(app) = app {
+                    if let Some(app) = app.filter(|_| CallFeatures::current().voice) {
                         let _ = app.emit("voice:missed", json!({ "from": ring.from, "name": ring.from_name }));
                     }
                     true

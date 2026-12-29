@@ -10,6 +10,8 @@ const SMALL_CAPS: Record<string, string> = {
 };
 const SMALL_CAPS_RUN = new RegExp(`[${Object.keys(SMALL_CAPS).join("")}]+`, "g");
 
+const PLAIN_TEXT = /^[A-Za-z][A-Za-z0-9 .,()+_-]*$/;
+
 function renderSmallCaps(html: string): string {
   return html
     .split(/(<[^>]*>)/)
@@ -89,6 +91,7 @@ function renderPlainTextFallback(motd: unknown, normalized: unknown): string | n
  */
 export function parseMotdToHtml(motd: any): string {
   if (!motd) return EMPTY_MOTD_HTML;
+  if (typeof motd === "string" && PLAIN_TEXT.test(motd)) return motd;
 
   const normalized =
     typeof motd === "object" && motd != null ? normalizeMotdInput(motd) : motd;

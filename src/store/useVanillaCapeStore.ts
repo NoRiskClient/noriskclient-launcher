@@ -1,55 +1,45 @@
 import { create } from "zustand";
-import { equipVanillaCape, findEquipped, getOwnedVanillaCapes } from "../services/vanilla-cape-service";
+import { equipVanillaCape, findEquipped, getOwnedVanillaCapes, retryOwnedVanillaCapes } from "../services/vanilla-cape-service";
 import { invalidateVanillaCape } from "../services/cosmetic-cache";
 import type { VanillaCape } from "../types/vanillaCapes";
+import { accountScope, forgetOnSwitch } from "../lib/account-scope";
 
 interface VanillaCapeState {
   ownedCapes: VanillaCape[];
   equippedCape: VanillaCape | null;
   isLoading: boolean;
-  error: string | null;
-  lastFetchTime: number | null;
+  loadFailed: boolean;
 
-  fetchOwnedCapes: (accountId: string) => Promise<void>;
+  fetchOwnedCapes: (accountId: string, retry?: boolean) => Promise<void>;
   equipCape: (capeId: string | null) => Promise<void>;
   setLoading: (loading: boolean) => void;
-  setError: (error: string | null) => void;
 }
 
 export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
   ownedCapes: [],
   equippedCape: null,
   isLoading: false,
-  error: null,
-  lastFetchTime: null,
+  loadFailed: false,
 
-  fetchOwnedCapes: async (accountId: string) => {
-    const now = Date.now();
-    const lastFetch = get().lastFetchTime;
-    
-    // Prevent multiple calls within 5 seconds
-    if (lastFetch && now - lastFetch < 5000) {
-      console.log("Skipping fetch - too soon since last call");
-      return;
-    }
-
+  fetchOwnedCapes: async (accountId: string, retry = false) => {
     if (get().isLoading) {
       console.log("Skipping fetch - already loading");
       return;
     }
 
-    set({ isLoading: true, error: null, lastFetchTime: now });
+    const setCurrent = accountScope.untilNext(set);
+    set({ isLoading: true });
     try {
-      const ownedCapes = await getOwnedVanillaCapes(accountId);
+      const ownedCapes = await (retry ? retryOwnedVanillaCapes : getOwnedVanillaCapes)(accountId);
       
-      set({ 
+      setCurrent({ 
         ownedCapes, 
         equippedCape: findEquipped(ownedCapes),
-        isLoading: false 
+        isLoading: false,
+        loadFailed: false,
       });
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Failed to fetch owned capes";
-      set({ error: errorMessage, isLoading: false });
+      setCurrent({ isLoading: false, loadFailed: true });
       console.error("Failed to fetch owned vanilla capes:", error);
     }
   },
@@ -78,9 +68,6 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
       }));
     } catch (error) {
       set({ equippedCape: previousEquipped });
-
-      const errorMessage = error instanceof Error ? error.message : "Failed to equip cape";
-      set({ error: errorMessage });
       console.error("Failed to equip vanilla cape:", error);
       throw error; // Re-throw so the calling code can handle the error
     }
@@ -89,8 +76,6 @@ export const useVanillaCapeStore = create<VanillaCapeState>()((set, get) => ({
   setLoading: (loading: boolean) => {
     set({ isLoading: loading });
   },
-
-  setError: (error: string | null) => {
-    set({ error });
-  },
 }));
+
+forgetOnSwitch(useVanillaCapeStore);

@@ -1,6 +1,6 @@
 use directories::ProjectDirs;
 use once_cell::sync::Lazy;
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::time::Duration;
@@ -32,15 +32,23 @@ static APP_USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_P
 
 pub const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// HTTP Client with launcher agent
-pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| {
-    let client = reqwest::ClientBuilder::new()
-        .user_agent(APP_USER_AGENT)
-        .connect_timeout(HTTP_CONNECT_TIMEOUT)
+pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| client_builder().build().unwrap_or_else(|_| Client::new()));
+
+pub static DOWNLOAD_CLIENT: Lazy<Client> = Lazy::new(|| download_client(DOWNLOAD_STALL_TIMEOUT));
+
+pub fn download_client(stall_timeout: Duration) -> Client {
+    client_builder()
+        .read_timeout(stall_timeout)
         .build()
-        .unwrap_or_else(|_| Client::new());
-    client
-});
+        .unwrap_or_else(|_| Client::new())
+}
+
+fn client_builder() -> ClientBuilder {
+    ClientBuilder::new().user_agent(APP_USER_AGENT).connect_timeout(HTTP_CONNECT_TIMEOUT)
+}
 
 // Extension trait for ProjectDirs to add meta_dir functionality
 pub trait ProjectDirsExt {

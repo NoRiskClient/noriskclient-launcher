@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useThemeStore } from "../../store/useThemeStore";
 import { AdCaption, AdFrame, MAIN_AD_SLOT, useAdSize } from "./AdCard";
@@ -78,7 +78,7 @@ export function AdRailLayout({ children }: { children: ReactNode }) {
 export function RailPanel({ children }: { children: ReactNode }) {
   const { target, setPanels } = useContext(RailContext);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPanels((count) => count + 1);
     return () => setPanels((count) => count - 1);
   }, [setPanels]);

@@ -124,7 +124,7 @@ fn the_base_url_follows_experimental_mode() {
     );
     assert_eq!(
         FlagSource::new(true, None).url,
-        "https://api-staging.norisk.gg/api/v1/payback/flags"
+        "https://api.noriskclient.dev/api/v1/payback/flags"
     );
 }
 

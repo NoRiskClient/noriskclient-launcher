@@ -18,7 +18,7 @@ export function usePlayerName(uuid: string | null | undefined): string {
 }
 
 export function useFriendChatId(friendUuid: string): string | null {
-  return useChatStore((s) => findPrivateChat(s.chats, friendUuid)?._id ?? null);
+  return useChatStore((s) => findPrivateChat(s.chats, friendUuid)?.id ?? null);
 }
 
 export function useFriendCall(friendUuid: string): CallView | null {

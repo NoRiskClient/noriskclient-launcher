@@ -61,9 +61,9 @@ export function ClipGallery({
   game = null,
   onGamesChange,
 }: ClipGalleryProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const { openShare, shareDialog, isSharing } = useShareDialog();
+  const { openShare, isSharing } = useShareDialog();
 
   const shareClip = useCallback(
     (clip: ClipEntry) =>
@@ -284,13 +284,13 @@ export function ClipGallery({
       } else {
         out.push({
           key,
-          label: when.toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+          label: when.toLocaleDateString(i18n.language, { month: "long", year: "numeric" }),
           clips: [clip],
         });
       }
     }
     return out;
-  }, [shown, sort]);
+  }, [shown, sort, i18n.language]);
 
   if (clips === null || shown === null || months === null) {
     return (
@@ -391,8 +391,6 @@ export function ClipGallery({
           t={t}
         />
       )}
-
-      {shareDialog}
 
       {renaming && (
         <RenameClipModal

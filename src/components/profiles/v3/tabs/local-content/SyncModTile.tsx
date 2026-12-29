@@ -18,6 +18,7 @@ import { ToggleSwitch } from "../../../../ui/ToggleSwitch";
 import { VersionSelectDropdown } from "../../shared/VersionSelectDropdown";
 import { ThemedDropdown, ThemedDropdownDivider, ThemedDropdownItem } from "../../shared/ThemedDropdown";
 import type { ProfileSyncMods } from "./useProfileSyncMods";
+import { TILE_LAYOUT, TILE_NAME } from "./tileStyles";
 
 export interface SyncModVersionPicker {
   open: boolean;
@@ -67,7 +68,7 @@ export function SyncModTile({
   const iconUrl = sync.iconFor(entry);
 
   const dim = live ? "" : "opacity-55";
-  const nameClass = `text-sm text-white font-minecraft truncate normal-case text-left ${live ? "" : "line-through"}`;
+  const nameClass = `${TILE_NAME} text-left ${live ? "" : "line-through"}`;
   const nameStyle = live ? undefined : { textDecorationColor: accentColor.value, textDecorationThickness: "2px" };
 
   const menuAction = (action: () => void) => () => {
@@ -78,7 +79,7 @@ export function SyncModTile({
   return (
     <div
       style={isSelected ? { backgroundColor: `${accentColor.value}1a`, borderColor: `${accentColor.value}66` } : undefined}
-      className={`group relative flex items-center gap-4 p-3 rounded-lg border transition-colors ${
+      className={`group relative ${TILE_LAYOUT} transition-colors ${
         isSelected ? "" : "bg-black/20 border-white/10 hover:border-white/20 hover:bg-black/30"
       }`}
     >

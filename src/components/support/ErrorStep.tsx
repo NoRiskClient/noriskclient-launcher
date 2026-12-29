@@ -31,6 +31,8 @@ export function ErrorStep({
   if (error.kind === "not_logged_in") {
     left = <TextLink onClick={reload}>{t("support_request.retry")}</TextLink>;
     right = <LoginButton />;
+  } else if (error.kind === "session_lost") {
+    right = bigButton(t("support_request.retry"), reload);
   } else if (error.otherAccounts) {
     left = <TextLink onClick={close}>{t("support_request.close")}</TextLink>;
     right = bigButton(t("support_request.error.other_account_button"), tryOtherAccounts, !armed);
@@ -54,8 +56,11 @@ export function ErrorStep({
         icon="solar:danger-circle-bold"
         tone="bad"
         title={t("support_request.error.title")}
-        text={t(`support_request.error.${error.kind}`)}
+        text={t(`support_request.error.${error.reason}`)}
       />
+      {error.detail && (
+        <p className="mt-3 select-text break-words text-xs text-white/50 line-clamp-3">{error.detail}</p>
+      )}
     </SupportFrame>
   );
 }

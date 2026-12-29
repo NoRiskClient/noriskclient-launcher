@@ -19,11 +19,17 @@ pub mod content_copy;
 #[cfg(desktop)]
 pub mod datapack_utils; // DataPack-Utils für das Scannen und Verwalten von DataPacks
 pub mod disk_space_utils; // Disk space utility for checking available space before downloads
+#[cfg(desktop)]
+pub mod dropped_content;
 pub mod download_utils; // Central download utility for robust file downloads
 #[cfg(desktop)]
 pub mod mod_cache_cleanup; // mod_cache keep-set + debounced startup orphan cleanup (trash)
 pub mod file_names;
 pub mod file_utils; // Utilities for file operations like reading archives
+#[cfg(desktop)]
+pub mod mod_config;
+#[cfg(desktop)]
+pub mod local_mods;
 pub mod mod_icon;
 #[cfg(desktop)]
 pub mod norisk_dependencies;
@@ -39,12 +45,16 @@ pub mod mp4_probe;
 pub mod clip_overlay;
 #[cfg(windows)]
 pub mod hotkey_hook;
+#[cfg(windows)]
+pub mod window_borders;
 #[cfg(desktop)]
 pub mod window_finder;
 #[cfg(desktop)]
 pub mod friends_window;
 #[cfg(desktop)]
 pub mod main_window;
+#[cfg(desktop)]
+pub mod quit_hold;
 #[cfg(desktop)]
 pub mod window_focus;
 #[cfg(desktop)]
@@ -88,6 +98,7 @@ pub mod bounded_log_writer;
 #[cfg(desktop)]
 pub mod log_view;
 pub mod metered_network;
+pub mod mach_o;
 pub mod mc_utils; // Utilities for Minecraft-related operations
 pub mod mcreal_image_cache;
 pub mod player_names;
@@ -105,10 +116,13 @@ pub mod repair_utils; // Repair utilities for fixing profile issues
 pub mod resourcepack_utils; // ResourcePack-Utils für das Scannen und Verwalten von ResourcePacks
 pub mod security_utils; // Security utilities for masking sensitive data
 pub mod server_list;
+pub mod startup_failure;
 pub mod streaming_detect;
 pub mod server_ping; // Server-Ping-Modul für die Kommunikation mit Minecraft-Servern
 #[cfg(desktop)]
 pub mod shaderpack_utils; // ShaderPack-Utils für das Scannen und Verwalten von ShaderPacks
+#[cfg(target_os = "macos")]
+pub mod rosetta;
 pub mod system_info; // <-- Hinzufügen
 #[cfg(desktop)]
 pub mod background_updater;
@@ -117,6 +131,8 @@ pub mod updater_utils;
 #[cfg(desktop)]
 pub mod flathub;
 pub mod verified_files;
+#[cfg(desktop)]
+pub mod world_archive;
 #[cfg(desktop)]
 pub mod world_utils; // <-- Hinzugefügt
 #[cfg(desktop)]
@@ -133,6 +149,8 @@ pub mod http_client; // NrcRequest: fluent request builder over HTTP_CLIENT
 // Füge hier ggf. andere Util-Module hinzu
 // pub mod network_utils;
 pub mod string_utils;
+#[cfg(target_os = "linux")]
+pub mod deep_link_entry_linux;
 #[cfg(desktop)]
 pub mod deep_link_utils;
 

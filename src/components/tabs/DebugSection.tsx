@@ -33,9 +33,11 @@ import { useLauncherAdsStore } from "../../store/launcher-ads-store";
 import { SettingsSection } from "../ui/settings/SettingsSection";
 import { SettingRow } from "../ui/settings/SettingRow";
 import { Select } from "../ui/Select";
+import { DevServerInput } from "./settings/DevServerInput";
 import { useSettingsConfig } from "./settings/settings-context";
 import { LOG_LEVELS, type LogLevel } from "../../types/launcherConfig";
 import { logError } from '../../utils/logging-utils';
+import { translateApiError } from "../../utils/nrc-error-translations";
 
 export type DebugTab = "launcher" | "minecraft" | "process" | "crashes" | "permissions" | "removed-profiles" | "testing";
 
@@ -225,6 +227,20 @@ export function DebugSection() {
           </div>
         </SettingRow>
       </SettingsSection>
+      {tempConfig?.is_experimental && (
+        <SettingsSection
+          id="settings-section-dev-server"
+          title={t("settings.dev_server")}
+          description={t("settings.dev_server.tooltip")}
+          icon="solar:server-bold"
+        >
+          <DevServerInput
+            value={tempConfig.dev_server}
+            onCommit={(dev_server) => setTempConfig({ ...tempConfig, dev_server })}
+            disabled={saving}
+          />
+        </SettingsSection>
+      )}
       <LogFileSection id="launcher" title={t("debug.tabs.launcher")} icon="solar:document-text-bold" loader={listLauncherLogs} />
       <LogFileSection id="minecraft" title={t("debug.tabs.minecraft")} icon="solar:document-text-bold" loader={listAllMcLogs} />
       <LogFileSection id="process" title={t("debug.tabs.process")} icon="solar:document-text-bold" loader={listProcessLogs} />
@@ -373,7 +389,7 @@ function TestingPanel() {
       setBackups(result);
     } catch (e) {
       logError(`Failed to list profile backups: ${e}`);
-      toast.error(t("settings.backups.load_failed", { error: String(e) }));
+      toast.error(t("settings.backups.load_failed", { error: translateApiError(e) }));
     }
     setLoadingBackups(false);
   }
@@ -400,7 +416,7 @@ function TestingPanel() {
       toast.success(t("settings.backups.restored", { count: backup.profile_count, date }));
     } catch (e) {
       logError(`Failed to restore profile backup: ${e}`);
-      toast.error(t("settings.backups.restore_failed", { error: String(e) }));
+      toast.error(t("settings.backups.restore_failed", { error: translateApiError(e) }));
     }
     setRestoringPath(null);
   }

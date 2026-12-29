@@ -6,9 +6,11 @@ use crate::integrations::mrpack::{
 };
 use crate::state::profile_state::{ModSource, Profile};
 use crate::utils::import_safety::{mod_label, parse_untrusted_profile, ImportSecurityReport};
+use async_zip::error::ZipError;
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tokio::fs::File;
 use tokio::io::BufReader;
@@ -532,7 +534,13 @@ async fn open_archive(pack_path: &Path) -> Result<PackZip> {
     let file = File::open(pack_path).await.map_err(AppError::Io)?;
     ZipFileReader::with_tokio(BufReader::new(file))
         .await
-        .map_err(|e| AppError::Other(format!("Failed to read modpack archive: {}", e)))
+        .map_err(|e| match e {
+            ZipError::UpstreamReadError(e) if e.kind() != ErrorKind::UnexpectedEof => AppError::Io(e),
+            e => {
+                warn!("Failed to read modpack archive {:?}: {}", pack_path, e);
+                AppError::DamagedModpack
+            }
+        })
 }
 
 async fn read_pack_entry(pack_path: &Path, name: &str) -> Result<String> {

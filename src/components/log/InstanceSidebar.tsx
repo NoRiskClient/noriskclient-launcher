@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n/i18n";
 import { Icon } from "@iconify/react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { listen, emitTo, type UnlistenFn } from "@tauri-apps/api/event";
+import { emitTo } from "@tauri-apps/api/event";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useProcessStore, getProcessStatus, ProcessMetrics } from "../../store/useProcessStore";
 import { useLaunchStateStore } from "../../store/launch-state-store";
@@ -11,8 +11,11 @@ import { ProcessMetadata } from "../../types/processState";
 import { EventType } from "../../types/events";
 import * as ProcessService from "../../services/process-service";
 import { usePlayerAvatar } from "../../hooks/usePlayerAvatar";
+import { useTauriEvent } from "../../hooks/useTauriEvent";
 import { requireMinecraftAccount } from "../../lib/require-account";
+import { openPackFilesMissingPrompt } from "../../lib/pack-files-missing";
 import { handleIconImgLoad } from "../../lib/texture-image";
+import { translateApiError } from "../../utils/nrc-error-translations";
 
 type InstanceStatus = "running" | "idle" | "crashed" | "starting" | "stopping";
 
@@ -299,42 +302,21 @@ export function InstanceSidebar({
     return () => clearInterval(interval);
   }, []);
 
-  // Listen for launch status events to update button UI (launcher logs are handled in useProcessEvents)
-  const eventListenerRef = useRef<UnlistenFn | null>(null);
-  useEffect(() => {
-    let isSubscribed = true;
+  useTauriEvent<{ event_type: string; target_id: string | null; message: string }>(
+    "state_event",
+    ({ event_type, target_id: profileId, message }) => {
+      if (!profileId) return;
 
-    const setupListener = async () => {
-      eventListenerRef.current = await listen<{
-        event_type: string;
-        target_id: string | null;
-        message: string;
-      }>("state_event", (event) => {
-        if (!isSubscribed) return;
-
-        const payload = event.payload;
-        const profileId = payload.target_id;
-
-        if (!profileId) return;
-
-        // Handle launch status events for button UI only
-        if (payload.event_type === EventType.LaunchSuccessful) {
-          finalizeButtonLaunch(profileId);
-        } else if (payload.event_type === EventType.Error) {
-          finalizeButtonLaunch(profileId, payload.message || "Error");
+      if (event_type === EventType.LaunchSuccessful) {
+        finalizeButtonLaunch(profileId);
+      } else if (event_type === EventType.Error) {
+        if (getProfileState(profileId).isButtonLaunching) {
+          openPackFilesMissingPrompt(profileId, message);
         }
-      });
-    };
-
-    setupListener();
-
-    return () => {
-      isSubscribed = false;
-      if (eventListenerRef.current) {
-        eventListenerRef.current();
+        finalizeButtonLaunch(profileId, message ? translateApiError(message) : "Error");
       }
-    };
-  }, [finalizeButtonLaunch]);
+    },
+  );
 
   // Convert processes to instance data (merge running + stopped)
   const instances = useMemo(() => {
@@ -420,7 +402,7 @@ export function InstanceSidebar({
     clearLauncherLogs(profileId);
 
     // Start launch with visual feedback
-    initiateButtonLaunch(profileId);
+    initiateButtonLaunch(profileId, () => handleLaunchProfile(profileId));
 
     try {
       await ProcessService.launch(profileId);

@@ -3,14 +3,18 @@ import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore } from "../../../store/friends-store";
 import { useChatStore } from "../../../store/chat-store";
+import { useAccountScope } from "../../../hooks/useAccountScope";
+import { accountScope } from "../../../lib/account-scope";
 import { CountBadge } from "./CountBadge";
 import { FriendsListPane } from "./FriendsListPane";
+import { FriendsUnavailable } from "./FriendsUnavailable";
 import { ChatView } from "./chat/ChatView";
 import { RequestsView } from "./RequestsView";
 import { FriendsRail } from "./rail/FriendsRail";
 import "./friends-window.css";
 
 const LIST_POLL_MS = 30_000;
+const RECONNECT_MS = 5_000;
 const MIN_REFRESH_GAP_MS = 3_000;
 
 interface RefreshOptions {
@@ -21,6 +25,9 @@ interface RefreshOptions {
 export function useFriendsRefresh({ friendsOnly = false }: { friendsOnly?: boolean } = {}) {
   const [refreshing, setRefreshing] = useState(false);
   const lastRefreshAt = useRef(0);
+  const inFlight = useRef<Promise<void> | null>(null);
+  const offline = useFriendsStore((s) => s.offline);
+  const scope = useAccountScope();
 
   const refreshAll = useCallback(
     async ({ force = true, manual = false }: RefreshOptions = {}) => {
@@ -28,32 +35,51 @@ export function useFriendsRefresh({ friendsOnly = false }: { friendsOnly?: boole
       if (!manual && now - lastRefreshAt.current < MIN_REFRESH_GAP_MS) return;
       lastRefreshAt.current = now;
       const friends = useFriendsStore.getState();
-      if (manual) setRefreshing(true);
-      try {
+      const load = async () => {
+        void friends.showStored();
         await friends.loadCurrentUser();
         await Promise.all(
           friendsOnly
             ? [friends.loadFriends(force)]
             : [friends.loadFriends(force), friends.loadPendingRequests(), useChatStore.getState().loadChats()],
         );
-      } finally {
-        if (manual) setRefreshing(false);
-      }
+      };
+      if (manual) setRefreshing(true);
+      const isCurrent = accountScope.guard();
+      inFlight.current ??= load().finally(() => isCurrent() && (inFlight.current = null));
+      await inFlight.current;
+      if (manual) setRefreshing(false);
     },
     [friendsOnly],
   );
 
   useEffect(() => {
+    inFlight.current = null;
+    lastRefreshAt.current = 0;
     void refreshAll();
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refreshAll();
-    }, LIST_POLL_MS);
+  }, [refreshAll, scope]);
+
+  useEffect(() => {
+    const id = window.setInterval(
+      () => {
+        if (document.visibilityState === "visible") void refreshAll();
+      },
+      offline ? RECONNECT_MS : LIST_POLL_MS,
+    );
+    return () => window.clearInterval(id);
+  }, [refreshAll, offline]);
+
+  useEffect(() => {
+    const onNetwork = () => void refreshAll();
     const onVisible = () => {
       if (document.visibilityState === "visible") void refreshAll({ force: false });
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onNetwork);
+    window.addEventListener("offline", onNetwork);
     return () => {
-      window.clearInterval(id);
+      window.removeEventListener("online", onNetwork);
+      window.removeEventListener("offline", onNetwork);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refreshAll]);
@@ -134,23 +160,6 @@ function Welcome({ incomingCount, ready }: { incomingCount: number; ready: boole
           <CountBadge count={incomingCount} />
         </button>
       )}
-    </div>
-  );
-}
-
-export function FriendsUnavailable({ message, onRetry }: { message: string | null; onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="relative z-10 m-auto flex max-w-sm flex-col items-center px-6 text-center">
-      <span className="fw-icon-tile mb-4">
-        <Icon icon="solar:cloud-cross-bold" className="h-6 w-6" />
-      </span>
-      <p className="fw-name-lg fw-ink">{t("friends.unavailable_title")}</p>
-      <p className="fw-meta fw-faint mt-1.5">{t("friends.unavailable_body")}</p>
-      {message && <p className="fw-meta fw-faint mt-3 break-words opacity-70">{message}</p>}
-      <button type="button" className="fw-btn fw-btn-ghost mt-5" onClick={onRetry}>
-        {t("common.try_again")}
-      </button>
     </div>
   );
 }

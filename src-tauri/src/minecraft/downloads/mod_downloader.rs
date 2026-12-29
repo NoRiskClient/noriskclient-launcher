@@ -45,6 +45,12 @@ impl ModDownloadService {
         self.download_mod_list_to_cache(&profile.mods).await
     }
 
+    pub async fn cached_jar(&self, entry: &profile_state::Mod) -> Result<PathBuf> {
+        self.download_mod_list_to_cache(std::slice::from_ref(entry)).await?;
+        let filename = profile_state::get_profile_mod_filename(&entry.source)?;
+        Ok(LAUNCHER_DIRECTORY.meta_dir().join(MOD_CACHE_DIR_NAME).join(filename))
+    }
+
     pub async fn download_mod_list_to_cache(&self, mods: &[profile_state::Mod]) -> Result<()> {
         if mods.is_empty() {
             return Ok(());
@@ -371,6 +377,7 @@ impl ModDownloadService {
         let mut config = DownloadConfig::new()
             .with_streaming(true)  // Mods can be large files
             .with_retries(3)      // Built-in retry logic for network issues
+            .with_patient_retries()
             .with_stats(stats);
 
         // Add SHA1 verification if provided

@@ -10,7 +10,10 @@ import i18n, { i18nReady } from "./i18n/i18n";
 import { logError } from "./utils/logging-utils";
 import { initializePaintMode } from "./utils/platform";
 import { revealAfterFirstPaint } from "./utils/reveal-window";
+import { ignoreFileDrops } from "./lib/file-drops";
 import "./styles/globals.css";
+
+ignoreFileDrops(window);
 
 Promise.all([
   i18nReady,

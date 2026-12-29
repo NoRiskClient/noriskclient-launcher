@@ -25,7 +25,6 @@ export function FriendsTitlebar({ onRefresh, refreshing }: FriendsTitlebarProps)
           className="fw-icon-btn"
           onClick={onRefresh}
           disabled={refreshing}
-          title={t("common.refresh")}
           aria-label={t("common.refresh")}
         >
           <Icon icon="solar:refresh-bold" className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />

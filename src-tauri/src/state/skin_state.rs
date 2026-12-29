@@ -1,5 +1,5 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::state::post_init::PostInitializationHandler;
 use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
@@ -105,7 +105,7 @@ impl SkinManager {
         // Ensure directory exists
         if let Some(parent_dir) = self.skins_path.parent() {
             if !parent_dir.exists() {
-                fs::create_dir_all(parent_dir).await?;
+                fs::create_dir_all(parent_dir).await.map_err(AppError::file_access(parent_dir))?;
                 info!(
                     "Created directory for skins database file: {:?}",
                     parent_dir
@@ -116,7 +116,7 @@ impl SkinManager {
         let skins = self.skins.read().await;
         let skins_data = serde_json::to_string_pretty(&*skins)?;
 
-        fs::write(&self.skins_path, skins_data).await?;
+        fs::write(&self.skins_path, skins_data).await.map_err(AppError::file_access(&self.skins_path))?;
         info!(
             "Successfully saved skins database to: {:?}",
             self.skins_path

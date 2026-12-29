@@ -2,10 +2,11 @@ use crate::error::{AppError, Result};
 use crate::integrations::lenient;
 use log;
 use reqwest;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json;
 use std::collections::HashMap;
 
+use crate::utils::file_names::is_sources_jar;
 use crate::utils::string_utils::safe_truncate;
 
 // Base URL for Modrinth API v2
@@ -83,7 +84,7 @@ pub struct ModrinthVersion {
     pub game_versions: Vec<String>,            // Compatible game versions
     pub version_type: ModrinthVersionType,     // alpha, beta, release
     pub loaders: Vec<String>,                  // Compatible loaders
-    #[serde(default, deserialize_with = "lenient::vec")]
+    #[serde(default, deserialize_with = "files_with_playable_primary")]
     pub files: Vec<ModrinthFile>,              // Files associated with this version
     pub date_published: String,                // ISO 8601 timestamp
     #[serde(default)]
@@ -123,6 +124,29 @@ pub struct ModrinthFile {
     pub primary: bool,             // Whether this is the primary file for the version
     pub size: u64,                 // File size in bytes
     pub file_type: Option<String>, // Type of file (e.g., "required-resource-pack", null if main mod file)
+}
+
+fn files_with_playable_primary<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<ModrinthFile>, D::Error> {
+    let mut files: Vec<ModrinthFile> = lenient::vec(deserializer)?;
+    let picked = files.iter().find(|file| file.primary).or(files.first());
+    if picked.is_some_and(|file| is_sources_jar(&file.filename)) {
+        if let Some(playable) = files.iter().position(|file| is_playable_jar(&file.filename)) {
+            for (index, file) in files.iter_mut().enumerate() {
+                file.primary = index == playable;
+            }
+        }
+    }
+    Ok(files)
+}
+
+fn is_playable_jar(file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    name.ends_with(".jar")
+        && !["-sources.jar", "-javadoc.jar", "-dev.jar"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

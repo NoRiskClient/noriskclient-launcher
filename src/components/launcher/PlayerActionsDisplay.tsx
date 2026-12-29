@@ -1,6 +1,7 @@
 import { cn } from '../../lib/utils';
 import { MainLaunchButton } from './MainLaunchButton';
 import { PlayerRig } from './PlayerRig';
+import { useWindowScale } from '../../hooks/useWindowScale';
 import { useThemeStore } from '../../store/useThemeStore';
 import { ServerLaunchCard } from './ServerLaunchCard';
 import type { PromoOutlineConfig } from '@noriskclient/nrc-skin-renderer/postfx';
@@ -16,6 +17,8 @@ const FEATURED_SERVER = {
   name: "HugoSMP.net",
   profileId: null as string | null,
 };
+
+const MAX_RIG_SCALE = 1.6;
 
 interface PlayerActionsDisplayProps {
   playerName: string | null | undefined;
@@ -47,6 +50,7 @@ export function PlayerActionsDisplay({
   const featureMode = useThemeStore((state) => state.featureMode);
   const setFeatureMode = useThemeStore((state) => state.setFeatureMode);
   const navigate = useNavigate();
+  const rigScale = useWindowScale(MAX_RIG_SCALE);
 
   const isLoadingProfiles = launchButtonVersions.length === 0;
 
@@ -100,7 +104,7 @@ export function PlayerActionsDisplay({
         "relative w-full max-w-[500px] flex flex-col items-center",
         displayMode === 'logo' && "z-10"
       )}>
-        <PlayerRig playerName={playerName} outline={outline} />
+        <PlayerRig playerName={playerName} outline={outline} scale={rigScale} />
 
         {!isLoadingProfiles && (
           <>

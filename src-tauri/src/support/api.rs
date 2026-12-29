@@ -1,5 +1,5 @@
 use crate::utils::api_base::api_url;
-use crate::support::error::{SupportError, SupportResult};
+use crate::support::error::{SupportError, SupportErrorKind, SupportResult};
 use crate::support::follow_up::FollowUp;
 use crate::support::types::{RemoteSupportRequest, SubmitResponse, SubmitResults};
 use crate::utils::http_client::{nrc_get, nrc_post, NrcRequest};
@@ -56,7 +56,7 @@ async fn read_json<T: DeserializeOwned>(response: reqwest::Response) -> SupportR
     let text = response
         .text()
         .await
-        .map_err(|e| SupportError::unknown(format!("cannot read response: {}", e)))?;
+        .map_err(|e| SupportError::with_detail(SupportErrorKind::Offline, format!("cannot read response: {}", e)))?;
     serde_json::from_str(&text).map_err(|e| SupportError::unknown(format!("invalid response: {}", e)))
 }
 

@@ -1,4 +1,4 @@
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::{Path as UrlPath, RawQuery, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
@@ -19,15 +19,18 @@ const BUCKET: &str = "norisk-prod";
 #[derive(Clone)]
 struct Cdn {
     files: Arc<HashMap<String, Vec<u8>>>,
+    cached: Arc<HashMap<String, Vec<u8>>>,
     hits: Arc<AtomicUsize>,
 }
 
 async fn serve_file(
     State(cdn): State<Cdn>,
     UrlPath(path): UrlPath<String>,
+    RawQuery(version): RawQuery,
 ) -> Result<Vec<u8>, StatusCode> {
     cdn.hits.fetch_add(1, Ordering::SeqCst);
-    cdn.files.get(&path).cloned().ok_or(StatusCode::NOT_FOUND)
+    let cached = version.and_then(|_| cdn.cached.get(&path));
+    cached.or_else(|| cdn.files.get(&path)).cloned().ok_or(StatusCode::NOT_FOUND)
 }
 
 struct Fixture {
@@ -38,13 +41,13 @@ struct Fixture {
 
 impl Fixture {
     async fn serving(files: &[(&str, &str)]) -> Self {
+        Self::serving_with_cache(files, &[]).await
+    }
+
+    async fn serving_with_cache(files: &[(&str, &str)], cached: &[(&str, &str)]) -> Self {
         let cdn = Cdn {
-            files: Arc::new(
-                files
-                    .iter()
-                    .map(|(name, body)| (format!("{BUCKET}/assets/{name}"), body.as_bytes().to_vec()))
-                    .collect(),
-            ),
+            files: Arc::new(by_url_path(files)),
+            cached: Arc::new(by_url_path(cached)),
             hits: Arc::default(),
         };
         let hits = cdn.hits.clone();
@@ -73,6 +76,13 @@ impl Fixture {
             &serde_json::to_string(assets).unwrap(),
         );
     }
+}
+
+fn by_url_path(files: &[(&str, &str)]) -> HashMap<String, Vec<u8>> {
+    files
+        .iter()
+        .map(|(name, body)| (format!("{BUCKET}/assets/{name}"), body.as_bytes().to_vec()))
+        .collect()
 }
 
 fn md5(body: &str) -> String {
@@ -151,6 +161,19 @@ async fn a_file_with_the_wrong_content_is_not_stored() {
     assert_eq!((report.downloaded, report.failed), (1, 1));
     assert!(!report.is_complete());
     assert_eq!(fixture.stored("good"), None);
+}
+
+#[tokio::test]
+async fn an_outdated_file_in_the_cdn_cache_is_loaded_past_the_cache() {
+    let files = [("en_us.json", "new"), ("b.png", "hat")];
+    let fixture = Fixture::serving_with_cache(&files, &[("en_us.json", "old")]).await;
+
+    let report = fixture.sync(&index(&files)).await;
+
+    assert!(report.is_complete());
+    assert_eq!(fixture.stored("new").as_deref(), Some("new"));
+    assert_eq!(fixture.stored("old"), None);
+    assert_eq!(fixture.hits.load(Ordering::SeqCst), 3);
 }
 
 #[tokio::test]

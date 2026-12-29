@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { CrashAction, CrashCheckResult } from "../../types/crash-analysis";
+import type { CrashAction, CrashCheckResult, SkippedTarget } from "../../types/crash-analysis";
 
 // Single source of truth for how a crash verdict + its actions are presented.
 // Keeps the modal dumb: it only renders what these helpers return.
@@ -63,22 +63,38 @@ export function actionLabel(a: CrashAction, t: TFunction): string {
   return a.label ?? a.type;
 }
 
+export const skippedText = (skipped: SkippedTarget, t: TFunction): string =>
+  t(`crash_analysis.toast.${skipped.reason}`, { target: skipped.target });
+
+export function actionInstead(action: CrashAction, skipped: SkippedTarget[], actions: CrashAction[]): CrashAction | null {
+  if (action.type !== "update_mod" || !skipped.some((s) => s.reason === "no_version")) return null;
+  if (actions.some((a) => a.type === "disable_mod" && a.target === action.target)) return null;
+  return { ...action, type: "disable_mod", label: null, currentVersion: null, targetVersion: null };
+}
+
 // info-only status line (no actions): localized, derived from status + classification.
 export function statusMessageText(r: CrashCheckResult, t: TFunction): string | null {
   if (r.actions.length > 0) return null;
   if (r.customMessage) return r.customMessage;
+  if (r.memoryFull) return null;
   if (r.status === "investigating") return t("crash_analysis.status.investigating");
   if (r.classification === "nrc-own" && !r.known) return t("crash_analysis.status.new_nrc_bug");
   if (r.classification === "nrc-own") return t("crash_analysis.status.nrc_own");
   return t("crash_analysis.status.logged");
 }
 
+const oneIsEnough = (r: CrashCheckResult): boolean => r.summary?.startsWith("These mods can't run together") ?? false;
+
 // summary line: one fix -> derive localized text from its facts; several -> a generic line.
 export function summaryText(r: CrashCheckResult, t: TFunction): string | null {
   const primary = r.actions[0];
   if (primary?.type === "resolve_conflict") return t("crash_analysis.summary.conflict", { mods: conflictMods(primary) });
-  if (r.actions.length > 1 && r.actions.every((a) => a.type === "disable_mod"))
-    return t("crash_analysis.summary.disable_one", { mods: r.actions.map((a) => a.target).join(" / ") });
+  if (r.actions.length > 1 && r.actions.every((a) => a.type === "disable_mod")) {
+    const mods = r.actions.map((a) => a.target);
+    return oneIsEnough(r)
+      ? t("crash_analysis.summary.disable_one", { mods: mods.join(" / ") })
+      : t("crash_analysis.summary.disable_all", { mods: mods.join(", ") });
+  }
   if (r.actions.length > 1) return t("crash_analysis.summary.multi", { count: r.actions.length });
   if (primary?.type === "update_loader" || primary?.type === "update_mod") {
     return primary.currentVersion
@@ -93,5 +109,6 @@ export function summaryText(r: CrashCheckResult, t: TFunction): string | null {
   if (primary?.type === "switch_pack") return t("crash_analysis.summary.switch_pack", { pack: primary.target });
   if (primary?.type === "repair_profile")
     return t("crash_analysis.summary.repair_profile", { mods: (primary.targets ?? [primary.target]).join(", ") });
+  if (r.memoryFull === "game" && !r.summary) return t("crash_analysis.summary.memory_full");
   return r.summary;
 }

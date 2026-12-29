@@ -1,34 +1,41 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::Result;
-use crate::minecraft::dto::piston_meta::DownloadInfo;
+use crate::minecraft::dto::piston_meta::{DownloadInfo, PistonMeta};
 use crate::minecraft::launch::launch_summary::DownloadStats;
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
+use crate::utils::file_utils::write_atomic;
+use crate::utils::verified_files;
 use log::debug;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::fs;
 
 const VERSIONS_DIR: &str = "versions";
 
+pub async fn save_version_json(versions_dir: &Path, meta: &PistonMeta) -> Result<()> {
+    let path = versions_dir.join(&meta.id).join(format!("{}.json", meta.id));
+    if path.exists() {
+        return Ok(());
+    }
+    write_atomic(path, serde_json::to_vec(meta)?).await
+}
+
 pub struct MinecraftClientDownloadService {
     base_path: PathBuf,
     stats: Option<Arc<DownloadStats>>,
-    verify_hashes: bool,
 }
 
 impl MinecraftClientDownloadService {
     pub fn new() -> Self {
-        let base_path = LAUNCHER_DIRECTORY.meta_dir().join(VERSIONS_DIR);
-        Self {
-            base_path,
-            stats: None,
-            verify_hashes: false,
-        }
+        Self::with_path(LAUNCHER_DIRECTORY.meta_dir().join(VERSIONS_DIR))
     }
 
-    pub fn with_verify_hashes(mut self, verify_hashes: bool) -> Self {
-        self.verify_hashes = verify_hashes;
-        self
+    pub fn with_path(base_path: PathBuf) -> Self {
+        Self { base_path, stats: None }
+    }
+
+    pub async fn check_again_on_next_start() {
+        verified_files::forget_in(&LAUNCHER_DIRECTORY.meta_dir().join(VERSIONS_DIR)).await;
     }
 
     pub fn with_stats(mut self, stats: Arc<DownloadStats>) -> Self {
@@ -50,7 +57,6 @@ impl MinecraftClientDownloadService {
 
         let mut config = DownloadConfig::new()
             .with_size(client_info.size as u64)
-            .with_hash_existing_files(self.verify_hashes)
             .with_streaming(true)
             .with_retries(3)
             .with_stats(self.stats.clone());
@@ -63,5 +69,9 @@ impl MinecraftClientDownloadService {
 
         debug!("Client jar ready at: {}", target_path.display());
         Ok(())
+    }
+
+    pub async fn save_version_json(&self, meta: &PistonMeta) -> Result<()> {
+        save_version_json(&self.base_path, meta).await
     }
 }

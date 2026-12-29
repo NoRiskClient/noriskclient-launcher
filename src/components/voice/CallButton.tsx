@@ -10,8 +10,9 @@ export function CallButton({ friendUuid, name }: { friendUuid: string; name: str
   const chatId = useFriendChatId(friendUuid);
   const call = useFriendCall(friendUuid);
   const online = useVoiceStore((s) => s.online);
+  const enabled = useVoiceStore((s) => s.view.enabled);
   const { callChat, callFriend, join } = useVoiceStore.getState();
-  if (isMobile || call?.joined) return null;
+  if (isMobile || !enabled || call?.joined) return null;
   const ongoing = call && call.members.length > 0;
   const label = !online ? t("voice.offline") : ongoing ? t("voice.join") : t("voice.call", { name });
   const start = () => {

@@ -70,6 +70,10 @@ export async function launch(
   });
 }
 
+export async function acceptMissingPackFiles(profileId: string, mods: string[]): Promise<void> {
+  return invoke<void>("accept_missing_pack_files", { profileId, mods });
+}
+
 export async function abort(profileId: string): Promise<void> {
   return invoke<void>("abort_profile_launch", { profileId });
 }
@@ -112,24 +116,6 @@ export async function getProcess(processId: string): Promise<ProcessMetadata | n
   }
 }
 
-export interface ProcessLogCursor {
-  cursor: number;
-  output: string;
-  new_file: boolean;
-}
-
-export async function getProcessLogCursor(
-  sessionId: string,
-  cursor: number,
-  follow = false,
-): Promise<ProcessLogCursor> {
-  return invoke<ProcessLogCursor>("get_process_log_cursor", {
-    sessionId,
-    cursor,
-    follow,
-  });
-}
-
 /**
  * Manually fetches the latest crash report for a specific profile and process.
  * @param profileId - The profile UUID (to locate crash-reports folder)
@@ -159,6 +145,8 @@ export async function checkCrashLog(payload: CrashlogDto): Promise<CrashCheckRes
   logInfo(`[ProcessService] Checking crash log: ${payload.mcLogsUrl}`);
   return invoke<CrashCheckResult>("check_crash_log_command", { payload });
 }
+
+export const LOG_VIEW_LEVELS: LogLevel[] = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE", "UNKNOWN"];
 
 export interface LogViewFilter {
   levels: LogLevel[];

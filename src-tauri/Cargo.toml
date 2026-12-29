@@ -1,6 +1,6 @@
 [package]
 name = "noriskclient-launcher-v3"
-version = "0.6.33-beta.5"
+version = "0.6.33-beta.10"
 description = "A Tauri App"
 authors = ["NoRiskk"]
 edition = "2021"
@@ -232,6 +232,7 @@ features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_Threading",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",
@@ -246,7 +247,8 @@ tauri = { version = "2.13.1", features = ["macos-private-api", "protocol-asset",
 reqwest = { version = "0.12", features = ["default-tls", "macos-system-configuration"] }
 machineid-rs = "1.2.4"
 discord-rich-presence = "0.2.3"
-modrinth-sandbox = { git = "https://github.com/modrinth/code", rev = "b3d458164d081a069ea86ab615e6383de1baf743" }
+modrinth-sandbox = { git = "https://github.com/modrinth/code", rev = "6ced924f66322ac39fbfeef5c4a4c062fb156a12" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"

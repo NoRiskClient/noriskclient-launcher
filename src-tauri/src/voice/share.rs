@@ -1,7 +1,7 @@
 use crate::error::CommandError;
-use crate::feature_flags;
 use crate::state::state_manager::State;
 use crate::utils::{friends_window, main_window};
+use crate::voice::features::CallFeatures;
 use crate::voice::service::{lock, voice};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use image::codecs::jpeg::JpegEncoder;
@@ -18,7 +18,6 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::{oneshot, Mutex, OnceCell};
 use uuid::Uuid;
 
-const FLAG: &str = "calls.screen-share";
 const OWN_EVENT: &str = "voice:share";
 const WATCH_ENDED_EVENT: &str = "voice:watch_ended";
 const MAX_SHARES: usize = 4;
@@ -270,7 +269,7 @@ pub struct Shares {
 }
 
 pub fn is_enabled() -> bool {
-    feature_flags::snapshot().is_on_or(FLAG, cfg!(debug_assertions))
+    CallFeatures::current().screen_share
 }
 
 async fn system_block() -> Option<Reason> {

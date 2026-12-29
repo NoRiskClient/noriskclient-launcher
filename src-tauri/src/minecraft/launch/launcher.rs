@@ -1,27 +1,36 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadService;
 use crate::minecraft::downloads::norisk_asset_bucket::NoriskAssetBucket;
 use crate::minecraft::downloads::norisk_natives_download::NoriskNativesDownloadService as Natives;
 use crate::minecraft::downloads::mod_resolver::ModResolutionReport;
 use crate::minecraft::dto::piston_meta::PistonMeta;
+use crate::minecraft::launch::launch_summary::LaunchSummary;
+use crate::minecraft::launch::quick_play::quick_play_arguments;
 use crate::minecraft::launch::sandbox::{is_known_source, should_sandbox, SandboxMode};
 use crate::minecraft::launch::sandbox_runtime::{self, GameCommand, SandboxInput};
 use crate::minecraft::minecraft_auth::Credentials;
 use crate::minecraft::ClasspathBuilder;
-use crate::minecraft::GameArguments;
+use crate::minecraft::{window_arguments, GameArguments};
 use crate::minecraft::JvmArguments;
 use crate::minecraft::{sets_gc, DEFAULT_GC_ARGS};
-use crate::state::profile_state::{ImageSource, Profile, ProfileBanner, WindowSize};
+use crate::minecraft::installer::emit_progress_event;
+use crate::state::event_state::EventType;
+use crate::state::profile_state::{ImageSource, ModLoader, Profile, ProfileBanner, WindowSize};
 use crate::state::state_manager::State;
-use crate::utils::mod_cache_cleanup::remove_broken_jars;
+use crate::utils::api_base::{PROD_DOMAIN, STAGING_DOMAIN};
+use crate::utils::mod_cache_cleanup::remove_broken_fabric_files;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Instant;
 use uuid::Uuid;
 
 pub struct MinecraftLaunchParameters {
     pub main_class: String,
+    pub loader_version: Option<String>,
     pub additional_libraries: Vec<PathBuf>,
+    pub game_assets: PathBuf,
     pub additional_jvm_args: Vec<String>,
     pub additional_game_args: Vec<String>,
     pub custom_client_jar: Option<PathBuf>,
@@ -30,6 +39,7 @@ pub struct MinecraftLaunchParameters {
     pub memory_max_mb: u32,
     pub is_experimental_mode: bool,
     pub resolution: Option<WindowSize>,
+    pub fullscreen: bool,
     pub quick_play_singleplayer: Option<String>,
     pub quick_play_multiplayer: Option<String>,
     pub mod_resolution: Option<ModResolutionReport>,
@@ -39,7 +49,9 @@ impl MinecraftLaunchParameters {
     pub fn new(profile_id: Uuid, memory_max_mb: u32) -> Self {
         Self {
             main_class: String::new(),
+            loader_version: None,
             additional_libraries: Vec::new(),
+            game_assets: LAUNCHER_DIRECTORY.meta_dir().join("assets"),
             additional_jvm_args: Vec::new(),
             additional_game_args: Vec::new(),
             custom_client_jar: None,
@@ -48,6 +60,7 @@ impl MinecraftLaunchParameters {
             memory_max_mb,
             is_experimental_mode: false,
             resolution: None,
+            fullscreen: false,
             quick_play_singleplayer: None,
             quick_play_multiplayer: None,
             mod_resolution: None,
@@ -64,8 +77,18 @@ impl MinecraftLaunchParameters {
         self
     }
 
+    pub fn with_loader_version(mut self, version: Option<String>) -> Self {
+        self.loader_version = version;
+        self
+    }
+
     pub fn with_additional_libraries(mut self, libraries: Vec<PathBuf>) -> Self {
         self.additional_libraries = libraries;
+        self
+    }
+
+    pub fn with_game_assets(mut self, game_assets: PathBuf) -> Self {
+        self.game_assets = game_assets;
         self
     }
 
@@ -99,6 +122,11 @@ impl MinecraftLaunchParameters {
         self
     }
 
+    pub fn with_fullscreen(mut self, fullscreen: bool) -> Self {
+        self.fullscreen = fullscreen;
+        self
+    }
+
     pub fn with_quick_play_singleplayer(mut self, world_name: String) -> Self {
         self.quick_play_singleplayer = Some(world_name);
         self
@@ -107,6 +135,15 @@ impl MinecraftLaunchParameters {
     pub fn with_quick_play_multiplayer(mut self, server_address: String) -> Self {
         self.quick_play_multiplayer = Some(server_address);
         self
+    }
+}
+
+pub fn point_client_at_backend(command: &mut Command, domain: &str) {
+    if [PROD_DOMAIN, STAGING_DOMAIN].contains(&domain) {
+        command.env_remove("NORISK_DOMAIN");
+    } else {
+        info!("[NoRisk Launcher] Using dev server: {}", domain);
+        command.env("NORISK_DOMAIN", domain);
     }
 }
 
@@ -157,6 +194,17 @@ fn resolve_profile_banner_path(
     }
 }
 
+fn clear_latest_log(game_directory: &Path) {
+    let latest_log = game_directory.join("logs").join("latest.log");
+    if !latest_log.exists() {
+        return;
+    }
+    match std::fs::remove_file(&latest_log) {
+        Ok(()) => info!("Cleared previous latest.log before launch"),
+        Err(e) => warn!("Failed to clear latest.log before launch: {}", e),
+    }
+}
+
 async fn has_unknown_mods(state: &State, profile: &Profile, instance_path: &Path) -> bool {
     if profile.mods.iter().any(|m| m.enabled && !is_known_source(&m.source)) {
         return true;
@@ -197,32 +245,13 @@ impl MinecraftLauncher {
     fn process_old_arguments(
         &self,
         minecraft_arguments: Option<String>,
-        piston_meta: &PistonMeta,
+        game_args: &GameArguments,
     ) -> Option<Vec<String>> {
         minecraft_arguments.map(|args_string| {
-            info!("Processing old format arguments (with advanced splitting):");
-
-            // 1. Create the helper to resolve variables
-            let game_args_resolver = GameArguments::new(
-                self.credentials.clone(),
-                piston_meta.id.clone(),
-                self.game_directory.clone(),
-                piston_meta.version_type.clone(),
-                piston_meta.asset_index.id.clone(),
-            );
-
-            // 2. Split the *original* string by whitespace
-            let tokens = args_string.split_whitespace();
-
-            // 3. Iterate and replace variables in each token
-            let mut processed_args: Vec<String> = Vec::new();
-            for token in tokens {
-                // Use the resolver's method for each token
-                processed_args.push(game_args_resolver.replace_variables(token));
-            }
-
-            info!("Processed old arguments: {:?}", processed_args);
-            processed_args
+            args_string
+                .split_whitespace()
+                .map(|argument| game_args.replace_variables(argument))
+                .collect()
         })
     }
 
@@ -247,6 +276,8 @@ impl MinecraftLauncher {
 
             if arg_str.starts_with("-Dnorisk.token=") {
                 parts.push("-Dnorisk.token=*****".to_string());
+            } else if arg_str.starts_with("token:") {
+                parts.push("token:*****".to_string());
             } else if arg_str == "--accessToken" {
                 parts.push(arg_str); // Push "--accessToken"
                 if args_iter.peek().is_some() {
@@ -272,7 +303,9 @@ impl MinecraftLauncher {
         piston_meta: &PistonMeta,
         params: MinecraftLaunchParameters,
         profile: Option<Profile>,
+        summary: &LaunchSummary,
     ) -> Result<()> {
+        let command_start = Instant::now();
         let state = State::get().await?;
         let process_manager = &state.process_manager;
 
@@ -307,10 +340,7 @@ impl MinecraftLauncher {
             }
         }
 
-        // Define paths
-        let natives_path = LAUNCHER_DIRECTORY.meta_dir()
-            .join("natives")
-            .join(&piston_meta.id);
+        let natives_path = MinecraftNativesDownloadService::new().natives_dir(&piston_meta.libraries, &piston_meta.id);
 
         // Build classpath first as it's needed for JVM arguments
         let classpath = if let Some(client_jar) = params.custom_client_jar {
@@ -399,26 +429,14 @@ impl MinecraftLauncher {
             }
         }
 
+        point_client_at_backend(&mut command, &crate::utils::api_base::domain(params.is_experimental_mode));
+
         if let Some(creds) = &self.credentials {
             if has_norisk_pack {
                 // Get the appropriate NoRisk token based on experimental mode setting
-                if let Some(norisk_token) = if params.is_experimental_mode {
-                    info!("[NoRisk Launcher] Using experimental mode token");
-                    creds
-                        .norisk_credentials
-                        .experimental
-                        .as_ref()
-                        .map(|t| &t.value)
-                } else {
-                    info!("[NoRisk Launcher] Using production mode token");
-                    creds
-                        .norisk_credentials
-                        .production
-                        .as_ref()
-                        .map(|t| &t.value)
-                } {
+                if let Some(norisk_token) = creds.norisk_credentials.current_token(params.is_experimental_mode) {
                     info!("[NoRisk Launcher] Adding NoRisk token to launch parameters");
-                    command.arg(format!("-Dnorisk.token={}", norisk_token));
+                    command.arg(format!("-Dnorisk.token={}", norisk_token.value));
                 } else {
                     info!("[NoRisk Launcher] No NoRisk token available for the selected mode");
                 }
@@ -511,6 +529,7 @@ impl MinecraftLauncher {
             self.game_directory.clone(),
             piston_meta.version_type.clone(),
             piston_meta.asset_index.id.clone(),
+            params.game_assets.clone(),
         );
 
         // Process and add game arguments
@@ -520,41 +539,24 @@ impl MinecraftLauncher {
                 command.arg(arg);
             }
         } else if let Some(processed_args) =
-            self.process_old_arguments(params.old_minecraft_arguments, piston_meta)
+            self.process_old_arguments(params.old_minecraft_arguments, &game_args)
         {
             for arg in processed_args {
                 command.arg(arg);
             }
         }
 
-        // Add resolution arguments if custom resolution is set
-        if let Some(res) = &params.resolution {
-            info!(
-                "Appending custom resolution arguments: --width {} --height {}",
-                res.width, res.height
-            );
-            command.arg("--width");
-            command.arg(res.width.to_string());
-            command.arg("--height");
-            command.arg(res.height.to_string());
-        }
+        command.args(window_arguments(params.resolution.as_ref(), params.fullscreen));
 
-        // Add Quick Play arguments if specified
-        if let Some(world_name) = &params.quick_play_singleplayer {
-            info!(
-                "Adding quickPlaySingleplayer argument for world: {}",
-                world_name
-            );
-            command.arg("--quickPlaySingleplayer");
-            command.arg(world_name);
-        } else if let Some(server_address) = &params.quick_play_multiplayer {
-            info!(
-                "Adding quickPlayMultiplayer argument for server: {}",
-                server_address
-            );
-            command.arg("--quickPlayMultiplayer");
-            command.arg(server_address);
-        }
+        command.args(
+            quick_play_arguments(
+                piston_meta,
+                params.quick_play_singleplayer.as_deref(),
+                params.quick_play_multiplayer.as_deref(),
+                &params.additional_game_args,
+            )
+            .await,
+        );
 
         // Add additional game arguments (from profile's extra_game_args)
         for arg in params.additional_game_args {
@@ -564,12 +566,15 @@ impl MinecraftLauncher {
         // Log the command before execution, with sensitive information redacted.
         let loggable_command_view = Self::create_loggable_command_string(&command);
         info!("Executing command: {}", loggable_command_view);
+        summary.record_phase("launch/command", command_start.elapsed().as_millis());
 
         let sandbox = match &profile {
             Some(p) => {
                 let settings = p.settings.sandbox.apply(&state.config_manager.get_config().await.sandbox);
                 let unknown = settings.mode == SandboxMode::UnknownMods
-                    && has_unknown_mods(&state, p, &self.game_directory).await;
+                    && summary
+                        .launch_step("unknown mods", has_unknown_mods(&state, p, &self.game_directory))
+                        .await;
                 should_sandbox(settings.mode, unknown).then_some(settings)
             }
             None => None,
@@ -582,16 +587,20 @@ impl MinecraftLauncher {
             }
             info!("[Sandbox] Starting the game in the sandbox");
             GameCommand::Sandboxed(
-                sandbox_runtime::prepare(SandboxInput {
-                    command: &command,
-                    main_class: &params.main_class,
-                    java_path: &self.java_path,
-                    instance_path: &self.game_directory,
-                    natives_path: natives_path.clone(),
-                    account: self.credentials.as_ref().map(|c| (c.id, c.access_token.clone())),
-                    settings: &sandbox,
-                })
-                .await?,
+                summary
+                    .launch_step(
+                        "sandbox",
+                        sandbox_runtime::prepare(SandboxInput {
+                            command: &command,
+                            main_class: &params.main_class,
+                            java_path: &self.java_path,
+                            instance_path: &self.game_directory,
+                            natives_path: natives_path.clone(),
+                            account: self.credentials.as_ref().map(|c| (c.id, c.access_token.clone())),
+                            settings: &sandbox,
+                        }),
+                    )
+                    .await?,
             )
         } else {
             GameCommand::Native(command)
@@ -606,18 +615,22 @@ impl MinecraftLauncher {
 
         // Extract optional profile information for process metadata
         let effective_pack = match &profile {
-            Some(p) => p.effective_norisk_pack_id().await,
+            Some(p) => summary.launch_step("pack", p.effective_norisk_pack_id()).await,
             None => None,
         };
         // Snapshot mod manifest (incl. disabled) for crash analysis.
         let crash_mods = match &profile {
             Some(p) => {
-                crate::state::process_state::build_crash_mod_manifest(
-                    p,
-                    &state,
-                    params.mod_resolution.as_ref(),
-                )
-                .await
+                summary
+                    .launch_step(
+                        "crash mod list",
+                        crate::state::process_state::build_crash_mod_manifest(
+                            p,
+                            &state,
+                            params.mod_resolution.as_ref(),
+                        ),
+                    )
+                    .await
             }
             None => Vec::new(),
         };
@@ -628,14 +641,18 @@ impl MinecraftLauncher {
             match profile {
                 Some(p) => {
                     // Resolve profile banner image path
-                    let image_url = resolve_profile_banner_path(
-                        &p.banner,
-                        params.profile_id,
-                        &self.game_directory,
-                    );
+                    let image_url = summary
+                        .launch_step("banner", async {
+                            resolve_profile_banner_path(
+                                &p.banner,
+                                params.profile_id,
+                                &self.game_directory,
+                            )
+                        })
+                        .await;
                     (
                         Some(p.loader.as_str().to_string()),
-                        p.loader_version,
+                        params.loader_version,
                         effective_pack,
                         Some(p.name),
                         image_url,
@@ -648,37 +665,54 @@ impl MinecraftLauncher {
         let launcher_config = state.config_manager.get_config().await;
         let post_exit_hook = launcher_config.hooks.post_exit.clone();
 
-        remove_broken_jars(&self.game_directory.join(".fabric").join("processedMods")).await;
+        let unpack_turn = if profile_loader.as_deref() == Some(ModLoader::Fabric.as_str()) {
+            let say_waiting = async {
+                emit_progress_event(
+                    &state,
+                    EventType::LaunchingMinecraft,
+                    params.profile_id,
+                    "Waiting for another game in this folder to finish loading its mods...",
+                    0.0,
+                    None,
+                )
+                .await
+                .ok();
+            };
+            let turn = summary
+                .launch_step(
+                    "wait for other game",
+                    process_manager.unpack_turns.wait(&self.game_directory, say_waiting),
+                )
+                .await;
+            remove_broken_fabric_files(&self.game_directory, &piston_meta.id, summary).await;
+            Some(turn)
+        } else {
+            None
+        };
 
-        // Clear latest.log before launch to avoid mixing logs from previous sessions
-        let latest_log = self.game_directory.join("logs").join("latest.log");
-        if latest_log.exists() {
-            if let Err(e) = std::fs::remove_file(&latest_log) {
-                log::warn!("Failed to clear latest.log before launch: {}", e);
-            } else {
-                log::info!("Cleared previous latest.log before launch");
-            }
-        }
+        summary
+            .launch_step("old game log", async { clear_latest_log(&self.game_directory) })
+            .await;
 
         // Start the process using ProcessManager with additional metadata
-        process_manager
-            .start_process(
-                params.profile_id,
-                game_command,
-                account_uuid,
-                account_name,
-                Some(piston_meta.id.clone()),
-                profile_loader,
-                profile_loader_version,
-                profile_norisk_pack,
-                profile_name,
-                profile_image_url,
-                post_exit_hook,
-                params.memory_max_mb,
-                crash_mods,
-                crash_modpack,
-            )
-            .await?;
+        let start = process_manager.start_process(
+            params.profile_id,
+            game_command,
+            account_uuid,
+            account_name,
+            Some(piston_meta.id.clone()),
+            profile_loader,
+            profile_loader_version,
+            profile_norisk_pack,
+            profile_name,
+            profile_image_url,
+            post_exit_hook,
+            params.memory_max_mb,
+            crash_mods,
+            crash_modpack,
+            unpack_turn,
+        );
+        summary.launch_step("start process", start).await?;
 
         Ok(())
     }

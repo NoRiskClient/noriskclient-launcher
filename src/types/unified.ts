@@ -138,6 +138,11 @@ export interface UnifiedModVersionsParams {
   offset?: number;
 }
 
+export interface InstalledFileInfo {
+  project_id: number;
+  file_id: number;
+}
+
 export interface UnifiedUpdateCheckRequest {
   hashes: string[];
   algorithm: string;
@@ -145,6 +150,7 @@ export interface UnifiedUpdateCheckRequest {
   game_versions: string[];
   hash_platforms?: Record<string, ModPlatform>;
   hash_fingerprints?: Record<string, number>;
+  hash_installed_info?: Record<string, InstalledFileInfo>;
 }
 
 export interface UnifiedUpdateCheckResponse {

@@ -133,13 +133,10 @@ jobs:
       matrix:
         include:
           - platform: 'macos-latest'
-            target: aarch64-apple-darwin
-            output_path: ./src-tauri/target/aarch64-apple-darwin/release/bundle
-            asset_name_base: NoRiskClient-MacOS-arm64
-          - platform: 'macos-latest'
-            target: x86_64-apple-darwin
-            output_path: ./src-tauri/target/x86_64-apple-darwin/release/bundle
-            asset_name_base: NoRiskClient-MacOS-x86_64
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            output_path: ./src-tauri/target/universal-apple-darwin/release/bundle
+            asset_name_base: NoRiskClient-MacOS
           - platform: 'ubuntu-22.04'
             target: '' # Kein explizites Target für Linux x86_64
             output_path: ./src-tauri/target/release/bundle
@@ -161,7 +158,12 @@ jobs:
       id-token: write # Azure OIDC login for Artifact Signing
     env:
       WINDOWS_LAUNCHER_EXE: ${{ github.workspace }}\src-tauri\target\release\noriskclient-launcher-v3.exe
-      WINDOWS_CAPTURE_EXE: ${{ github.workspace }}\src-tauri\binaries\norisk-capture-x86_64-pc-windows-msvc.exe
+      WINDOWS_CAPTURE_FILES: |
+        ${{ github.workspace }}\src-tauri\binaries\norisk-capture-x86_64-pc-windows-msvc.exe
+        ${{ github.workspace }}\src-tauri\binaries\avcodec-62.dll
+        ${{ github.workspace }}\src-tauri\binaries\avformat-62.dll
+        ${{ github.workspace }}\src-tauri\binaries\avutil-60.dll
+        ${{ github.workspace }}\src-tauri\binaries\swresample-6.dll
       CAPTURE_RUNTIME_ASSET: NoRiskClient-Windows-capture-runtime.zip
     steps:
       - name: Checkout repository
@@ -205,7 +207,7 @@ jobs:
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets }}
 
       - name: Clean workspace (including node_modules)
         run: git clean -fdx
@@ -231,14 +233,14 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign norisk-capture.exe with Azure Artifact Signing
+      - name: Sign the capture engine and its FFmpeg libraries with Azure Artifact Signing
         if: matrix.platform == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ env.WINDOWS_CAPTURE_EXE }}
+          files: ${{ env.WINDOWS_CAPTURE_FILES }}
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -249,8 +251,10 @@ jobs:
         run: |
           az logout
           az account clear
-          $signature = Get-AuthenticodeSignature -FilePath $env:WINDOWS_CAPTURE_EXE
-          if ($signature.Status -ne 'Valid') { throw "norisk-capture.exe is in state $($signature.Status) after signing" }
+          foreach ($file in $env:WINDOWS_CAPTURE_FILES.Trim() -split "`n") {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.Trim()
+            if ($signature.Status -ne 'Valid') { throw "$file is in state $($signature.Status) after signing" }
+          }
           echo "SIGNING_PUBLISHER=$($signature.SignerCertificate.Subject)" >> $env:GITHUB_ENV
 
           $outDir = Join-Path $env:RUNNER_TEMP "capture-runtime"
@@ -545,14 +549,16 @@ jobs:
           ls -R "$ARTIFACT_DIR_APP" || true
           mkdir -p "$RENAMED_DIR"
           
-          # Verschiebe DMG (Wildcard sollte ok sein)
-          mv "$ARTIFACT_DIR_DMG"/*.dmg "$RENAMED_DIR"/${{ matrix.asset_name_base }}.dmg
-          
-          # Verschiebe App Tarball (expliziter Name)
-          mv "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz" "$RENAMED_DIR"/${{ matrix.asset_name_base }}.app.tar.gz
-          
-          # Verschiebe App Tarball Signatur (expliziter Name, ignoriere Fehler)
-          mv "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz.sig" "$RENAMED_DIR"/${{ matrix.asset_name_base }}.app.tar.gz.sig
+          for BINARY in "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app/Contents/MacOS"/*; do
+            lipo "$BINARY" -verify_arch arm64 x86_64
+          done
+
+          for ARCH in arm64 x86_64; do
+            ASSET="$RENAMED_DIR/${{ matrix.asset_name_base }}-$ARCH"
+            cp "$ARTIFACT_DIR_DMG"/*.dmg "$ASSET.dmg"
+            cp "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz" "$ASSET.app.tar.gz"
+            cp "$ARTIFACT_DIR_APP/${APP_BASE_NAME}.app.tar.gz.sig" "$ASSET.app.tar.gz.sig"
+          done
           
           echo "Final content of $RENAMED_DIR after move"
           ls -R "$RENAMED_DIR" || true
@@ -589,7 +595,7 @@ jobs:
         if: matrix.platform == 'macos-latest'
         with:
           name: artifact-${{ matrix.platform }}-${{ matrix.target }}
-          path: ${{ matrix.output_path }}/macos/renamed/${{ matrix.asset_name_base }}.*
+          path: ${{ matrix.output_path }}/macos/renamed/${{ matrix.asset_name_base }}-*
           if-no-files-found: error
 
   # --- JOB 2: Create Release --- 
@@ -651,5 +657,5 @@ jobs:
           curl -X POST \
                -H "Content-Type: application/json" \
                -H "Authorization: Bearer ${{ secrets.BACKEND_API_KEY }}" \
-               https://api-staging.norisk.gg/api/v1/launcher/releases/update
+               https://api.noriskclient.dev/api/v1/launcher/releases/update
         shell: bash

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@iconify/react";
+import { isMobile } from "../../lib/platform";
 import { useThemeStore } from "../../store/useThemeStore";
 
 export const CORNER_BANNER_CLASS = "fixed top-24 right-6 z-50 w-96 max-w-[calc(100vw-3rem)]";
@@ -35,7 +36,7 @@ export function BannerCard({
     <div
       className={`relative rounded-lg p-4 cursor-default transition-all duration-200 ${className ?? ""}`}
       style={{
-        backgroundColor: "rgba(0,0,0,0.2)",
+        backgroundColor: isMobile ? "rgba(12,12,16,0.92)" : "rgba(0,0,0,0.2)",
         backdropFilter: "blur(6px)",
         WebkitBackdropFilter: "blur(6px)",
         border: "1px solid rgba(255,255,255,0.1)",

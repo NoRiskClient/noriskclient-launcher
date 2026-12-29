@@ -1,36 +1,84 @@
 use crate::config::{ProjectDirsExt, HTTP_CLIENT, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::downloads::mod_resolver::TargetMod;
 use crate::minecraft::dto::forge_install_profile::ForgeInstallProfile;
 use crate::minecraft::dto::forge_meta::ForgeVersion;
+use crate::minecraft::launch::version::compare_versions;
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use futures::stream::{iter, StreamExt};
 use log::{info, trace};
+use reqwest::StatusCode;
 use serde::Deserialize;
+use std::cmp::Ordering;
 use std::path::PathBuf;
 use tokio::fs;
 
 const DEFAULT_CONCURRENT_DOWNLOADS: usize = 10;
+const JAVA_FIXER_PATH: &str = "net/minecraftforge/lex/legacyjavafixer/1.0/legacyjavafixer-1.0.jar";
+const JAVA_FIXER_SHA1: &str = "a11b502bef19f49bfc199722b94da5f3d7b470a8";
+const OLDEST_FORGELOADER_VERSION: &str = "1.7.10";
+const FORGELOADER_1_17_JAVA: u32 = 17;
+const FORGELOADER_URL: &str = "https://assets.norisk.gg/api/v1/assets/forgeloader";
 
-#[derive(Debug, Deserialize)]
-struct ForgeloaderResolveResponse {
-    artifact_version: String,
-    download_url: String,
+pub fn has_forgeloader(minecraft_version: &str) -> bool {
+    compare_versions(minecraft_version, OLDEST_FORGELOADER_VERSION) != Ordering::Less
 }
 
-async fn fetch_forgeloader_resolution(
+pub fn forgeloader_minecraft_version<'a>(loader: &str, minecraft_version: &'a str) -> &'a str {
+    match (loader, minecraft_version) {
+        ("forge", "1.18" | "1.18.1") => "1.17.1",
+        _ => minecraft_version,
+    }
+}
+
+pub fn required_java(loader: &str, minecraft_version: &str, minecraft_java: u32) -> u32 {
+    match (loader, minecraft_version) {
+        ("forge", "1.17.1") => minecraft_java.max(FORGELOADER_1_17_JAVA),
+        _ => minecraft_java,
+    }
+}
+
+fn is_bundled_forge(library_name: &str) -> bool {
+    library_name.starts_with("net.minecraftforge:minecraftforge:")
+}
+
+pub fn legacy_library_path(library_name: &str, installer_version: &str) -> Option<String> {
+    if is_bundled_forge(library_name) {
+        return Some(format!(
+            "net/minecraftforge/forge/{installer_version}/minecraftforge-universal-{installer_version}.jar"
+        ));
+    }
+
+    let mut parts = library_name.split(':');
+    let (group, artifact, version) = (parts.next()?, parts.next()?, parts.next()?);
+    let suffix = if group == "net.minecraftforge" && artifact == "forge" { "-universal" } else { "" };
+    Some(format!(
+        "{}/{artifact}/{version}/{artifact}-{version}{suffix}.jar",
+        group.replace('.', "/")
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ForgeloaderResolveResponse {
+    pub artifact_version: String,
+    pub download_url: String,
+}
+
+pub async fn fetch_forgeloader_resolution(
+    base_url: &str,
     loader: &str,
     mc_version: &str,
-) -> Result<ForgeloaderResolveResponse> {
-    let url = format!(
-        "https://assets.norisk.gg/api/v1/assets/forgeloader?loader={}&mc={}",
-        loader, mc_version
-    );
+) -> Result<Option<ForgeloaderResolveResponse>> {
+    let url = format!("{}?loader={}&mc={}", base_url, loader, mc_version);
     let response = HTTP_CLIENT
         .get(&url)
         .send()
         .await
         .map_err(|e| AppError::RequestError(format!("forgeloader resolve request failed: {}", e)))?;
     let status = response.status();
+    if status == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
     if !status.is_success() {
         return Err(AppError::Other(format!(
             "forgeloader resolver returned {} for {} {}",
@@ -40,6 +88,7 @@ async fn fetch_forgeloader_resolution(
     response
         .json::<ForgeloaderResolveResponse>()
         .await
+        .map(Some)
         .map_err(|e| AppError::Other(format!("forgeloader resolver response parse failed: {}", e)))
 }
 
@@ -93,11 +142,12 @@ impl ForgeLibrariesDownload {
 
         if !errors.is_empty() {
             info!("⚠️ Some downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(AppError::Download(
-                "Some library downloads failed".to_string(),
+            return Err(AppError::unreachable_or(
+                errors,
+                AppError::Download("Some library downloads failed".to_string()),
             ));
         }
 
@@ -144,38 +194,16 @@ impl ForgeLibrariesDownload {
         &self,
         forge_version: &ForgeVersion,
         is_legacy: bool,
+        installer_version: &str,
     ) -> Result<Vec<PathBuf>> {
         let mut paths = Vec::new();
 
         for library in &forge_version.libraries {
             if is_legacy {
-                // Legacy Format: Baue den Pfad aus dem Namen
-                let parts: Vec<&str> = library.name.split(':').collect();
-                if parts.len() < 3 {
+                let Some(maven_path) = legacy_library_path(&library.name, installer_version) else {
                     info!("❌ Invalid legacy library format: {}", library.name);
                     continue;
-                }
-
-                let group = parts[0].replace('.', "/");
-                let artifact = parts[1];
-                let version = parts[2];
-
-                // Spezialfall für Forge-Bibliotheken
-                let is_forge_lib = group == "net/minecraftforge" && artifact == "forge";
-                let suffix = if is_forge_lib {
-                    info!(
-                        "🔧 Detected Forge library, adding -universal suffix: {}",
-                        library.name
-                    );
-                    "-universal"
-                } else {
-                    ""
                 };
-
-                let maven_path = format!(
-                    "{}/{}/{}/{}-{}{}.jar",
-                    group, artifact, version, artifact, version, suffix
-                );
 
                 let target_path = self.base_path.join(&maven_path);
                 trace!("Adding Legacy Library Path: {}", target_path.display());
@@ -229,11 +257,12 @@ impl ForgeLibrariesDownload {
 
         if !errors.is_empty() {
             info!("⚠️ Some installer library downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(AppError::Download(
-                "Some installer library downloads failed".to_string(),
+            return Err(AppError::unreachable_or(
+                errors,
+                AppError::Download("Some installer library downloads failed".to_string()),
             ));
         }
 
@@ -252,6 +281,10 @@ impl ForgeLibrariesDownload {
         );
 
         for library in &forge_version.libraries {
+            if is_bundled_forge(&library.name) {
+                continue;
+            }
+
             // Erstelle den Maven-Pfad aus dem Namen
             let parts: Vec<&str> = library.name.split(':').collect();
             if parts.len() < 3 {
@@ -332,11 +365,12 @@ impl ForgeLibrariesDownload {
 
         if !errors.is_empty() {
             info!("⚠️ Some legacy library downloads failed:");
-            for error in errors {
+            for error in &errors {
                 info!("  - {}", error);
             }
-            return Err(AppError::Download(
-                "Some legacy library downloads failed".to_string(),
+            return Err(AppError::unreachable_or(
+                errors,
+                AppError::Download("Some legacy library downloads failed".to_string()),
             ));
         }
 
@@ -344,13 +378,36 @@ impl ForgeLibrariesDownload {
         Ok(())
     }
 
+    pub async fn download_java_fixer(&self) -> Result<TargetMod> {
+        let cache_path = self.base_path.join(JAVA_FIXER_PATH);
+        DownloadUtils::download_file(
+            &format!("https://maven.minecraftforge.net/{JAVA_FIXER_PATH}"),
+            &cache_path,
+            DownloadConfig::new().with_retries(3).with_sha1(JAVA_FIXER_SHA1.to_string()),
+        )
+        .await?;
+        Ok(TargetMod {
+            filename: "legacyjavafixer-1.0.jar".to_string(),
+            cache_path,
+            sha1: Some(JAVA_FIXER_SHA1.to_string()),
+        })
+    }
+
     pub async fn resolve_forgeloader(
         &self,
         minecraft_version: &str,
         loader: &str,
-    ) -> Result<PathBuf> {
-        match fetch_forgeloader_resolution(loader, minecraft_version).await {
-            Ok(resolved) => {
+    ) -> Result<Option<PathBuf>> {
+        if !has_forgeloader(minecraft_version) {
+            return Ok(None);
+        }
+        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version);
+        match fetch_forgeloader_resolution(FORGELOADER_URL, loader, minecraft_version).await {
+            Ok(None) => {
+                info!("There is no forgeloader for {} {}", loader, minecraft_version);
+                Ok(None)
+            }
+            Ok(Some(resolved)) => {
                 let jar_path = self.artifact_path(&resolved.artifact_version);
                 DownloadUtils::download_file(
                     &resolved.download_url,
@@ -359,12 +416,12 @@ impl ForgeLibrariesDownload {
                 )
                 .await?;
                 info!("Forgeloader {} → {:?}", resolved.artifact_version, jar_path);
-                Ok(jar_path)
+                Ok(Some(jar_path))
             }
             Err(backend_err) => match self.find_local_forgeloader(loader, minecraft_version).await {
                 Some(p) => {
                     info!("Forgeloader backend unreachable ({}); using cached {:?}", backend_err, p);
-                    Ok(p)
+                    Ok(Some(p))
                 }
                 None => Err(backend_err),
             },

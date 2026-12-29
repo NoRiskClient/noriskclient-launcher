@@ -5,12 +5,14 @@ use crate::utils::http_client::{nrc_delete, nrc_get, nrc_post, nrc_put};
 use crate::friends::models::{
     ApiFriendsFriendUser,
     ApiFriendsInformationDto, ApiFriendsUser, FriendRequestState, FriendRequestUser,
-    FriendRequestWithUsers, FriendsFriendUser, FriendsUser, OnlineState,
+    FriendRequestWithUsers, FriendsFriendUser, FriendsPresence, FriendsUser, OnlineState,
 };
 use log::{debug, error, trace};
+use std::time::Duration;
 use uuid::Uuid;
 
 const MOJANG_API_URL: &str = "https://api.mojang.com";
+const PRESENCE_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct FriendsInformationDto {
     pub friends: Vec<FriendsFriendUser>,
@@ -184,6 +186,7 @@ impl FriendsApi {
         norisk_token: &str,
         username: &str,
         is_experimental: bool,
+        launcher_is_live: bool,
     ) -> Result<FriendsUser> {
         let url = api_url(is_experimental, "friends/user");
 
@@ -194,7 +197,15 @@ impl FriendsApi {
             .json::<ApiFriendsUser>("Friends get user")
             .await?;
 
-        Ok(FriendsUser::from_api(api_response, username.to_string()))
+        Ok(FriendsUser::from_api(api_response, username.to_string(), launcher_is_live))
+    }
+
+    pub async fn get_presence(norisk_token: &str, is_experimental: bool) -> Result<FriendsPresence> {
+        nrc_get(&api_url(is_experimental, "chat/presence"))
+            .bearer(norisk_token)
+            .timeout(PRESENCE_TIMEOUT)
+            .json::<FriendsPresence>("Friends presence")
+            .await
     }
 
     pub async fn send_friend_request(

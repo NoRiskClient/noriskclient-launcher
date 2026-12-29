@@ -2,7 +2,7 @@ import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import type { Profile } from "../types/profile";
 import { useProfileStore } from "../store/profile-store";
-import { parseErrorMessage } from "../utils/error-utils";
+import { translateApiError } from "../utils/nrc-error-translations";
 import { useConfirmDialog } from "./useConfirmDialog";
 
 function isNoRiskProfile(profile: Profile): boolean {
@@ -33,7 +33,7 @@ export function useDeleteProfile() {
       await toast.promise(store.deleteProfile(profile.id), {
         loading: t("profiles.deletingProfile", { name }),
         success: t("profiles.deleteSuccess", { name }),
-        error: (err) => t("profiles.deleteError", { error: parseErrorMessage(err) }),
+        error: (err) => t("profiles.deleteError", { error: translateApiError(err) }),
       });
     } catch {
       return false;

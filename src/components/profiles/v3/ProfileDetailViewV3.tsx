@@ -62,19 +62,18 @@ import { Tooltip } from "../../ui/Tooltip";
 import { ProfileLeftRailV3, type NavKey, contentTabOf } from "./ProfileLeftRailV3";
 import { RailHeader, RailPanel } from "../../ads/AdRail";
 import { EditableChipV3 } from "./chips/EditableChipV3";
+import { useVersionChangeDialog } from "./chips/useVersionChangeDialog";
 import { GameVersionPickerV3 } from "./chips/GameVersionPickerV3";
 import { LoaderBadgeV3 } from "./chips/LoaderBadgeV3";
 import { LoaderVersionPickerV3 } from "./chips/LoaderVersionPickerV3";
 import { useHeroChipEditors } from "./chips/useHeroChipEditors";
 import { LocalContentTabV3 } from "./tabs/LocalContentTabV3";
+import { FilesTabV3 } from "./tabs/FilesTabV3";
 import { WorldsTabV3 } from "./tabs/WorldsTabV3";
 import { ScreenshotsTabV3 } from "./tabs/ScreenshotsTabV3";
 import { LogsTabV3 } from "./tabs/LogsTabV3";
 import type { LocalContentItem } from "../../../hooks/useLocalContentManager";
-import { useContentCacheStore } from "../../../store/content-cache-store";
-
-const mainTabFor = (k: NavKey): string =>
-  contentTabOf(k) ? "content" : k;
+import { contentCacheKey, useContentCacheStore } from "../../../store/content-cache-store";
 
 interface ProfileDetailViewV3Props {
   profile: Profile;
@@ -114,6 +113,7 @@ export function ProfileDetailViewV3({
 
   // Context menu state
   const [isContextMenuOpen, setIsContextMenuOpen] = useState(false);
+  const [contentRevision, setContentRevision] = useState(0);
   const contextMenuId = `profile-detail-v3-${profile.id}`;
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -129,7 +129,9 @@ export function ProfileDetailViewV3({
   const { showModal, hideModal } = useGlobalModal();
   const { openContextMenuId, setOpenContextMenuId } = useThemeStore();
   const { fetchProfiles } = useProfileStore();
-  const { setActiveMainTab: setDragDropMainTab } = useAppDragDropStore();
+  const storedProfile = useProfileStore((s) => s.profiles.find((p) => p.id === profile.id));
+  const { last_played: lastPlayed, playtime_seconds: playtimeSeconds } = storedProfile ?? currentProfile;
+  const setOpenProfileId = useAppDragDropStore((state) => state.setOpenProfileId);
   const { openModal: openDuplicateModal } = useProfileDuplicateStore();
 
   const accounts = useMinecraftAuthStore((state) => state.accounts);
@@ -152,16 +154,8 @@ export function ProfileDetailViewV3({
   // Stub — tabs handle their own refresh; mirrors V2's handleRefresh noop.
   const handleRefresh = useCallback(() => {}, []);
 
-  const refreshNoRiskMods = useCallback(async () => {
-    try {
-      await fetchProfiles();
-      setCurrentProfile((prev) => ({ ...prev }));
-    } catch (err) {
-      console.error("[V3] Failed to refresh profile data:", err);
-    }
-  }, [fetchProfiles]);
-
   const contentTab = contentTabOf(activeNavItem);
+  const listsMods = contentTab?.contentType === "Mod" || contentTab?.contentType === "NoRiskMod";
 
   const handleLaunchRequest = useCallback(async (params: {
     profileId: string;
@@ -223,6 +217,20 @@ export function ProfileDetailViewV3({
     ));
   }, [currentProfile, showModal, hideModal, modpackVersions, fetchProfiles]);
 
+  const { isChecking: isCheckingVersion, openVersionChange } = useVersionChangeDialog({
+    profile: currentProfile,
+    saveGameVersion: chipEditors.saveGameVersion,
+    onModsChanged: () => {
+      useContentCacheStore.getState().invalidate(contentCacheKey(currentProfile.id, "Mod"));
+      setContentRevision((revision) => revision + 1);
+    },
+  });
+
+  const changeGameVersion = (version: string) => {
+    if (version === currentProfile.game_version) return;
+    void (isVanillaLoader ? chipEditors.saveGameVersion(version) : openVersionChange(version));
+  };
+
   // ── Context menu items ────────────────────────────────────────────────────
   const contextMenuItems = useProfileMenuItems(currentProfile, {
     onDelete: () => handleDeleteProfile(),
@@ -258,9 +266,9 @@ export function ProfileDetailViewV3({
   }, [profile]);
 
   useEffect(() => {
-    setDragDropMainTab(mainTabFor(activeNavItem));
-    return () => { setDragDropMainTab(null); };
-  }, [activeNavItem, setDragDropMainTab]);
+    setOpenProfileId(profile.id);
+    return () => setOpenProfileId(null);
+  }, [profile.id, setOpenProfileId]);
 
   // Modpack-Versions beim Mount laden bzw. wenn sich die Modpack-Quelle aendert.
   // Deps sind serialisiert statt Objekt-Identitaet, damit der Effect nicht bei
@@ -408,9 +416,9 @@ export function ProfileDetailViewV3({
                 </span>
               ) : (
                 <span className="flex items-center gap-3 shrink-0 text-sm font-minecraft text-white/45 whitespace-nowrap">
-                  <Stat icon="solar:clock-circle-bold" label={t('profiles.sort.lastPlayed')} value={formatRelativeTime(currentProfile.last_played)} />
-                  {!!currentProfile.playtime_seconds && (
-                    <Stat icon="solar:hourglass-bold" label={t("profiles.v3.stats.playtime")} value={formatPlaytime(currentProfile.playtime_seconds)} />
+                  <Stat icon="solar:clock-circle-bold" label={t('profiles.sort.lastPlayed')} value={formatRelativeTime(lastPlayed)} />
+                  {!!playtimeSeconds && (
+                    <Stat icon="solar:hourglass-bold" label={t("profiles.v3.stats.playtime")} value={formatPlaytime(playtimeSeconds)} />
                   )}
                 </span>
               )}
@@ -422,6 +430,7 @@ export function ProfileDetailViewV3({
                 width="w-64"
                 disabled={chipEditors.isLocked}
                 disabledReason={chipEditors.lockReason}
+                busyReason={isCheckingVersion ? t("profiles.versionChange.checking") : undefined}
                 onOpen={() => { void chipEditors.loadMinecraftVersions(); }}
                 renderEditor={({ close }) => (
                   <GameVersionPickerV3
@@ -429,7 +438,7 @@ export function ProfileDetailViewV3({
                     versions={chipEditors.mcVersions}
                     isLoading={chipEditors.mcLoading}
                     onSelect={(v) => {
-                      void chipEditors.saveGameVersion(v);
+                      changeGameVersion(v);
                       close();
                     }}
                   />
@@ -451,9 +460,8 @@ export function ProfileDetailViewV3({
                 const stored = currentProfile.loader_version ?? null;
                 const effectiveVersion = resolved || stored;
                 // `reason: "not_resolved"` with no effective version means the
-                // loader's API has no releases for this MC (e.g. Quilt for
-                // 26.x today) — surface it explicitly instead of the useless
-                // "latest" placeholder.
+                // loader's API has no releases for this MC — surface it
+                // explicitly instead of the useless "latest" placeholder.
                 const notSupported =
                   resolvedLoaderVersion?.reason === "not_resolved" && !effectiveVersion;
                 const stripped = effectiveVersion?.replace(/\s*\(stable\)\s*$/i, "") ?? null;
@@ -517,7 +525,7 @@ export function ProfileDetailViewV3({
                     type="button"
                     disabled={!versionsReady}
                     onClick={() => versionsReady && handleOpenModpackVersionsModal()}
-                    className={`group inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-minecraft transition-colors max-w-[280px] ${
+                    className={`group relative inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-minecraft transition-colors max-w-[280px] ${
                       !versionsReady
                         ? "bg-black/20 border-white/5 text-white/30 cursor-wait"
                         : "bg-black/30 border-white/10 text-white/75 hover:bg-black/40 hover:border-white/20 hover:text-white cursor-pointer"
@@ -526,14 +534,12 @@ export function ProfileDetailViewV3({
                     <Icon icon="solar:widget-bold" className="w-4 h-4 flex-shrink-0" />
                     <span className="truncate">{modpackLabel}</span>
                     {modpackVersions?.updates_available && (
-                      <span title={t("modpack_versions.updates_available")} className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
+                      <span title={t("modpack_versions.updates_available")} className="absolute -right-1 -top-1 w-2 h-2 rounded-full bg-emerald-400" />
                     )}
-                    {versionsReady && (
-                      <Icon
-                        icon="solar:pen-linear"
-                        className="w-3.5 h-3.5 ml-0.5 flex-shrink-0 opacity-40 group-hover:opacity-80 transition-opacity"
-                      />
-                    )}
+                    <Icon
+                      icon="solar:pen-linear"
+                      className="w-3.5 h-3.5 ml-0.5 flex-shrink-0 opacity-40 group-hover:opacity-80 transition-opacity"
+                    />
                   </button>
                 );
               })()}
@@ -622,6 +628,7 @@ export function ProfileDetailViewV3({
           {contentTab && (
             <LocalContentTabV3<LocalContentItem>
               key={contentTab.key}
+              revision={contentRevision}
               profile={currentProfile}
               contentType={contentTab.contentType}
               getDisplayFileName={getGenericDisplayFileName}
@@ -629,7 +636,7 @@ export function ProfileDetailViewV3({
               itemTypeNamePlural={t(contentTab.pluralKey)}
               addContentButtonText={t(contentTab.addKey)}
               emptyStateIconOverride={contentTab.icon}
-              onRefreshRequired={contentTab.contentType === "NoRiskMod" ? refreshNoRiskMods : handleRefresh}
+              onRefreshRequired={listsMods ? fetchProfiles : handleRefresh}
             />
           )}
 
@@ -650,6 +657,8 @@ export function ProfileDetailViewV3({
           {activeNavItem === "logs" && (
             <LogsTabV3 profile={currentProfile} isActive={true} onRefresh={handleRefresh} />
           )}
+
+          {activeNavItem === "files" && <FilesTabV3 profile={currentProfile} />}
         </main>
 
         <RailPanel>

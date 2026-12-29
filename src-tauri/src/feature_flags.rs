@@ -1,11 +1,14 @@
 use crate::utils::api_base::api_url;
 use crate::error::Result;
+use crate::state::db::launcher_pool;
+use crate::state::offline_snapshot::{OfflineSnapshot, Part};
 use crate::state::state_manager::State;
 use crate::utils::http_client::nrc_get;
 use once_cell::sync::{Lazy, OnceCell};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::SqlitePool;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -142,7 +145,7 @@ async fn fetch(source: &FlagSource) -> Result<FeatureFlags> {
 static STORE: Lazy<FlagStore> = Lazy::new(FlagStore::default);
 static APP: OnceCell<AppHandle> = OnceCell::new();
 
-async fn active_source() -> Option<FlagSource> {
+async fn active_source() -> Option<(FlagSource, bool)> {
     let state = State::get().await.ok()?;
     let is_experimental = state.config_manager.is_experimental_mode().await;
     let uuid = state
@@ -153,7 +156,7 @@ async fn active_source() -> Option<FlagSource> {
         .into_iter()
         .find(|account| account.active)
         .map(|account| account.id);
-    Some(FlagSource::new(is_experimental, uuid))
+    Some((FlagSource::new(is_experimental, uuid), is_experimental))
 }
 
 pub fn snapshot() -> Arc<FeatureFlags> {
@@ -161,18 +164,40 @@ pub fn snapshot() -> Arc<FeatureFlags> {
 }
 
 pub async fn current() -> Arc<FeatureFlags> {
-    let Some(source) = active_source().await else {
+    let Some((source, is_experimental)) = active_source().await else {
         return STORE.snapshot();
     };
     let (flags, changed) = STORE.current(&source).await;
     if changed {
-        if let Some(app) = APP.get() {
-            let _ = app.emit(UPDATED_EVENT, flags.as_ref());
-            #[cfg(desktop)]
-            crate::voice::service::flags_changed(app);
+        announce(&flags);
+        if let Ok(pool) = launcher_pool().await {
+            last_known(&pool, is_experimental).remember(Part::Flags, flags.as_ref()).await;
         }
     }
     flags
+}
+
+fn announce(flags: &FeatureFlags) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit(UPDATED_EVENT, flags);
+        #[cfg(desktop)]
+        crate::voice::service::flags_changed(app);
+    }
+}
+
+fn last_known(pool: &SqlitePool, is_experimental: bool) -> OfflineSnapshot<'_> {
+    OfflineSnapshot { pool, account: Uuid::nil(), is_experimental }
+}
+
+async fn restore() {
+    let (Ok(state), Ok(pool)) = (State::get().await, launcher_pool().await) else {
+        return;
+    };
+    let is_experimental = state.config_manager.is_experimental_mode().await;
+    let stored = last_known(&pool, is_experimental).load::<FeatureFlags>(Part::Flags).await;
+    if stored.is_some_and(|flags| STORE.replace(flags)) {
+        announce(&STORE.snapshot());
+    }
 }
 
 pub fn check_in_background() {
@@ -186,6 +211,7 @@ pub fn start(app: AppHandle) {
         return;
     }
     tauri::async_runtime::spawn(async {
+        restore().await;
         let mut ticker = tokio::time::interval(RETRY_AFTER_FAILURE);
         loop {
             ticker.tick().await;

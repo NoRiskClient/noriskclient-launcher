@@ -9,6 +9,7 @@ use crate::minecraft::api::fabric_api::FabricApi;
 use crate::minecraft::api::forge_api::ForgeApi;
 use crate::minecraft::api::neo_forge_api::NeoForgeApi;
 use crate::minecraft::api::quilt_api::QuiltApi;
+use crate::minecraft::downloads::mod_resolver::TargetMod;
 use crate::state::profile_state::{ModLoader, Profile};
 use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use async_trait::async_trait;
@@ -91,58 +92,12 @@ impl ModloaderFactory {
         // 2. Check for Norisk pack policy (honors rollout alias)
         if let Some(selected_pack_id) = profile.effective_norisk_pack_id().await {
             if let Some(config) = norisk_pack_config {
-                if let Ok(resolved_pack) = config.get_resolved_pack_definition(&selected_pack_id) {
-                    if let Some(policy) = &resolved_pack.loader_policy {
-                        let loader_key = profile.loader.as_str();
-                        let mut resolved_version: Option<String> = None;
-                        
-                        // Helper to read version from a loader map
-                        let get_ver = |m: &std::collections::HashMap<String, crate::integrations::norisk_packs::LoaderSpec>| {
-                            m.get(loader_key).and_then(|s| s.version.clone())
+                if let Ok(Some(policy)) = config.loader_policy(&selected_pack_id) {
+                    if let Some(version) = policy.version_for(minecraft_version, profile.loader.as_str()) {
+                        return ResolvedLoaderVersion {
+                            version: Some(version),
+                            reason: LoaderVersionReason::NoriskPack,
                         };
-                        
-                        // 1) Exact MC version match
-                        if let Some(loader_map) = policy.by_minecraft.get(minecraft_version) {
-                            resolved_version = get_ver(loader_map);
-                        }
-                        
-                        // 2) Wildcard pattern like "1.21.*"
-                        if resolved_version.is_none() {
-                            for (pat, loader_map) in &policy.by_minecraft {
-                                if pat.ends_with(".*") {
-                                    let prefix = &pat[..pat.len() - 2];
-                                    if minecraft_version.starts_with(prefix) {
-                                        resolved_version = get_ver(loader_map);
-                                        if resolved_version.is_some() { break; }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        // 3) Prefix match (e.g., "1.21")
-                        if resolved_version.is_none() {
-                            for (pat, loader_map) in &policy.by_minecraft {
-                                if !pat.ends_with(".*") && minecraft_version.starts_with(pat) {
-                                    resolved_version = get_ver(loader_map);
-                                    if resolved_version.is_some() { break; }
-                                }
-                            }
-                        }
-                        
-                        // 4) Default fallback
-                        if resolved_version.is_none() {
-                            resolved_version = policy
-                                .default
-                                .get(loader_key)
-                                .and_then(|s| s.version.clone());
-                        }
-
-                        if let Some(version) = resolved_version {
-                            return ResolvedLoaderVersion {
-                                version: Some(version),
-                                reason: LoaderVersionReason::NoriskPack,
-                            };
-                        }
                     }
                 }
             }
@@ -296,10 +251,12 @@ impl ModloaderInstaller for FabricInstaller {
         Ok(ModloaderInstallResult {
             libraries,
             main_class: Some(self.get_main_class(&fabric_version)),
+            loader_version: Some(fabric_version.loader.version),
             jvm_args: None,
             game_args: None,
             minecraft_arguments: None,
             custom_client_path: None,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -328,10 +285,12 @@ impl ModloaderInstaller for QuiltInstaller {
         Ok(ModloaderInstallResult {
             libraries,
             main_class: Some(self.get_main_class(&quilt_version)),
+            loader_version: Some(quilt_version.loader.version),
             jvm_args: None,
             game_args: None,
             minecraft_arguments: None,
             custom_client_path: None,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -344,10 +303,12 @@ impl ModloaderInstaller for ForgeInstaller {
         Ok(ModloaderInstallResult {
             libraries: result.libraries,
             main_class: Some(result.main_class),
+            loader_version: Some(result.loader_version),
             jvm_args: Some(result.jvm_args),
             game_args: Some(result.game_args),
             minecraft_arguments: result.minecraft_arguments,
             custom_client_path: result.custom_client_path,
+            copied_mods: result.copied_mods,
         })
     }
 }
@@ -360,10 +321,12 @@ impl ModloaderInstaller for NeoForgeInstaller {
         Ok(ModloaderInstallResult {
             libraries: result.libraries,
             main_class: Some(result.main_class),
+            loader_version: Some(result.loader_version),
             jvm_args: Some(result.jvm_args),
             game_args: Some(result.game_args),
             minecraft_arguments: result.minecraft_arguments,
             custom_client_path: result.custom_client_path,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -381,10 +344,12 @@ impl ModloaderInstaller for VanillaInstaller {
         Ok(ModloaderInstallResult {
             libraries: Vec::new(),
             main_class: None, // Will use the vanilla main class from the version JSON
+            loader_version: None,
             jvm_args: None,
             game_args: None,
             minecraft_arguments: None,
             custom_client_path: None,
+            copied_mods: Vec::new(),
         })
     }
 }
@@ -392,8 +357,10 @@ impl ModloaderInstaller for VanillaInstaller {
 pub struct ModloaderInstallResult {
     pub libraries: Vec<PathBuf>,
     pub main_class: Option<String>,
+    pub loader_version: Option<String>,
     pub jvm_args: Option<Vec<String>>,
     pub game_args: Option<Vec<String>>,
     pub minecraft_arguments: Option<String>,
     pub custom_client_path: Option<PathBuf>,
+    pub copied_mods: Vec<TargetMod>,
 }

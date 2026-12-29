@@ -16,6 +16,7 @@ pub mod mcreal_api;
 pub mod moderation_api;
 pub mod share_api;
 pub mod vanilla_cape_api;
+pub mod version_refresh;
 
 pub use neo_forge_api::NeoForgeApi;
 pub use norisk_api::NoRiskApi;

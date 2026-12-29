@@ -1,18 +1,24 @@
 import { create } from 'zustand';
+import type { DropTarget } from '../lib/dropped-content';
 import type { ContentType as BackendContentType } from '../types/content';
 
 export type DragHoverKind = 'modpack' | 'content' | 'world' | 'unsupported';
 
+export interface DragHover {
+  kind: DragHoverKind;
+  fileNames: string[];
+  targets?: DropTarget[];
+}
+
 export interface AppDragDropState {
-  activeDropProfileId: string | null;
+  openProfileId: string | null;
   activeDropContentType: BackendContentType | null;
-  activeMainTab: string | null;
   syncPacksDropActive: boolean;
   setSyncPacksDropActive: (active: boolean) => void;
-  dragHover: { kind: DragHoverKind; fileNames: string[] } | null;
-  setDragHover: (hover: { kind: DragHoverKind; fileNames: string[] } | null) => void;
-  setActiveDropContext: (profileId: string | null, contentType: BackendContentType | null) => void;
-  setActiveMainTab: (tab: string | null) => void;
+  dragHover: DragHover | null;
+  setDragHover: (hover: DragHover | null) => void;
+  setOpenProfileId: (profileId: string | null) => void;
+  setActiveDropContentType: (contentType: BackendContentType | null) => void;
   refreshCallbackMap: Map<BackendContentType, () => void>; // Map to store refresh callbacks by content type
   registerRefreshCallback: (contentType: BackendContentType, callback: () => void) => void;
   unregisterRefreshCallback: (contentType: BackendContentType) => void;
@@ -24,9 +30,8 @@ export interface AppDragDropState {
 }
 
 export const useAppDragDropStore = create<AppDragDropState>((set, get) => ({
-  activeDropProfileId: null,
+  openProfileId: null,
   activeDropContentType: null,
-  activeMainTab: null,
   syncPacksDropActive: false,
   setSyncPacksDropActive: (active) => set({ syncPacksDropActive: active }),
   dragHover: null,
@@ -44,11 +49,8 @@ export const useAppDragDropStore = create<AppDragDropState>((set, get) => ({
     }
     set({ dragHover: hover });
   },
-  setActiveDropContext: (profileId, contentType) => set({
-    activeDropProfileId: profileId, 
-    activeDropContentType: contentType 
-  }),
-  setActiveMainTab: (tab) => set({ activeMainTab: tab }),
+  setOpenProfileId: (profileId) => set({ openProfileId: profileId }),
+  setActiveDropContentType: (contentType) => set({ activeDropContentType: contentType }),
   refreshCallbackMap: new Map(),
   registerRefreshCallback: (contentType, callback) => {
     set((state) => ({

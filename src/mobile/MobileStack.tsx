@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useLauncherSurface } from "../components/layout/LauncherBackdrop";
-import { closesOnRelease, startsEdgeSwipe } from "./stack-gesture";
+import { closesOnRelease, isSwipe, startsEdgeSwipe } from "./stack-gesture";
 import { useBackHandler } from "./useBackHandler";
 
 export const STACK_SLIDE_MS = 320;
@@ -21,6 +21,7 @@ export function MobileStack({ open, base, onClose, children, topStyle }: MobileS
   const [entered, setEntered] = useState(open);
   const [pull, setPull] = useState<number | null>(null);
   const width = useRef(1);
+  const touchedAt = useRef<number | null>(null);
   const samples = useRef<{ at: number; x: number }[]>([]);
   useBackHandler(open, onClose);
 
@@ -39,13 +40,15 @@ export function MobileStack({ open, base, onClose, children, topStyle }: MobileS
     if (!startsEdgeSwipe(event.clientX)) return;
     event.stopPropagation();
     width.current = event.currentTarget.clientWidth || 1;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    samples.current = [{ at: event.timeStamp, x: event.clientX }];
-    setPull(0);
+    touchedAt.current = event.clientX;
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (pull === null) return;
+    if (touchedAt.current === null) return;
+    if (pull === null) {
+      if (!isSwipe(touchedAt.current, event.clientX)) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     samples.current = [
       ...samples.current.filter((sample) => event.timeStamp - sample.at < VELOCITY_WINDOW_MS),
       { at: event.timeStamp, x: event.clientX },
@@ -54,9 +57,11 @@ export function MobileStack({ open, base, onClose, children, topStyle }: MobileS
   };
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    touchedAt.current = null;
     if (pull === null) return;
     const first = samples.current[0];
     const velocity = first && event.timeStamp > first.at ? (event.clientX - first.x) / (event.timeStamp - first.at) : 0;
+    samples.current = [];
     setPull(null);
     if (closesOnRelease(pull, velocity, width.current)) onClose();
   };

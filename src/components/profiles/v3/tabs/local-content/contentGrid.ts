@@ -1,3 +1,4 @@
+import { cardKeys } from "../../../../../lib/card-keys";
 import type { LocalContentItem } from "../../../../../hooks/useLocalContentManager";
 import { isSyncModLive, syncModKey, type ProfileSyncPackMod } from "../../../../../types/syncPacks";
 
@@ -17,8 +18,19 @@ export function localItemKey(item: LocalContentItem): string {
   return item.path_str || item.filename;
 }
 
-export function gridEntryKey<T extends LocalContentItem>(entry: GridEntry<T>): string {
+function gridEntryFileKey<T extends LocalContentItem>(entry: GridEntry<T>): string {
   return entry.kind === "local" ? localItemKey(entry.item) : syncModKey(entry.entry);
+}
+
+function gridEntryProjectKey<T extends LocalContentItem>(entry: GridEntry<T>): string | null {
+  if (entry.kind !== "local") return null;
+  const { modrinth_info, curseforge_info } = entry.item;
+  if (modrinth_info?.project_id) return `modrinth:${modrinth_info.project_id}`;
+  return curseforge_info?.project_id ? `curseforge:${curseforge_info.project_id}` : null;
+}
+
+export function gridEntryKeys<T extends LocalContentItem>(entries: GridEntry<T>[]): Map<GridEntry<T>, string> {
+  return cardKeys(entries, gridEntryProjectKey, gridEntryFileKey);
 }
 
 export function filterSyncMods(

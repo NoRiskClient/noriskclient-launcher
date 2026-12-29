@@ -1,6 +1,9 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=NRC_CAPTURE_RUNTIME_SHA256");
     println!("cargo:rerun-if-env-changed=NRC_CAPTURE_RUNTIME_URL");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
+    }
     tauri_build::try_build(
         tauri_build::Attributes::new().plugin(
             "ads",

@@ -1,7 +1,8 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::state::post_init::PostInitializationHandler;
-use crate::utils::mc_utils::{fetch_skin_base64_for_uuid, normalize_uuid};
+use crate::state::skin_state::MinecraftSkin;
+use crate::utils::mc_utils::{fetch_skin_base64_for_uuid, normalize_uuid, skin_pixels};
 use crate::utils::file_utils::read_file_content_lossy;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
@@ -23,6 +24,20 @@ pub struct ActiveSkin {
     pub source: String,
     #[serde(default = "chrono::Utc::now")]
     pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl ActiveSkin {
+    pub fn matching_ids(&self, skins: &[MinecraftSkin]) -> Vec<String> {
+        let Some(active_pixels) = skin_pixels(&self.base64_data) else {
+            return Vec::new();
+        };
+        skins
+            .iter()
+            .filter(|skin| skin.variant == self.variant)
+            .filter(|skin| skin_pixels(&skin.base64_data).as_ref() == Some(&active_pixels))
+            .map(|skin| skin.id.clone())
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -83,11 +98,11 @@ impl ActiveSkinManager {
         let _guard = self.save_lock.lock().await;
         if let Some(parent) = self.path.parent() {
             if !parent.exists() {
-                fs::create_dir_all(parent).await?;
+                fs::create_dir_all(parent).await.map_err(AppError::file_access(parent))?;
             }
         }
         let data = serde_json::to_string_pretty(&*self.db.read().await)?;
-        fs::write(&self.path, data).await?;
+        fs::write(&self.path, data).await.map_err(AppError::file_access(&self.path))?;
         debug!("Saved active skins database to: {:?}", self.path);
         Ok(())
     }

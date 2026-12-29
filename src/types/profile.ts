@@ -313,7 +313,17 @@ export interface ExportProfileParams {
   include_files?: string[];
   open_folder: boolean;
   format?: ExportPackFormat;
+  allow_missing_mods?: boolean;
 }
+
+export interface MissingMod {
+  name: string;
+  file_name: string | null;
+}
+
+export type PackExportOutcome =
+  | { status: "exported"; path: string; missing_mods: MissingMod[] }
+  | { status: "missing_mods"; missing_mods: MissingMod[] };
 
 // --- Payload for upload_profile_icon command ---
 export interface UploadProfileIconPayload {
@@ -478,6 +488,7 @@ export interface LocalContentItem {
   // Neue Felder für ModPack-Integration
   modpack_origin?: string | null; // "modrinth:project_id" oder "curseforge:project_id:file_id"
   updates_enabled?: boolean | null; // null = Standard (true), true/false = explizit gesetzt
+  added_at_ms?: number | null;
   // Frontend specific fields can be added here if needed, e.g., for UI state
   // local_icon_data_url?: string; // Example if we were to add this later
 }

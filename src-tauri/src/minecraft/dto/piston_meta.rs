@@ -14,10 +14,10 @@ pub struct PistonMeta {
     pub version_type: String,
     pub arguments: Option<Arguments>,
     pub assets: String,
-    #[serde(rename = "complianceLevel")]
+    #[serde(rename = "complianceLevel", default)]
     pub compliance_level: i32,
     pub downloads: Downloads,
-    #[serde(rename = "javaVersion")]
+    #[serde(rename = "javaVersion", default = "JavaVersion::legacy")]
     pub java_version: JavaVersion,
     #[serde(rename = "minimumLauncherVersion")]
     pub minimum_launcher_version: i32,
@@ -52,6 +52,17 @@ pub struct Arguments {
 }
 
 impl Arguments {
+    pub fn supports_quick_play(&self) -> bool {
+        self.game.iter().any(|argument| match argument {
+            GameArgument::Simple(_) => false,
+            GameArgument::Complex(complex) => complex
+                .rules
+                .iter()
+                .filter_map(|rule| rule.features.as_ref())
+                .any(|features| features.has_quick_plays_support == Some(true)),
+        })
+    }
+
     pub fn simple_jvm(&self) -> impl Iterator<Item = &str> {
         self.jvm.iter().filter_map(|argument| match argument {
             GameArgument::Simple(value) => Some(value.as_str()),
@@ -137,6 +148,15 @@ pub struct JavaVersion {
     pub major_version: i32,
 }
 
+impl JavaVersion {
+    fn legacy() -> Self {
+        Self {
+            component: "jre-legacy".to_string(),
+            major_version: 8,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Library {
     pub downloads: LibraryDownloads,
@@ -180,6 +200,10 @@ pub struct LoggingFile {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AssetIndexContent {
+    #[serde(rename = "virtual", default)]
+    pub is_virtual: bool,
+    #[serde(default)]
+    pub map_to_resources: bool,
     pub objects: HashMap<String, AssetObject>,
 }
 

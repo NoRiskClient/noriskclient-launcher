@@ -157,8 +157,15 @@ pub fn swap_access_token(game_args: &mut [OsString], dummy: &str) {
             if let Some(value) = iter.next() {
                 *value = OsString::from(dummy);
             }
+        } else if let Some(account_id) = legacy_session_account(arg) {
+            *arg = OsString::from(format!("token:{dummy}:{account_id}"));
         }
     }
+}
+
+fn legacy_session_account(arg: &OsStr) -> Option<String> {
+    let (_, account_id) = arg.to_str()?.strip_prefix("token:")?.rsplit_once(':')?;
+    Some(account_id.to_string())
 }
 
 const ADD_MODS_PROPERTIES: [&str; 2] = ["-Dfabric.addMods=@", "-Dnrc.addMods=@"];

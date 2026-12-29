@@ -109,6 +109,7 @@ export interface ModrinthLicense {
 // Corresponds to ModrinthGalleryImage in Rust
 export interface ModrinthGalleryImage {
     url: string;
+    raw_url: string | null;
     featured: boolean;
     title: string | null;
     description: string | null;

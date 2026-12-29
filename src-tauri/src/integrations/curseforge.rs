@@ -1,4 +1,4 @@
-use crate::config::HTTP_CLIENT;
+use crate::config::{DOWNLOAD_CLIENT, HTTP_CLIENT};
 use crate::error::{AppError, Result};
 use crate::integrations::lenient;
 use crate::state::event_state::{EventPayload, EventType, ProgressThrottle};
@@ -7,7 +7,7 @@ use log::{debug, error, info, trace, warn};
 use reqwest;
 use serde::{Deserialize, Serialize};
 use serde_json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use uuid::Uuid;
@@ -16,6 +16,7 @@ use sanitize_filename;
 use async_zip::tokio::read::seek::ZipFileReader;
 use tokio::io::BufReader;
 use futures::future::try_join_all;
+use futures::stream::{self, StreamExt, TryStreamExt};
 use tempfile;
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 
@@ -23,6 +24,7 @@ use tokio_util::compat::FuturesAsyncReadCompatExt;
 use crate::commands::path_commands::UploadProfileImagesPayload;
 use crate::utils::serde_utils::deserialize_optional_u64_from_string;
 use crate::utils::download_utils::DownloadUtils;
+use crate::utils::world_archive::unpack_world;
 
 use crate::utils::string_utils::safe_truncate;
 
@@ -562,6 +564,41 @@ pub struct CurseForgeModsResponse {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct CurseForgeFileResponse {
     pub data: CurseForgeFile,
+}
+
+const MAX_FILES_PER_PAGE: u32 = 50;
+const MAX_FILES_BEHIND_PAGES: u32 = 10_000;
+const PARALLEL_FILE_PAGES: usize = 6;
+
+pub fn following_page_starts(total_count: u32) -> impl Iterator<Item = u32> {
+    (MAX_FILES_PER_PAGE..total_count.min(MAX_FILES_BEHIND_PAGES)).step_by(MAX_FILES_PER_PAGE as usize)
+}
+
+pub async fn get_all_mod_files(
+    mod_id: u32,
+    game_version: Option<String>,
+    mod_loader_type: Option<CurseForgeModLoaderType>,
+) -> Result<CurseForgeFilesResponse> {
+    let page = |start: u32| {
+        get_mod_files(
+            mod_id,
+            game_version.clone(),
+            mod_loader_type.clone(),
+            None,
+            Some(start),
+            Some(MAX_FILES_PER_PAGE),
+        )
+    };
+
+    let mut files = page(0).await?;
+    let following: Vec<CurseForgeFilesResponse> =
+        stream::iter(following_page_starts(files.pagination.total_count).map(page))
+            .buffered(PARALLEL_FILE_PAGES)
+            .try_collect()
+            .await?;
+    files.data.extend(following.into_iter().flat_map(|response| response.data));
+    files.pagination.result_count = files.data.len() as u32;
+    Ok(files)
 }
 
 // Function to get files/versions for a specific CurseForge mod
@@ -1340,13 +1377,46 @@ async fn read_manifest_from_zip(pack_path: &Path) -> Result<String> {
     Ok(content)
 }
 
+const SAVES_FOLDER: &str = "saves";
+
 fn curseforge_content_subfolder(class_id: Option<u32>) -> Option<&'static str> {
     match class_id {
+        Some(17) => Some(SAVES_FOLDER),
         Some(12) => Some("resourcepacks"),
         Some(6552) => Some("shaderpacks"),
         Some(6945) => Some("datapacks"),
         _ => None,
     }
+}
+
+async fn download_content_file(file: &CurseForgeFile, target: &Path) -> Result<()> {
+    match file.hashes.iter().find(|h| h.algo == 1) {
+        Some(sha1) => DownloadUtils::download_with_sha1(&file.download_url, target, &sha1.value).await,
+        None => DownloadUtils::download_simple(&file.download_url, target).await,
+    }
+}
+
+async fn install_curseforge_world(saves_dir: &Path, folder_name: &str, file: &CurseForgeFile) -> Result<()> {
+    let world = saves_dir.join(folder_name);
+    if world.exists() {
+        info!("Keeping the existing world {:?}", world);
+        return Ok(());
+    }
+
+    let download_dir = tempfile::Builder::new()
+        .prefix(".world-import-")
+        .tempdir_in(saves_dir)?;
+    let archive = download_dir.path().join("world.zip");
+    download_content_file(file, &archive).await?;
+
+    let unpacked = download_dir.path().join("world");
+    let target = unpacked.clone();
+    if let Err(e) = tokio::task::spawn_blocking(move || unpack_world(&archive, &target)).await? {
+        warn!("Skipping CurseForge world {:?}: {}", world, e);
+        return Ok(());
+    }
+    fs::rename(unpacked, world).await?;
+    Ok(())
 }
 
 pub async fn download_curseforge_content_files(
@@ -1415,28 +1485,25 @@ pub async fn download_curseforge_content_files(
             continue;
         }
 
-        let sanitized_name = sanitize_filename::sanitize(&file_details.file_name);
+        let is_world = folder == SAVES_FOLDER;
+        let target_name = if is_world { &content_mod.name } else { &file_details.file_name };
+        let sanitized_name = sanitize_filename::sanitize(target_name.trim());
         if sanitized_name.is_empty() {
             warn!("Skipping CurseForge content with empty file name: {}", content_mod.name);
             continue;
         }
-        let dest_path = target_dir.join(folder).join(&sanitized_name);
-
-        if let Some(parent) = dest_path.parent() {
-            fs::create_dir_all(parent).await.map_err(AppError::Io)?;
-        }
+        let folder_path = target_dir.join(folder);
+        let dest_path = folder_path.join(&sanitized_name);
+        fs::create_dir_all(&folder_path).await.map_err(AppError::Io)?;
 
         info!(
             "Downloading CurseForge {} '{}' -> {:?}",
             folder, content_mod.name, dest_path
         );
-        match file_details.hashes.iter().find(|h| h.algo == 1) {
-            Some(sha1) => {
-                DownloadUtils::download_with_sha1(&file_details.download_url, &dest_path, &sha1.value).await?;
-            }
-            None => {
-                DownloadUtils::download_simple(&file_details.download_url, &dest_path).await?;
-            }
+        if is_world {
+            install_curseforge_world(&folder_path, &sanitized_name, file_details).await?;
+        } else {
+            download_content_file(file_details, &dest_path).await?;
         }
     }
 
@@ -1456,16 +1523,18 @@ pub async fn resolve_curseforge_manifest_files(manifest: &CurseForgeManifest) ->
     // Collect all project IDs and file IDs
     let mut project_ids = Vec::new();
     let mut file_mapping: HashMap<u32, u32> = HashMap::new(); // project_id -> file_id
+    let mut optional_projects: HashSet<u32> = HashSet::new();
 
     for file_entry in &manifest.files {
-        if file_entry.required {
-            project_ids.push(file_entry.project_id);
-            file_mapping.insert(file_entry.project_id, file_entry.file_id);
+        project_ids.push(file_entry.project_id);
+        file_mapping.insert(file_entry.project_id, file_entry.file_id);
+        if !file_entry.required {
+            optional_projects.insert(file_entry.project_id);
         }
     }
 
     if project_ids.is_empty() {
-        info!("No required files found in CurseForge manifest.");
+        info!("No files found in CurseForge manifest.");
         return Ok(Vec::new());
     }
 
@@ -1551,7 +1620,7 @@ pub async fn resolve_curseforge_manifest_files(manifest: &CurseForgeManifest) ->
             let mut new_mod = Mod {
                 id: Uuid::new_v4(),
                 source: mod_source,
-                enabled: true,
+                enabled: !optional_projects.contains(&project_id),
                 display_name: Some(curseforge_mod.name.clone()),
                 version: Some(file_details.display_name.clone()),
                 game_versions: Some(vec![game_version.clone()]),
@@ -2133,7 +2202,7 @@ pub async fn download_and_install_curseforge_modpack(
     info!("Downloading to temporary file: {:?}", temp_file_path);
 
     // Download the file
-    let client = HTTP_CLIENT.clone();
+    let client = DOWNLOAD_CLIENT.clone();
     let response = client
         .get(&download_url)
         .send()
@@ -2358,7 +2427,7 @@ pub struct CurseForgeFingerprintApiResponse {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct CurseForgeUpdateInfo {
     pub original_fingerprint: u64,
-    pub fingerprint: u32,
+    pub fingerprint: u64,
     pub project_id: u32,
     pub file_id: u32,
     pub file_name: String,
@@ -2372,15 +2441,15 @@ pub struct CurseForgeUpdateInfo {
 }
 
 /// Convert CurseForge mod loader ID to string name
-/// Maps CurseForge loader IDs (1=Forge, 2=Fabric, etc.) to string names
+/// Maps CurseForge loader IDs (1=Forge, 4=Fabric, etc.) to string names
 pub fn curseforge_loader_id_to_string(loader_id: u32) -> &'static str {
     match loader_id {
         1 => "forge",
-        2 => "fabric",
-        3 => "quilt",
-        4 => "neoforge",
-        5 => "liteloader",
-        6 => "cauldron",
+        2 => "cauldron",
+        3 => "liteloader",
+        4 => "fabric",
+        5 => "quilt",
+        6 => "neoforge",
         _ => "unknown"
     }
 }
@@ -2438,6 +2507,17 @@ pub fn check_mod_update_by_file_index(
     // Now look through latestFilesIndexes for compatible files
     // If we have the installed file, we look for newer ones; otherwise, we take the first compatible one
 
+    let supports_loader = |index_entry: &CurseForgeFileIndex| {
+        index_entry.mod_loader.map_or(true, |loader_id| {
+            let loader_name = curseforge_loader_id_to_string(loader_id);
+            loaders.iter().any(|l| l == loader_name)
+        })
+    };
+    let installed_index_pos = mod_data
+        .latest_files_indexes
+        .iter()
+        .position(|idx| idx.file_id == installed_file_id && supports_loader(idx));
+
     let mut compatible_updates = Vec::new();
 
     for (current_pos, index_entry) in mod_data.latest_files_indexes.iter().enumerate() {
@@ -2446,17 +2526,8 @@ pub fn check_mod_update_by_file_index(
             continue;
         }
 
-        // If we found the installed file, skip older files (higher indices)
-        // Note: In CurseForge latestFilesIndexes, newer versions appear at LOWER indices!
-        if let Some(_installed_index) = installed_file_index {
-            let installed_index_pos = mod_data.latest_files_indexes
-                .iter()
-                .position(|idx| idx.file_id == installed_file_id)
-                .unwrap_or(usize::MAX);
-
-            if current_pos >= installed_index_pos {
-                continue;
-            }
+        if installed_index_pos.is_some_and(|installed_pos| current_pos >= installed_pos) {
+            continue;
         }
 
         // Check game version compatibility
@@ -2464,17 +2535,7 @@ pub fn check_mod_update_by_file_index(
             gv == &index_entry.game_version
         });
 
-        // Check loader compatibility
-        let has_matching_loader = if let Some(mod_loader_id) = index_entry.mod_loader {
-            // Convert loader ID to string and check against our loaders
-            let loader_name = curseforge_loader_id_to_string(mod_loader_id);
-            loaders.iter().any(|l| l == loader_name)
-        } else {
-            // If no loader specified, assume compatible (some mods work with any loader)
-            true
-        };
-
-        if has_matching_game_version && has_matching_loader {
+        if has_matching_game_version && supports_loader(index_entry) {
             log::trace!(
                 "Mod {}: Found compatible update via latestFilesIndexes - Index: {}, FileId: {}, GameVersion: {}, ModLoader: {:?}, Filename: '{}'",
                 mod_data.name,
@@ -2664,7 +2725,6 @@ pub async fn check_mod_updates_bulk(
 
     // Helper struct to collect update candidates before batch processing
     struct UpdateCandidate<'a> {
-        fingerprint_match: &'a CurseForgeFingerprintMatch,
         mod_data: &'a CurseForgeMod,
         update_index: CurseForgeFileIndex,
         original_fingerprint: u64,
@@ -2695,7 +2755,6 @@ pub async fn check_mod_updates_bulk(
             );
 
             update_candidates.push(UpdateCandidate {
-                fingerprint_match,
                 mod_data,
                 update_index,
                 original_fingerprint: fingerprint_response.exact_fingerprints[index],
@@ -2733,7 +2792,6 @@ pub async fn check_mod_updates_bulk(
                 .unwrap_or(0);
 
             update_candidates.push(UpdateCandidate {
-                fingerprint_match,
                 mod_data,
                 update_index,
                 original_fingerprint,
@@ -2773,7 +2831,7 @@ pub async fn check_mod_updates_bulk(
 
                         let update_info = CurseForgeUpdateInfo {
                             original_fingerprint: candidate.original_fingerprint,
-                            fingerprint: candidate.fingerprint_match.id,
+                            fingerprint: update_file.file_fingerprint,
                             project_id: candidate.mod_data.id,
                             file_id: update_file.id,
                             file_name: update_file.file_name.clone(),

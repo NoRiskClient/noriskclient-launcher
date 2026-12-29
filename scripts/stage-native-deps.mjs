@@ -22,6 +22,9 @@ const staging = path.join(srcTauri, "binaries");
 const profile = process.argv.includes("--debug") ? "debug" : "release";
 const fromDir = path.join(srcTauri, "target", profile);
 
+const UNIVERSAL_MAC_TARGET = "universal-apple-darwin";
+const MAC_TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+
 const ok = (msg) => console.log(`  \x1b[32m+\x1b[0m ${msg}`);
 const step = (msg) => console.log(`    ${msg}`);
 const mb = (bytes) => (bytes / 1048576).toFixed(1);
@@ -29,30 +32,15 @@ const mb = (bytes) => (bytes / 1048576).toFixed(1);
 if (process.platform === "darwin") {
   const targetIndex = process.argv.indexOf("--target");
   const target = targetIndex >= 0 ? process.argv[targetIndex + 1] : null;
-  const triple = target || readHostTriple();
-  execFileSync(
-    "cargo",
-    [
-      "build",
-      "-p",
-      "norisk-capture",
-      ...(profile === "release" ? ["--release"] : []),
-      ...(target ? ["--target", target] : []),
-    ],
-    { cwd: srcTauri, stdio: "inherit" },
-  );
   fs.mkdirSync(staging, { recursive: true });
-  const source = path.join(
-    srcTauri,
-    "target",
-    ...(target ? [target] : []),
-    profile,
-    "norisk-capture",
-  );
-  const destination = path.join(staging, `norisk-capture-${triple}`);
-  fs.copyFileSync(source, destination);
-  fs.chmodSync(destination, 0o755);
-  ok(`norisk-capture-${triple}`);
+  if (target === UNIVERSAL_MAC_TARGET) {
+    const engines = MAC_TARGETS.map(stageMacEngine);
+    const universal = path.join(staging, `norisk-capture-${target}`);
+    execFileSync("lipo", ["-create", "-output", universal, ...engines]);
+    ok(`norisk-capture-${target}`);
+  } else {
+    stageMacEngine(target);
+  }
   process.exit(0);
 }
 
@@ -203,6 +191,25 @@ function freeLockedHooks() {
       fs.unlinkSync(path.join(fromDir, name));
     } catch {}
   }
+}
+
+function stageMacEngine(target) {
+  const release = profile === "release" ? ["--release"] : [];
+  const targetArgs = target ? ["--target", target] : [];
+  execFileSync(
+    "cargo",
+    ["build", "-p", "norisk-capture", ...release, ...targetArgs],
+    { cwd: srcTauri, stdio: "inherit" },
+  );
+  const engine = `norisk-capture-${target || readHostTriple()}`;
+  const destination = path.join(staging, engine);
+  fs.copyFileSync(
+    path.join(srcTauri, "target", target || "", profile, "norisk-capture"),
+    destination,
+  );
+  fs.chmodSync(destination, 0o755);
+  ok(engine);
+  return destination;
 }
 
 function readHostTriple() {

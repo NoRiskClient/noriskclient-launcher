@@ -10,13 +10,12 @@ import { LogEntry, LogLevel, useProcessStore } from "../../store/useProcessStore
 import { useLogView } from "../../hooks/useLogView";
 import { useDebounce } from "../../hooks/useDebounce";
 import { parseLogLine } from "../../lib/log-line";
-import type { LogViewRow } from "../../services/process-service";
+import { LOG_VIEW_LEVELS, type LogViewRow } from "../../services/process-service";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
 const MAX_LOG_TEXT_BYTES = 5 * 1024 * 1024;
 const PREFETCH_ROWS = 100;
-const LOG_LEVELS: LogLevel[] = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE", "UNKNOWN"];
 
 // Hex colors for filter buttons
 const LEVEL_COLORS: Record<LogLevel, string> = {
@@ -156,7 +155,7 @@ export function LogViewerCore({
   const fromLine = useProcessStore((state) => (sessionId ? state.logClearLines.get(sessionId) ?? 0 : 0));
   const clearSessionLog = useProcessStore((state) => state.clearSessionLog);
   const logFilter = useMemo(
-    () => ({ levels: LOG_LEVELS.filter((level) => levelFilters[level]), search: searchQuery, fromLine }),
+    () => ({ levels: LOG_VIEW_LEVELS.filter((level) => levelFilters[level]), search: searchQuery, fromLine }),
     [levelFilters, searchQuery, fromLine],
   );
   const sessionLog = useLogView(sessionId, logFilter);

@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-hot-toast';
 import i18n from '../i18n/i18n';
 import type { Profile, LocalContentItem as ProfileLocalContentItem, LoadItemsParams, CacheBehaviour } from '../types/profile';
-import type { UnifiedUpdateCheckRequest, UnifiedUpdateCheckResponse, UnifiedVersion } from '../types/unified';
+import type { InstalledFileInfo, UnifiedUpdateCheckRequest, UnifiedUpdateCheckResponse, UnifiedVersion } from '../types/unified';
 import { ModPlatform } from '../types/unified';
 import { ContentType as NrContentType } from '../types/content';
 import type { ToggleContentPayload, UninstallContentPayload } from '../types/content';
@@ -12,9 +12,11 @@ import { getLocalContent } from '../services/profile-service';
 import { type BatchToggleResult, toggleContentFromProfile, toggleContentsFromProfile, uninstallContentFromProfile, uninstallContentsFromProfile, toggleModUpdates, bulkToggleModUpdates } from '../services/content-service';
 import { openPath } from '@tauri-apps/plugin-opener';
 import { revealItemInDir } from '../utils/opener-utils';
-import { getUpdateIdentifier, getContentPlatform } from '../utils/update-identifier-utils';
+import { getUpdateIdentifier, getContentPlatform, getInstalledCurseForgeFile } from '../utils/update-identifier-utils';
 import { versionLoadersForContent } from '../utils/mod-install';
 import { parseErrorMessage } from "../utils/error-utils";
+import { warnAboutMissingDependencies } from "../utils/missing-dependency-warning";
+import { warnAboutModConflicts } from "../utils/mod-conflict-warning";
 import { logWarn } from '../utils/logging-utils';
 import { contentCacheKey, useContentCacheStore } from '../store/content-cache-store';
 import { archiveIconKey, useIconCacheStore } from '../store/icon-cache-store';
@@ -86,7 +88,7 @@ interface UseLocalContentManagerReturn<T extends LocalContentItem> {
   // Anzahl der tatsächlich aktualisierbaren Updates (nur mods mit enabled updates)
   updatableContentCount: number;
 
-  fetchData: (initialFetch?: boolean) => Promise<void>;
+  fetchData: (initialFetch?: boolean, behaviour?: CacheBehaviour) => Promise<void>;
   handleToggleItemEnabled: (item: T) => Promise<void>;
   handleDeleteItem: (item: T) => void;
   handleBatchToggleSelected: () => Promise<void>;
@@ -97,11 +99,36 @@ interface UseLocalContentManagerReturn<T extends LocalContentItem> {
   checkForContentUpdates: (currentProfile?: Profile, currentItems?: T[]) => Promise<void>;
   handleUpdateContentItem: (item: T, updateVersion: UnifiedVersion, suppressOwnToast?: boolean) => Promise<void>;
   handleUpdateAllAvailableContent: () => Promise<void>;
+  undoableUpdateCount: number;
+  isUndoingUpdate: boolean;
+  handleUndoLastUpdate: () => Promise<void>;
   handleSwitchContentVersion: (item: T, newVersion: UnifiedVersion) => Promise<void>;
 
   // Mod update toggle methods
   handleToggleItemUpdatesEnabled: (item: T) => Promise<void>;
   handleBatchToggleSelectedUpdatesEnabled: (updatesEnabled: boolean) => Promise<void>;
+}
+
+interface AppliedUpdate<T extends LocalContentItem> {
+  previousItem: T;
+  updatedFilename: string;
+  updateVersion: UnifiedVersion;
+}
+
+async function fetchInstalledVersion(item: LocalContentItem): Promise<UnifiedVersion> {
+  const platform = getContentPlatform(item);
+  const isCurseForge = platform === 'CurseForge';
+  const projectId = isCurseForge ? item.curseforge_info?.project_id : item.modrinth_info?.project_id;
+  const versionId = isCurseForge ? item.curseforge_info?.file_id : item.modrinth_info?.version_id;
+  if (!projectId || !versionId) throw new Error(`No version known for ${item.filename}`);
+
+  const { versions } = await UnifiedService.getModVersions({
+    source: isCurseForge ? ModPlatform.CurseForge : ModPlatform.Modrinth,
+    project_id: projectId,
+  });
+  const version = versions.find(({ id }) => id === String(versionId));
+  if (!version) throw new Error(`Version ${versionId} of ${item.filename} is gone`);
+  return version;
 }
 
 // Helper to map LocalContentType (UI string) to NrContentType (backend enum string)
@@ -189,6 +216,10 @@ export async function prefetchLocalContent(profileId: string, contentType: Local
   }
 }
 
+function modIdentifiers(item: LocalContentItem): Pick<UninstallContentPayload, 'mod_id' | 'sha1_hash'> {
+  return { mod_id: item.id ?? undefined, sha1_hash: item.sha1_hash ?? undefined };
+}
+
 // Helper function to create UninstallContentPayload
 function createUninstallPayload<T extends LocalContentItem>(
   item: T,
@@ -203,13 +234,11 @@ function createUninstallPayload<T extends LocalContentItem>(
       }
       return { profile_id: profileId, file_path: item.path };
     } else {
-      // For Modrinth or other non-custom mods, require SHA1 for uninstallation
-      // as this is likely used to remove it from the profile's mod list as well.
-      if (!item.sha1_hash) {
+      if (!item.id && !item.sha1_hash) {
         toast.error(i18n.t('content_manager.errors.mod_missing_sha1_uninstall', { filename: item.filename }));
         return null;
       }
-      return { profile_id: profileId, sha1_hash: item.sha1_hash, content_type: NrContentType.Mod };
+      return { profile_id: profileId, ...modIdentifiers(item), content_type: NrContentType.Mod };
     }
   } else if (uiContentType === 'ResourcePack' || uiContentType === 'ShaderPack' || uiContentType === 'DataPack') {
     if (!item.path) {
@@ -264,19 +293,11 @@ function createTogglePayload<T extends LocalContentItem>(
         }
         return payload;
     } else {
-        // Original logic for non-custom (e.g., Modrinth) mods
-        if (item.sha1_hash) {
-            const modPayload: ToggleContentPayload = {...payloadBase, sha1_hash: item.sha1_hash};
-            if (item.path) {
-                //modPayload.file_path = item.path;
-            }
-            return modPayload;
-        } else if (item.path) {
-            return { ...payloadBase, /*file_path: item.path*/ };
-        } else {
+        if (!item.id && !item.sha1_hash) {
             toast.error(i18n.t('content_manager.errors.mod_missing_identifiers_toggle', { filename: item.filename }));
             return null;
         }
+        return { ...payloadBase, ...modIdentifiers(item) };
     }
   } else {
     // For ResourcePacks, ShaderPacks, DataPacks, use file_path
@@ -391,6 +412,10 @@ export function useLocalContentManager<T extends LocalContentItem>({
   const [itemsBeingUpdated, setItemsBeingUpdated] = useState<Set<string>>(new Set());
   const [contentUpdateError, setContentUpdateError] = useState<string | null>(null);
   const [isUpdatingAll, setIsUpdatingAll] = useState(false);
+  const [updateHistory, setUpdateHistory] = useState<AppliedUpdate<T>[][]>([]);
+  const [isUndoingUpdate, setIsUndoingUpdate] = useState(false);
+
+  useEffect(() => setUpdateHistory([]), [profile?.id, contentType]);
 
   const [isInitialLoadProcessComplete, setIsInitialLoadProcessComplete] = useState(false);
 
@@ -486,7 +511,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
     }
   }, [profile?.id, contentType, getDisplayFileName]);
 
-  const fetchData = useCallback(async (initialFetch = true): Promise<void> => {
+  const fetchData = useCallback(async (initialFetch = true, behaviour: CacheBehaviour = 'must_revalidate'): Promise<void> => {
     if (profile?.id) {
       useContentCacheStore.getState().invalidate(contentCacheKey(profile.id, contentType));
     }
@@ -497,7 +522,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
       setSearchQuery(""); // Clear search query on refresh
     }
     setIsInitialLoadProcessComplete(false); // Reset flag for new load process
-    await fetchBasicInfo('must_revalidate');
+    await fetchBasicInfo(behaviour);
   }, [fetchBasicInfo, profile?.id, contentType, setSearchQuery]);
 
   // Initial data fetch (Phase 1)
@@ -945,6 +970,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
     // Sammle Plattform-Informationen für jeden Identifier
     const hashPlatforms: Record<string, ModPlatform> = {};
     const hashFingerprints: Record<string, number> = {};
+    const hashInstalledInfo: Record<string, InstalledFileInfo> = {};
 
     for (const { identifier, platform, item } of itemIdentifiers) {
       hashPlatforms[identifier] = platform;
@@ -952,6 +978,8 @@ export function useLocalContentManager<T extends LocalContentItem>({
       // Sammle CurseForge Fingerprints wenn verfügbar
       if (platform === ModPlatform.CurseForge && item.curseforge_info?.fingerprint) {
         hashFingerprints[identifier] = item.curseforge_info.fingerprint;
+        const installedFile = getInstalledCurseForgeFile(item);
+        if (installedFile) hashInstalledInfo[identifier] = installedFile;
       }
     }
 
@@ -968,6 +996,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
         game_versions: [currentProfile.game_version],
         hash_platforms: hashPlatforms, // Neue Plattform-Mapping
         hash_fingerprints: Object.keys(hashFingerprints).length > 0 ? hashFingerprints : undefined,
+        hash_installed_info: hashInstalledInfo,
       };
 
       // Verwende den UnifiedService
@@ -1049,7 +1078,10 @@ export function useLocalContentManager<T extends LocalContentItem>({
     const oldPath = item.path;
     const pathSeparator = oldPath.includes('/') ? '/' : '\\';
     const dirPath = oldPath.substring(0, oldPath.lastIndexOf(pathSeparator));
-    const newPath = `${dirPath}${pathSeparator}${newFilename}`;
+    const disabledSuffix = oldPath.endsWith(".disabled") ? ".disabled" : "";
+    const newPath = `${dirPath}${pathSeparator}${newFilename}${disabledSuffix}`;
+
+    const name = item.modrinth_info?.name || item.curseforge_info?.name || newVersion.name;
 
     // Plattform-spezifische Info-Updates
     const platform = newVersion.source;
@@ -1061,16 +1093,17 @@ export function useLocalContentManager<T extends LocalContentItem>({
         ...(item.modrinth_info || {}),
         project_id: newVersion.project_id,
         version_id: newVersion.id,
-        name: newVersion.name,
+        name,
         version_number: newVersion.version_number,
         download_url: primaryFile.url,
       };
     } else if (platform === 'CurseForge') {
+      updatedModrinthInfo = item.modrinth_info && { ...item.modrinth_info, version_id: '', version_number: '' };
       updatedCurseForgeInfo = {
         ...(item.curseforge_info || {}),
         project_id: newVersion.project_id,
         file_id: newVersion.id,
-        name: newVersion.name,
+        name,
         version_number: newVersion.version_number,
         download_url: primaryFile.url,
       };
@@ -1081,7 +1114,6 @@ export function useLocalContentManager<T extends LocalContentItem>({
       filename: newFilename,
       path: newPath,
       path_str: newPath,
-      is_disabled: false,
       sha1_hash: newSha1,
       fallback_version: newVersion.version_number,
       modrinth_info: updatedModrinthInfo,
@@ -1122,7 +1154,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
       isUpdateOperation?: boolean;
     } = {}
   ): Promise<T> => {
-    await UnifiedService.switchContentVersion(
+    const missingDependencies = await UnifiedService.switchContentVersion(
       profile.id,
       mapUiContentTypeToBackend(contentType),
       item,
@@ -1131,8 +1163,10 @@ export function useLocalContentManager<T extends LocalContentItem>({
 
     const updatedItem = buildSwitchedItem(item, newVersion);
     applySwitchedItems([{ item, updatedItem }], options.removeUpdateNotification === true);
+    warnAboutMissingDependencies('content.install.missing_dependencies', missingDependencies, getDisplayFileName(item));
+    if (contentType === 'Mod') void warnAboutModConflicts(profile.id);
     return updatedItem;
-  }, [profile, contentType, buildSwitchedItem, applySwitchedItems]);
+  }, [profile, contentType, buildSwitchedItem, applySwitchedItems, getDisplayFileName]);
 
   const handleUpdateContentItem = useCallback(async (item: T, updateVersion: UnifiedVersion, suppressOwnToast: boolean = false) => {
     // 1. Initial checks
@@ -1174,10 +1208,11 @@ export function useLocalContentManager<T extends LocalContentItem>({
     setContentUpdateError(null);
 
     const promiseAction = async () => {
-      await performContentVersionSwitch(item, updateVersion, {
+      const updatedItem = await performContentVersionSwitch(item, updateVersion, {
         removeUpdateNotification: true,
         isUpdateOperation: true
       });
+      setUpdateHistory(prev => [...prev, [{ previousItem: item, updatedFilename: updatedItem.filename, updateVersion }]]);
     };
 
     // 4. Execute with toast.promise and cleanup
@@ -1261,13 +1296,19 @@ export function useLocalContentManager<T extends LocalContentItem>({
       const result = await UnifiedService.switchContentVersions(payloads);
       succeededCount = result.applied.length;
 
-      applySwitchedItems(
-        result.applied.map(slot => {
-          const { item, version } = itemsToUpdateWithDetails[slot];
-          return { item, updatedItem: buildSwitchedItem(item, version) };
-        }),
-        true
-      );
+      const switched = result.applied.map(slot => {
+        const { item, version } = itemsToUpdateWithDetails[slot];
+        return { item, updatedItem: buildSwitchedItem(item, version), version };
+      });
+      applySwitchedItems(switched, true);
+      if (switched.length > 0) {
+        if (contentType === 'Mod') void warnAboutModConflicts(profile.id);
+        setUpdateHistory(prev => [...prev, switched.map(({ item, updatedItem, version }) => ({
+          previousItem: item,
+          updatedFilename: updatedItem.filename,
+          updateVersion: version,
+        }))]);
+      }
 
       for (const slot of result.failed) {
         const { item } = itemsToUpdateWithDetails[slot];
@@ -1462,6 +1503,66 @@ export function useLocalContentManager<T extends LocalContentItem>({
 
   }, [profile, selectedItemIds, items]);
 
+  const handleUndoLastUpdate = useCallback(async () => {
+    const lastUpdate = updateHistory[updateHistory.length - 1];
+    if (!lastUpdate || !profile) return;
+
+    setIsUndoingUpdate(true);
+    const toastId = toast.loading(i18n.t('content_manager.loading.undoing_update'));
+    try {
+      const itemsByFilename = new Map(items.map(item => [item.filename, item]));
+      const candidates = lastUpdate.flatMap((update) => {
+        const item = itemsByFilename.get(update.updatedFilename);
+        return item ? [{ update, item }] : [];
+      });
+      const lookups = await Promise.allSettled(candidates.map(async ({ update, item }) => (
+        { update, item, version: await fetchInstalledVersion(update.previousItem) }
+      )));
+      const targets = lookups.flatMap((lookup) => {
+        if (lookup.status === 'fulfilled') return [lookup.value];
+        console.error('Cannot undo update:', lookup.reason);
+        return [];
+      });
+
+      const backendContentType = mapUiContentTypeToBackend(contentType);
+      const { applied } = await UnifiedService.switchContentVersions(targets.map(({ item, version }) =>
+        UnifiedService.buildSwitchContentVersionPayload(profile.id, backendContentType, item, version)
+      ));
+      const undone = applied.map(slot => targets[slot]);
+
+      applySwitchedItems(
+        undone.map(({ item, version }) => ({ item, updatedItem: buildSwitchedItem(item, version) })),
+        false
+      );
+      setContentUpdates(prev => {
+        const restored = { ...prev };
+        for (const { update } of undone) {
+          const identifier = getUpdateIdentifier(update.previousItem);
+          if (identifier) restored[identifier] = update.updateVersion;
+        }
+        return restored;
+      });
+      const undoneUpdates = new Set(undone.map(({ update }) => update));
+      const failed = candidates.map(({ update }) => update).filter(update => !undoneUpdates.has(update));
+      setUpdateHistory(prev => prev
+        .map(entry => entry === lastUpdate ? failed : entry)
+        .filter(entry => entry.length > 0));
+
+      if (failed.length === 0) {
+        toast.success(i18n.t('content_manager.success.update_undone'), { id: toastId, duration: 2000 });
+      } else {
+        toast.error(
+          i18n.t('content_manager.update_result.finished_partial', { succeeded: undone.length, failed: failed.length }),
+          { id: toastId, duration: 4000 }
+        );
+      }
+    } catch (err) {
+      toast.error(i18n.t('content_manager.errors.undo_update_failed', { error: parseErrorMessage(err) }), { id: toastId, duration: 4000 });
+    } finally {
+      setIsUndoingUpdate(false);
+    }
+  }, [updateHistory, profile, items, contentType, applySwitchedItems, buildSwitchedItem]);
+
   return {
     items,
     isLoading: isInitialLoadingState,
@@ -1507,6 +1608,9 @@ export function useLocalContentManager<T extends LocalContentItem>({
     checkForContentUpdates,
     handleUpdateContentItem,
     handleUpdateAllAvailableContent,
+    undoableUpdateCount: updateHistory[updateHistory.length - 1]?.length ?? 0,
+    isUndoingUpdate,
+    handleUndoLastUpdate,
     handleSwitchContentVersion,
 
     // Mod update toggle methods

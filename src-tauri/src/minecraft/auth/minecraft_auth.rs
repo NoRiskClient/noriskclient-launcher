@@ -1,4 +1,5 @@
 use crate::error::{AppError, Result};
+use crate::utils::api_base;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
@@ -15,13 +16,14 @@ use log::trace;
 use log::warn;
 #[cfg(desktop)]
 use machineid_rs::{Encryption, HWIDComponent, IdBuilder};
+use once_cell::sync::Lazy;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
 use rand::rngs::OsRng;
 use rand::Rng;
 use reqwest::header::HeaderMap;
-use reqwest::Response;
+use reqwest::{Response, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -94,11 +96,20 @@ impl Credentials {
         self.auth_flow == Some(AuthFlow::Review)
     }
 
+    pub fn needs_staging(&self) -> bool {
+        self.is_review()
+    }
+
     pub fn apply_refresh(&mut self, refreshed: Credentials) {
         let username = std::mem::take(&mut self.username);
         let ignore_child_protection_warning =
             self.ignore_child_protection_warning || refreshed.ignore_child_protection_warning;
-        *self = Credentials { username, ignore_child_protection_warning, ..refreshed };
+        *self = Credentials {
+            username,
+            ignore_child_protection_warning,
+            active: self.active,
+            ..refreshed
+        };
     }
 }
 
@@ -132,7 +143,15 @@ pub struct NoRiskCredentials {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct NoRiskToken {
     pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
     //TODO habs nichts hinbekommen jetzt erstmal bei jedem restart, pub expires: DateTime<Utc>,
+}
+
+impl NoRiskToken {
+    pub fn issued_by(&self, backend: &str) -> bool {
+        self.domain.as_deref().unwrap_or(api_base::STAGING_DOMAIN) == backend
+    }
 }
 
 impl NoRiskCredentials {
@@ -146,13 +165,7 @@ impl NoRiskCredentials {
     /// A `Result` containing the token string if found, or an `AppError::NoCredentialsError`
     /// if the required token is not present.
     pub fn get_token_for_mode(&self, is_experimental: bool) -> Result<String> {
-        let token_option = if is_experimental {
-            self.experimental.as_ref()
-        } else {
-            self.production.as_ref()
-        };
-
-        token_option
+        self.current_token(is_experimental)
             .map(|token| token.value.clone())
             .ok_or_else(|| {
                 error!(
@@ -165,6 +178,14 @@ impl NoRiskCredentials {
                 );
                 AppError::NoCredentialsError
             })
+    }
+
+    pub fn current_token(&self, is_experimental: bool) -> Option<&NoRiskToken> {
+        if !is_experimental {
+            return self.production.as_ref();
+        }
+        let backend = api_base::domain(true);
+        self.experimental.as_ref().filter(|token| token.issued_by(&backend))
     }
 }
 
@@ -256,6 +277,15 @@ fn publish_log_redactions(accounts: &[Credentials]) {
     crate::utils::security_utils::set_known_accounts(&pairs);
 }
 
+pub fn active_needs_staging(accounts: &[Credentials]) -> bool {
+    accounts.iter().any(|account| account.active && account.needs_staging())
+}
+
+fn publish_accounts(accounts: &[Credentials]) {
+    publish_log_redactions(accounts);
+    api_base::set_account_needs_staging(active_needs_staging(accounts));
+}
+
 #[derive(Clone)]
 pub struct MinecraftAuthStore {
     accounts: Arc<RwLock<Vec<Credentials>>>,
@@ -276,7 +306,7 @@ impl MinecraftAuthStore {
         // Create accounts directory if it doesn't exist
         let accounts_path = LAUNCHER_DIRECTORY.root_dir();
         if !accounts_path.exists() {
-            std::fs::create_dir_all(&accounts_path)?;
+            std::fs::create_dir_all(&accounts_path).map_err(AppError::file_access(&accounts_path))?;
         }
 
         let store_path = accounts_path.join("accounts.json");
@@ -295,7 +325,7 @@ impl MinecraftAuthStore {
     pub async fn load(&self) -> Result<()> {
         trace!("[Storage] Starting load operation");
 
-        if self.store_path.try_exists()? {
+        if self.store_path.try_exists().map_err(AppError::file_access(&self.store_path))? {
             trace!(
                 "[Storage] Account file exists at: {}",
                 self.store_path.display()
@@ -326,7 +356,7 @@ impl MinecraftAuthStore {
             let has_device_token = store.token.is_some();
             let mut accounts = self.accounts.write().await;
             *accounts = store.accounts;
-            publish_log_redactions(&accounts);
+            publish_accounts(&accounts);
 
             // Also restore saved device token
             {
@@ -358,7 +388,7 @@ impl MinecraftAuthStore {
                 token: device_token.clone(),
             }
         };
-        publish_log_redactions(&store.accounts);
+        publish_accounts(&store.accounts);
         debug!(
             "[Storage] Saving AccountStore with {} accounts to: {}",
             store.accounts.len(),
@@ -787,26 +817,24 @@ impl MinecraftAuthStore {
         Ok(())
     }
 
-    pub async fn login_review(&self, code: &str, experimental_mode: bool) -> Result<Credentials> {
+    pub async fn login_review(&self, code: &str) -> Result<Credentials> {
         let system_id = norisk_system_id().await?;
-        let login = NoRiskApi::review_login(code, &system_id, experimental_mode).await?;
-        let credentials = review_credentials(login, code, experimental_mode, Utc::now());
+        let login = NoRiskApi::review_login(code, &system_id, true).await?;
+        let credentials = review_credentials(login, code, true, Utc::now());
         self.update_or_insert(credentials.clone()).await?;
         info!("[Review Login] Review account signed in");
         Ok(credentials)
     }
 
     pub fn norisk_token_needs_refresh(creds: &Credentials, experimental_mode: bool) -> bool {
-        let token_ref = if experimental_mode {
-            &creds.norisk_credentials.experimental
-        } else {
-            &creds.norisk_credentials.production
-        };
-
-        let Some(token) = token_ref else {
-            debug!("[Token Refresh] No token found for the selected mode");
+        let Some(token) = creds.norisk_credentials.current_token(experimental_mode) else {
+            debug!("[Token Refresh] No token found for the selected backend");
             return true;
         };
+        if experimental_mode && token.domain.is_none() {
+            info!("[Token Refresh] Token was saved before staging moved");
+            return true;
+        }
 
         let key = DecodingKey::from_secret(&[]);
         let mut validation = Validation::new(Algorithm::HS256);
@@ -884,10 +912,11 @@ impl MinecraftAuthStore {
 
             info!("[NoRisk Token] Account is known to have child protection enabled: {}", creds.ignore_child_protection_warning);
 
+            let backend = api_base::domain(experimental_mode);
             let refreshed = match (creds.is_review(), creds.review_code.as_deref()) {
                 (true, Some(code)) => NoRiskApi::review_login(code, &system_id, experimental_mode)
                     .await
-                    .map(|login| NoRiskToken { value: login.value }),
+                    .map(|login| NoRiskToken { value: login.value, domain: None }),
                 (true, None) => Err(AppError::AccountError("Review account without code".to_string())),
                 (false, _) => {
                     NoRiskApi::refresh_norisk_token_v3(
@@ -904,6 +933,10 @@ impl MinecraftAuthStore {
             match refreshed {
                 Ok(norisk_token) => {
                     info!("[NoRisk Token] Successfully refreshed token");
+                    let norisk_token = NoRiskToken {
+                        domain: Some(backend),
+                        ..norisk_token
+                    };
                     let mut copied_credentials = creds.clone();
 
                     if experimental_mode {
@@ -919,10 +952,10 @@ impl MinecraftAuthStore {
 
                     // Update the account in storage
                     info!("[NoRisk Token] Updating account in storage");
-                    self.update_or_insert(copied_credentials.clone()).await?;
+                    let stored = self.store_refreshed(copied_credentials).await?;
 
                     info!("[Token Refresh] Token refresh completed successfully");
-                    Ok((copied_credentials, true))
+                    Ok((stored, true))
                 }
                 Err(e) => {
                     info!("[NoRisk Token] Token refresh failed: {:?}", e);
@@ -1027,10 +1060,10 @@ impl MinecraftAuthStore {
         };
 
         info!("[Token Refresh] Updating account in storage");
-        self.update_or_insert(val.clone()).await?;
+        let stored = self.store_refreshed(val).await?;
         info!("[Token Refresh] Token refresh completed successfully (Direct flow)");
 
-        Ok(Some(val))
+        Ok(Some(stored))
     }
 
     /// Refresh token using SISU flow (device flow)
@@ -1082,10 +1115,10 @@ impl MinecraftAuthStore {
         };
 
         info!("[Token Refresh] Updating account in storage");
-        self.update_or_insert(val.clone()).await?;
+        let stored = self.store_refreshed(val).await?;
         info!("[Token Refresh] Token refresh completed successfully (SISU flow)");
 
-        Ok(Some(val))
+        Ok(Some(stored))
     }
 
     pub async fn get_account_by_id(&self, id: Uuid) -> Result<Option<Credentials>> {
@@ -1164,9 +1197,10 @@ impl MinecraftAuthStore {
 
         {
             let mut accounts = self.accounts.write().await;
+            let activate = credentials.active;
 
             // If new credentials are active, deactivate all other accounts first
-            if credentials.active {
+            if activate {
                 debug!("[Account Manager] New account is active, deactivating all other accounts");
                 for account in accounts.iter_mut() {
                     account.active = false;
@@ -1177,6 +1211,7 @@ impl MinecraftAuthStore {
             if let Some(existing) = accounts.iter_mut().find(|acc| acc.id == credentials.id) {
                 debug!("[Account Manager] Found existing account, updating credentials");
                 existing.apply_refresh(credentials);
+                existing.active |= activate;
                 info!("[Account Manager] Account successfully updated");
             } else {
                 // Wenn der Account nicht existiert, füge ihn hinzu
@@ -1267,7 +1302,7 @@ impl MinecraftAuthStore {
                     return Ok(Some(stored));
                 }
             }
-            if refresh_unreachable_recently(creds.id) {
+            if is_refresh_paused(creds.id) {
                 return Ok(None);
             }
 
@@ -1303,7 +1338,7 @@ impl MinecraftAuthStore {
                         if is_offline_error(&err) {
                             emit_offline_mode(&creds.username).await;
                         }
-                        remember_refresh_unreachable(creds.id);
+                        pause_refresh(creds.id, refresh_pause(&err));
                         return Ok(None);
                     }
                     info!("[Token Check] Error during token refresh: {:?}", err);
@@ -1407,17 +1442,16 @@ impl MinecraftAuthStore {
             let mut accounts = self.accounts.write().await;
             debug!("[Account Manager] Successfully acquired write lock");
 
-            let initial_count = accounts.len();
+            let known = accounts.len();
             accounts.retain(|acc| acc.id != id);
-            let final_count = accounts.len();
 
-            if initial_count == final_count {
+            if accounts.len() == known {
                 info!("[Account Manager] Warning: No account found with ID {}", id);
             } else {
                 info!("[Account Manager] Successfully removed account");
             }
             debug!("[Account Manager] Releasing write lock");
-        } // Write-Lock wird hier freigegeben
+        }
 
         debug!("[Account Manager] Saving changes after account removal");
         self.save().await?;
@@ -1505,11 +1539,12 @@ const DIRECT_OAUTH_TOKEN_URL: &str = "https://login.microsoftonline.com/consumer
 
 const AUTH_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 const REFRESH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
+const RATE_LIMIT_PAUSE: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 static MC_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
 static NORISK_TOKEN_REFRESH: Mutex<()> = Mutex::const_new(());
-static REFRESH_UNREACHABLE: std::sync::Mutex<Option<(Uuid, std::time::Instant)>> =
-    std::sync::Mutex::new(None);
+static REFRESH_PAUSED_UNTIL: Lazy<std::sync::Mutex<HashMap<Uuid, std::time::Instant>>> =
+    Lazy::new(Default::default);
 
 pub fn review_credentials(
     login: ReviewLogin,
@@ -1517,7 +1552,10 @@ pub fn review_credentials(
     experimental_mode: bool,
     now: DateTime<Utc>,
 ) -> Credentials {
-    let token = Some(NoRiskToken { value: login.value });
+    let token = Some(NoRiskToken {
+        value: login.value,
+        domain: Some(api_base::domain(experimental_mode)),
+    });
     let (production, experimental) = if experimental_mode { (None, token) } else { (token, None) };
     Credentials {
         id: login.uuid,
@@ -1569,16 +1607,29 @@ async fn is_account_in_game(_id: Uuid) -> Result<bool> {
     Ok(false)
 }
 
-fn refresh_unreachable_recently(id: Uuid) -> bool {
-    REFRESH_UNREACHABLE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_some_and(|(at_id, at)| at_id == id && at.elapsed() < REFRESH_RETRY_PAUSE)
+pub fn refresh_pause(err: &AppError) -> std::time::Duration {
+    match err {
+        AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::DeserializeResponse {
+            status_code: StatusCode::TOO_MANY_REQUESTS,
+            ..
+        }) => RATE_LIMIT_PAUSE,
+        _ => REFRESH_RETRY_PAUSE,
+    }
 }
 
-fn remember_refresh_unreachable(id: Uuid) {
-    *REFRESH_UNREACHABLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some((id, std::time::Instant::now()));
+fn is_refresh_paused(id: Uuid) -> bool {
+    REFRESH_PAUSED_UNTIL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(&id)
+        .is_some_and(|until| std::time::Instant::now() < *until)
+}
+
+fn pause_refresh(id: Uuid, pause: std::time::Duration) {
+    REFRESH_PAUSED_UNTIL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(id, std::time::Instant::now() + pause);
 }
 
 pub struct RequestWithDate<T> {

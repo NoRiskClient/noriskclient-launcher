@@ -26,6 +26,11 @@ pub fn begin<R: Runtime>(app: &AppHandle<R>) {
     arm_deadline();
 }
 
+#[cfg(desktop)]
+pub fn ends_with_the_session() -> bool {
+    cfg!(target_os = "windows") && !EXITING.load(Ordering::SeqCst)
+}
+
 #[cfg(all(desktop, not(target_os = "macos")))]
 fn arm_deadline() {
     let spawned = std::thread::Builder::new()

@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { setDiscordState } from '../../../utils/discordRpc';
-import { logInfo } from '../../../utils/logging-utils';
+import { logError, logInfo } from '../../../utils/logging-utils';
+import { Button } from '../../ui/buttons/Button';
+import { EmptyState } from '../../ui/EmptyState';
 import { findBestVersionForProfile, statusForNewInstall } from '../../../utils/content-status';
 import {
   buildInstallPayload,
+  findVersionsForProfile,
   fetchVersions,
   profileTargetFor,
   resolveVersionFiles,
@@ -46,6 +49,7 @@ import * as ProfileService from '../../../services/profile-service';
 import { toast } from 'react-hot-toast';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { EventType, type EventPayload } from '../../../types/events';
+import { LoadMoreTrigger } from '../../ui/LoadMoreTrigger';
 import { ProgressToast } from '../../ui/ProgressToast';
 import { ModrinthQuickInstallModalV2 } from './ModrinthQuickInstallModalV2'; // Import the quick install modal
 // Removed ModrinthInstallModalV2 - now using the universal ModrinthQuickInstallProfilesModal
@@ -77,6 +81,7 @@ import type { ContentInstallStatus, ContentCheckRequest } from '../../../types/p
 
 import { useProfileStore } from '../../../store/profile-store'; // Hinzufügen des ProfileStore Imports
 import { useModSearchStore } from '../../../store/useModSearchStore';
+import { keepSameSelection } from '../../../lib/keep-unchanged';
 import { Virtuoso } from 'react-virtuoso'; // Import Virtuoso
 import { useNavigate } from 'react-router-dom';
 import { useGlobalModal } from '../../../hooks/useGlobalModal';
@@ -117,6 +122,8 @@ export interface ModrinthSearchV2Props {
   installTarget?: ContentInstallTarget;
   installedOverride?: { projectIds: string[]; versionIds: string[] } | null;
 }
+
+const RESULTS_PREFETCH_DISTANCE = 600;
 
 const ALL_MODRINTH_PROJECT_TYPES: ModrinthProjectType[] = ['modpack', 'mod', 'resourcepack', 'shader', 'datapack'];
 
@@ -180,7 +187,7 @@ export function ModrinthSearchV2({
   }, []);
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [hasSearchFailed, setHasSearchFailed] = useState(false);
   const limit = 20;
 
   // State to control delayed display of "No results found" message
@@ -254,6 +261,8 @@ export function ModrinthSearchV2({
   const justInstalledOrToggledRef = useRef(false); // New ref to prevent re-check loops
   const searchVersionRef = useRef(0);
   const debouncedSearchTerm = useDebounce(searchTerm, 250);
+
+  useEffect(() => () => { searchVersionRef.current++; }, []);
 
   useEffect(() => {
     setInternalProfiles(initialProfiles);
@@ -408,7 +417,7 @@ export function ModrinthSearchV2({
 
     console.log('[ModrinthSearchV2] Proceeding with API call. Setting loading true.');
     setLoading(true);
-    setError(null);
+    setHasSearchFailed(false);
 
     // Determine game version for search
     let gameVersionForSearch = selectedGameVersions.length > 0 ? selectedGameVersions[0] : undefined;
@@ -445,7 +454,8 @@ export function ModrinthSearchV2({
       if (isStale()) return;
 
       setSearchResults(prevResults => newSearch ? response.results : [...prevResults, ...response.results]);
-      setTotalHits(response.pagination.total_count);
+      const reachedEnd = !newSearch && response.results.length === 0;
+      setTotalHits(reachedEnd ? offset : response.pagination.total_count);
       if (!newSearch) {
         setOffset(prevOffset => prevOffset + response.results.length);
       } else {
@@ -454,8 +464,8 @@ export function ModrinthSearchV2({
     } catch (err) {
       if (isStale()) return;
 
-      console.error("Failed to search Modrinth projects:", err);
-      setError(`${err.message}`);
+      logError(`[ModrinthSearchV2] ${modSource} search failed: ${parseErrorMessage(err)}`);
+      setHasSearchFailed(true);
       if (newSearch) {
         setSearchResults([]);
         setTotalHits(0);
@@ -1360,23 +1370,24 @@ export function ModrinthSearchV2({
     }
   }, [selectedProfileId, projectType]);
 
+  const profileGameVersion = selectedProfile?.game_version;
+  const profileLoader = selectedProfile?.loader;
+
   // Apply profile filters when selected profile changes - only set relevant filters based on project type
   useEffect(() => {
-    if (selectedProfile) {
-      // Set game version filter from profile - applicable to all project types
-      if (selectedProfile.game_version) {
-        setSelectedGameVersions([selectedProfile.game_version]);
-      }
-      
-      // Set loader filter from profile - only for project types that use loaders
-      if (selectedProfile.loader && ['mod', 'modpack'].includes(projectType)) {
-        setSelectedLoadersByProjectType(prev => ({
-          ...prev,
-          [projectType]: [selectedProfile.loader]
-        }));
-      }
+    // Set game version filter from profile - applicable to all project types
+    if (profileGameVersion) {
+      setSelectedGameVersions(prev => keepSameSelection(prev, [profileGameVersion]));
     }
-  }, [selectedProfile, projectType]);
+
+    // Set loader filter from profile - only for project types that use loaders
+    if (profileLoader && ['mod', 'modpack'].includes(projectType)) {
+      setSelectedLoadersByProjectType(prev => {
+        const loaders = keepSameSelection(prev[projectType], [profileLoader]);
+        return loaders === prev[projectType] ? prev : { ...prev, [projectType]: loaders };
+      });
+    }
+  }, [selectedProfile?.id, profileGameVersion, profileLoader, projectType]);
 
   // New state for quick install modal
   const [quickInstallModalOpen, setQuickInstallModalOpen] = useState(false);
@@ -1470,18 +1481,15 @@ export function ModrinthSearchV2({
 
     try {
       // Fetch versions for this project
-      const response = await UnifiedService.getModVersions({
-        source: project.source,
-        project_id: project.project_id
-      });
-      if (!response.versions || response.versions.length === 0) {
+      const versions = await findVersionsForProfile(project, selectedProfile);
+      if (versions.length === 0) {
         toast.error(t('content.install.no_versions', { title: project.title }));
         setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: false }));
         return;
       }
 
       // Find best version for selected profile
-      const sortedVersions = response.versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
+      const sortedVersions = versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
       const bestVersion = findBestVersionForProfile(selectedProfile, sortedVersions);
 
       if (!bestVersion) {
@@ -1614,18 +1622,15 @@ export function ModrinthSearchV2({
 
     try {
       // Fetch versions for this project
-      const response = await UnifiedService.getModVersions({
-        source: project.source,
-        project_id: project.project_id
-      });
-      if (!response.versions || response.versions.length === 0) {
+      const versions = await findVersionsForProfile(project, profile);
+      if (versions.length === 0) {
         toast.error(t('content.install.no_versions', { title: project.title }));
         setQuickInstallingProjects(prev => ({ ...prev, [project.project_id]: false }));
         return;
       }
 
       // Find best version for selected profile
-      const sortedVersions = response.versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
+      const sortedVersions = versions.sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime());
       const bestVersion = findBestVersionForProfile(profile, sortedVersions);
 
       if (!bestVersion) {
@@ -2350,12 +2355,8 @@ export function ModrinthSearchV2({
           loader = sourceProfile.loader || 'vanilla';
         }
       } else {
-        versionToInstall =
-          version ??
-          selectVersion(await fetchVersions(project), {
-            gameVersions: selectedGameVersions,
-            loaders: currentSelectedLoaders,
-          });
+        const filters = { gameVersions: selectedGameVersions, loaders: currentSelectedLoaders };
+        versionToInstall = version ?? selectVersion(await fetchVersions(project, filters), filters);
 
         if (!versionToInstall) {
           throw new Error(t("mod_install.no_versions_available", { title: project.title }));
@@ -2379,10 +2380,8 @@ export function ModrinthSearchV2({
       }
 
       if (!versionToInstall) {
-        versionToInstall = selectVersion(await fetchVersions(project), {
-          gameVersions: [gameVersion],
-          loaders: [loader],
-        });
+        const filters = { gameVersions: [gameVersion], loaders: [loader] };
+        versionToInstall = selectVersion(await fetchVersions(project, filters), filters);
         if (!versionToInstall) {
           throw new Error(t("mod_install.no_versions_available", { title: project.title }));
         }
@@ -2802,10 +2801,17 @@ export function ModrinthSearchV2({
         {/* Search Results Area (scrollable within the left content area) */}
         <div ref={searchResultsAreaRef} onScroll={handleScrollSave} className="search-results-area flex-1 overflow-y-auto"> {/* Removed p-4 */}
           {/* {loading && searchResults.length === 0 && <p className="p-4 text-center">Loading initial results...</p>} REMOVED */}
-          {searchResults.length === 0 && !loading && error && (
-            <p className="p-4 text-red-500 text-center">{t('content.search.error', { error })}</p>
+          {searchResults.length === 0 && !loading && hasSearchFailed && (
+            <EmptyState
+              icon="solar:danger-triangle-bold"
+              message={t('content.search.error', { source: modSource })}
+              description={t('mcreal.error.body')}
+              smallDescription
+              compact
+              action={<Button size="sm" onClick={() => performSearch(true)}>{t('common.try_again')}</Button>}
+            />
           )}
-          {searchResults.length === 0 && !loading && !error && showNoResultsMessage && (
+          {searchResults.length === 0 && !loading && !hasSearchFailed && showNoResultsMessage && (
             <p className="p-4 text-center text-sm text-gray-400">{t('content.search.no_results')}</p>
           )}
 
@@ -2865,17 +2871,14 @@ export function ModrinthSearchV2({
                   );
                 })}
 
-                {/* Load more button for non-virtualized mode */}
-                {!loading && searchResults.length > 0 && searchResults.length < totalHits && (
-                  <div className="flex justify-center p-4">
-                    <button
-                      onClick={loadMoreResults}
-                      className="px-4 py-2 bg-black/30 hover:bg-black/40 text-white/70 hover:text-white border border-white/10 hover:border-white/20 rounded-lg font-smallcaps text-base transition-all duration-200"
-                    >
-                      {t('content.search.load_more', { remaining: totalHits - searchResults.length })}
-                    </button>
-                  </div>
-                )}
+                <LoadMoreTrigger
+                  hasMore={searchResults.length < totalHits}
+                  fetching={loading}
+                  failed={hasSearchFailed}
+                  onLoadMore={loadMoreResults}
+                  prefetchDistance={RESULTS_PREFETCH_DISTANCE}
+                  scrollArea={searchResultsAreaRef.current}
+                />
 
                 {/* Loading indicator */}
                 {loading && searchResults.length > 0 && (

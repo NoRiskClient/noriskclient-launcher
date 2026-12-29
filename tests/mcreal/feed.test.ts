@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLatestRequestGuard, freshenFeed, mergeFeedPage, opensOnDiscovery } from "../../src/lib/mcreal-feed.ts";
+import { freshenFeed, mergeFeedPage, opensOnDiscovery } from "../../src/lib/mcreal-feed.ts";
 
 const post = (id: string) => ({ id });
 
@@ -18,14 +18,6 @@ test("a post that moved to the next page while scrolling is not shown twice", ()
     post("b"),
     post("c"),
   ]);
-});
-
-test("only the most recent request may update the feed", () => {
-  const guard = createLatestRequestGuard();
-  const friendsRequest = guard.begin();
-  const discoveryRequest = guard.begin();
-  assert.equal(guard.isCurrent(friendsRequest), false);
-  assert.equal(guard.isCurrent(discoveryRequest), true);
 });
 
 test("an empty friends feed opens discovery when the user did not pick a tab", () => {

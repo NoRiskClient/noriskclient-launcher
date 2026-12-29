@@ -132,7 +132,6 @@ export function PlayerProfile({ player, actions, onBack, heroTop = "0px", wide =
           className="fw-btn fw-btn-ghost h-11 w-11 !px-0"
           onClick={(event) => actionMenu.open(player.username, playerMenuItems, event)}
           aria-label={t("moderation.more_options")}
-          title={t("moderation.more_options")}
         >
           <Icon icon="solar:menu-dots-bold" className="h-5 w-5" />
         </button>

@@ -1,6 +1,8 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::minecraft::dto::piston_meta::{ArgumentValue, ComplexArgument, GameArgument};
 use crate::minecraft::minecraft_auth::Credentials;
+use crate::state::profile_state::WindowSize;
+use log::info;
 use std::path::PathBuf;
 
 pub struct GameArguments {
@@ -9,6 +11,7 @@ pub struct GameArguments {
     game_directory: PathBuf,
     version_type: String,
     asset_index_id: String,
+    game_assets: PathBuf,
 }
 
 impl GameArguments {
@@ -18,6 +21,7 @@ impl GameArguments {
         game_directory: PathBuf,
         version_type: String,
         asset_index_id: String,
+        game_assets: PathBuf,
     ) -> Self {
         Self {
             credentials,
@@ -25,6 +29,7 @@ impl GameArguments {
             game_directory,
             version_type,
             asset_index_id,
+            game_assets,
         }
     }
 
@@ -67,6 +72,13 @@ impl GameArguments {
         }
     }
 
+    fn legacy_session(&self) -> String {
+        self.credentials
+            .as_ref()
+            .map(|c| format!("token:{}:{}", c.access_token, c.id.simple()))
+            .unwrap_or_else(|| "-".to_string())
+    }
+
     pub fn replace_variables(&self, arg: &str) -> String {
         arg.replace(
             "${auth_player_name}",
@@ -85,13 +97,7 @@ impl GameArguments {
                 .join("assets")
                 .to_string_lossy(),
         )
-        .replace(
-            "${game_assets}",
-            &LAUNCHER_DIRECTORY
-                .meta_dir()
-                .join("assets")
-                .to_string_lossy(),
-        )
+        .replace("${game_assets}", &self.game_assets.to_string_lossy())
         .replace("${assets_index_name}", &self.asset_index_id)
         .replace(
             "${auth_uuid}",
@@ -109,6 +115,7 @@ impl GameArguments {
                 .map(|c| c.access_token.clone())
                 .unwrap_or_else(|| "0".to_string()),
         )
+        .replace("${auth_session}", &self.legacy_session())
         .replace("${clientid}", "c4502edb-87c6-40cb-b595-64a280cf8906")
         .replace("${auth_xuid}", "0")
         .replace("${user_type}", "msa")
@@ -136,4 +143,19 @@ impl GameArguments {
 
         processed_args
     }
+}
+
+pub fn window_arguments(resolution: Option<&WindowSize>, fullscreen: bool) -> Vec<String> {
+    let mut arguments = Vec::new();
+    if let Some(size) = resolution {
+        arguments.extend(["--width".to_string(), size.width.to_string()]);
+        arguments.extend(["--height".to_string(), size.height.to_string()]);
+    }
+    if fullscreen {
+        arguments.push("--fullscreen".to_string());
+    }
+    if !arguments.is_empty() {
+        info!("Adding window arguments: {}", arguments.join(" "));
+    }
+    arguments
 }

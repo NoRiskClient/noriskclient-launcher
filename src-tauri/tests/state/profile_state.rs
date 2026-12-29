@@ -1,3 +1,5 @@
+use noriskclient_launcher_v3_lib::commands::content_command::InstallContentPayload;
+use noriskclient_launcher_v3_lib::integrations::unified_mod::ModPlatform;
 use noriskclient_launcher_v3_lib::state::profile_state::*;
 use noriskclient_launcher_v3_lib::utils::profile_utils::{
     ContentType, GenericModrinthInfo, LocalContentItem,
@@ -30,6 +32,80 @@ fn modrinth_mod(project_id: &str, version_id: &str, file_name: &str, enabled: bo
     }
 }
 
+fn curseforge_mod(file_name: &str, sha1: Option<&str>) -> Mod {
+    Mod {
+        source: ModSource::CurseForge {
+            project_id: file_name.to_string(),
+            file_id: "1".to_string(),
+            file_name: file_name.to_string(),
+            download_url: format!("https://example.invalid/{}", file_name),
+            file_hash_sha1: sha1.map(str::to_string),
+            file_fingerprint: None,
+        },
+        ..modrinth_mod(file_name, "1", file_name, true)
+    }
+}
+
+#[test]
+fn a_dependency_prefers_the_copy_for_the_profiles_minecraft() {
+    let copy = |version_id: &str, mc: &str| {
+        let mut entry = modrinth_mod("api", version_id, version_id, true);
+        entry.game_versions = Some(vec![mc.to_string()]);
+        entry
+    };
+    let mut profile: Profile = serde_json::from_value(serde_json::json!({
+        "name": "test",
+        "path": "test",
+        "game_version": "26.4.1",
+        "loader": "fabric",
+    }))
+    .unwrap();
+    let found = |profile: &Profile| {
+        installed_dependency(profile, "api").and_then(|m| m.display_name.clone())
+    };
+    assert_eq!(found(&profile), None);
+
+    profile.mods = vec![copy("old", "26.3")];
+    assert_eq!(found(&profile).as_deref(), Some("old"));
+
+    profile.mods.push(copy("fitting", "26.4.1"));
+    assert_eq!(found(&profile).as_deref(), Some("fitting"));
+}
+
+#[test]
+fn a_curseforge_mod_without_a_stored_hash_is_found_by_its_id() {
+    let mut profile = persistence_fixture("pack");
+    profile.mods = vec![curseforge_mod("a.jar", None), curseforge_mod("b.jar", None)];
+    let wanted = profile.mods[1].id;
+
+    assert_eq!(profile.matching_mod_ids(Some(wanted), Some("computed")), vec![wanted]);
+    assert_eq!(profile.matching_mod_ids(Some(wanted), None), vec![wanted]);
+}
+
+#[test]
+fn mods_without_a_stored_hash_never_match_a_missing_hash() {
+    let mut profile = persistence_fixture("pack");
+    profile.mods = vec![curseforge_mod("a.jar", None), curseforge_mod("b.jar", None)];
+
+    assert!(profile.matching_mod_ids(None, None).is_empty());
+    assert!(profile.matching_mod_ids(None, Some("computed")).is_empty());
+}
+
+#[test]
+fn a_stored_hash_still_finds_every_entry_of_that_file() {
+    let mut profile = persistence_fixture("pack");
+    profile.mods = vec![
+        curseforge_mod("a.jar", Some("abc")),
+        modrinth_mod("other", "1", "other.jar", true),
+        curseforge_mod("a.jar", Some("abc")),
+    ];
+
+    assert_eq!(
+        profile.matching_mod_ids(None, Some("abc")),
+        vec![profile.mods[0].id, profile.mods[2].id]
+    );
+}
+
 fn item_for(id: Option<String>, project_id: Option<&str>) -> LocalContentItem {
     LocalContentItem {
         filename: "whatever.jar".to_string(),
@@ -56,6 +132,7 @@ fn item_for(id: Option<String>, project_id: Option<&str>) -> LocalContentItem {
         associated_loader: None,
         modpack_origin: None,
         updates_enabled: None,
+        added_at_ms: None,
     }
 }
 
@@ -152,14 +229,8 @@ fn different_projects_stay_separate() {
     assert!(find_mod_by_project(&mods, &incoming).is_none());
 }
 
-#[test]
-fn replacing_keeps_the_entry_identity_and_user_choices() {
-    let mut existing = modrinth_mod("7P86n6Vg", "vFc9U3Fy", "WalksyLib-1.0.11+26.1.jar", false);
-    existing.updates_enabled = false;
-    existing.modpack_origin = Some("modrinth:abc".to_string());
-    let original_id = existing.id;
-
-    let payload = noriskclient_launcher_v3_lib::commands::content_command::InstallContentPayload {
+fn walksy_payload() -> InstallContentPayload {
+    InstallContentPayload {
         profile_id: Uuid::new_v4(),
         project_id: "7P86n6Vg".to_string(),
         version_id: "MtfON55Y".to_string(),
@@ -172,9 +243,33 @@ fn replacing_keeps_the_entry_identity_and_user_choices() {
         content_type: ContentType::Mod,
         loaders: Some(vec!["fabric".to_string()]),
         game_versions: Some(vec!["26.1".to_string()]),
-        source: noriskclient_launcher_v3_lib::integrations::unified_mod::ModPlatform::Modrinth,
-    };
+        source: ModPlatform::Modrinth,
+    }
+}
 
+#[test]
+fn another_version_for_another_minecraft_still_loads_after_replacing() {
+    let mut existing = modrinth_mod("7P86n6Vg", "vFc9U3Fy", "WalksyLib-1.0.11+26.2.jar", true);
+    existing.game_versions = Some(vec!["26.2".to_string()]);
+
+    let upsert = upsert_mod_from_payload(&[existing.clone()], &walksy_payload(), vec!["26.2".to_string()]);
+
+    let ModUpsert::Replaced(entry) = upsert else {
+        panic!("the installed version was not replaced");
+    };
+    assert_eq!(entry.id, existing.id);
+    assert_eq!(entry.version.as_deref(), Some("1.0.10+26.1"));
+    assert!(entry.targets_game_version("26.2"));
+}
+
+#[test]
+fn replacing_keeps_the_entry_identity_and_user_choices() {
+    let mut existing = modrinth_mod("7P86n6Vg", "vFc9U3Fy", "WalksyLib-1.0.11+26.1.jar", false);
+    existing.updates_enabled = false;
+    existing.modpack_origin = Some("modrinth:abc".to_string());
+    let original_id = existing.id;
+
+    let payload = walksy_payload();
     let new_source = ModSource::Modrinth {
         project_id: "7P86n6Vg".to_string(),
         version_id: "MtfON55Y".to_string(),
@@ -190,6 +285,45 @@ fn replacing_keeps_the_entry_identity_and_user_choices() {
     assert!(existing.enabled);
     assert!(!existing.updates_enabled);
     assert_eq!(existing.modpack_origin.as_deref(), Some("modrinth:abc"));
+}
+
+#[test]
+fn a_file_of_a_mod_that_is_already_there_replaces_its_version() {
+    let mut existing = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", false);
+    existing.updates_enabled = false;
+    existing.force_include_versions = vec!["26.2".to_string()];
+    let dropped = modrinth_mod("P7dR8mSH", "zGF3drOQ", "fabric-api-0.141.5.jar", true);
+
+    let ModUpsert::Replaced(entry) = upsert_mod(&[existing.clone()], dropped.clone()) else {
+        panic!("the installed version was not replaced");
+    };
+    assert_eq!(entry.id, existing.id);
+    assert_eq!(entry.source, dropped.source);
+    assert!(entry.enabled);
+    assert!(!entry.updates_enabled);
+    assert_eq!(entry.force_include_versions, existing.force_include_versions);
+}
+
+#[test]
+fn the_same_file_twice_changes_nothing() {
+    let existing = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", true);
+    let dropped = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", true);
+
+    assert!(matches!(
+        upsert_mod(&[existing], dropped),
+        ModUpsert::Unchanged
+    ));
+}
+
+#[test]
+fn a_file_of_another_mod_is_added() {
+    let existing = modrinth_mod("mOgUt4GM", "cLkYaVuL", "modmenu-17.0.1.jar", true);
+    let dropped = modrinth_mod("P7dR8mSH", "aBAd8A8F", "fabric-api-0.141.7.jar", true);
+
+    let ModUpsert::Added(entry) = upsert_mod(&[existing], dropped.clone()) else {
+        panic!("the new mod was not added");
+    };
+    assert_eq!(entry.id, dropped.id);
 }
 
 #[test]
@@ -628,4 +762,19 @@ fn an_existing_copy_keeps_getting_updates() {
         ),
         StandardProfileSync::Update(copy)
     );
+}
+
+#[test]
+fn a_forced_mod_is_loaded_but_not_built_for_the_version() {
+    let mut entry = modrinth_mod("ukulib", "1", "ukulib.jar", false);
+    assert!(entry.is_built_for("26.4.1"));
+
+    entry.game_versions = Some(vec!["26.3".to_string()]);
+    assert!(entry.is_built_for("26.3"));
+    assert!(!entry.is_built_for("26.4.1"));
+    assert!(!entry.targets_game_version("26.4.1"));
+
+    entry.force_include_versions = vec!["26.4.1".to_string()];
+    assert!(!entry.is_built_for("26.4.1"));
+    assert!(entry.targets_game_version("26.4.1"));
 }

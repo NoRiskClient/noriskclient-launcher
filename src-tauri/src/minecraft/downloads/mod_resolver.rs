@@ -1,11 +1,17 @@
 use crate::error::Result;
+use crate::integrations::fabric_manifest::is_newer_version;
 use crate::integrations::norisk_packs::{self, NoriskModSourceDefinition, NoriskModpacksConfig};
+use crate::minecraft::downloads::duplicate_mods::{find_older_copies, find_shadowed};
+use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
 };
+use crate::utils::download_utils::DownloadUtils;
+use crate::utils::mod_config::read_mod_ids;
+use crate::utils::world_archive::contains_world;
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::{debug, info, trace, warn};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
@@ -133,6 +139,10 @@ impl ModResolutionReport {
             .collect()
     }
 
+    pub fn missing_pack_mods(&self) -> Vec<String> {
+        missing_pack_mods(&self.pack)
+    }
+
     fn outcomes_mut(&mut self) -> impl Iterator<Item = &mut ModOutcome> {
         self.pack.values_mut().chain(self.profile.values_mut())
     }
@@ -155,6 +165,24 @@ impl ModResolutionReport {
         }
     }
 
+    fn included_keys<'a>(&self, mods: impl IntoIterator<Item = &'a Mod>) -> HashSet<String> {
+        mods.into_iter()
+            .filter_map(|entry| self.profile.get(&entry.id))
+            .filter(|outcome| outcome.status == ModResolutionStatus::Included)
+            .filter_map(|outcome| outcome.canonical_key.clone())
+            .collect()
+    }
+
+    fn mark_shadowed(&mut self, winner_by_key: &HashMap<String, String>) {
+        for outcome in self.outcomes_mut() {
+            let winner = outcome.canonical_key.as_ref().and_then(|key| winner_by_key.get(key));
+            if let Some(winner) = winner {
+                outcome.status = ModResolutionStatus::Overridden;
+                outcome.overridden_by = Some(winner.clone());
+            }
+        }
+    }
+
     pub fn mark_all_undelivered(&mut self) {
         for outcome in self.outcomes_mut() {
             if outcome.status.in_launch_set() == Some(true) {
@@ -162,6 +190,70 @@ impl ModResolutionReport {
             }
         }
     }
+}
+
+fn plain_mod_id(id: &str) -> String {
+    id.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
+}
+
+fn own_jars_by_mod_id(jars: Vec<PathBuf>) -> HashMap<String, String> {
+    jars.iter()
+        .flat_map(|jar| {
+            let filename = jar.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            read_mod_ids(jar)
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |id| (plain_mod_id(&id), filename.clone()))
+        })
+        .collect()
+}
+
+pub fn missing_pack_mods(pack: &HashMap<String, ModOutcome>) -> Vec<String> {
+    let mut missing: Vec<String> = pack
+        .iter()
+        .filter(|(_, outcome)| outcome.status == ModResolutionStatus::MissingFromCache)
+        .map(|(id, _)| id.clone())
+        .collect();
+    missing.sort();
+    missing
+}
+
+pub async fn mark_replaced_pack_mods(
+    pack: &mut HashMap<String, ModOutcome>,
+    final_mods: &HashMap<String, TargetMod>,
+    loose_jars: &[PathBuf],
+) -> Result<()> {
+    let missing = |outcome: &ModOutcome| outcome.status == ModResolutionStatus::MissingFromCache;
+    if !pack.values().any(missing) {
+        return Ok(());
+    }
+    let pack_keys: HashSet<&String> = pack
+        .values()
+        .filter(|outcome| outcome.status == ModResolutionStatus::Included)
+        .filter_map(|outcome| outcome.canonical_key.as_ref())
+        .collect();
+    let own_jars = final_mods
+        .iter()
+        .filter(|(key, _)| !pack_keys.contains(key))
+        .map(|(_, target)| target.cache_path.clone())
+        .chain(loose_jars.iter().cloned())
+        .collect();
+    let own_jars = tokio::task::spawn_blocking(move || own_jars_by_mod_id(own_jars)).await?;
+
+    for (id, outcome) in pack.iter_mut().filter(|(_, outcome)| missing(outcome)) {
+        let same_project = outcome
+            .canonical_key
+            .as_ref()
+            .and_then(|key| final_mods.get(key))
+            .map(|target| target.filename.clone());
+        if let Some(winner) = same_project.or_else(|| own_jars.get(&plain_mod_id(id)).cloned()) {
+            info!("Pack mod '{}' is not in the cache, '{}' replaces it", id, winner);
+            outcome.status = ModResolutionStatus::Overridden;
+            outcome.overridden_by = Some(winner);
+            outcome.version = None;
+        }
+    }
+    Ok(())
 }
 
 async fn is_filename_blocked_by_config(filename: &str, enable_blocked_mods_check: bool) -> bool {
@@ -270,9 +362,9 @@ async fn try_add_mod_to_final_list(
 
     // 3. Check if file exists in cache
     let cache_path = mod_cache_dir.join(&filename);
-    if !cache_path.exists() {
+    if !cache_path.exists() || DownloadUtils::is_broken_jar(&cache_path, &cache_path).await {
         warn!(
-            "{} mod '{}' not found in cache at: {:?}. Skipping.",
+            "{} mod '{}' not found or damaged in cache at: {:?}. Skipping.",
             mod_type_str, filename, cache_path
         );
         return ModResolutionStatus::MissingFromCache;
@@ -303,7 +395,7 @@ async fn try_add_mod_to_final_list(
     ModResolutionStatus::Included
 }
 
-async fn resolve_pack_entry(
+pub async fn resolve_pack_entry(
     mod_entry: &norisk_packs::NoriskModEntryDefinition,
     pack_id: &str,
     profile: &Profile,
@@ -419,7 +511,7 @@ async fn resolve_pack_entry(
 
 pub async fn resolve_profile_mod(
     mod_info: &Mod,
-    profile_loader: ModLoader,
+    accepted_loaders: &[ModLoader],
     minecraft_version: &str,
     mod_cache_dir: &PathBuf,
     final_mods: &mut HashMap<String, TargetMod>,
@@ -441,7 +533,11 @@ pub async fn resolve_profile_mod(
         return ModOutcome::skipped(ModResolutionStatus::GameVersionMismatch);
     }
 
-    let mut loader_skip = match mod_info.supports_loader(profile_loader) {
+    let supported = accepted_loaders
+        .iter()
+        .filter_map(|loader| mod_info.supports_loader(*loader))
+        .reduce(|any, supports| any || supports);
+    let mut loader_skip = match supported {
         Some(true) => None,
         Some(false) => Some(ModResolutionStatus::LoaderMismatch),
         None => Some(ModResolutionStatus::NoAssociatedLoader),
@@ -494,6 +590,12 @@ pub async fn resolve_profile_mod(
     };
     outcome.filename = Some(filename.clone());
 
+    if is_world_archive(mod_cache_dir.join(&filename)).await {
+        info!("Skipping profile mod '{}': {} is a world", mod_name, filename);
+        outcome.status = ModResolutionStatus::UnsupportedSource;
+        return outcome;
+    }
+
     if loader_skip.is_some() && mod_info.known_mod_loaders().is_none() {
         let found = jar_loaders(&mod_cache_dir.join(&filename)).await;
         if !found.is_empty() {
@@ -501,7 +603,7 @@ pub async fn resolve_profile_mod(
                 "Read loaders {:?} from the jar of profile mod '{}'",
                 found, mod_name
             );
-            loader_skip = (!found.contains(&profile_loader))
+            loader_skip = (!found.iter().any(|loader| accepted_loaders.contains(loader)))
                 .then_some(ModResolutionStatus::LoaderMismatch);
             outcome.jar_loaders = found;
         }
@@ -510,7 +612,7 @@ pub async fn resolve_profile_mod(
     if let Some(status) = loader_skip {
         debug!(
             "Skipping profile mod '{}' because it does not support loader {:?}",
-            mod_name, profile_loader
+            mod_name, accepted_loaders
         );
         return ModOutcome {
             status,
@@ -535,23 +637,176 @@ pub async fn resolve_profile_mod(
     outcome
 }
 
-pub async fn jar_loaders(jar: &Path) -> Vec<ModLoader> {
+fn same_version_format(version: &str, other: &str) -> bool {
+    fn words(version: &str) -> impl Iterator<Item = &str> {
+        version.split(|c: char| c.is_ascii_digit()).filter(|word| !word.is_empty())
+    }
+    words(version).eq(words(other))
+}
+
+pub fn is_newer(version: &str, other: &str) -> bool {
+    is_newer_version(version, other).unwrap_or_else(|| {
+        same_version_format(version, other) && compare_versions(version, other).is_gt()
+    })
+}
+
+fn is_newer_mod(entry: &Mod, other: &Mod) -> bool {
+    match (&entry.version, &other.version) {
+        (Some(version), Some(other)) => is_newer(version, other),
+        _ => false,
+    }
+}
+
+pub async fn resolve_mod_list(
+    mods: &[Mod],
+    accepted_loaders: &[ModLoader],
+    minecraft_version: &str,
+    mod_cache_dir: &PathBuf,
+    final_mods: &mut HashMap<String, TargetMod>,
+    enable_blocked_mods_check: bool,
+) -> HashMap<Uuid, ModOutcome> {
+    let mut outcomes = HashMap::new();
+    let mut chosen: HashMap<String, &Mod> = HashMap::new();
+    let mut superseded = HashMap::new();
+    for entry in mods {
+        let newer = get_canonical_key_profile(&entry.source)
+            .and_then(|key| chosen.get(&key))
+            .filter(|current| is_newer_mod(current, entry));
+        let outcome = resolve_profile_mod(
+            entry,
+            accepted_loaders,
+            minecraft_version,
+            mod_cache_dir,
+            if newer.is_some() { &mut superseded } else { &mut *final_mods },
+            enable_blocked_mods_check,
+        )
+        .await;
+
+        if outcome.status == ModResolutionStatus::Included {
+            if let Some(newer) = newer {
+                info!(
+                    "Leaving out {:?} of mod {:?}: the same list also has {:?}",
+                    entry.version, entry.display_name, newer.version
+                );
+            } else if let Some(key) = &outcome.canonical_key {
+                chosen.insert(key.clone(), entry);
+            }
+        }
+        outcomes.insert(entry.id, outcome);
+    }
+    outcomes
+}
+
+async fn jar_entry_names(jar: &Path) -> Vec<String> {
     let Ok(file) = fs::File::open(jar).await else {
         return Vec::new();
     };
     let Ok(zip) = ZipFileReader::with_tokio(tokio::io::BufReader::new(file)).await else {
         return Vec::new();
     };
-    let names: Vec<&str> = zip
-        .file()
+    zip.file()
         .entries()
         .iter()
-        .filter_map(|entry| entry.filename().as_str().ok())
-        .collect();
+        .filter_map(|entry| entry.filename().as_str().ok().map(str::to_string))
+        .collect()
+}
+
+async fn is_world_archive(file: PathBuf) -> bool {
+    file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+        && tokio::task::spawn_blocking(move || contains_world(&file))
+            .await
+            .is_ok_and(|found| found.unwrap_or(false))
+}
+
+pub async fn jar_loaders(jar: &Path) -> Vec<ModLoader> {
+    let names = jar_entry_names(jar).await;
     ModLoader::MODDED
         .into_iter()
-        .filter(|loader| loader.jar_manifest().map_or(false, |m| names.contains(&m)))
+        .filter(|loader| {
+            loader
+                .jar_manifest()
+                .is_some_and(|manifest| names.iter().any(|name| name == manifest))
+        })
         .collect()
+}
+
+const CONNECTOR_PACKAGE: &str = "org/sinytra/connector/";
+
+pub async fn is_sinytra_connector(jar: &Path) -> bool {
+    let named_like_connector = jar
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().contains("connector"));
+    named_like_connector
+        && jar_entry_names(jar)
+            .await
+            .iter()
+            .any(|name| name.starts_with(CONNECTOR_PACKAGE))
+}
+
+async fn accepted_loaders(
+    profile_loader: ModLoader,
+    minecraft_version: &str,
+    mods: impl Iterator<Item = &Mod>,
+    custom_mods: &[CustomModInfo],
+    loose_jars: &[PathBuf],
+    mod_cache_dir: &Path,
+) -> Vec<ModLoader> {
+    if !matches!(profile_loader, ModLoader::Forge | ModLoader::NeoForge) {
+        return vec![profile_loader];
+    }
+    let managed = mods
+        .filter(|entry| entry.enabled && entry.targets_game_version(minecraft_version))
+        .filter(|entry| entry.supports_loader(profile_loader) != Some(false))
+        .filter_map(|entry| profile_state::get_profile_mod_filename(&entry.source).ok())
+        .map(|filename| mod_cache_dir.join(filename));
+    let custom = custom_mods
+        .iter()
+        .filter(|info| info.is_enabled)
+        .map(|info| info.path.clone());
+    for jar in managed.chain(custom).chain(loose_jars.iter().cloned()) {
+        if is_sinytra_connector(&jar).await {
+            info!("Sinytra Connector found, Fabric mods are loaded too: {}", jar.display());
+            return vec![profile_loader, ModLoader::Fabric];
+        }
+    }
+    vec![profile_loader]
+}
+
+fn leave_out(
+    replaced: &HashMap<String, String>,
+    final_mods: &mut HashMap<String, TargetMod>,
+    report: &mut ModResolutionReport,
+) {
+    for (key, winner) in replaced {
+        info!("Leaving out mod '{}': '{}' is the same mod", key, winner);
+        final_mods.remove(key);
+    }
+    report.mark_shadowed(replaced);
+}
+
+async fn drop_duplicate_mods(
+    profile: &Profile,
+    sync_pack_mods: &[Mod],
+    final_mods: &mut HashMap<String, TargetMod>,
+    report: &mut ModResolutionReport,
+) -> Result<()> {
+    if !matches!(profile.loader, ModLoader::Forge | ModLoader::NeoForge) {
+        return Ok(());
+    }
+    let shared_keys = report.included_keys(sync_pack_mods);
+    let mut own_keys = report.included_keys(&profile.mods);
+    own_keys.extend(final_mods.keys().filter(|key| key.starts_with("local:")).cloned());
+    let player_keys: HashSet<String> = shared_keys.union(&own_keys).cloned().collect();
+
+    let mods = final_mods.clone();
+    let shadowed =
+        tokio::task::spawn_blocking(move || find_shadowed(&mods, &shared_keys, &own_keys)).await?;
+    leave_out(&shadowed, final_mods, report);
+
+    let mods = final_mods.clone();
+    let older = tokio::task::spawn_blocking(move || find_older_copies(&mods, &player_keys)).await?;
+    leave_out(&older, final_mods, report);
+    Ok(())
 }
 
 // --- Helper function to resolve the final list of mods (Focus on Modrinth) ---
@@ -561,6 +816,7 @@ pub async fn resolve_target_mods(
     norisk_config: Option<&NoriskModpacksConfig>,
     custom_mod_infos: Option<&[CustomModInfo]>,
     extra_mods: &[Mod],
+    loose_jars: &[PathBuf],
     minecraft_version: &str,
     loader_str: &str,
     mod_cache_dir: &PathBuf,
@@ -612,17 +868,26 @@ pub async fn resolve_target_mods(
         "Resolving manually added/overridden mods for profile: '{}'",
         profile.name
     );
-    for mod_info in extra_mods.iter().chain(profile.mods.iter()) {
-        let outcome = resolve_profile_mod(
-            mod_info,
-            profile.loader,
+    let accepted_loaders = accepted_loaders(
+        profile.loader,
+        minecraft_version,
+        extra_mods.iter().chain(profile.mods.iter()),
+        custom_mod_infos.unwrap_or_default(),
+        loose_jars,
+        mod_cache_dir,
+    )
+    .await;
+    for mods in [extra_mods, profile.mods.as_slice()] {
+        let outcomes = resolve_mod_list(
+            mods,
+            &accepted_loaders,
             minecraft_version,
             mod_cache_dir,
             &mut final_mods,
             enable_blocked_mods_check,
         )
         .await;
-        report.profile.insert(mod_info.id, outcome);
+        report.profile.extend(outcomes);
     }
 
     // 3. Process Custom Mods (Add if enabled)
@@ -676,6 +941,8 @@ pub async fn resolve_target_mods(
     }
 
     report.resolve_overrides(&final_mods);
+    mark_replaced_pack_mods(&mut report.pack, &final_mods, loose_jars).await?;
+    drop_duplicate_mods(profile, extra_mods, &mut final_mods, &mut report).await?;
 
     let final_target_list: Vec<TargetMod> = final_mods.into_values().collect();
     info!(

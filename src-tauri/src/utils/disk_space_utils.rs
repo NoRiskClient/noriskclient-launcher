@@ -1,7 +1,7 @@
 use crate::error::{AppError, Result};
 use log::{debug, error};
 use std::path::Path;
-#[cfg(desktop)]
+#[cfg(all(desktop, not(target_os = "linux")))]
 use sysinfo::Disks;
 
 /// Disk space information
@@ -36,12 +36,10 @@ impl DiskSpaceUtils {
         let path = path.as_ref();
         debug!("Getting disk space for path: {:?}", path);
 
-        #[cfg(desktop)]
+        #[cfg(all(desktop, not(target_os = "linux")))]
         if let Some(info) = Self::try_sysinfo(path) {
             return Ok(info);
         }
-
-        debug!("sysinfo failed for {:?}, trying statvfs fallback", path);
 
         if let Some(info) = Self::try_statvfs(path) {
             return Ok(info);
@@ -52,7 +50,7 @@ impl DiskSpaceUtils {
         Err(AppError::Other(error_msg))
     }
 
-    #[cfg(desktop)]
+    #[cfg(all(desktop, not(target_os = "linux")))]
     fn try_sysinfo(path: &Path) -> Option<DiskSpaceInfo> {
         let disks = Disks::new_with_refreshed_list();
 

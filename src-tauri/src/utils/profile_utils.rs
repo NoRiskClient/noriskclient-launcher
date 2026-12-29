@@ -10,7 +10,7 @@ use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
 use crate::utils::export_utils::{
     clearly_over_limit, is_text_file, relative_zip_path, select_export_files_sized,
-    write_export_archive, ExportEntry, ExportMode, TOO_LARGE,
+    write_export_archive, ExportEntry, ExportMode, DISABLED_SUFFIX, TOO_LARGE,
 };
 use crate::utils::security_utils::mask_sensitive_data;
 use crate::utils::{datapack_utils, hash_utils, resourcepack_utils, shaderpack_utils};
@@ -1091,6 +1091,7 @@ pub fn sanitize_profile_for_export(profile: &Profile) -> Profile {
     export_profile.settings.jvm_args = String::new();
     export_profile.settings.extra_game_args = Vec::new();
     export_profile.settings.quick_play_path = None;
+    export_profile.settings.sandbox = Default::default();
     export_profile.preferred_account_id = None;
     export_profile.playtime_seconds = 0;
     export_profile.sync_pack_ids = Vec::new();
@@ -1945,6 +1946,8 @@ pub struct LocalContentItem {
     // Neue Felder für ModPack-Integration
     pub modpack_origin: Option<String>, // "modrinth:project_id" oder "curseforge:project_id:file_id"
     pub updates_enabled: Option<bool>,  // None = Standard (true), Some(true/false) = explizit gesetzt
+    #[serde(default)]
+    pub added_at_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)] // Ensure Serialize and Deserialize are here
@@ -2106,6 +2109,7 @@ impl LocalContentLoader {
                                 associated_loader: None,
                                 modpack_origin: None, // NoRisk mods kommen nicht aus ModPacks
                                 updates_enabled: None, // Default behavior
+                                added_at_ms: None,
                             });
                         }
                     }
@@ -2116,6 +2120,8 @@ impl LocalContentLoader {
             }
         } else if params.content_type == ContentType::Mod {
             // First process profile.mods entries (for tracking enabled status)
+            let loaded_at_ms = unix_ms(std::time::SystemTime::now());
+            let mut latest_added_ms = 0;
             for mod_item in &profile.mods {
                 let mut filename = mod_item.file_name_override.clone();
                 if filename.is_none() {
@@ -2162,14 +2168,11 @@ impl LocalContentLoader {
                 };
 
                 // Try to find the mod in any of the content directories
-                let mut found_path = None;
-                for dir in &content_dirs {
-                    let path_buf = dir.join(&actual_filename);
-                    if path_buf.exists() {
-                        found_path = Some(path_buf);
-                        break;
-                    }
-                }
+                let parked_filename = format!("{}{}", actual_filename, DISABLED_SUFFIX);
+                let found_path = content_dirs
+                    .iter()
+                    .flat_map(|dir| [dir.join(&actual_filename), dir.join(&parked_filename)])
+                    .find(|path| path.exists());
 
                 // Use the first directory as fallback if file not found
                 let path_buf = if let Some(found) = found_path { found } else {
@@ -2186,6 +2189,8 @@ impl LocalContentLoader {
                         _ => content_dirs[0].join(&actual_filename),
                     }
                 };
+                let downloaded_ms = fs::metadata(&path_buf).await.map(|m| created_ms(&m));
+                latest_added_ms = latest_added_ms.max(downloaded_ms.unwrap_or(loaded_at_ms));
                 let path_str = path_buf.to_string_lossy().into_owned();
 
                 let file_size = 0; // Placeholder due to cache logic - will revisit
@@ -2264,6 +2269,7 @@ impl LocalContentLoader {
                     associated_loader: mod_item.primary_loader(),
                     modpack_origin: mod_item.modpack_origin.clone(), // Übernimm ModPack-Origin
                     updates_enabled: Some(mod_item.updates_enabled), // Übernimm Update-Einstellung
+                    added_at_ms: Some(latest_added_ms),
                 });
             }
         }
@@ -2388,6 +2394,7 @@ impl LocalContentLoader {
                     associated_loader: None,
                     modpack_origin: None, // Lokale Dateien kommen nicht aus ModPacks
                     updates_enabled: None, // Default behavior für lokale Dateien
+                    added_at_ms: Some(created_ms(&metadata)),
                 });
             }
         }
@@ -2448,22 +2455,16 @@ impl LocalContentLoader {
             let mut hash_tasks: Vec<JoinHandle<(usize, std::result::Result<String, AppError>)>> =
                 Vec::new();
 
-            // Create a vector of (index, path, filename) to avoid borrowing final_items in the async tasks
-            let hash_items_info: Vec<(usize, String, String)> = items_to_hash_indices
+            // Create a vector of (index, path) to avoid borrowing final_items in the async tasks
+            let hash_items_info: Vec<(usize, String)> = items_to_hash_indices
                 .iter()
-                .map(|&idx| {
-                    (
-                        idx,
-                        final_items[idx].path_str.clone(),
-                        final_items[idx].filename.clone(),
-                    )
-                })
+                .map(|&idx| (idx, final_items[idx].path_str.clone()))
                 .collect();
 
             let cached_hashes = if params.cache_behaviour != CacheBehaviour::Bypass {
                 let requests: Vec<(String, u64, u64)> = hash_items_info
                     .iter()
-                    .filter_map(|(idx, path_str, _)| {
+                    .filter_map(|(idx, path_str)| {
                         file_mtimes
                             .get(path_str)
                             .map(|mtime| (path_str.clone(), final_items[*idx].file_size, *mtime))
@@ -2475,7 +2476,7 @@ impl LocalContentLoader {
             };
 
             let mut items_to_hash = Vec::new();
-            for (index_in_final_items, path_str, filename) in hash_items_info {
+            for (index_in_final_items, path_str) in hash_items_info {
                 let file_size = final_items[index_in_final_items].file_size;
                 let mtime_ms = file_mtimes.get(&path_str).copied();
 
@@ -2483,7 +2484,7 @@ impl LocalContentLoader {
                     final_items[index_in_final_items].sha1_hash = Some(cached_hash.clone());
                     continue;
                 }
-                items_to_hash.push((index_in_final_items, path_str, filename, file_size, mtime_ms));
+                items_to_hash.push((index_in_final_items, path_str, file_size, mtime_ms));
             }
 
             debug!(
@@ -2495,12 +2496,12 @@ impl LocalContentLoader {
 
             let hash_meta: HashMap<usize, (String, u64, u64)> = items_to_hash
                 .iter()
-                .filter_map(|(idx, path, _, size, mtime)| {
+                .filter_map(|(idx, path, size, mtime)| {
                     mtime.map(|mtime| (*idx, (path.clone(), *size, mtime)))
                 })
                 .collect();
 
-            for (index_in_final_items, path_str, filename, _, _) in items_to_hash {
+            for (index_in_final_items, path_str, _, _) in items_to_hash {
                 let path_buf = PathBuf::from(&path_str);
                 let semaphore_clone = Arc::clone(&state.io_semaphore);
 
@@ -2512,17 +2513,6 @@ impl LocalContentLoader {
                             index_in_final_items,
                             Err(AppError::Other("Semaphore acquisition failed".to_string())),
                         );
-                    }
-
-                    // Permit is acquired, proceed with hashing
-                    if !path_buf.exists() {
-                        // If file doesn't exist, return "0" as hash instead of error
-                        warn!(
-                            "Path doesn't exist for {}: {}",
-                            filename,
-                            path_buf.display()
-                        );
-                        return (index_in_final_items, Ok("0".to_string()));
                     }
 
                     let hash_result = hash_utils::calculate_sha1(&path_buf)
@@ -2538,17 +2528,15 @@ impl LocalContentLoader {
             for task_result in hash_calculation_results {
                 match task_result {
                     Ok((item_idx, Ok(sha1))) => {
-                        if sha1 != "0" {
-                            if let Some((path_str, size, mtime_ms)) = hash_meta.get(&item_idx) {
-                                new_cache_entries.push((
-                                    path_str.clone(),
-                                    FileHashEntry {
-                                        size: *size,
-                                        mtime_ms: *mtime_ms,
-                                        sha1: sha1.clone(),
-                                    },
-                                ));
-                            }
+                        if let Some((path_str, size, mtime_ms)) = hash_meta.get(&item_idx) {
+                            new_cache_entries.push((
+                                path_str.clone(),
+                                FileHashEntry {
+                                    size: *size,
+                                    mtime_ms: *mtime_ms,
+                                    sha1: sha1.clone(),
+                                },
+                            ));
                         }
                         if let Some(item_to_update) = final_items.get_mut(item_idx) {
                             item_to_update.sha1_hash = Some(sha1);
@@ -2579,7 +2567,7 @@ impl LocalContentLoader {
             let mut hashes_for_modrinth_lookup: HashMap<String, Vec<usize>> = HashMap::new(); // sha1 -> Vec of indices in final_items
             for (index, item) in final_items.iter().enumerate() {
                 if let Some(hash) = &item.sha1_hash {
-                    if !item.is_directory && hash != "0" {
+                    if !item.is_directory {
                         // Only fetch for files with hashes
                         hashes_for_modrinth_lookup
                             .entry(hash.clone())
@@ -2793,10 +2781,15 @@ impl LocalContentLoader {
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
-    metadata
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+    metadata.modified().map(unix_ms).unwrap_or(0)
+}
+
+fn created_ms(metadata: &std::fs::Metadata) -> u64 {
+    metadata.created().map(unix_ms).unwrap_or_else(|_| modified_ms(metadata))
+}
+
+fn unix_ms(time: std::time::SystemTime) -> u64 {
+    time.duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }

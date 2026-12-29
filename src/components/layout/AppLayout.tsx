@@ -38,6 +38,9 @@ import { parseErrorMessage } from "../../utils/error-utils";
 import { isMobile } from "../../lib/platform";
 import { McRealOverlay } from "../mcreal/McRealOverlay";
 import { useMcRealOverlayStore } from "../../store/mcreal-overlay-store";
+import { perAccount } from "../account/perAccount";
+
+const AccountSocialsModal = perAccount(SocialsModal);
 
 const updateTooltip = (update: LauncherUpdate) => {
   if (update.from_store) return 'header.update.tooltip_store';
@@ -148,7 +151,7 @@ export function AppLayout({
   return (
     <div
       ref={launcherRef}
-      className="h-screen w-full bg-black/50 backdrop-blur-lg border-2 overflow-hidden relative flex shadow-[0_0_25px_rgba(0,0,0,0.4)]"
+      className="h-screen w-full bg-black/50 border-2 overflow-hidden relative isolate flex shadow-[0_0_25px_rgba(0,0,0,0.4)]"
       style={{
         ...surfaceStyle,
         borderColor: `${themeAccentColor.value}30`,
@@ -178,7 +181,7 @@ export function AppLayout({
         </div>
       </div>
       {/* Global Modals Portal */}
-      <SocialsModal />
+      <AccountSocialsModal />
       <ProfileWizardV2Modal />
       <ProfileSettingsModal />
       <SettingsModal />
@@ -299,7 +302,7 @@ function HeaderBar() {
 
   return (
     <div
-      className="h-20 flex-shrink-0 border-b-2 backdrop-blur-lg flex items-center justify-between px-8 z-10"
+      className="flat-surface h-20 flex-shrink-0 border-b-2 flex items-center justify-between px-8 z-10"
       style={{
         borderColor: `${accentColor.value}40`,
         backgroundColor: `rgba(${Number.parseInt(accentColor.value.slice(1, 3), 16)}, ${Number.parseInt(
@@ -309,7 +312,7 @@ function HeaderBar() {
       }}
       data-tauri-drag-region
     >
-      <div className="flex items-center gap-4" data-tauri-drag-region>
+      <div className="flex shrink-0 items-center gap-4" data-tauri-drag-region>
         <NavigationHistory />
 
         <div className="flex flex-col items-start">
@@ -341,10 +344,10 @@ function HeaderBar() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        <UserProfileBar />
+      <div className="flex min-w-0 items-center gap-4">
+        <UserProfileBar className="min-w-0" />
 
-        <WindowControls className="ml-4" />
+        <WindowControls className="ml-4 shrink-0" />
       </div>
     </div>
   );

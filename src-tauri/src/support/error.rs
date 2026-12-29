@@ -2,6 +2,7 @@ use crate::error::{AppError, CommandError};
 use crate::utils::api_utils::api_error_from_body;
 use std::fmt;
 
+const LOGIN_EXPIRED: &str = "login_expired";
 const TOO_LARGE_KEYS: &[&str] = &["too_large", "too_many_entries", "suspicious_compression"];
 
 fn names_too_large(detail: &str) -> bool {
@@ -19,6 +20,8 @@ pub enum SupportErrorKind {
     InvalidCode,
     Busy,
     Forbidden,
+    Unavailable,
+    SessionLost,
     Unknown,
 }
 
@@ -34,6 +37,8 @@ impl SupportErrorKind {
             Self::InvalidCode => "invalid_code",
             Self::Busy => "busy",
             Self::Forbidden => "forbidden",
+            Self::Unavailable => "unavailable",
+            Self::SessionLost => "session_lost",
             Self::Unknown => "unknown",
         }
     }
@@ -62,11 +67,15 @@ impl SupportError {
     }
 
     pub fn not_loaded() -> Self {
-        Self::unknown("request not loaded, open the link again")
+        Self::with_detail(SupportErrorKind::SessionLost, "request not loaded")
     }
 
     pub fn not_prepared() -> Self {
-        Self::unknown("request not prepared")
+        Self::with_detail(SupportErrorKind::SessionLost, "request not prepared")
+    }
+
+    pub fn login_expired() -> Self {
+        Self::with_detail(SupportErrorKind::NotLoggedIn, LOGIN_EXPIRED)
     }
 
     pub fn from_response(status: u16, body: &str, retry_after_secs: Option<u64>) -> Self {
@@ -99,10 +108,10 @@ impl SupportError {
                     None => Self::new(SupportErrorKind::Busy),
                 };
             }
-            return Self::with_detail(SupportErrorKind::Unknown, last);
+            return Self::with_detail(SupportErrorKind::Unavailable, last);
         }
         if status == 404 && key.is_none() {
-            return Self::with_detail(SupportErrorKind::Unknown, "HTTP 404");
+            return Self::with_detail(SupportErrorKind::Unavailable, "HTTP 404");
         }
         Self::from_status(status, key)
     }
@@ -116,6 +125,7 @@ impl SupportError {
             410 => SupportErrorKind::Gone,
             413 => SupportErrorKind::TooLarge,
             429 => SupportErrorKind::RateLimited,
+            500..=599 => SupportErrorKind::Unavailable,
             _ => SupportErrorKind::Unknown,
         };
         Self {
@@ -141,6 +151,9 @@ impl From<AppError> for SupportError {
                 SupportError::with_detail(SupportErrorKind::Offline, error.to_string())
             }
             AppError::NoCredentialsError => SupportError::new(SupportErrorKind::NotLoggedIn),
+            AppError::MinecraftAuthenticationError(_) | AppError::AuthServiceUnavailable => {
+                SupportError::login_expired()
+            }
             AppError::ApiError {
                 status,
                 translatable_key,

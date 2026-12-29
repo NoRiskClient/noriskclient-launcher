@@ -3,9 +3,11 @@ import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import { useFriendsStore, type OnlineState } from "../../../store/friends-store";
+import { useMinecraftAuthStore } from "../../../store/minecraft-auth-store";
 import { toast } from "../../ui/GlobalToaster";
 import { menuItemClasses } from "../../ui/design-system";
 import { cn } from "../../../lib/utils";
+import { isMobile } from "../../../lib/platform";
 import { translateApiError } from "../../../utils/nrc-error-translations";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { Popover } from "./Popover";
@@ -16,6 +18,8 @@ import { VoiceSelfButtons } from "../../voice/VoicePanel";
 export function SelfBar() {
   const { t } = useTranslation();
   const currentUser = useFriendsStore((s) => s.currentUser);
+  const activeAccount = useMinecraftAuthStore((s) => s.activeAccount);
+  const username = currentUser?.username ?? activeAccount?.username;
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -32,14 +36,14 @@ export function SelfBar() {
         aria-expanded={menuOpen}
       >
         <PlayerAvatar
-          uuid={currentUser?.uuid}
-          name={currentUser?.username}
+          uuid={currentUser?.uuid ?? activeAccount?.id}
+          name={username}
           size={32}
           status={currentUser?.state}
           self
         />
         <span className="min-w-0 flex-1">
-          <span className="fw-name fw-ink block truncate">{currentUser?.username ?? t("common.loading")}</span>
+          <span className="fw-name fw-ink block truncate">{username ?? t("common.loading")}</span>
           {currentUser && (
             <span className="fw-meta fw-faint block truncate">{t(statusMeta(currentUser.state, true).labelKey)}</span>
           )}
@@ -52,7 +56,6 @@ export function SelfBar() {
         className="fw-icon-btn"
         data-active={settingsOpen}
         onClick={() => setSettingsOpen(true)}
-        title={t("common.settings")}
         aria-label={t("common.settings")}
       >
         <Icon icon="solar:settings-bold" className="h-4 w-4" />
@@ -101,7 +104,7 @@ export function StatusOptions({ current, onPicked }: { current: OnlineState; onP
           role="menuitemradio"
           aria-checked={state === current}
           className={cn(
-            menuItemClasses(true),
+            menuItemClasses(!isMobile),
             "rounded hover:bg-white/5",
             state === current ? "text-white" : "text-white/80 hover:text-white",
           )}

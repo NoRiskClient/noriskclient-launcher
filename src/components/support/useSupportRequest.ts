@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SupportRequestService, parseSupportRequestError } from "../../services/support-request-service";
-import type { SupportErrorKind, SupportRequestInfo } from "../../types/support-request";
+import type { SupportErrorKind, SupportErrorReason, SupportRequestInfo } from "../../types/support-request";
 
 export const FATAL_ERRORS: ReadonlySet<SupportErrorKind> = new Set([
   "not_logged_in",
   "not_found",
   "gone",
   "invalid_code",
+  "session_lost",
 ]);
 
 export interface ErrorState {
   kind: SupportErrorKind;
+  reason: SupportErrorReason;
+  detail?: string;
   retry?: () => void;
   otherAccounts?: boolean;
 }
@@ -28,6 +31,8 @@ export function useSupportRequest(code: string) {
     console.error("[SupportRequest]", err.raw);
     setError({
       kind: err.kind,
+      reason: err.reason,
+      detail: err.kind === "unknown" ? err.raw : undefined,
       retry: FATAL_ERRORS.has(err.kind) ? undefined : retry,
       otherAccounts: err.otherAccounts,
     });

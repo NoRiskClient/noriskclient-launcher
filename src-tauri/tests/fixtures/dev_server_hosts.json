@@ -1,0 +1,21 @@
+{
+  "feature.developer.noriskclient.dev": "feature.developer.noriskclient.dev",
+  " https://Feature.developer.noriskclient.dev/ ": "feature.developer.noriskclient.dev",
+  "http://dev.example.com": "dev.example.com",
+  "dev.example.com": "dev.example.com",
+  "localhost:8080": "localhost:8080",
+  "": null,
+  "https://": null,
+  "feature..noriskclient.dev": null,
+  "feature.dev_eloper.noriskclient.dev": null,
+  "feature developer.noriskclient.dev": null,
+  "dev.example.com/path": null,
+  "user@dev.example.com": null,
+  "localhost:": null,
+  "localhost:0": null,
+  "localhost:99999": null,
+  "localhost:+80": null,
+  "127.0.0.1": null,
+  "127.0.0.1:8080": null,
+  "[::1]:8080": null
+}

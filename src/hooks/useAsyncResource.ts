@@ -84,7 +84,10 @@ export function useAsyncResource<T>(
     const commit = (data: T) => {
       if (cacheKey !== undefined) cache.set(cacheKey, data);
       known = data;
-      if (alive) setState({ data, loading: false, error: null });
+      if (!alive) return;
+      setState((current) =>
+        current.data === data && !current.loading && !current.error ? current : { data, loading: false, error: null },
+      );
     };
 
     if (known !== undefined) {

@@ -6,14 +6,16 @@ use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
 const NVIDIA_DRIVER_VERSION: &str = "/proc/driver/nvidia/version";
 const DRM_DEVICES: &str = "/sys/class/drm";
 const FIRST_DRIVER_WITHOUT_FENCE_LEAK: u32 = 590;
+const DISABLE_GBM: &str = "WEBKIT_DMABUF_RENDERER_DISABLE_GBM";
+const FORCE_SHARED_MEMORY: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
 const KEEP_NVIDIA_ON_THE_GPU: [&str; 3] = [
     "WEBKIT_FORCE_DMABUF_RENDERER",
-    "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+    FORCE_SHARED_MEMORY,
     "WEBKIT_GST_DISABLE_GL_SINK",
 ];
 const USER_OVERRIDES: [&str; 4] = [
     "WEBKIT_FORCE_DMABUF_RENDERER",
-    "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+    FORCE_SHARED_MEMORY,
     "WEBKIT_DISABLE_DMABUF_RENDERER",
     "WEBKIT_DISABLE_COMPOSITING_MODE",
 ];
@@ -58,6 +60,23 @@ pub fn prepare() -> Option<String> {
     }
     Some(format!(
         "NVIDIA driver {branch}: WebKitGTK keeps drawing on the GPU, which Debian and Ubuntu builds turn off"
+    ))
+}
+
+pub fn swaps_red_and_blue(disable_gbm: Option<&OsStr>, force_shared_memory: Option<&OsStr>) -> bool {
+    disable_gbm.is_some_and(|value| value != "0") && force_shared_memory.is_none()
+}
+
+pub fn keep_colors() -> Option<String> {
+    if !swaps_red_and_blue(
+        std::env::var_os(DISABLE_GBM).as_deref(),
+        std::env::var_os(FORCE_SHARED_MEMORY).as_deref(),
+    ) {
+        return None;
+    }
+    std::env::set_var(FORCE_SHARED_MEMORY, "1");
+    Some(format!(
+        "WebKitGTK swaps red and blue on X11 with {DISABLE_GBM}, so frames go through shared memory"
     ))
 }
 

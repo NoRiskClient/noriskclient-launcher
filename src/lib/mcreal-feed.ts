@@ -6,14 +6,6 @@ export function mergeFeedPage<T extends { id: string }>(shown: T[], page: T[], r
   return [...shown, ...page.filter((post) => !alreadyShown.has(post.id))];
 }
 
-export function createLatestRequestGuard() {
-  let latest = 0;
-  return {
-    begin: () => ++latest,
-    isCurrent: (request: number) => request === latest,
-  };
-}
-
 interface FeedOpening {
   feed: McRealFeed;
   chosenByUser: boolean;

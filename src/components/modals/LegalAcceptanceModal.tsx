@@ -6,6 +6,7 @@ import { toast } from "react-hot-toast";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/buttons/Button";
 import { openExternalUrl } from "../../services/tauri-service";
+import { isMobile } from "../../lib/platform";
 import { useThemeStore } from "../../store/useThemeStore";
 import { formatLegalDate, legalDocumentUrl, legalLocale } from "../../config/legal";
 import { useLegalStore } from "../../store/legal-store";
@@ -72,7 +73,7 @@ export function LegalAcceptanceModal() {
           )}
         </span>
         <span className="self-center flex items-center gap-1 text-xs font-minecraft text-white/40 group-hover:text-white transition-colors">
-          {t("legal.open")}
+          {!isMobile && t("legal.open")}
           <Icon icon="solar:arrow-right-up-linear" className="w-3.5 h-3.5" />
         </span>
       </button>
@@ -81,9 +82,11 @@ export function LegalAcceptanceModal() {
 
   const footer = (
     <div className="flex items-center justify-end gap-3">
-      <Button onClick={() => exit(0)} variant="ghost" size="sm">
-        {t("legal.decline")}
-      </Button>
+      {!isMobile && (
+        <Button onClick={() => exit(0)} variant="ghost" size="sm">
+          {t("legal.decline")}
+        </Button>
+      )}
       <Button onClick={handleAccept} variant="default" disabled={saving}>
         {t("legal.accept")}
       </Button>

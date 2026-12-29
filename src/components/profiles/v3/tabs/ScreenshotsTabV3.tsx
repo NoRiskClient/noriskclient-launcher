@@ -7,10 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-hot-toast";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
-import { useInView } from "react-intersection-observer";
+import { VirtuosoGrid } from "react-virtuoso";
 
 import type { Profile } from "../../../../types/profile";
 import type { ScreenshotInfo } from "../../../../types/profile";
@@ -20,7 +19,7 @@ import { useDelayedTrue } from "../../../../hooks/useDelayedTrue";
 import { formatRelativeTime } from "../../../../utils/format-relative-time";
 import { ProfileScreenshotModal } from "../../ProfileScreenshotModal";
 import { ConfirmDeleteDialog } from "../../../modals/ConfirmDeleteDialog";
-import { useGlobalModal } from "../../../../hooks/useGlobalModal";
+import { ABOVE_IMAGE_VIEWER, useGlobalModal } from "../../../../hooks/useGlobalModal";
 import { isEditableTarget, isGlobalModalOpen } from "../../../../utils/keyboard-guards";
 import { SearchWithFilters } from "../../../ui/SearchWithFilters";
 import { ContentActionButtons } from "../../../ui/ContentActionButtons";
@@ -29,7 +28,7 @@ import { EmptyStateV3 } from "../shared/EmptyStateV3";
 import { FloatingActionBar, useSelectAllUndo, type FABActionConfig } from "../shared/FloatingActionBar";
 import { parseErrorMessage } from "../../../../utils/error-utils";
 import { useShareDialog } from "../../../../hooks/useShareDialog";
-import { copyScreenshotImage, revealScreenshot } from "../../../../utils/screenshot-actions";
+import { copyScreenshotImage, deleteScreenshots, revealScreenshot } from "../../../../utils/screenshot-actions";
 import { SettingsContextMenu, type ContextMenuItem } from "../../../ui/SettingsContextMenu";
 
 interface ScreenshotsTabV3Props {
@@ -45,12 +44,14 @@ const SORT_OPTIONS: { value: SortKey; labelKey: string; icon: string }[] = [
 ];
 
 const THUMBNAIL_SIZE = 512;
+const PRELOAD_MARGIN = 300;
+const FIRST_PAINT_TILES = 24;
 
 export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3Props) {
   const { t } = useTranslation();
   const accentColor = useThemeStore((s) => s.accentColor);
   const { showModal, hideModal } = useGlobalModal();
-  const { openShare, shareDialog, isSharing } = useShareDialog();
+  const { openShare, isSharing } = useShareDialog();
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([]);
@@ -63,6 +64,8 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [modalScreenshot, setModalScreenshot] = useState<ScreenshotInfo | null>(null);
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
+
+  const [scrollParent, setScrollParent] = useState<HTMLElement | null>(null);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -119,25 +122,15 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
   };
 
   const confirmDelete = useCallback((paths: string[]) => {
-    if (paths.length === 0) return;
-    const single = paths.length === 1 ? screenshots.find(s => s.path === paths[0]) : undefined;
+    const targets = screenshots.filter(s => paths.includes(s.path));
+    if (targets.length === 0) return;
+    const single = targets.length === 1 ? targets[0] : undefined;
     const modalId = "delete-screenshots";
     const doDelete = async () => {
       setIsBatchDeleting(true);
-      let successCount = 0;
       try {
-        for (const p of paths) {
-          try {
-            await invoke("delete_file", { filePath: p });
-            successCount++;
-          } catch (err) {
-            console.error("[V3 Screenshots] Delete failed for", p, err);
-          }
-        }
-        if (single && successCount === 1) toast.success(t("screenshots.deleted", { name: single.filename }));
-        else toast.success(t("profiles.v3.screenshots.batchDeleteSuccess", { count: successCount }));
-        if (!single) setSelectedPaths(new Set());
-        setModalScreenshot(prev => (prev && paths.includes(prev.path) ? null : prev));
+        const deleted = await deleteScreenshots(targets, t);
+        setModalScreenshot(prev => (prev && deleted.has(prev.path) ? null : prev));
         await loadData();
       } finally {
         setIsBatchDeleting(false);
@@ -154,13 +147,13 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
     ) : (
       <ConfirmDeleteDialog
         isOpen={true}
-        itemName={t("profiles.v3.screenshots.batchDeleteItemName", { count: paths.length })}
+        itemName={t("profiles.v3.screenshots.batchDeleteItemName", { count: targets.length })}
         onClose={() => hideModal(modalId)}
         onConfirm={doDelete}
         title={t("profiles.v3.screenshots.batchDeleteTitle")}
-        message={<p className="text-white/80 font-minecraft">{t("profiles.v3.screenshots.batchDeleteConfirm", { count: paths.length })}</p>}
+        message={<p className="text-white/80 font-minecraft">{t("profiles.v3.screenshots.batchDeleteConfirm", { count: targets.length })}</p>}
       />
-    ));
+    ), ABOVE_IMAGE_VIEWER);
   }, [screenshots, loadData, showModal, hideModal, t]);
 
   const modalIndex = modalScreenshot ? visibleScreenshots.findIndex(s => s.path === modalScreenshot.path) : -1;
@@ -262,7 +255,7 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
       </div>
 
       {/* ── Content ────────────────────────────────────────────────────── */}
-      <div className={`flex-1 min-h-0 overflow-y-auto p-5 ${selectedPaths.size > 0 ? "pb-24" : ""}`}>
+      <div ref={setScrollParent} className={`flex-1 min-h-0 overflow-y-auto p-5 ${selectedPaths.size > 0 ? "pb-24" : ""}`}>
         {error && (
           <div className="mb-4 flex items-start gap-3 p-3 rounded-lg border border-rose-400/30 bg-rose-500/10">
             <Icon icon="solar:danger-triangle-bold" className="w-5 h-5 text-rose-300 flex-shrink-0 mt-0.5" />
@@ -292,10 +285,15 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
             hint={t("profiles.v3.screenshots.emptyHint")}
           />
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-            {visibleScreenshots.map((s) => (
+          <VirtuosoGrid
+            data={visibleScreenshots}
+            customScrollParent={scrollParent ?? undefined}
+            initialItemCount={Math.min(visibleScreenshots.length, FIRST_PAINT_TILES)}
+            increaseViewportBy={PRELOAD_MARGIN}
+            listClassName="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"
+            computeItemKey={(_, s) => s.path}
+            itemContent={(_, s) => (
               <ScreenshotTile
-                key={s.path}
                 screenshot={s}
                 accentColor={accentColor.value}
                 isSelected={selectedPaths.has(s.path)}
@@ -305,8 +303,8 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
                 onShare={() => shareScreenshot(s)}
                 onDelete={() => confirmDelete([s.path])}
               />
-            ))}
-          </div>
+            )}
+          />
         )}
       </div>
 
@@ -334,8 +332,6 @@ export function ScreenshotsTabV3({ profile, isActive = true }: ScreenshotsTabV3P
         position={modalIndex >= 0 ? { index: modalIndex, total: visibleScreenshots.length } : undefined}
         onNavigate={navigate}
       />
-
-      {shareDialog}
     </div>
   );
 }
@@ -364,37 +360,27 @@ const ScreenshotTile: React.FC<ScreenshotTileProps> = ({
     { id: "reveal", label: t("clips.gallery.reveal"), icon: "solar:folder-with-files-bold", onClick: (s) => void revealScreenshot(s.path, t) },
     { id: "delete", label: t("clips.gallery.delete"), icon: "solar:trash-bin-trash-bold", destructive: true, separator: true, onClick: onDelete },
   ];
-  // Intersection-Observer: Preview wird erst angefordert wenn das Tile in
-  // den Viewport kommt. Vermeidet initial 200+ parallele Backend-Calls.
-  const { ref, inView } = useInView({ triggerOnce: true, rootMargin: "300px" });
-
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  const mountedRef = useRef(true);
   useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!inView || previewUrl || previewError) return;
+    if (previewUrl || previewError) return;
+    let cancelled = false;
     (async () => {
       try {
         const thumbnail = await getImageThumbnail(screenshot.path, THUMBNAIL_SIZE);
-        if (!mountedRef.current) return;
-        setPreviewUrl(convertFileSrc(thumbnail));
+        if (!cancelled) setPreviewUrl(convertFileSrc(thumbnail));
       } catch (err) {
         console.error("[V3 Screenshots] Preview failed:", err);
-        if (mountedRef.current) setPreviewError(true);
+        if (!cancelled) setPreviewError(true);
       }
     })();
-  }, [inView, screenshot.path, previewUrl, previewError]);
+    return () => { cancelled = true; };
+  }, [screenshot.path, previewUrl, previewError]);
 
   return (
     <div
-      ref={ref}
       onContextMenu={(e) => {
         e.preventDefault();
         setMenuAt({ x: e.clientX, y: e.clientY });

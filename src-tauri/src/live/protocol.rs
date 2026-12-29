@@ -62,6 +62,9 @@ pub fn app_event(channel: &str, payload: Value) -> Option<(&'static str, Value)>
         "nrc_chat:removed" => "chat:removed",
         _ => return None,
     };
+    if event.starts_with("chat:") {
+        return Some((event, crate::friends::chat::live::normalize(channel, payload)?));
+    }
     Some((event, payload))
 }
 

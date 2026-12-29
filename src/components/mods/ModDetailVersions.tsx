@@ -16,6 +16,7 @@ import { useGlobalModalStore } from "../../hooks/useGlobalModal";
 import { useThemeStore } from "../../store/useThemeStore";
 import { ModrinthQuickInstallProfilesModal } from "../modrinth/v2/ModrinthQuickInstallProfilesModal";
 import { ProgressToast } from "../ui/ProgressToast";
+import { parseErrorMessage } from "../../utils/error-utils";
 import { installContentToProfile, installContentToTarget } from "../../services/content-service";
 import { ContentType, type ContentInstallTarget, type InstallContentPayload } from "../../types/content";
 import { EventType, type EventPayload } from "../../types/events";
@@ -297,7 +298,7 @@ export function ModDetailVersions({ project, targetProfile, installTarget }: Mod
       await installContentToTarget(payload, installTarget, { pinVersion: true });
     } catch (error) {
       console.error("Installation failed:", error);
-      toast.error(t('mod_detail.install_failed', { error }));
+      toast.error(t('mod_detail.install_failed', { error: parseErrorMessage(error) }));
     } finally {
       setInstallingProfiles(prev => ({ ...prev, [profile.id]: false }));
     }
@@ -355,7 +356,7 @@ export function ModDetailVersions({ project, targetProfile, installTarget }: Mod
         await installContentToProfile(payload);
       } catch (error) {
         console.error("Installation failed:", error);
-        toast.error(t('mod_detail.install_failed', { error }));
+        toast.error(t('mod_detail.install_failed', { error: parseErrorMessage(error) }));
       } finally {
         setInstallingProfiles(prev => ({ ...prev, [profile.id]: false }));
       }

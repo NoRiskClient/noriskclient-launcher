@@ -14,7 +14,7 @@ import { CountBadge } from "./CountBadge";
 import { SelfBar } from "./SelfBar";
 import { VoicePanel } from "../../voice/VoicePanel";
 import { CallIndicator } from "../../voice/CallIndicator";
-import { isCallCard } from "../../../lib/voice-call";
+import { lastMessageText } from "./chat/last-message";
 import { isOnlineState, statusMeta } from "./status";
 import { formatListStamp } from "./time";
 import { buildPeopleSections, type PeopleSection, type SectionKey } from "./people-sections";
@@ -292,7 +292,7 @@ const ChatRow = memo(function ChatRow({
   const isActive = useFriendsStore((s) => s.activeView === "chat" && s.activeChatFriend?.uuid === friend.uuid);
   const openChat = useFriendsStore((s) => s.openChat);
   const currentUserUuid = useFriendsStore((s) => s.currentUser?.uuid);
-  const latest = chat.latestMessage;
+  const latest = chat.lastMessage;
   const own = !!latest && latest.senderId.toLowerCase() === currentUserUuid?.toLowerCase();
 
   return (
@@ -313,12 +313,10 @@ const ChatRow = memo(function ChatRow({
         <span className="flex items-center gap-2">
           <span className={`fw-meta block min-w-0 flex-1 truncate ${unread > 0 ? "fw-muted" : "fw-faint"}`}>
             {own && <span className="fw-faint">{t("chat.you_prefix")} </span>}
-            {latest?.deletedAt ? (
+            {latest?.deleted ? (
               <span className="italic">{t("chat.message_deleted")}</span>
-            ) : isCallCard(latest?.card) ? (
-              t("voice.card.preview")
             ) : (
-              latest?.content
+              latest && (lastMessageText(latest, t) || t("chat.message_without_text"))
             )}
           </span>
           <CallIndicator friendUuid={friend.uuid} />

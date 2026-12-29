@@ -1,4 +1,4 @@
-use crate::config::{LAUNCHER_DIRECTORY, ProjectDirsExt};
+use crate::config::{standard_meta_dir, LAUNCHER_DIRECTORY, ProjectDirsExt};
 use crate::error::{AppError, Result};
 use chrono::{DateTime, Datelike, Utc};
 use log::{debug, info, warn};
@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use tokio::fs;
 use uuid::Uuid;
+
+const BACKUPS_DIR: &str = "backups";
+const DATABASE_CATEGORY: &str = "db";
 
 /// Generational (Grandfather-Father-Son) retention. Independent day/week/month
 /// buckets mean heavy same-day churn can't evict older daily/weekly/monthly snapshots.
@@ -54,9 +57,80 @@ impl Default for BackupConfig {
     }
 }
 
-/// Returns the backup root directory path: <meta_dir>/backups
 pub fn get_backup_root() -> PathBuf {
-    LAUNCHER_DIRECTORY.meta_dir().join("backups")
+    LAUNCHER_DIRECTORY.root_dir().join(BACKUPS_DIR)
+}
+
+pub fn database_backup_dir() -> PathBuf {
+    get_backup_root().join(DATABASE_CATEGORY)
+}
+
+pub async fn move_backups_out_of_meta() {
+    let target = get_backup_root();
+    for meta_dir in [standard_meta_dir(), LAUNCHER_DIRECTORY.meta_dir()] {
+        let moved = move_backups(&meta_dir.join(BACKUPS_DIR), &target).await;
+        if moved > 0 {
+            info!("Moved {} backup file(s) from {:?} to {:?}", moved, meta_dir, target);
+        }
+    }
+}
+
+pub async fn move_backups(from: &Path, to: &Path) -> usize {
+    let mut moved = 0;
+    for category in ["profiles", "sync", DATABASE_CATEGORY] {
+        let source_dir = from.join(category);
+        let Ok(mut entries) = fs::read_dir(&source_dir).await else {
+            continue;
+        };
+        let target_dir = to.join(category);
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let source = entry.path();
+            if !is_backup_file(&entry.file_name().to_string_lossy()) || !source.is_file() {
+                continue;
+            }
+            match move_backup(&source, &target_dir.join(entry.file_name())).await {
+                Ok(true) => moved += 1,
+                Ok(false) => {}
+                Err(e) => warn!("Could not move the backup {:?}: {}", source, e),
+            }
+        }
+        let _ = fs::remove_dir(&source_dir).await;
+    }
+    let _ = fs::remove_dir(from).await;
+    moved
+}
+
+fn is_backup_file(name: &str) -> bool {
+    name.ends_with(".backup") || name.ends_with(".backup.meta") || name.starts_with("app.db.")
+}
+
+async fn move_backup(source: &Path, target: &Path) -> Result<bool> {
+    if fs::try_exists(target).await? {
+        return Ok(false);
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).await?;
+    }
+    if fs::rename(source, target).await.is_ok() {
+        return Ok(true);
+    }
+
+    let unfinished = target.with_file_name(format!("{}.part", Uuid::new_v4().simple()));
+    if let Err(e) = copy_with_age(source, &unfinished, target).await {
+        let _ = fs::remove_file(&unfinished).await;
+        return Err(e);
+    }
+    fs::remove_file(source).await?;
+    Ok(true)
+}
+
+async fn copy_with_age(source: &Path, unfinished: &Path, target: &Path) -> Result<()> {
+    let modified = fs::metadata(source).await?.modified()?;
+    fs::copy(source, unfinished).await?;
+    let copy = fs::OpenOptions::new().write(true).open(unfinished).await?;
+    copy.into_std().await.set_modified(modified)?;
+    fs::rename(unfinished, target).await?;
+    Ok(())
 }
 
 /// Ensure backup root (and optional category) exists

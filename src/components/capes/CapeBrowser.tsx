@@ -27,6 +27,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
 import { SearchWithFilters } from "../ui/SearchWithFilters";
+import { EmptyState } from "../ui/EmptyState";
+import { Button } from "../ui/buttons/Button";
 import { useThemeStore } from "../../store/useThemeStore";
 import { useCapeFavoritesStore } from "../../store/useCapeFavoritesStore";
 import { useVanillaCapeStore } from "../../store/useVanillaCapeStore";
@@ -40,7 +42,7 @@ import { ConfirmDeletionModal } from "./ConfirmDeletionModal";
 import { CapeGuidelinesModal } from "./CapeGuidelinesModal";
 import { isCapeInReview } from "../../utils/cape-error-translations";
 import { translateApiError } from "../../utils/nrc-error-translations";
-import { getLauncherConfig } from "../../services/launcher-config-service";
+import { isExperimentalMode } from "../../services/launcher-config-service";
 
 const PAGE_SIZE = 100;
 
@@ -58,6 +60,7 @@ export function CapeBrowser(): JSX.Element {
   // Separate state for ALL capes and MY CAPES
   const [allCapes, setAllCapes] = useState<CosmeticCape[]>([]);
   const [myCapes, setMyCapes] = useState<CosmeticCape[]>([]);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [allPagination, setAllPagination] = useState<PaginationInfo | null>(null);
   const [myPagination, setMyPagination] = useState<PaginationInfo | null>(null);
   // Separate loading states for ALL and MY CAPES
@@ -82,9 +85,7 @@ export function CapeBrowser(): JSX.Element {
   const [isModerator, setIsModerator] = useState(false);
 
   useEffect(() => {
-    getLauncherConfig().then(config => {
-      setIsExperimental(config.is_experimental || false);
-    }).catch(() => {});
+    isExperimentalMode().then(setIsExperimental).catch(() => {});
   }, []);
 
   // Helper functions to get correct setters based on current filter
@@ -95,7 +96,7 @@ export function CapeBrowser(): JSX.Element {
 
   const accentColor = useThemeStore((state) => state.accentColor);
   const { favoriteCapeIds } = useCapeFavoritesStore();
-  const { ownedCapes: vanillaCapes, isLoading: isLoadingVanilla, error: vanillaError, fetchOwnedCapes, equippedCape } = useVanillaCapeStore();
+  const { ownedCapes: vanillaCapes, isLoading: isLoadingVanilla, loadFailed: vanillaLoadFailed, fetchOwnedCapes, equippedCape } = useVanillaCapeStore();
 
   // Computed loading states based on current filter or search
   const isLoading = useMemo(() => {
@@ -311,10 +312,10 @@ export function CapeBrowser(): JSX.Element {
 
   // Load VANILLA capes when account becomes available and vanilla tab is active
   useEffect(() => {
-    if (activeAccount && filters.showVanillaOnly && vanillaCapes.length === 0 && !isLoadingVanilla && !vanillaError) {
+    if (activeAccount && filters.showVanillaOnly && vanillaCapes.length === 0) {
       fetchOwnedCapes(activeAccount.id);
     }
-  }, [activeAccount, filters.showVanillaOnly, vanillaCapes.length, isLoadingVanilla, vanillaError, fetchOwnedCapes]);
+  }, [activeAccount?.id, filters.showVanillaOnly, fetchOwnedCapes]);
 
   const hasMoreItems = useMemo(() => {
     // Search results and vanilla capes don't have pagination
@@ -339,6 +340,7 @@ export function CapeBrowser(): JSX.Element {
       }
 
       isLoadingRef.current = true;
+      setLoadMoreFailed(false);
 
       if (append) {
         if (currentFilters.showOwnedOnly) {
@@ -432,12 +434,12 @@ export function CapeBrowser(): JSX.Element {
           });
           setPagination(pageOf(pageToFetch, response));
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error("Error fetching capes:", err);
-        const errorMessage =
-          err?.message || t('capes.failedToLoadCapes');
-        toast.error(errorMessage);
-        if (!append) {
+        toast.error(translateApiError(err, t('capes.failedToLoadCapes')));
+        if (append) {
+          setLoadMoreFailed(true);
+        } else {
           const setCapes = getCapesSetter(currentFilters.showOwnedOnly);
           const setPagination = getPaginationSetter(currentFilters.showOwnedOnly);
           setCapes([]);
@@ -948,7 +950,7 @@ export function CapeBrowser(): JSX.Element {
             {/* Search & Filters */}
             <div className="mb-6 pb-4 border-b border-white/10">
               <div className="flex items-center gap-4">
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   {!filters.showVanillaOnly ? (
                     <SearchWithFilters
                       compact
@@ -1034,30 +1036,47 @@ export function CapeBrowser(): JSX.Element {
             </>)}
 
             {/* Cape List */}
-            <CapeList
-              capes={capesForList}
-              onSelectCape={setSelectedCape}
-              onEquipCape={handleEquipCape}
-              selectedCapeId={panelSelection?.capeId ?? null}
-              isLoading={isLoading}
-              isEquippingCapeId={isEquippingCapeId}
-              equippedCapeId={equippedCapeId}
-              searchQuery={searchQuery}
-              canDelete={(filters.showOwnedOnly && !!activeAccount) && !(searchQuery && searchQuery.trim() !== "") && !filters.showVanillaOnly}
-              onDeleteCape={handleDeleteCapeClick}
-              loadMoreItems={loadMoreCapes}
-              hasMoreItems={hasMoreItems}
-              isFetchingMore={isFetchingMore}
-              onTriggerUpload={activeAccount ? handleUploadClick : undefined}
-              onDownloadTemplate={activeAccount ? () => setShowTemplateMenu(true) : undefined}
-              groupFavoritesInHeader={filters.showFavoritesOnly}
-              showFavoritesOnly={filters.showFavoritesOnly}
-              isVanilla={filters.showVanillaOnly}
-              showReviewState={filters.showOwnedOnly}
-              isExperimental={isExperimental}
-              isModerator={isModerator && !filters.showOwnedOnly && !filters.showVanillaOnly}
-              onModeratorDeleteCape={isModerator && !filters.showVanillaOnly && !filters.showOwnedOnly ? handleModeratorDeleteCapeClick : undefined}
-            />
+            {activeAccount && filters.showVanillaOnly && vanillaLoadFailed ? (
+              <EmptyState
+                icon="solar:danger-triangle-bold"
+                message={t('capes.failedToLoadCapes')}
+                description={t('mcreal.error.body')}
+                smallDescription
+                compact
+                fullHeight={false}
+                action={
+                  <Button size="sm" disabled={isLoadingVanilla} onClick={() => fetchOwnedCapes(activeAccount.id, true)}>
+                    {t('common.try_again')}
+                  </Button>
+                }
+              />
+            ) : (
+              <CapeList
+                capes={capesForList}
+                onSelectCape={setSelectedCape}
+                onEquipCape={handleEquipCape}
+                selectedCapeId={panelSelection?.capeId ?? null}
+                isLoading={isLoading}
+                isEquippingCapeId={isEquippingCapeId}
+                equippedCapeId={equippedCapeId}
+                searchQuery={searchQuery}
+                canDelete={(filters.showOwnedOnly && !!activeAccount) && !(searchQuery && searchQuery.trim() !== "") && !filters.showVanillaOnly}
+                onDeleteCape={handleDeleteCapeClick}
+                loadMoreItems={loadMoreCapes}
+                hasMoreItems={hasMoreItems}
+                isFetchingMore={isFetchingMore}
+                loadMoreFailed={loadMoreFailed}
+                onTriggerUpload={activeAccount ? handleUploadClick : undefined}
+                onDownloadTemplate={activeAccount ? () => setShowTemplateMenu(true) : undefined}
+                groupFavoritesInHeader={filters.showFavoritesOnly}
+                showFavoritesOnly={filters.showFavoritesOnly}
+                isVanilla={filters.showVanillaOnly}
+                showReviewState={filters.showOwnedOnly}
+                isExperimental={isExperimental}
+                isModerator={isModerator && !filters.showOwnedOnly && !filters.showVanillaOnly}
+                onModeratorDeleteCape={isModerator && !filters.showVanillaOnly && !filters.showOwnedOnly ? handleModeratorDeleteCapeClick : undefined}
+              />
+            )}
       </div>
     </div>
   );

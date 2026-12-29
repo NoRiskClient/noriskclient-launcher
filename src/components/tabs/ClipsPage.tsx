@@ -249,7 +249,7 @@ export function ClipsPage() {
       games.length > 1
         ? [
             { value: ALL_GAMES, label: t("clips.page.all_games"), icon: "solar:gamepad-bold" },
-            ...games.map((name) => ({ value: name, label: name })),
+            ...games.map((name) => ({ value: name, label: name, icon: "solar:gamepad-bold" })),
           ]
         : [],
     [games, t],

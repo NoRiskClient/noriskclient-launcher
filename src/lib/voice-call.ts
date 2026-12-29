@@ -27,6 +27,7 @@ export interface RingView {
 }
 
 export interface VoiceView {
+  enabled: boolean;
   me: string;
   phase: VoicePhase;
   group: string | null;
@@ -72,6 +73,7 @@ export interface AudioDevices {
 }
 
 export const IDLE_VOICE: VoiceView = {
+  enabled: false,
   me: "",
   phase: "idle",
   group: null,

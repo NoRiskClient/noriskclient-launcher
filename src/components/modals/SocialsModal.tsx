@@ -7,7 +7,7 @@ import { Button } from "../ui/buttons/Button";
 import { IconButton } from "../ui/buttons/IconButton";
 import { useSocialsModalStore } from "../../store/socials-modal-store";
 import { useMinecraftAuthStore } from "../../store/minecraft-auth-store";
-import { getLauncherConfig } from "../../services/launcher-config-service";
+import { getLauncherConfig, isExperimentalMode } from "../../services/launcher-config-service";
 import { openExternalUrl } from "../../services/tauri-service";
 import {
   discordAuthLink,
@@ -96,12 +96,12 @@ export function SocialsModal() {
     if (isModalOpen && activeAccount) {
       const init = async () => {
         try {
-          const config = await getLauncherConfig();
-          setExperimentalMode(config.is_experimental);
-          if (config.is_experimental) {
+          const [config, isExperimental] = await Promise.all([getLauncherConfig(), isExperimentalMode()]);
+          setExperimentalMode(isExperimental);
+          if (isExperimental) {
             const betaFlag = config.check_beta_channel ? "true" : "false";
             setReferralLink(
-              `https://api-staging.norisk.gg/api/v1/launcher/referral/download?code=${activeAccount.username}&beta=${betaFlag}`
+              `https://api.noriskclient.dev/api/v1/launcher/referral/download?code=${activeAccount.username}&beta=${betaFlag}`
             );
           } else {
             setReferralLink(`https://nrc.gg/invite/${activeAccount.username}`);

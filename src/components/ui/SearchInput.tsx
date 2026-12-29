@@ -273,7 +273,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
         <ThemedSurface className={cn("w-full", className)}>
           <div
             className={cn(
-              "flex items-center w-full h-full",
+              "flex items-center w-full h-full cursor-text",
               sizeStyles[size].container,
               "w-full",
             )}

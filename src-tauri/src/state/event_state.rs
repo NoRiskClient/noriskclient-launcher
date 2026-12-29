@@ -122,6 +122,10 @@ impl EventState {
         state
     }
 
+    pub fn app(&self) -> Option<&tauri::AppHandle> {
+        self.app.as_deref()
+    }
+
     pub async fn emit(&self, payload: EventPayload) -> Result<()> {
         // Emit the event to the frontend
         if let Some(app) = &self.app {

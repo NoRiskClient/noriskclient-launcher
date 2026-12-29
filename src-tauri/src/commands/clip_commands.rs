@@ -354,9 +354,7 @@ pub async fn clip_delete(app: tauri::AppHandle, path: std::path::PathBuf) -> Res
 }
 
 #[tauri::command]
-pub async fn clip_reveal(app: tauri::AppHandle, path: std::path::PathBuf) -> Result<(), CommandError> {
-    use tauri_plugin_opener::OpenerExt;
-
+pub async fn clip_reveal(path: std::path::PathBuf) -> Result<(), CommandError> {
     let dir = clip_dir().await?;
     let canonical = path
         .canonicalize()
@@ -371,11 +369,7 @@ pub async fn clip_reveal(app: tauri::AppHandle, path: std::path::PathBuf) -> Res
         .into());
     }
 
-    tokio::task::spawn_blocking(move || app.opener().reveal_item_in_dir(&canonical))
-        .await
-        .map_err(|e| crate::error::AppError::Other(format!("could not reveal the clip: {e}")))?
-        .map_err(|e| crate::error::AppError::Other(format!("could not reveal the clip: {e}")))?;
-    Ok(())
+    Ok(crate::utils::file_utils::reveal_in_file_manager(canonical).await?)
 }
 
 #[tauri::command]

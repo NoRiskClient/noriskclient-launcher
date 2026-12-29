@@ -1,7 +1,6 @@
-import { useEffect, useRef } from "react";
-import { listen } from "@tauri-apps/api/event";
 import type { TFunction } from "i18next";
 import { EventType, type EventPayload, type ExportStep } from "../types/events";
+import { useTauriEvent } from "./useTauriEvent";
 
 const MB = 1024 * 1024;
 
@@ -26,19 +25,14 @@ export function useExportProgress(
   onProgress: (step: ExportStep, percent: number | null) => void,
   enabled = true,
 ) {
-  const callback = useRef(onProgress);
-  callback.current = onProgress;
-
-  useEffect(() => {
-    if (!enabled || !profileId) return;
-    const stop = listen<EventPayload>("state_event", ({ payload }) => {
+  useTauriEvent<EventPayload>(
+    "state_event",
+    (payload) => {
       if (payload.target_id !== profileId || payload.event_type !== EventType.ExportingProfile) return;
       const step = parseStep(payload.message);
       if (!step) return;
-      callback.current(step, payload.progress === null ? null : Math.round(payload.progress * 100));
-    });
-    return () => {
-      void stop.then((unlisten) => unlisten());
-    };
-  }, [profileId, enabled]);
+      onProgress(step, payload.progress === null ? null : Math.round(payload.progress * 100));
+    },
+    enabled && Boolean(profileId),
+  );
 }

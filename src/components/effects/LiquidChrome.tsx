@@ -138,9 +138,9 @@ export function LiquidChrome({
       resUniform[0] = gl.canvas.width;
       resUniform[1] = gl.canvas.height;
       resUniform[2] = gl.canvas.width / gl.canvas.height;
+      if (!shouldAnimate) staticFrameRenderedRef.current = false;
     }
 
-    window.addEventListener("resize", resize);
     resize();
 
     function handleMouseMove(event: MouseEvent) {
@@ -243,6 +243,14 @@ export function LiquidChrome({
       }
     }
 
+    const onResize = () => {
+      resize();
+      if (shouldAnimate) return;
+      cancelAnimationFrame(animationIdRef.current);
+      animationIdRef.current = requestAnimationFrame(update);
+    };
+    window.addEventListener("resize", onResize);
+
     // Always start with one update call to handle both animated and static rendering
     animationIdRef.current = requestAnimationFrame(update);
 
@@ -256,7 +264,7 @@ export function LiquidChrome({
     return () => {
       observer.disconnect();
       cancelAnimationFrame(animationIdRef.current);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
 
       if (interactive) {
         container.removeEventListener("mousemove", handleMouseMove);

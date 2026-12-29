@@ -18,14 +18,9 @@ import { useDebouncedCallback } from "../../../hooks/useDebouncedCallback";
 import type { MemorySettings } from "../../../types/launcherConfig";
 import { useTranslation } from "react-i18next";
 import { parseErrorMessage } from "../../../utils/error-utils";
+import { formatGb, leavesLittleMemory } from "../../../lib/memory";
 
 const MEMORY_PRESETS_GB = [2, 4, 6, 8, 12, 16];
-const HIGH_MEMORY_SHARE = 0.75;
-
-function formatGb(mb: number): string {
-  const gb = mb / 1024;
-  return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
-}
 
 interface JavaSettingsTabProps {
   editedProfile: Profile;
@@ -365,7 +360,7 @@ export function JavaSettingsTab({
               </span>
               <span>{formatGb(systemRam)}</span>
             </div>
-            {tempRamMb > systemRam * HIGH_MEMORY_SHARE && (
+            {leavesLittleMemory(tempRamMb, systemRam) && (
               <p className="flex items-center gap-2 font-minecraft text-xs text-amber-300/90">
                 <Icon icon="solar:danger-triangle-bold" className="h-4 w-4 shrink-0" />
                 {t("profiles.settings.memoryTooHigh")}

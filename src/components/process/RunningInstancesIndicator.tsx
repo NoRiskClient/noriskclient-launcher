@@ -59,7 +59,8 @@ export function RunningInstancesIndicator({
           size="sm"
           onClick={handleOpenLogWindow}
           icon={<Icon icon="solar:monitor-bold" className="w-4 h-4" />}
-          className="h-10"
+          className="h-10 max-w-full"
+          contentClassName="truncate"
         >
           {isLoading && instanceCount === 0
             ? t('instances.loading')

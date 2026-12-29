@@ -3,9 +3,13 @@ use noriskclient_launcher_v3_lib::minecraft::auth::minecraft_auth::*;
 use reqwest::StatusCode;
 
 fn deserialize_failure(status: StatusCode) -> AppError {
+    deserialize_failure_at(MinecraftAuthStep::RefreshOAuthToken, status)
+}
+
+fn deserialize_failure_at(step: MinecraftAuthStep, status: StatusCode) -> AppError {
     let source = serde_json::from_str::<serde_json::Value>("<html>login</html>").unwrap_err();
     AppError::MinecraftAuthenticationError(MinecraftAuthenticationError::DeserializeResponse {
-        step: MinecraftAuthStep::RefreshOAuthToken,
+        step,
         raw: "<html>login</html>".to_string(),
         source,
         status_code: status,
@@ -30,6 +34,13 @@ fn keeps_cached_credentials_on_rate_limit_and_server_errors() {
     assert!(
         keep_cached_credentials_reason(&deserialize_failure(StatusCode::BAD_GATEWAY)).is_some()
     );
+}
+
+#[test]
+fn a_rate_limit_pauses_the_token_refresh_for_minutes() {
+    let limited = deserialize_failure_at(MinecraftAuthStep::MinecraftToken, StatusCode::TOO_MANY_REQUESTS);
+    assert!(refresh_pause(&limited).as_secs() >= 60);
+    assert!(refresh_pause(&deserialize_failure(StatusCode::BAD_GATEWAY)).as_secs() < 60);
 }
 
 #[test]
@@ -132,4 +143,21 @@ fn frontend_sees_distinct_error_kinds() {
         CommandError::from(AppError::NoCredentialsError).kind,
         "NoCredentialsError"
     );
+}
+
+#[test]
+fn sign_ins_minecraft_does_not_accept_get_their_own_text() {
+    use noriskclient_launcher_v3_lib::error::CommandError;
+    let key = |step, status| CommandError::from(deserialize_failure_at(step, status)).translatable_key;
+    assert_eq!(
+        key(MinecraftAuthStep::MinecraftToken, StatusCode::FORBIDDEN).as_deref(),
+        Some("auth.errors.minecraft_refused")
+    );
+    assert_eq!(
+        key(MinecraftAuthStep::MinecraftToken, StatusCode::TOO_MANY_REQUESTS).as_deref(),
+        Some("auth.errors.minecraft_rate_limited")
+    );
+    assert_eq!(key(MinecraftAuthStep::MinecraftToken, StatusCode::BAD_GATEWAY), None);
+    assert_eq!(key(MinecraftAuthStep::RefreshOAuthToken, StatusCode::TOO_MANY_REQUESTS), None);
+    assert_eq!(key(MinecraftAuthStep::RefreshOAuthToken, StatusCode::FORBIDDEN), None);
 }

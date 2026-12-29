@@ -16,6 +16,15 @@ export interface CrashAction {
   direction?: "upgrade" | "downgrade"; // resolve_conflict: set by the modal at apply time
 }
 
+export type SkipReason = "not_found" | "no_version" | "manual_update" | "up_to_date" | "already_enabled" | "already_disabled" | "unsupported";
+
+export interface SkippedTarget {
+  target: string;
+  reason: SkipReason;
+}
+
+export type FullMemory = "game" | "pc";
+
 export interface CrashCheckResult {
   logId: string;
   classification: string; // clean | nrc-own | third-party | general | unknown
@@ -33,5 +42,6 @@ export interface CrashCheckResult {
   rootCause: string | null;
   culpritMods: string[];
   workaround?: string | null; // temporary remedy text from the wiki entry (authored)
+  memoryFull?: FullMemory | null; // memory that ran out: the game's own or the whole PC's
   loaderGenerationMismatch?: boolean; // mods built for a different MC/Forge generation (e.g. Polyfrost on 1.7.10)
 }

@@ -157,6 +157,18 @@ pub struct EncoderCapability {
     pub driver_too_old: bool,
 }
 
+pub fn settle_nvidia_driver(capabilities: &mut [EncoderCapability]) {
+    let is_nvenc = |c: &EncoderCapability| c.encoder == EncoderPreference::Nvenc;
+    let too_old = capabilities.iter().filter(|c| is_nvenc(c)).all(|c| c.driver_too_old);
+    for capability in capabilities.iter_mut().filter(|c| is_nvenc(c)) {
+        capability.driver_too_old = too_old;
+        if too_old {
+            capability.detail =
+                Some("the NVIDIA driver is too old for NVENC; version 570 or newer is needed".into());
+        }
+    }
+}
+
 impl EncoderPreference {
     pub fn resolve(self, available: &[EncoderPreference]) -> Option<EncoderPreference> {
         match self {

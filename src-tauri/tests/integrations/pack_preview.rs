@@ -1,3 +1,4 @@
+use noriskclient_launcher_v3_lib::error::AppError;
 use noriskclient_launcher_v3_lib::integrations::pack_preview::*;
 use std::io::Write;
 use std::path::PathBuf;
@@ -356,4 +357,20 @@ async fn rejects_unknown_extensions() {
     let pack_path = write_pack(dir.path(), "evil.exe", EVIL_PROFILE_JSON);
 
     assert!(preview_pack(&pack_path).await.is_err());
+}
+
+#[tokio::test]
+async fn an_incomplete_download_is_reported_as_damaged() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pack_path = write_pack(dir.path(), "pack.noriskpack", EVIL_PROFILE_JSON);
+    let complete = std::fs::read(&pack_path).expect("read pack");
+
+    for length in [0, 10, complete.len() / 2, complete.len() - 10] {
+        std::fs::write(&pack_path, &complete[..length]).expect("truncate pack");
+        assert!(
+            matches!(preview_pack(&pack_path).await, Err(AppError::DamagedModpack)),
+            "{length} of {} bytes",
+            complete.len()
+        );
+    }
 }
