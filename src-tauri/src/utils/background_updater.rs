@@ -1,6 +1,7 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::state::state_manager::State;
+use crate::utils::exit_guard;
 use crate::utils::file_utils::write_atomic_sync;
 use crate::utils::metered_network;
 use crate::utils::updater_utils::{self, UpdateInfo};
@@ -175,6 +176,10 @@ async fn download_latest(app: &AppHandle, beta_channel: bool) -> Result<()> {
 }
 
 pub fn install_on_exit() {
+    if exit_guard::ends_with_the_session() {
+        info!("[Updater] Windows is shutting down, a downloaded update installs at the next start");
+        return;
+    }
     let Some(PendingUpdate { update, bytes, .. }) = take_pending() else {
         return;
     };
