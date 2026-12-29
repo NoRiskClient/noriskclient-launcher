@@ -204,6 +204,7 @@ fn strips_profile_flags_a_pack_has_no_business_setting() {
         "use_shared_minecraft_folder": true,
         "preferred_account_id": "11111111-2222-3333-4444-555555555555",
         "playtime_seconds": 999999,
+        "previous_folder": "groups/friends",
         "sync_pack_ids": ["66666666-7777-8888-9999-aaaaaaaaaaaa"],
         "banner": { "source": { "type": "absolutePath", "path": "C:/Users/x/.ssh/id_rsa" } },
         "background": { "source": { "type": "relativePath", "path": "../../../../etc/passwd" } },
@@ -221,6 +222,7 @@ fn strips_profile_flags_a_pack_has_no_business_setting() {
     assert!(!profile.use_shared_minecraft_folder);
     assert_eq!(profile.preferred_account_id, None);
     assert_eq!(profile.playtime_seconds, 0);
+    assert_eq!(profile.previous_folder(), None);
     assert!(
         profile.sync_pack_ids.is_empty(),
         "an imported pack must not decide which sync packs a profile uses"

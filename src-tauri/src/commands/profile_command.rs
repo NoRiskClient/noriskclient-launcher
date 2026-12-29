@@ -524,9 +524,10 @@ pub async fn patch_profile(
     let mut after = before.clone();
     patch.clone().apply(&mut after);
 
-    if !before.is_standard_version
-        && before.should_use_shared_minecraft_folder() != after.should_use_shared_minecraft_folder()
-    {
+    let moves_mods = before.should_use_shared_minecraft_folder()
+        != after.should_use_shared_minecraft_folder()
+        || state.profile_manager.changes_folder(&before, &after)?;
+    if !before.is_standard_version && before.has_own_mods_folder() && moves_mods {
         let mods_path = |profile: &Profile| {
             if profile.should_use_shared_minecraft_folder() {
                 state.profile_manager.get_profile_mods_path_shared(profile)
