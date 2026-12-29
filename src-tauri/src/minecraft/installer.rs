@@ -19,6 +19,7 @@ use crate::minecraft::downloads::ModDownloadService;
 use crate::minecraft::dto::JavaDistribution;
 use crate::minecraft::launch::launch_summary::LaunchSummary;
 use crate::minecraft::launch::pre_launch_hook::run_pre_launch_hook;
+use crate::minecraft::launch::window_size::fit_to_screens;
 use crate::minecraft::{
     base64_intrinsics_mitigation, parse_jvm_rules, plan_jvm_rules, sets_gc, JvmContext, MinecraftLaunchParameters,
     MinecraftLauncher,
@@ -33,7 +34,7 @@ use uuid::Uuid;
 use super::minecraft_auth::Credentials;
 use super::modloader::ModloaderFactory;
 use crate::minecraft::downloads::MinecraftLoggingDownloadService;
-use crate::utils::mc_utils;
+use crate::utils::{main_window, mc_utils};
 use crate::utils::system_info::{OperatingSystem, ARCHITECTURE, OS};
 use tokio::fs as async_fs;
 
@@ -557,9 +558,15 @@ pub async fn install_minecraft_version(
         profile.settings.memory.max
     };
 
+    let main_window = state.event_state.app().and_then(main_window::window);
+    let resolution = match (profile.settings.resolution.clone(), main_window) {
+        (Some(wanted), Some(window)) => Some(fit_to_screens(wanted, &window)),
+        (wanted, _) => wanted,
+    };
+
     let mut launch_params = MinecraftLaunchParameters::new(profile.id, memory_max)
         .with_old_minecraft_arguments(piston_meta.minecraft_arguments.clone())
-        .with_resolution(profile.settings.resolution.clone())
+        .with_resolution(resolution)
         .with_experimental_mode(is_experimental_mode);
 
     // Add Quick Play parameters if provided
