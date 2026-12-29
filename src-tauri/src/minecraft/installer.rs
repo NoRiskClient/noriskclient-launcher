@@ -567,6 +567,7 @@ pub async fn install_minecraft_version(
     let mut launch_params = MinecraftLaunchParameters::new(profile.id, memory_max)
         .with_old_minecraft_arguments(piston_meta.minecraft_arguments.clone())
         .with_resolution(resolution)
+        .with_fullscreen(profile.settings.fullscreen)
         .with_experimental_mode(is_experimental_mode);
 
     // Add Quick Play parameters if provided

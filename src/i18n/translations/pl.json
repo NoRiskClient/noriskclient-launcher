@@ -906,6 +906,7 @@
   "profiles.settings.width": "Szerokość",
   "profiles.settings.height": "Wysokość",
   "profiles.settings.fullscreen": "Pełny ekran",
+  "profiles.settings.fullscreenDescription": "Uruchamia grę na pełnym ekranie. Gdy wyłączone, decyduje ustawienie w grze (F11).",
   "profiles.deleteInitError": "Nie udało się zainicjować usuwania profilu",
   "profiles.wizard.nameRequired": "Nazwa profilu jest wymagana",
   "profiles.wizard.createError": "Nie udało się utworzyć profilu: {{error}}",
