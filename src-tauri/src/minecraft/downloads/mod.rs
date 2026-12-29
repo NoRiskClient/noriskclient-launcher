@@ -23,6 +23,15 @@ pub mod norisk_pack_downloader;
 pub mod quilt_libraries_download;
 pub mod switched_off_mods;
 
+use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
+use crate::utils::verified_files;
+
+pub async fn check_files_again_on_next_start() {
+    mc_client_download::MinecraftClientDownloadService::check_again_on_next_start().await;
+    java_download::JavaDownloadService::check_again_on_next_start().await;
+    verified_files::forget_in(&LAUNCHER_DIRECTORY.libraries_dir()).await;
+}
+
 pub use forge_libraries_download::*;
 pub use logging_config_download::MinecraftLoggingDownloadService;
 pub use mod_downloader::ModDownloadService;

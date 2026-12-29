@@ -10,7 +10,7 @@ use crate::minecraft::downloads::mod_resolver::{
 use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
-use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
+use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::mod_cache_cleanup::check_unpacked_mods_again;
@@ -754,7 +754,7 @@ impl ProcessManager {
                 success = true;
             }
             if !success {
-                MinecraftClientDownloadService::check_again_on_next_start().await;
+                check_files_again_on_next_start().await;
                 if let Ok(state) = &state_for_monitor_res {
                     if let Ok(folder) = state.profile_manager.get_profile_instance_path(profile_id).await {
                         check_unpacked_mods_again(&folder).await;

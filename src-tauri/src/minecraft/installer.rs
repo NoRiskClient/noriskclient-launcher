@@ -627,8 +627,12 @@ pub async fn install_minecraft_version(
             launcher_config.concurrent_downloads,
         );
         let modloader_result = summary_phase!(summary, "modloader", {
-            modloader_installer.install(version_id, &install_profile).await?
+            modloader_installer.install(version_id, &install_profile).await
         });
+        if modloader_result.is_err() {
+            crate::minecraft::downloads::check_files_again_on_next_start().await;
+        }
+        let modloader_result = modloader_result?;
 
         // Apply modloader specific parameters to launch parameters
         if let Some(main_class) = modloader_result.main_class {

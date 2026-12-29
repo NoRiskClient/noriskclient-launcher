@@ -1,5 +1,6 @@
 use crate::error::{AppError, Result};
 use crate::minecraft::api::mc_api::MinecraftApiService;
+use crate::minecraft::downloads::java_download::JavaDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
 use crate::minecraft::downloads::mc_libraries_download::MinecraftLibrariesDownloadService;
 use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadService;
@@ -45,6 +46,7 @@ pub async fn repair_profile(profile_id: Uuid) -> Result<()> {
         .forget_file_hashes_in(&LAUNCHER_DIRECTORY.meta_dir())
         .await?;
     debug!("Forgot {} verified files so they are hashed again", forgotten);
+    JavaDownloadService::check_again_on_next_start().await;
 
     repair_profile_libraries(profile_id).await?;
     repair_profile_mods(profile_id).await?;

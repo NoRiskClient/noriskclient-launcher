@@ -4,6 +4,7 @@ use crate::minecraft::downloads::java_runtime_check::find_damage;
 use crate::minecraft::dto::{JavaDistribution, ZuluApiResponse, ZuluPackage};
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::mach_o;
+use crate::utils::verified_files;
 use crate::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE, OS};
 use flate2::read::GzDecoder;
 use log::{debug, error, info, warn};
@@ -61,6 +62,12 @@ impl JavaDownloadService {
 
     pub fn with_path(base_path: PathBuf) -> Self {
         Self { base_path }
+    }
+
+    pub async fn check_again_on_next_start() {
+        if let Ok(java_dir) = Self::new().base_path.canonicalize() {
+            verified_files::forget_in(&java_dir).await;
+        }
     }
 
     pub fn runtime(
