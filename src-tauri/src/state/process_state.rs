@@ -1059,6 +1059,18 @@ impl ProcessManager {
         is_launching || !self.processes.read().await.is_empty()
     }
 
+    pub async fn is_version_running(&self, minecraft_version: &str) -> bool {
+        if let Err(e) = self.ensure_loaded().await {
+            log::warn!("Could not load the running games: {}", e);
+            return true;
+        }
+        self.processes
+            .read()
+            .await
+            .values()
+            .any(|process| process.metadata.minecraft_version.as_deref().is_none_or(|version| version == minecraft_version))
+    }
+
     pub async fn is_account_in_game(&self, account_id: Uuid) -> bool {
         if let Err(e) = self.ensure_loaded().await {
             log::warn!("Could not load the running games: {}", e);

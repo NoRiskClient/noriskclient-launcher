@@ -1,5 +1,6 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
+use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadService;
 use crate::minecraft::downloads::norisk_asset_bucket::NoriskAssetBucket;
 use crate::minecraft::downloads::norisk_natives_download::NoriskNativesDownloadService as Natives;
 use crate::minecraft::downloads::mod_resolver::ModResolutionReport;
@@ -339,10 +340,7 @@ impl MinecraftLauncher {
             }
         }
 
-        // Define paths
-        let natives_path = LAUNCHER_DIRECTORY.meta_dir()
-            .join("natives")
-            .join(&piston_meta.id);
+        let natives_path = MinecraftNativesDownloadService::new().natives_dir(&piston_meta.libraries, &piston_meta.id);
 
         // Build classpath first as it's needed for JVM arguments
         let classpath = if let Some(client_jar) = params.custom_client_jar {
