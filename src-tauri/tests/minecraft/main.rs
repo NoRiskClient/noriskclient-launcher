@@ -40,4 +40,5 @@ mod unpack_turn;
 mod username_setup;
 mod version_json;
 mod version_refresh;
+mod window_size;
 mod wishlist;

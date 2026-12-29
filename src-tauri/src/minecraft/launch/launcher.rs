@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 pub struct MinecraftLaunchParameters {
     pub main_class: String,
+    pub loader_version: Option<String>,
     pub additional_libraries: Vec<PathBuf>,
     pub game_assets: PathBuf,
     pub additional_jvm_args: Vec<String>,
@@ -46,6 +47,7 @@ impl MinecraftLaunchParameters {
     pub fn new(profile_id: Uuid, memory_max_mb: u32) -> Self {
         Self {
             main_class: String::new(),
+            loader_version: None,
             additional_libraries: Vec::new(),
             game_assets: LAUNCHER_DIRECTORY.meta_dir().join("assets"),
             additional_jvm_args: Vec::new(),
@@ -69,6 +71,11 @@ impl MinecraftLaunchParameters {
 
     pub fn with_main_class(mut self, main_class: &str) -> Self {
         self.main_class = main_class.to_string();
+        self
+    }
+
+    pub fn with_loader_version(mut self, version: Option<String>) -> Self {
+        self.loader_version = version;
         self
     }
 
@@ -650,7 +657,7 @@ impl MinecraftLauncher {
                         .await;
                     (
                         Some(p.loader.as_str().to_string()),
-                        p.loader_version,
+                        params.loader_version,
                         effective_pack,
                         Some(p.name),
                         image_url,

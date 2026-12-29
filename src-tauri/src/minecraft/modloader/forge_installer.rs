@@ -11,7 +11,7 @@ use crate::minecraft::ForgePatcher;
 use crate::state::event_state::{EventPayload, EventType};
 use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
-use super::patched_jar::{declared_patched_client_sha1, patched_client_jar, processors_needed, remember_patched};
+use super::patched_jar::{built_jars, patched_client_jar, processors_needed, remember_built};
 use log::info;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -314,8 +314,12 @@ impl ForgeInstaller {
                 .download_installer_libraries(&forge_profile)
                 .await?;
 
-            let should_run_patcher =
-                processors_needed(patched_client_jar.as_deref(), declared_patched_client_sha1(&forge_profile), "Forge").await;
+            let built_jars = built_jars(
+                &forge_profile.data,
+                &forge_profile.processors,
+                &LAUNCHER_DIRECTORY.libraries_dir(),
+            );
+            let should_run_patcher = processors_needed(&built_jars, "Forge").await;
 
             if should_run_patcher {
                 state
@@ -335,7 +339,7 @@ impl ForgeInstaller {
                     .with_profile_id(profile.id)
                     .apply_processors(&forge_profile, version_id, true, &installer_path)
                     .await?;
-                remember_patched(patched_client_jar.as_deref()).await;
+                remember_built(&built_jars).await;
             } else {
                 state
                     .emit_event(EventPayload {
@@ -427,6 +431,7 @@ impl ForgeInstaller {
         let mut result = ForgeInstallResult {
             libraries,
             main_class: forge_version.main_class.clone(),
+            loader_version: target_forge_version.clone(),
             jvm_args: ForgeArguments::get_jvm_arguments(
                 &forge_version,
                 &LAUNCHER_DIRECTORY.libraries_dir(),
@@ -456,6 +461,7 @@ impl ForgeInstaller {
 pub struct ForgeInstallResult {
     pub libraries: Vec<PathBuf>,
     pub main_class: String,
+    pub loader_version: String,
     pub jvm_args: Vec<String>,
     pub game_args: Vec<String>,
     pub minecraft_arguments: Option<String>,
