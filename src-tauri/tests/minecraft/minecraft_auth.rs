@@ -37,6 +37,13 @@ fn keeps_cached_credentials_on_rate_limit_and_server_errors() {
 }
 
 #[test]
+fn a_rate_limit_pauses_the_token_refresh_for_minutes() {
+    let limited = deserialize_failure_at(MinecraftAuthStep::MinecraftToken, StatusCode::TOO_MANY_REQUESTS);
+    assert!(refresh_pause(&limited).as_secs() >= 60);
+    assert!(refresh_pause(&deserialize_failure(StatusCode::BAD_GATEWAY)).as_secs() < 60);
+}
+
+#[test]
 fn does_not_mask_real_auth_rejections() {
     assert!(
         keep_cached_credentials_reason(&deserialize_failure(StatusCode::BAD_REQUEST)).is_none()
