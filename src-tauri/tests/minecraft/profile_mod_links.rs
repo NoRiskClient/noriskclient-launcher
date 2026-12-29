@@ -141,10 +141,24 @@ async fn cleanup_frees_mods_that_left_the_cache() {
     folders.link(&[vehicles, pack.clone()]).await;
     let deleted_profile = folders.links_root().join("deleted");
     link_cached_mods(&[pack.clone()], &folders.cache(), &deleted_profile).await.unwrap();
+    fs::create_dir(deleted_profile.join("unpacked")).unwrap();
+    fs::write(deleted_profile.join("unpacked").join("model.json"), "model").unwrap();
 
     fs::remove_file(&pack.cache_path).unwrap();
     remove_links_without_mod(&folders.links_root(), &folders.cache()).await.unwrap();
 
     assert_eq!(names(&folders.links()), vec!["vehicles.jar"]);
     assert!(!deleted_profile.exists());
+}
+
+#[tokio::test]
+async fn files_a_mod_unpacks_next_to_itself_stay_in_the_folder_of_the_profile() {
+    let folders = Folders::new();
+    let vehicles = folders.cached("vehicles.jar", "vehicles");
+    let first = folders.link(&[vehicles.clone()]).await;
+    fs::create_dir(folders.links().join("unpacked")).unwrap();
+    fs::write(folders.links().join("vehicles.json"), "settings").unwrap();
+
+    assert_eq!(folders.link(&[vehicles]).await, first);
+    assert_eq!(names(&folders.links()), vec!["unpacked", "vehicles.jar", "vehicles.json"]);
 }

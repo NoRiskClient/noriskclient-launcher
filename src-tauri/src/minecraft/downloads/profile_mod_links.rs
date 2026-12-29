@@ -68,9 +68,19 @@ fn remove_unused_links(links_root: &Path, cache_dir: &Path) -> std::io::Result<(
             continue;
         }
         remove_links(&links_dir, |name| !cache_dir.join(name).exists())?;
-        let _ = fs::remove_dir(&links_dir);
+        if !has_mods(&links_dir)? {
+            fs::remove_dir_all(&links_dir)?;
+        }
     }
     Ok(())
+}
+
+fn has_mods(links_dir: &Path) -> std::io::Result<bool> {
+    Ok(fs::read_dir(links_dir)?.flatten().any(|entry| is_mod(&entry.file_name())))
+}
+
+fn is_mod(name: &OsStr) -> bool {
+    Path::new(name).extension().is_some_and(|extension| extension == "jar")
 }
 
 fn cached_name<'a>(path: &'a Path, cache_dir: &Path) -> Option<&'a OsStr> {
@@ -81,7 +91,8 @@ fn remove_links(links_dir: &Path, is_outdated: impl Fn(&OsStr) -> bool) -> std::
     let mut all_removed = true;
     for link in fs::read_dir(links_dir)? {
         let link = link?;
-        if !is_outdated(&link.file_name()) {
+        let name = link.file_name();
+        if !is_mod(&name) || !is_outdated(&name) {
             continue;
         }
         if let Err(e) = fs::remove_file(link.path()) {
