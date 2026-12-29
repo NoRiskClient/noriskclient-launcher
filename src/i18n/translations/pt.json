@@ -989,6 +989,7 @@
   "profiles.errors.already_importing": "Este arquivo já está sendo importado.",
   "profiles.errors.file_path_failed": "Não foi possível obter o caminho do arquivo selecionado. Tente novamente.",
   "profiles.repair_success": "Reparo do perfil concluído com sucesso!",
+  "profiles.repair_broken_mods": "Estes mods estavam corrompidos e agora estão na lixeira: {{mods}}. Instale-os novamente.",
   "profiles.repair_failed": "Falha ao reparar perfil: {{error}}",
   "profiles.toast.opening_folder": "📁 Abrindo pasta de {{name}}!",
   "profiles.toast.delete_fallback": "🗑️ Excluindo {{name}}!",

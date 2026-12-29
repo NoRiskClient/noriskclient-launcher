@@ -1622,6 +1622,7 @@
   "header.notifications": "Powiadomienia",
   "export.enter_filename": "Wprowadź nazwę pliku do eksportu.",
   "profiles.repair_success": "Naprawa profilu zakończona pomyślnie!",
+  "profiles.repair_broken_mods": "Te mody były uszkodzone i są teraz w koszu: {{mods}}. Zainstaluj je ponownie.",
   "profiles.repair_failed": "Nie udało się naprawić profilu: {{error}}",
   "profiles.toast.opening_folder": "📁 Otwieranie folderu dla {{name}}!",
   "profiles.toast.delete_fallback": "🗑️ Usuwanie {{name}}!",

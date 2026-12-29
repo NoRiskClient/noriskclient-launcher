@@ -7,6 +7,7 @@ use crate::state::event_state::{EventPayload, EventType, ProgressThrottle};
 use crate::state::State;
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::file_utils::scan_object_store;
+use crate::utils::hash_utils::calculate_sha1_from_file;
 use crate::utils::mc_utils;
 use futures::stream::{self, StreamExt};
 use log::{debug, error, info, trace, warn};
@@ -17,7 +18,27 @@ use uuid::Uuid;
 
 const ASSETS_DIR: &str = "assets";
 const DEFAULT_CONCURRENT_DOWNLOADS: usize = 12;
+const CONCURRENT_HASHES: usize = 8;
+const SHA1_LENGTH: usize = 40;
 // concurrent_assets is not used in this implementation
+
+fn object_path(objects_dir: &Path, hash: &str) -> PathBuf {
+    objects_dir.join(&hash[..2]).join(hash)
+}
+
+pub async fn damaged_objects(objects_dir: &Path) -> Vec<PathBuf> {
+    let objects = scan_object_store(objects_dir).await;
+    stream::iter(objects.into_keys().filter(|name| name.len() == SHA1_LENGTH))
+        .map(|hash| async move {
+            let path = object_path(objects_dir, &hash);
+            let content = calculate_sha1_from_file(&path).await.ok()?;
+            (!content.eq_ignore_ascii_case(&hash)).then_some(path)
+        })
+        .buffer_unordered(CONCURRENT_HASHES)
+        .filter_map(|damaged| async move { damaged })
+        .collect()
+        .await
+}
 
 pub struct MinecraftAssetsDownloadService {
     assets_path: PathBuf,
@@ -42,6 +63,10 @@ impl MinecraftAssetsDownloadService {
     pub fn with_stats(mut self, stats: Arc<DownloadStats>) -> Self {
         self.stats = Some(stats);
         self
+    }
+
+    pub async fn damaged_assets(&self) -> Vec<PathBuf> {
+        damaged_objects(&self.assets_path.join("objects")).await
     }
 
     /// Sets the number of concurrent downloads to use
@@ -152,7 +177,7 @@ impl MinecraftAssetsDownloadService {
                 warn!("[Assets Download] Asset {} exists but size mismatch (expected {}, got {}), redownloading.", name, size, cached_size);
             }
 
-            let target_path = objects_path.join(&hash[..2]).join(&hash);
+            let target_path = object_path(&objects_path, &hash);
             let stats = self.stats.clone();
             let task_id = downloads.len() + 1;
 
@@ -168,6 +193,7 @@ impl MinecraftAssetsDownloadService {
                 // Use the new centralized download utility with size verification
                 let config = DownloadConfig::new()
                     .with_size(size as u64)  // Size verification prevents corruption
+                    .with_sha1(&hash)
                     .with_streaming(false)  // Assets are typically small files
                     .with_retries(2)  // Limited retries for faster concurrent processing
                     .with_stats(stats);
@@ -311,6 +337,7 @@ impl MinecraftAssetsDownloadService {
         // Use the new centralized download utility with size verification
         let config = DownloadConfig::new()
             .with_size(asset_index.size as u64)  // Size verification prevents corruption
+            .with_sha1(&asset_index.sha1)
             .with_streaming(false)  // Index files are small JSON files
             .with_retries(3);  // Built-in retry logic
 

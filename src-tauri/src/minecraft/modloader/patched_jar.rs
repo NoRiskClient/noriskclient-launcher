@@ -117,20 +117,20 @@ pub async fn remember_built(jars: &[BuiltJar]) {
     }
 }
 
-pub async fn remove_built_jars(libraries_dir: &Path, minecraft_version: &str) -> Result<()> {
+pub async fn built_jar_folders(libraries_dir: &Path, minecraft_version: &str) -> Result<Vec<PathBuf>> {
     let built = libraries_dir.join("net").join("minecraft").join("client");
     let with_mappings = format!("{minecraft_version}-");
     let mut folders = match fs::read_dir(&built).await {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         folders => folders?,
     };
+    let mut of_this_version = Vec::new();
     while let Some(folder) = folders.next_entry().await? {
         let name = folder.file_name();
         let name = name.to_string_lossy();
         if name == minecraft_version || name.starts_with(&with_mappings) {
-            fs::remove_dir_all(folder.path()).await?;
-            info!("Removed the Minecraft jars built for {name}, the next start builds them again");
+            of_this_version.push(folder.path());
         }
     }
-    Ok(())
+    Ok(of_this_version)
 }

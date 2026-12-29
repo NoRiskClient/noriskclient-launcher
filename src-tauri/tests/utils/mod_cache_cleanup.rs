@@ -1,5 +1,5 @@
 use noriskclient_launcher_v3_lib::utils::mod_cache_cleanup::{
-    check_unpacked_mods_again, clear_fabric_cache, remove_broken_jars, remove_damaged_game_copies, remove_stale_parts,
+    check_unpacked_mods_again, fabric_cache_folders, remove_broken_jars, remove_damaged_game_copies, remove_stale_parts,
 };
 use std::fs::File;
 use std::io::Write;
@@ -113,15 +113,13 @@ async fn only_damaged_copies_of_the_started_version_are_removed() {
     assert!(other_version.exists());
 }
 
-#[tokio::test]
-async fn clearing_the_fabric_cache_keeps_everything_else() {
+#[test]
+fn the_fabric_cache_holds_the_game_copies_and_nothing_of_the_player() {
     let dir = tempfile::tempdir().unwrap();
     let copy = game_copy(dir.path(), "minecraft-1.20.4-0.20.1");
-    std::fs::write(dir.path().join("options.txt"), "").unwrap();
 
-    clear_fabric_cache(dir.path()).await.unwrap();
-    clear_fabric_cache(dir.path()).await.unwrap();
+    let folders = fabric_cache_folders(dir.path());
 
-    assert!(!copy.exists());
-    assert!(dir.path().join("options.txt").exists());
+    assert!(folders.iter().any(|folder| copy.starts_with(folder)));
+    assert!(folders.iter().all(|folder| folder.starts_with(dir.path().join(".fabric"))));
 }

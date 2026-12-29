@@ -408,13 +408,7 @@ impl ForgeLibrariesDownload {
                 Ok(None)
             }
             Ok(Some(resolved)) => {
-                let jar_path = self.artifact_path(&resolved.artifact_version);
-                DownloadUtils::download_file(
-                    &resolved.download_url,
-                    &jar_path,
-                    DownloadConfig::new().with_streaming(true).with_retries(3),
-                )
-                .await?;
+                let jar_path = self.download_forgeloader(&resolved, false).await?;
                 info!("Forgeloader {} → {:?}", resolved.artifact_version, jar_path);
                 Ok(Some(jar_path))
             }
@@ -426,6 +420,27 @@ impl ForgeLibrariesDownload {
                 None => Err(backend_err),
             },
         }
+    }
+
+    pub async fn reload_forgeloader(&self, minecraft_version: &str, loader: &str) -> Result<()> {
+        if !has_forgeloader(minecraft_version) {
+            return Ok(());
+        }
+        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version);
+        if let Some(resolved) = fetch_forgeloader_resolution(FORGELOADER_URL, loader, minecraft_version).await? {
+            self.download_forgeloader(&resolved, true).await?;
+        }
+        Ok(())
+    }
+
+    async fn download_forgeloader(&self, resolved: &ForgeloaderResolveResponse, overwrite: bool) -> Result<PathBuf> {
+        let jar_path = self.artifact_path(&resolved.artifact_version);
+        let config = DownloadConfig::new()
+            .with_streaming(true)
+            .with_retries(3)
+            .with_force_overwrite(overwrite);
+        DownloadUtils::download_file(&resolved.download_url, &jar_path, config).await?;
+        Ok(jar_path)
     }
 
     fn artifact_path(&self, artifact_version: &str) -> PathBuf {
