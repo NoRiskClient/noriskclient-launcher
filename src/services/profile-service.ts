@@ -65,8 +65,8 @@ export async function deleteProfile(id: string): Promise<void> {
   return invoke<void>("delete_profile", { id });
 }
 
-export async function repairProfile(id: string): Promise<void> {
-  return invoke<void>("repair_profile", { id });
+export async function repairProfile(id: string): Promise<string[]> {
+  return invoke<string[]>("repair_profile", { id });
 }
 
 export async function copyProfile(params: CopyProfileParams): Promise<string> {

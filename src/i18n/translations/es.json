@@ -1616,6 +1616,7 @@
   "header.notifications": "Notificaciones",
   "export.enter_filename": "Por favor ingresa un nombre de archivo para la exportación.",
   "profiles.repair_success": "¡Reparación del perfil completada exitosamente!",
+  "profiles.repair_broken_mods": "Estos mods estaban dañados y ahora están en la papelera: {{mods}}. Instálalos de nuevo.",
   "profiles.repair_failed": "Error al reparar perfil: {{error}}",
   "profiles.toast.opening_folder": "Abriendo carpeta para {{name}}!",
   "profiles.toast.delete_fallback": "Eliminando {{name}}!",

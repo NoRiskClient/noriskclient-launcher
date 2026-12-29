@@ -1619,6 +1619,7 @@
   "header.notifications": "सूचनाएं",
   "export.enter_filename": "कृपया निर्यात के लिए एक फ़ाइल नाम दर्ज करें।",
   "profiles.repair_success": "प्रोफ़ाइल मरम्मत सफलतापूर्वक पूर्ण हुई!",
+  "profiles.repair_broken_mods": "ये मॉड खराब थे और अब ट्रैश में हैं: {{mods}}। इन्हें फिर से इंस्टॉल करें।",
   "profiles.repair_failed": "प्रोफ़ाइल की मरम्मत करने में विफल: {{error}}",
   "profiles.toast.opening_folder": "📁 {{name}} के लिए फ़ोल्डर खुल रहा है!",
   "profiles.toast.delete_fallback": "🗑️ {{name}} हटाया जा रहा है!",

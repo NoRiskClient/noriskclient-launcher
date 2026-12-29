@@ -548,13 +548,10 @@ pub async fn delete_profile(id: Uuid) -> Result<(), CommandError> {
 }
 
 #[tauri::command]
-pub async fn repair_profile(id: Uuid) -> Result<(), CommandError> {
+pub async fn repair_profile(id: Uuid) -> Result<Vec<String>, CommandError> {
     info!("Executing repair_profile command for profile {}", id);
 
-    // Call the actual repair function from repair_utils
-    repair_utils::repair_profile(id).await?;
-
-    Ok(())
+    Ok(repair_utils::repair_profile(id).await?)
 }
 
 #[tauri::command]

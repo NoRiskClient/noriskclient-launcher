@@ -1738,6 +1738,7 @@
   "lightbox.esc_close": "Esc zum Schließen",
   "export.enter_filename": "Bitte gib einen Dateinamen für den Export ein.",
   "profiles.repair_success": "Profilreparatur erfolgreich abgeschlossen!",
+  "profiles.repair_broken_mods": "Diese Mods waren kaputt und liegen jetzt im Papierkorb: {{mods}}. Installiere sie neu.",
   "profiles.repair_failed": "Profilreparatur fehlgeschlagen: {{error}}",
   "profiles.toast.opening_folder": "📁 Öffne Ordner für {{name}}!",
   "profiles.toast.delete_fallback": "🗑️ Lösche {{name}}!",

@@ -1,6 +1,6 @@
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_install_profile::ForgeInstallProfile;
 use noriskclient_launcher_v3_lib::minecraft::modloader::patched_jar::{
-    built_jars, declared_patched_client_jar, processors_needed, remove_built_jars, BuiltJar,
+    built_jar_folders, built_jars, declared_patched_client_jar, processors_needed, BuiltJar,
 };
 use noriskclient_launcher_v3_lib::utils::hash_utils::calculate_sha1_from_bytes;
 use std::fs::File;
@@ -102,7 +102,7 @@ async fn a_missing_jar_is_patched() {
 }
 
 #[tokio::test]
-async fn a_repair_removes_the_built_jars_of_this_minecraft_version_only() {
+async fn only_the_built_jars_of_this_minecraft_version_are_found() {
     let dir = tempfile::tempdir().unwrap();
     let built = dir.path().join("net/minecraft/client");
     for version in ["1.20.1", "1.20.1-20230612.114412", "1.20-20230608.053357", "1.20.10"] {
@@ -110,18 +110,16 @@ async fn a_repair_removes_the_built_jars_of_this_minecraft_version_only() {
         write_jar(&built.join(version).join("srg.jar"), &["net/minecraft/client/Minecraft.class"]);
     }
 
-    remove_built_jars(dir.path(), "1.20.1").await.unwrap();
+    let mut found = built_jar_folders(dir.path(), "1.20.1").await.unwrap();
+    found.sort();
 
-    assert!(!built.join("1.20.1").exists());
-    assert!(!built.join("1.20.1-20230612.114412").exists());
-    assert!(built.join("1.20-20230608.053357/srg.jar").exists());
-    assert!(built.join("1.20.10/srg.jar").exists());
+    assert_eq!(found, [built.join("1.20.1"), built.join("1.20.1-20230612.114412")]);
 }
 
 #[tokio::test]
-async fn a_repair_without_built_jars_succeeds() {
+async fn missing_built_jars_are_no_error() {
     let dir = tempfile::tempdir().unwrap();
-    remove_built_jars(dir.path(), "1.20.1").await.unwrap();
+    assert!(built_jar_folders(dir.path(), "1.20.1").await.unwrap().is_empty());
 }
 
 #[test]

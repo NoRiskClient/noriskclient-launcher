@@ -35,6 +35,10 @@ impl MinecraftNativesDownloadService {
         Self { base_path }
     }
 
+    pub fn version_dir(&self, version_id: &str) -> PathBuf {
+        self.base_path.join(version_id)
+    }
+
     pub fn natives_dir(&self, libraries: &[Library], version_id: &str) -> PathBuf {
         let sha1s: BTreeSet<&str> = libraries
             .iter()
@@ -45,7 +49,7 @@ impl MinecraftNativesDownloadService {
             .map(|file| file.sha1.as_str())
             .collect();
         let digest = format!("{:x}", Sha256::digest(sha1s.into_iter().collect::<Vec<_>>().join(",")));
-        self.base_path.join(version_id).join(&digest[..DIR_NAME_LEN])
+        self.version_dir(version_id).join(&digest[..DIR_NAME_LEN])
     }
 
     pub async fn prepare_for_launch(
@@ -70,7 +74,7 @@ impl MinecraftNativesDownloadService {
 
     async fn remove_outdated(&self, libraries: &[Library], version_id: &str) {
         let current = self.natives_dir(libraries, version_id);
-        let Ok(mut entries) = fs::read_dir(self.base_path.join(version_id)).await else {
+        let Ok(mut entries) = fs::read_dir(self.version_dir(version_id)).await else {
             return;
         };
         while let Ok(Some(entry)) = entries.next_entry().await {

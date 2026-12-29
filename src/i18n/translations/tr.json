@@ -1613,6 +1613,7 @@
   "header.notifications": "Bildirimler",
   "export.enter_filename": "Lütfen dışa aktarma için bir dosya adı girin.",
   "profiles.repair_success": "Profil onarımı başarıyla tamamlandı!",
+  "profiles.repair_broken_mods": "Bu modlar bozuktu ve artık çöp kutusunda: {{mods}}. Onları yeniden yükle.",
   "profiles.repair_failed": "Profil onarılamadı: {{error}}",
   "profiles.toast.opening_folder": "📁 {{name}} için klasör açılıyor!",
   "profiles.toast.delete_fallback": "🗑️ {{name}} siliniyor!",

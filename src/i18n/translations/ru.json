@@ -990,6 +990,7 @@
   "profiles.errors.already_importing": "Этот файл уже импортируется.",
   "profiles.errors.file_path_failed": "Не удалось получить путь к выбранному файлу. Попробуйте ещё раз.",
   "profiles.repair_success": "Восстановление профиля успешно завершено!",
+  "profiles.repair_broken_mods": "Эти моды были повреждены и теперь лежат в корзине: {{mods}}. Установите их заново.",
   "profiles.repair_failed": "Не удалось восстановить профиль: {{error}}",
   "profiles.toast.opening_folder": "📁 Открытие папки {{name}}!",
   "profiles.toast.delete_fallback": "🗑️ Удаление {{name}}!",

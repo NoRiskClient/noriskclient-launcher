@@ -1692,6 +1692,7 @@
   "header.notifications": "Notifications",
   "export.enter_filename": "Please enter a filename for the export.",
   "profiles.repair_success": "Profile repair completed successfully!",
+  "profiles.repair_broken_mods": "These mods were broken and are in the trash now: {{mods}}. Install them again.",
   "profiles.repair_failed": "Failed to repair profile: {{error}}",
   "profiles.toast.opening_folder": "📁 Opening folder for {{name}}!",
   "profiles.toast.delete_fallback": "🗑️ Deleting {{name}}!",
