@@ -21,6 +21,7 @@ interface ConfirmOptions {
   type?: "confirm" | "input" | "warning" | "danger";
   icon?: string;
   fullscreen?: boolean;
+  zIndex?: number;
 }
 
 export function useConfirmDialog() {
@@ -177,15 +178,17 @@ export function useConfirmDialog() {
   const confirmDialog =
     isMounted && isOpen
       ? createPortal(
-          <Modal
-            title={options.title}
-            titleIcon={options.icon ? <Icon icon={options.icon} className="w-5 h-5" /> : undefined}
-            onClose={handleClose}
-            width="md"
-            footer={renderFooter()}
-          >
-            {renderContent()}
-          </Modal>,
+          <div className="relative" style={{ zIndex: options.zIndex }}>
+            <Modal
+              title={options.title}
+              titleIcon={options.icon ? <Icon icon={options.icon} className="w-5 h-5" /> : undefined}
+              onClose={handleClose}
+              width="md"
+              footer={renderFooter()}
+            >
+              {renderContent()}
+            </Modal>
+          </div>,
           document.body,
         )
       : null;
