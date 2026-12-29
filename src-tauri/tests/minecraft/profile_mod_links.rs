@@ -85,6 +85,21 @@ async fn a_switched_off_mod_leaves_the_folder_at_the_next_start() {
 }
 
 #[tokio::test]
+async fn an_old_mod_that_cannot_be_removed_is_left_behind_in_the_old_folder() {
+    let folders = Folders::new();
+    let vehicles = folders.cached("vehicles.jar", "vehicles");
+    let locked = folders.links().join("pack.jar");
+    fs::create_dir_all(&locked).unwrap();
+
+    let paths = folders.link(&[vehicles.clone()]).await;
+    assert_eq!(names(paths[0].parent().unwrap()), vec!["vehicles.jar"]);
+    assert_eq!(folders.link(&[vehicles.clone()]).await, paths);
+
+    fs::remove_dir(&locked).unwrap();
+    assert_eq!(folders.link(&[vehicles]).await, vec![folders.links().join("vehicles.jar")]);
+}
+
+#[tokio::test]
 async fn a_mod_that_was_downloaded_again_is_linked_again() {
     let folders = Folders::new();
     let vehicles = folders.cached("vehicles.jar", "damaged");
