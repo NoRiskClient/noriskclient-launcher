@@ -634,6 +634,8 @@ pub async fn install_minecraft_version(
             launch_params = launch_params.with_main_class(&piston_meta.main_class);
         }
 
+        launch_params = launch_params.with_loader_version(modloader_result.loader_version);
+
         mods_to_copy = modloader_result.copied_mods;
 
         if !modloader_result.libraries.is_empty() {

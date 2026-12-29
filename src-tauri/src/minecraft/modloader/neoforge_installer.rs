@@ -260,6 +260,7 @@ impl NeoForgeInstaller {
         let result = NeoForgeInstallResult {
             libraries,
             main_class: neoforge_version.main_class.clone(),
+            loader_version: target_neoforge_version,
             jvm_args: NeoForgeArguments::get_jvm_arguments(
                 &neoforge_version,
                 &LAUNCHER_DIRECTORY.libraries_dir(),
@@ -284,6 +285,7 @@ impl NeoForgeInstaller {
 pub struct NeoForgeInstallResult {
     pub libraries: Vec<PathBuf>,
     pub main_class: String,
+    pub loader_version: String,
     pub jvm_args: Vec<String>,
     pub game_args: Vec<String>,
     pub minecraft_arguments: Option<String>,
