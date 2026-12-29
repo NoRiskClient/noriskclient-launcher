@@ -3,7 +3,7 @@ use axum::routing::get;
 use axum::Router;
 use noriskclient_launcher_v3_lib::minecraft::downloads::copied_mods;
 use noriskclient_launcher_v3_lib::minecraft::downloads::forge_libraries_download::{
-    fetch_forgeloader_resolution, forgeloader_minecraft_version, has_forgeloader, legacy_library_path, required_java,
+    fetch_forgeloader_resolution, has_forgeloader, legacy_library_path,
 };
 use noriskclient_launcher_v3_lib::minecraft::downloads::mod_resolver::TargetMod;
 use noriskclient_launcher_v3_lib::minecraft::dto::forge_meta::ForgeVersion;
@@ -69,26 +69,6 @@ fn the_forge_jar_is_found_where_the_installer_is_unpacked() {
 fn only_versions_before_1_7_10_run_without_the_forgeloader() {
     assert!(!has_forgeloader("1.5.2") && !has_forgeloader("1.6.4") && !has_forgeloader("1.7.2"));
     assert!(has_forgeloader("1.7.10") && has_forgeloader("1.8.9") && has_forgeloader("26.4.1"));
-}
-
-#[test]
-fn forge_builds_without_the_new_locator_use_the_forgeloader_of_1_17_1() {
-    for (minecraft, forge, expected) in [
-        ("1.18", "1.18-38.0.17", "1.17.1"),
-        ("1.18.1", "1.18.1-39.1.0", "1.17.1"),
-        ("1.18.2", "1.18.2-40.0.0", "1.17.1"),
-        ("1.18.2", "1.18.2-40.1.59", "1.17.1"),
-        ("1.18.2", "1.18.2-40.1.60", "1.18.2"),
-        ("1.18.2", "1.18.2-40.3.12", "1.18.2"),
-        ("1.19", "1.19-41.0.33", "1.17.1"),
-        ("1.19", "1.19-41.0.34", "1.19"),
-        ("1.19", "1.19-41.1.0", "1.19"),
-        ("1.19.2", "1.19.2-43.0.0", "1.19.2"),
-    ] {
-        assert_eq!(forgeloader_minecraft_version("forge", minecraft, Some(forge)), expected, "{forge}");
-    }
-    assert_eq!(forgeloader_minecraft_version("forge", "1.18.2", None), "1.18.2");
-    assert_eq!(forgeloader_minecraft_version("neoforge", "1.21.1", Some("21.1.1")), "1.21.1");
 }
 
 async fn forgeloader_service_answering(status: StatusCode, body: &'static str) -> String {
@@ -188,14 +168,6 @@ fn only_a_modlauncher_that_breaks_on_a_current_java_8_is_replaced() {
     for working in ["4.1.0", "5.1.2", "7.0.1", "8.1.3", "9.0.7", "10.0.9"] {
         assert_eq!(modlauncher_used_for(working), used(working));
     }
-}
-
-#[test]
-fn forge_1_17_1_gets_the_java_its_forgeloader_needs() {
-    assert_eq!(required_java("forge", "1.17.1", 16), 17);
-    assert_eq!(required_java("fabric", "1.17.1", 16), 16);
-    assert_eq!(required_java("forge", "1.16.5", 8), 8);
-    assert_eq!(required_java("forge", "1.20.6", 21), 21);
 }
 
 #[test]

@@ -1,6 +1,5 @@
 use crate::error::{AppError, Result};
 use crate::minecraft::api::mc_api::MinecraftApiService;
-use crate::minecraft::downloads::forge_libraries_download::required_java;
 use crate::minecraft::launch::version::compare_versions;
 use crate::state::profile_state::Profile;
 use crate::state::state_manager::State;
@@ -325,12 +324,11 @@ async fn java_major(profile: &Profile) -> Result<u32> {
         .iter()
         .find(|version| version.id == profile.game_version)
         .ok_or_else(|| AppError::VersionNotFound(profile.game_version.clone()))?;
-    let minecraft_java = api
+    let required = api
         .get_piston_meta(&version.url)
         .await?
         .java_version
         .major_version as u32;
-    let required = required_java(profile.loader.as_str(), &profile.game_version, minecraft_java);
     let custom = match profile
         .settings
         .java_path
