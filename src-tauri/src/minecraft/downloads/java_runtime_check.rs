@@ -11,6 +11,9 @@ const CONTENT_OFFSET: u8 = 5;
 const COMPRESSED_SIZE: u8 = 6;
 const UNCOMPRESSED_SIZE: u8 = 7;
 
+const SECURITY_CONFIG: &str = "conf/security/java.security";
+const JAVA_8_SECURITY_CONFIG: &str = "lib/security/java.security";
+
 pub async fn find_damage(java_binary: &Path) -> Option<String> {
     let java_binary = java_binary.to_path_buf();
     let lib_dir = match tokio::task::spawn_blocking(move || check_libraries(&java_binary)).await {
@@ -27,20 +30,31 @@ pub async fn find_damage(java_binary: &Path) -> Option<String> {
 
 fn check_libraries(java_binary: &Path) -> Result<PathBuf> {
     let java_binary = java_binary.canonicalize()?;
-    let lib_dir = java_binary
+    let java_home = java_binary
         .parent()
         .and_then(Path::parent)
-        .ok_or_else(|| damaged("the Java folder is missing"))?
-        .join("lib");
+        .ok_or_else(|| damaged("the Java folder is missing"))?;
+    let lib_dir = java_home.join("lib");
     if !has_jvm_config(&lib_dir)? {
         return Err(damaged("lib/jvm.cfg is missing"));
     }
 
     let modules = lib_dir.join("modules");
-    if modules.exists() {
+    let security_config = if modules.exists() {
         check_modules(&modules)?;
+        SECURITY_CONFIG
+    } else {
+        JAVA_8_SECURITY_CONFIG
+    };
+    if !has_content(&java_home.join(security_config)) {
+        return Err(damaged(&format!("{security_config} is missing or empty")));
     }
     Ok(lib_dir)
+}
+
+fn has_content(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
 }
 
 fn has_jvm_config(lib_dir: &Path) -> Result<bool> {

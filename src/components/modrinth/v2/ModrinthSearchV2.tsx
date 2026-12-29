@@ -80,6 +80,7 @@ import type { ContentInstallStatus, ContentCheckRequest } from '../../../types/p
 
 import { useProfileStore } from '../../../store/profile-store'; // Hinzufügen des ProfileStore Imports
 import { useModSearchStore } from '../../../store/useModSearchStore';
+import { keepSameSelection } from '../../../lib/keep-unchanged';
 import { Virtuoso } from 'react-virtuoso'; // Import Virtuoso
 import { useNavigate } from 'react-router-dom';
 import { useGlobalModal } from '../../../hooks/useGlobalModal';
@@ -1365,23 +1366,24 @@ export function ModrinthSearchV2({
     }
   }, [selectedProfileId, projectType]);
 
+  const profileGameVersion = selectedProfile?.game_version;
+  const profileLoader = selectedProfile?.loader;
+
   // Apply profile filters when selected profile changes - only set relevant filters based on project type
   useEffect(() => {
-    if (selectedProfile) {
-      // Set game version filter from profile - applicable to all project types
-      if (selectedProfile.game_version) {
-        setSelectedGameVersions([selectedProfile.game_version]);
-      }
-      
-      // Set loader filter from profile - only for project types that use loaders
-      if (selectedProfile.loader && ['mod', 'modpack'].includes(projectType)) {
-        setSelectedLoadersByProjectType(prev => ({
-          ...prev,
-          [projectType]: [selectedProfile.loader]
-        }));
-      }
+    // Set game version filter from profile - applicable to all project types
+    if (profileGameVersion) {
+      setSelectedGameVersions(prev => keepSameSelection(prev, [profileGameVersion]));
     }
-  }, [selectedProfile, projectType]);
+
+    // Set loader filter from profile - only for project types that use loaders
+    if (profileLoader && ['mod', 'modpack'].includes(projectType)) {
+      setSelectedLoadersByProjectType(prev => {
+        const loaders = keepSameSelection(prev[projectType], [profileLoader]);
+        return loaders === prev[projectType] ? prev : { ...prev, [projectType]: loaders };
+      });
+    }
+  }, [selectedProfile?.id, profileGameVersion, profileLoader, projectType]);
 
   // New state for quick install modal
   const [quickInstallModalOpen, setQuickInstallModalOpen] = useState(false);

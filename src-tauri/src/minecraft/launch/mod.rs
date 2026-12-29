@@ -17,6 +17,7 @@ pub mod sandbox;
 pub mod sandbox_runtime;
 pub mod unpack_turn;
 pub mod version;
+pub mod window_size;
 pub use classpath::*;
 pub use forge_patcher::*;
 pub use game_arguments::*;

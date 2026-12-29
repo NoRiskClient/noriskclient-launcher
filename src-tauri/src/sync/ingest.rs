@@ -6,8 +6,8 @@ use crate::integrations::mod_dependencies::{
 use crate::integrations::mod_lookup::{identify_jar, mod_from_unified_version};
 use crate::integrations::unified_mod::ModPlatform;
 use crate::state::profile_state::{
-    find_mod_by_project_id, mod_platform_ids, mod_source_from_payload, upsert_mod_from_payload, Mod,
-    ModUpsert,
+    find_mod_by_project_id, mod_platform_ids, mod_source_from_payload, upsert_mod,
+    upsert_mod_from_payload, Mod, ModUpsert,
 };
 use crate::state::state_manager::State;
 use crate::sync::model::{
@@ -132,10 +132,15 @@ async fn add_jar(
 ) -> Result<()> {
     if let Some(entry) = identify_jar(source).await {
         let state = State::get().await?;
-        state
-            .sync_pack_manager
-            .add_mods(pack_id, std::slice::from_ref(&entry))
-            .await?;
+        let pack = state.sync_pack_manager.require_pack(pack_id).await?;
+        if let ModUpsert::Added(stored) | ModUpsert::Replaced(stored) =
+            upsert_mod(&pack.plain_mods(), entry.clone())
+        {
+            state
+                .sync_pack_manager
+                .add_mods(pack_id, std::slice::from_ref(&stored))
+                .await?;
+        }
         result.identified_mods.push(
             entry
                 .display_name
