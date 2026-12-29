@@ -235,3 +235,22 @@ fn a_disabled_mod_file_stays_disabled_after_a_version_switch() {
     assert_eq!(replaced("sodium-1.jar.disabled"), mods.join("sodium-2.jar.disabled"));
     assert_eq!(replaced("sodium-1.jar"), mods.join("sodium-2.jar"));
 }
+
+#[tokio::test]
+async fn a_mod_that_ends_in_zip_is_added_as_jar() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let mods = root.path().join("mods");
+    std::fs::create_dir(&mods).expect("mods");
+    let (mut added, mut skipped) = (0, 0);
+
+    for name in ["minimap-1.2.ZIP", "sodium.jar", "notes.txt"] {
+        let source = root.path().join(name);
+        std::fs::write(&source, name).expect("source");
+        copy_local_mod(&source, &mods, uuid::Uuid::new_v4(), &mut added, &mut skipped).await;
+    }
+
+    assert_eq!((added, skipped), (2, 1));
+    assert_eq!(std::fs::read(mods.join("minimap-1.2.jar")).expect("jar"), b"minimap-1.2.ZIP");
+    assert!(mods.join("sodium.jar").is_file());
+    assert!(root.path().join("minimap-1.2.ZIP").is_file());
+}

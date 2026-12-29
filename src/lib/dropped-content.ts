@@ -40,6 +40,7 @@ export function dropTarget(path: string, kind: DroppedKind, openTab: string | nu
   if (kind === "ResourceAndDataPack") {
     return openTab === "DataPack" ? "DataPack" : "ResourcePack";
   }
+  if (kind === "Mod" && openTab === "DataPack" && ZIP_FILE.test(path)) return "DataPack";
   if (kind !== "Unknown") return kind;
   if (openTab && TABS_WITH_ZIP_FILES.includes(openTab) && ZIP_FILE.test(path)) {
     return openTab as DropTarget;
