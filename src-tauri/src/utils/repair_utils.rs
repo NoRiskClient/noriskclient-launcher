@@ -4,7 +4,8 @@ use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadServ
 use crate::minecraft::downloads::mc_libraries_download::MinecraftLibrariesDownloadService;
 use crate::minecraft::downloads::mc_natives_download::MinecraftNativesDownloadService;
 use crate::state::state_manager::State;
-use crate::state::profile_state::get_profile_mod_filename;
+use crate::minecraft::modloader::patched_jar::remove_built_jars;
+use crate::state::profile_state::{get_profile_mod_filename, ModLoader};
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::utils::mod_cache_cleanup::clear_fabric_cache;
 use crate::utils::path_utils;
@@ -47,6 +48,9 @@ pub async fn repair_profile(profile_id: Uuid) -> Result<()> {
 
     repair_profile_libraries(profile_id).await?;
     repair_profile_mods(profile_id).await?;
+    if matches!(profile.loader, ModLoader::Forge | ModLoader::NeoForge) {
+        remove_built_jars(&LAUNCHER_DIRECTORY.libraries_dir(), &profile.game_version).await?;
+    }
     clear_fabric_cache(&state.profile_manager.calculate_instance_path_for_profile(&profile)?).await?;
 
     info!("Profile repair completed successfully for profile {}", profile_id);

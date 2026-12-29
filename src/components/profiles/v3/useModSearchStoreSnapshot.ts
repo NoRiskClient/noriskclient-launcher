@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useModSearchStore } from "../../../store/useModSearchStore";
 import { useThemeStore } from "../../../store/useThemeStore";
 
@@ -21,14 +21,30 @@ import { useThemeStore } from "../../../store/useThemeStore";
 
 const NO_RESULTS = { searchResults: [], totalHits: 0, offset: 0, scrollPosition: 0 };
 
-export function useModSearchStoreSnapshot(active: boolean) {
+type ModSearchSnapshot = ReturnType<typeof useModSearchStore.getState>;
+
+let lastSheetSearch: { key: string; modSource: string; state: ModSearchSnapshot } | null = null;
+
+export function useModSearchStoreSnapshot(active: boolean, searchKey: string): boolean {
+  const [isReady, setIsReady] = useState(false);
+
   useLayoutEffect(() => {
     if (!active) return;
     const snapshot = useModSearchStore.getState();
     const { modSource } = useThemeStore.getState();
+    useModSearchStore.setState(
+      lastSheetSearch?.key === searchKey && lastSheetSearch.modSource === modSource
+        ? lastSheetSearch.state
+        : { scrollPosition: 0 },
+    );
+    setIsReady(true);
     return () => {
-      const isSameSource = useThemeStore.getState().modSource === modSource;
-      useModSearchStore.setState(isSameSource ? snapshot : { ...snapshot, ...NO_RESULTS });
+      const { modSource: currentSource } = useThemeStore.getState();
+      lastSheetSearch = { key: searchKey, modSource: currentSource, state: useModSearchStore.getState() };
+      useModSearchStore.setState(currentSource === modSource ? snapshot : { ...snapshot, ...NO_RESULTS });
+      setIsReady(false);
     };
-  }, [active]);
+  }, [active, searchKey]);
+
+  return isReady;
 }

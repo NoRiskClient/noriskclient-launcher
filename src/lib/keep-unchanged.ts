@@ -7,3 +7,8 @@ export function keepUnchanged<T extends { id: string }>(shown: T[], loaded: T[])
   const sameList = merged.length === shown.length && merged.every((entry, index) => entry === shown[index]);
   return sameList ? shown : merged;
 }
+
+export function keepSameSelection(selected: string[], wanted: string[]): string[] {
+  const isSame = selected.length === wanted.length && wanted.every((entry, index) => entry === selected[index]);
+  return isSame ? selected : wanted;
+}
