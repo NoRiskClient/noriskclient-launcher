@@ -12,7 +12,9 @@ use crate::state::event_state::{
 };
 use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::utils::crash_reports::report_of_game;
 use crate::utils::file_utils::read_file_content_lossy;
+use crate::utils::log_archive::session_of_process;
 use crate::utils::mod_cache_cleanup::check_unpacked_mods_again;
 #[cfg(desktop)]
 use crate::utils::quit_hold::SANDBOXED_GAMES;
@@ -1290,7 +1292,7 @@ impl ProcessManager {
         }
         
         // 2. Find the latest crash-*.txt file by modification time
-        let mut latest_crash_file: Option<(PathBuf, std::time::SystemTime)> = None;
+        let mut crash_files: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
         
         let mut entries = async_fs::read_dir(&crash_reports_dir).await.map_err(AppError::Io)?;
         while let Some(entry) = entries.next_entry().await.map_err(AppError::Io)? {
@@ -1309,13 +1311,7 @@ impl ProcessManager {
                                         continue;
                                     }
                                 }
-                                match &latest_crash_file {
-                                    None => latest_crash_file = Some((path.clone(), modified)),
-                                    Some((_, latest_time)) if modified > *latest_time => {
-                                        latest_crash_file = Some((path.clone(), modified));
-                                    }
-                                    _ => {}
-                                }
+                                crash_files.push((modified, path.clone()));
                             }
                         }
                     }
@@ -1323,8 +1319,15 @@ impl ProcessManager {
             }
         }
         
+        crash_files.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+        let crash_files: Vec<PathBuf> = crash_files.into_iter().map(|(_, path)| path).collect();
+        let crash_file = match process_id.and_then(session_of_process) {
+            Some(session) => report_of_game(&crash_files, &session.log, session.minecraft_version.as_deref()),
+            None => crash_files.into_iter().next(),
+        };
+
         // 3. If found, read content and optionally emit events
-        if let Some((crash_file_path, _)) = latest_crash_file {
+        if let Some(crash_file_path) = crash_file {
             log::info!("Found latest crash report: {:?}", crash_file_path);
             
             match async_fs::read_to_string(&crash_file_path).await {
