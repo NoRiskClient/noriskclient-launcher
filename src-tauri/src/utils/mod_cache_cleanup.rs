@@ -1,6 +1,7 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::AppError;
 use crate::integrations::norisk_packs;
+use crate::minecraft::downloads::profile_mod_links::{profile_links_root, remove_links_without_mod};
 use crate::minecraft::launch::launch_summary::{format_duration, LaunchSummary};
 use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
@@ -120,6 +121,10 @@ pub async fn clean_mod_cache(state: &State) -> Result<ModCacheCleanupStats, AppE
                 stats.failed.push(name);
             }
         }
+    }
+
+    if let Err(e) = remove_links_without_mod(&profile_links_root(), &cache_dir).await {
+        log::warn!("[mod_cache] failed to clean the mod links of the profiles: {}", e);
     }
 
     log::info!(

@@ -20,6 +20,7 @@ pub mod norisk_asset_bucket;
 pub mod norisk_assets_download;
 pub mod norisk_natives_download;
 pub mod norisk_pack_downloader;
+pub mod profile_mod_links;
 pub mod quilt_libraries_download;
 pub mod switched_off_mods;
 
