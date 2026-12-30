@@ -8,6 +8,7 @@ mod backup_utils;
 mod capture_runtime;
 mod clip_library;
 mod content_copy;
+mod crash_reports;
 mod mod_config;
 mod mod_icon;
 mod norisk_dependencies;
