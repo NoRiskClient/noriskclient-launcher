@@ -17,25 +17,10 @@ const DEFAULT_CONCURRENT_DOWNLOADS: usize = 10;
 const JAVA_FIXER_PATH: &str = "net/minecraftforge/lex/legacyjavafixer/1.0/legacyjavafixer-1.0.jar";
 const JAVA_FIXER_SHA1: &str = "a11b502bef19f49bfc199722b94da5f3d7b470a8";
 const OLDEST_FORGELOADER_VERSION: &str = "1.7.10";
-const FORGELOADER_1_17_JAVA: u32 = 17;
 const FORGELOADER_URL: &str = "https://assets.norisk.gg/api/v1/assets/forgeloader";
 
 pub fn has_forgeloader(minecraft_version: &str) -> bool {
     compare_versions(minecraft_version, OLDEST_FORGELOADER_VERSION) != Ordering::Less
-}
-
-pub fn forgeloader_minecraft_version<'a>(loader: &str, minecraft_version: &'a str) -> &'a str {
-    match (loader, minecraft_version) {
-        ("forge", "1.18" | "1.18.1") => "1.17.1",
-        _ => minecraft_version,
-    }
-}
-
-pub fn required_java(loader: &str, minecraft_version: &str, minecraft_java: u32) -> u32 {
-    match (loader, minecraft_version) {
-        ("forge", "1.17.1") => minecraft_java.max(FORGELOADER_1_17_JAVA),
-        _ => minecraft_java,
-    }
 }
 
 fn is_bundled_forge(library_name: &str) -> bool {
@@ -401,7 +386,6 @@ impl ForgeLibrariesDownload {
         if !has_forgeloader(minecraft_version) {
             return Ok(None);
         }
-        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version);
         match fetch_forgeloader_resolution(FORGELOADER_URL, loader, minecraft_version).await {
             Ok(None) => {
                 info!("There is no forgeloader for {} {}", loader, minecraft_version);
@@ -426,7 +410,6 @@ impl ForgeLibrariesDownload {
         if !has_forgeloader(minecraft_version) {
             return Ok(());
         }
-        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version);
         if let Some(resolved) = fetch_forgeloader_resolution(FORGELOADER_URL, loader, minecraft_version).await? {
             self.download_forgeloader(&resolved, true).await?;
         }

@@ -6,7 +6,7 @@ use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
 use crate::minecraft::downloads::{copied_mods, switched_off_mods};
-use crate::minecraft::downloads::forge_libraries_download::{required_java, ForgeLibrariesDownload};
+use crate::minecraft::downloads::forge_libraries_download::ForgeLibrariesDownload;
 use crate::minecraft::downloads::java_download::{java_architecture, JavaDownloadService};
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
@@ -273,11 +273,7 @@ pub async fn install_minecraft_version(
     let piston_meta = api_service.get_piston_meta(&version.url).await?;
     piston_meta.display_info();
 
-    let java_version = required_java(
-        modloader_enum.as_str(),
-        version_id,
-        piston_meta.java_version.major_version as u32,
-    );
+    let java_version = piston_meta.java_version.major_version as u32;
     info!("Checking Java {} for Minecraft...", java_version);
 
     // Emit Java installation event

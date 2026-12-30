@@ -1,7 +1,7 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::{AppError, Result};
 use crate::minecraft::api::mc_api::MinecraftApiService;
-use crate::minecraft::downloads::forge_libraries_download::{required_java, ForgeLibrariesDownload};
+use crate::minecraft::downloads::forge_libraries_download::ForgeLibrariesDownload;
 use crate::minecraft::downloads::java_download::{java_architecture, JavaDownloadService};
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
@@ -94,11 +94,7 @@ async fn repair_java(profile: &Profile, piston_meta: &PistonMeta) -> Result<()> 
     if profile.settings.use_custom_java_path {
         return Ok(());
     }
-    let version = required_java(
-        profile.loader.as_str(),
-        &profile.game_version,
-        piston_meta.java_version.major_version as u32,
-    );
+    let version = piston_meta.java_version.major_version as u32;
     let architecture = java_architecture(OS, ARCHITECTURE, Some(&piston_meta.java_version.component));
     let java_service = JavaDownloadService::new();
     let runtime = java_service.runtime(&JavaDistribution::Zulu, version, architecture);
