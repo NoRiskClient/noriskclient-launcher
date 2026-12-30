@@ -92,6 +92,8 @@ pub mod import_safety; // Strips execution/path primitives out of untrusted impo
 #[cfg(desktop)]
 pub mod java_detector; // Java detector to find Java installations
 #[cfg(desktop)]
+pub mod crash_reports;
+#[cfg(desktop)]
 pub mod log_archive; // Archives per-session game logs centrally
 #[cfg(desktop)]
 pub mod bounded_log_writer;

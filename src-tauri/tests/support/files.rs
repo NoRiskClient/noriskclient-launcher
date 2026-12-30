@@ -120,5 +120,9 @@ fn newest_matching_ignores_files_from_the_future() {
 
     write("crash-now.txt", now);
     assert_eq!(find(Some(Duration::from_secs(60))), Some(PathBuf::from("crash-now.txt")));
+    assert_eq!(
+        matching_newest_first(&root, Path::new(""), is_crash_report, None),
+        ["crash-now.txt", "crash-hour-ago.txt"].map(PathBuf::from)
+    );
     let _ = std::fs::remove_dir_all(root);
 }

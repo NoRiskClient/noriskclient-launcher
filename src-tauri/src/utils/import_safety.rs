@@ -237,6 +237,7 @@ pub(crate) fn strip_profile_flags(profile: &mut Profile, report: &mut ImportSecu
             .push("sync_pack_ids".to_string());
     }
     profile.playtime_seconds = 0;
+    profile.forget_previous_folder();
 
     if strip_unsafe_banner(&mut profile.banner) {
         report.stripped_profile_flags.push("banner".to_string());

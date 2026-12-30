@@ -1,4 +1,5 @@
 use crate::utils::string_utils::safe_truncate;
+use std::cmp::Reverse;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
@@ -74,9 +75,21 @@ pub fn newest_matching(
     accept: impl Fn(&str) -> bool,
     max_age: Option<Duration>,
 ) -> Option<PathBuf> {
+    matching_newest_first(root, dir, accept, max_age).into_iter().next()
+}
+
+pub fn matching_newest_first(
+    root: &Path,
+    dir: &Path,
+    accept: impl Fn(&str) -> bool,
+    max_age: Option<Duration>,
+) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
+        return Vec::new();
+    };
     let now = SystemTime::now();
-    let mut best: Option<(SystemTime, PathBuf)> = None;
-    for entry in std::fs::read_dir(root.join(dir)).ok()?.flatten() {
+    let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str().filter(|n| accept(n)) else {
             continue;
@@ -94,11 +107,10 @@ pub fn newest_matching(
         if max_age.is_some_and(|max| now.duration_since(modified).unwrap_or_default() > max) {
             continue;
         }
-        if best.as_ref().is_none_or(|(t, _)| modified > *t) {
-            best = Some((modified, dir.join(name)));
-        }
+        found.push((modified, dir.join(name)));
     }
-    best.map(|(_, p)| p)
+    found.sort_by_key(|(modified, _)| Reverse(*modified));
+    found.into_iter().map(|(_, path)| path).collect()
 }
 
 fn take_bytes(file: &mut File, start: u64, len: u64) -> std::io::Result<Vec<u8>> {

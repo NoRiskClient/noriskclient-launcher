@@ -125,6 +125,27 @@ pub fn newest_session_log_for_profile(profile_id: Uuid) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
+pub struct GameSession {
+    pub minecraft_version: Option<String>,
+    pub log: PathBuf,
+}
+
+pub fn session_of_process(process_id: Uuid) -> Option<GameSession> {
+    let wanted = process_id.to_string();
+    std::fs::read_dir(archive_root())
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(&wanted[..8]))
+        .find_map(|entry| {
+            let raw = std::fs::read_to_string(entry.path().join("session.json")).ok()?;
+            let record: SessionRecord = serde_json::from_str(&raw).ok()?;
+            (record.process_id == wanted).then(|| GameSession {
+                minecraft_version: record.minecraft_version,
+                log: entry.path().join(SESSION_LOG_FILE),
+            })
+        })
+}
+
 pub async fn finalize_game_session(session_id: &str, exit_code: Option<i32>, success: bool) {
     let json_path = archive_root().join(session_id).join("session.json");
 
