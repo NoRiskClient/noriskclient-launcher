@@ -488,6 +488,7 @@ impl ProcessManager {
 
     pub async fn start_process(
         &self,
+        process_id: Uuid,
         profile_id: Uuid,
         mut command: GameCommand,
         account_uuid: Option<String>,
@@ -517,7 +518,6 @@ impl ProcessManager {
             command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
         }
 
-        let process_id = Uuid::new_v4();
         let session_start = Utc::now();
 
         let mut log_session_id: Option<String> = None;
@@ -1297,8 +1297,8 @@ impl ProcessManager {
             .into_iter()
             .map(|name| crash_reports_dir.join(name))
             .collect();
-        let crash_file = match process_id.and_then(session_of_process) {
-            Some(session) => report_of_game(&crash_files, &session.log, session.minecraft_version.as_deref()),
+        let crash_file = match process_id {
+            Some(id) => report_of_game(&crash_files, id, session_of_process(id).as_ref()),
             None => crash_files.into_iter().next(),
         };
 
