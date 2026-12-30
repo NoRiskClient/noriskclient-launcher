@@ -410,7 +410,6 @@ impl ForgeLibrariesDownload {
         if !has_forgeloader(minecraft_version) {
             return Ok(());
         }
-        let minecraft_version = forgeloader_minecraft_version(loader, minecraft_version);
         if let Some(resolved) = fetch_forgeloader_resolution(FORGELOADER_URL, loader, minecraft_version).await? {
             self.download_forgeloader(&resolved, true).await?;
         }
