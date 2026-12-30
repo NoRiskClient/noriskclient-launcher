@@ -33,6 +33,8 @@ function matches(instance: ExternalInstanceRef, query: string): boolean {
   );
 }
 
+const REFRESH_INTERVAL_MS = 5000;
+
 function TextAction({
   label,
   onClick,
@@ -73,6 +75,12 @@ export function ProfileWizardV2LauncherStep({
   useEffect(() => {
     if (store.phase === "idle") void store.scan();
   }, [store.phase, store.scan]);
+
+  useEffect(() => {
+    void store.refresh();
+    const id = window.setInterval(() => void store.refresh(), REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [store.refresh]);
 
   const query = store.search.trim().toLowerCase();
 
