@@ -116,12 +116,13 @@ export const useLauncherImportStore = create<LauncherImportState>((set, get) => 
       const collapsed = initialCollapsed(launchers);
 
       logInfo(`[LauncherImport] Found ${launchers.length} launchers`);
-      set({ phase: "ready", launchers, collapsed });
+      const loadedBefore = get().instances;
+      set({ phase: "ready", launchers, collapsed, instancePhase: {}, instanceError: {} });
 
       await Promise.all(
         launchers
           .map(launcherKey)
-          .filter((key) => !collapsed[key])
+          .filter((key) => !collapsed[key] || loadedBefore[key])
           .map((key) => get().loadInstances(key)),
       );
     } catch (err) {
