@@ -7,6 +7,7 @@ use crate::utils::download_utils; // Added for DownloadUtils
 use crate::utils::export_utils::DISABLED_SUFFIX;
 use futures::future::{join_all, try_join_all}; // Added for joining futures
 use log::{error, info, warn};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc; // Added for Arc<Semaphore>
@@ -115,7 +116,15 @@ pub async fn find_unique_profile_segment(
     }
 }
 
-/// Copies a source .jar into the given mods directory if it doesn't already exist.
+fn local_mod_file_name(source: &Path) -> Option<OsString> {
+    let extension = source.extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "jar" => source.file_name().map(Into::into),
+        "zip" => source.with_extension("jar").file_name().map(Into::into),
+        _ => None,
+    }
+}
+
 pub async fn copy_local_mod(
     src_path_buf: &PathBuf,
     mods_dir: &PathBuf,
@@ -123,48 +132,40 @@ pub async fn copy_local_mod(
     added_count: &mut u64,
     skipped_count: &mut u64,
 ) {
-    if src_path_buf
-        .extension()
-        .map_or(false, |ext| ext.eq_ignore_ascii_case("jar"))
-    {
-        if let Some(filename) = src_path_buf.file_name() {
-            let dest_path = mods_dir.join(filename);
-
-            if dest_path.exists() {
-                warn!("Skipping local mod import: File '{}' already exists in mods for profile {}.", filename.to_string_lossy(), profile_id);
-                *skipped_count += 1;
-                return;
-            }
-
-            match fs::copy(&src_path_buf, &dest_path).await {
-                Ok(_) => {
-                    info!(
-                        "Successfully imported '{}' as local mod to profile {}.",
-                        filename.to_string_lossy(),
-                        profile_id
-                    );
-                    *added_count += 1;
-                }
-                Err(e) => {
-                    error!(
-                        "Failed to copy file '{}' as local mod for profile {}: {}",
-                        filename.to_string_lossy(),
-                        profile_id,
-                        e
-                    );
-                    *skipped_count += 1;
-                }
-            }
-        } else {
-            warn!("Could not extract filename from path: {:?}", src_path_buf);
-            *skipped_count += 1;
-        }
-    } else {
+    let Some(filename) = local_mod_file_name(src_path_buf) else {
         warn!(
-            "Skipping local mod import as it does not have a .jar extension: {:?}",
+            "Skipping local mod import as it is neither a .jar nor a .zip: {:?}",
             src_path_buf
         );
         *skipped_count += 1;
+        return;
+    };
+    let dest_path = mods_dir.join(&filename);
+
+    if dest_path.exists() {
+        warn!("Skipping local mod import: File '{}' already exists in mods for profile {}.", filename.to_string_lossy(), profile_id);
+        *skipped_count += 1;
+        return;
+    }
+
+    match fs::copy(&src_path_buf, &dest_path).await {
+        Ok(_) => {
+            info!(
+                "Successfully imported '{}' as local mod to profile {}.",
+                filename.to_string_lossy(),
+                profile_id
+            );
+            *added_count += 1;
+        }
+        Err(e) => {
+            error!(
+                "Failed to copy file '{}' as local mod for profile {}: {}",
+                filename.to_string_lossy(),
+                profile_id,
+                e
+            );
+            *skipped_count += 1;
+        }
     }
 }
 

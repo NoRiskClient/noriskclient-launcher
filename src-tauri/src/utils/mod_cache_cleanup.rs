@@ -328,14 +328,8 @@ fn has_damaged_content(jar: &Path) -> bool {
     })
 }
 
-pub async fn clear_fabric_cache(game_directory: &Path) -> Result<(), AppError> {
-    for cache in [FABRIC_GAME_COPIES, FABRIC_UNPACKED_MODS] {
-        match fs::remove_dir_all(game_directory.join(FABRIC_CACHE_DIR).join(cache)).await {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(AppError::Io(e)),
-            _ => {}
-        }
-    }
-    Ok(())
+pub fn fabric_cache_folders(game_directory: &Path) -> [PathBuf; 2] {
+    [FABRIC_GAME_COPIES, FABRIC_UNPACKED_MODS].map(|cache| game_directory.join(FABRIC_CACHE_DIR).join(cache))
 }
 
 /// Startup entry: debounced (1×/24h), best-effort. Never panics, swallows all errors.

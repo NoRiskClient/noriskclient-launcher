@@ -255,6 +255,17 @@ async fn java_8_without_its_security_settings_is_noticed() {
 }
 
 #[tokio::test]
+async fn an_intact_java_can_be_installed_again() {
+    let installation = Installation::installed_by_an_older_launcher(&java_21());
+
+    installation.service.install_again_on_next_start(&installation.runtime).await.unwrap();
+    assert!(installation.find().await.is_none());
+
+    assert!(installation.install("java.tar.gz", &tar_gz(&java_21())).await);
+    assert!(installation.find().await.is_some());
+}
+
+#[tokio::test]
 async fn a_broken_archive_never_replaces_the_installed_java() {
     let tar_gz = tar_gz(&java_21());
     let zip = zip(&java_21());

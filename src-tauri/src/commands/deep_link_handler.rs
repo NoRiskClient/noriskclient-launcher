@@ -35,13 +35,13 @@ pub async fn confirm_auth_bridge(session_id: String) -> Result<(), crate::error:
 #[tauri::command]
 pub fn take_pending_deep_links(
     app_handle: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
 ) -> Vec<PendingDeepLinkEvent> {
     use tauri::Manager;
-    if !crate::utils::main_window::is_main(window.label()) {
+    if !crate::utils::main_window::is_main(webview.label()) {
         log::warn!(
             "[DeepLink] take_pending_deep_links rejected for window '{}'",
-            window.label()
+            webview.label()
         );
         return Vec::new();
     }

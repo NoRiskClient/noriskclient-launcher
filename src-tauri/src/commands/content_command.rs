@@ -1252,27 +1252,28 @@ pub async fn install_local_content_to_profile(
                 "Processing local file installation as Mod for profile {}.",
                 payload.profile_id
             );
-            let jar_file_paths_str: Vec<String> = payload
+            let mod_file_paths: Vec<String> = payload
                 .file_paths
                 .into_iter()
                 .filter(|path_str| {
                     let lower_path = path_str.to_lowercase();
-                    lower_path.ends_with(".jar") || lower_path.ends_with(".jar.disabled")
+                    let enabled_path = lower_path.strip_suffix(".disabled").unwrap_or(&lower_path);
+                    enabled_path.ends_with(".jar") || enabled_path.ends_with(".zip")
                 })
                 .collect();
 
-            if jar_file_paths_str.is_empty() {
-                log::info!("No .jar or .jar.disabled files found in the provided paths for profile {} to import as Mod.", payload.profile_id);
+            if mod_file_paths.is_empty() {
+                log::info!("No mod files found in the provided paths for profile {} to import as Mod.", payload.profile_id);
                 return Ok(()); // No compatible files to process for Mod type
             }
 
             log::info!(
-                "Found {} .jar or .jar.disabled files from input to import as Mod for profile {}.",
-                jar_file_paths_str.len(),
+                "Found {} mod files from input to import as Mod for profile {}.",
+                mod_file_paths.len(),
                 payload.profile_id
             );
 
-            let tauri_file_paths: Vec<tauri_plugin_fs::FilePath> = jar_file_paths_str
+            let tauri_file_paths: Vec<tauri_plugin_fs::FilePath> = mod_file_paths
                 .iter()
                 .map(|path_str| tauri_plugin_fs::FilePath::Path(PathBuf::from(path_str)))
                 .collect();

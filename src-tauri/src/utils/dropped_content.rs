@@ -1,4 +1,5 @@
 use crate::error::{AppError, Result};
+use crate::utils::mod_icon::MOD_METADATA_FILES;
 use crate::utils::world_archive::LEVEL_FILE;
 use async_zip::tokio::read::seek::ZipFileReader;
 use log::debug;
@@ -8,6 +9,7 @@ use tokio::fs;
 use tokio::io::BufReader;
 
 const LITEMATICA_FOLDER: &str = "schematics";
+const LEGACY_FORGE_METADATA: &str = "mcmod.info";
 const WORLDEDIT_FOLDER: &str = "config/worldedit/schematics";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +110,9 @@ fn classify_archive(entries: &[String]) -> DroppedKind {
             .any(|entry| entry.split_once('/').is_some_and(|(root, _)| root == name))
     };
 
+    if MOD_METADATA_FILES.into_iter().any(has_file) || has_file(LEGACY_FORGE_METADATA) {
+        return DroppedKind::Mod;
+    }
     if has_file("pack.mcmeta") {
         return match (has_folder("assets"), has_folder("data")) {
             (true, true) => DroppedKind::ResourceAndDataPack,

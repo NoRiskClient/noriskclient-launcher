@@ -800,7 +800,7 @@ pub enum MigrationDirection {
 
 /// Checks if a directory is effectively empty, ignoring hidden files (starting with '.')
 /// Returns true if the directory contains no non-hidden files or doesn't exist
-async fn is_directory_effectively_empty(dir_path: &std::path::Path) -> Result<bool> {
+pub async fn is_directory_effectively_empty(dir_path: &std::path::Path) -> Result<bool> {
     if !dir_path.exists() {
         log::debug!("Directory doesn't exist, considering empty: {:?}", dir_path);
         return Ok(true);
@@ -845,6 +845,26 @@ pub async fn check_for_group_migration(profile_id: Uuid) -> Result<MigrationInfo
     let profile = state.profile_manager.get_profile(profile_id).await?;
 
     log::debug!("Profile '{}' - Group: {:?}, Version: {}, Path: {}", profile.name, profile.group, profile.game_version, profile.path);
+
+    if let Some(previous_dir) = profile.previous_folder() {
+        let current_dir = state
+            .profile_manager
+            .calculate_instance_path_for_profile(&profile)?;
+        if is_directory_effectively_empty(&current_dir).await?
+            && !is_directory_effectively_empty(&previous_dir).await?
+        {
+            let direction = if profile.should_use_shared_minecraft_folder() {
+                MigrationDirection::FromInstanceToGroup
+            } else {
+                MigrationDirection::FromGroupToInstance
+            };
+            return Ok(MigrationInfo {
+                direction,
+                source_path: Some(previous_dir.to_string_lossy().to_string()),
+                target_path: Some(current_dir.to_string_lossy().to_string()),
+            });
+        }
+    }
 
     // If profile has no group, no migration needed
     if profile.group.is_none() {
@@ -1095,6 +1115,7 @@ pub fn sanitize_profile_for_export(profile: &Profile) -> Profile {
     export_profile.preferred_account_id = None;
     export_profile.playtime_seconds = 0;
     export_profile.sync_pack_ids = Vec::new();
+    export_profile.forget_previous_folder();
     if !matches!(export_profile.background, Some(CardBackground::Image { .. })) {
         export_profile.background = None;
     }

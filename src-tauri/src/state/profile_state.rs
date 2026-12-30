@@ -21,7 +21,7 @@ use log::{error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use serde_json;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tauri_plugin_dialog::FilePath;
 use tokio::fs;
@@ -550,6 +550,8 @@ pub struct CustomModInfo {
     pub path: PathBuf,    // Full path to the file in custom_mods directory
 }
 
+const PREVIOUS_FOLDER_KEY: &str = "previous_folder";
+
 impl Profile {
     /// Returns whether this profile should actually use a shared Minecraft folder.
     /// This method takes into account both the profile setting and special group logic.
@@ -563,6 +565,35 @@ impl Profile {
         
         // Profile has no group, don't use shared folder (use original path logic)
         self.use_shared_minecraft_folder
+    }
+
+    pub fn has_own_mods_folder(&self) -> bool {
+        matches!(
+            self.loader,
+            ModLoader::Fabric | ModLoader::Forge | ModLoader::NeoForge
+        )
+    }
+
+    pub fn remember_previous_folder(&mut self, folder: &Path) {
+        if let Ok(relative) = folder.strip_prefix(default_profile_path()) {
+            self.extra.insert(
+                PREVIOUS_FOLDER_KEY.to_string(),
+                relative.to_string_lossy().into(),
+            );
+        }
+    }
+
+    pub fn previous_folder(&self) -> Option<PathBuf> {
+        let relative = Path::new(self.extra.get(PREVIOUS_FOLDER_KEY)?.as_str()?);
+        let is_inside_profiles = relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        (is_inside_profiles && relative.file_name().is_some())
+            .then(|| default_profile_path().join(relative))
+    }
+
+    pub fn forget_previous_folder(&mut self) {
+        self.extra.remove(PREVIOUS_FOLDER_KEY);
     }
 }
 
@@ -1102,10 +1133,23 @@ impl ProfileManager {
         patch: crate::state::profile_patch::ProfilePatch,
     ) -> Result<Profile> {
         let current = self.get_profile(id).await?;
+        let mut patched = current.clone();
+        patch.clone().apply(&mut patched);
+        let left_folder = if self.changes_folder(&current, &patched)? {
+            let folder = self.calculate_instance_path_for_profile(&current)?;
+            let is_empty =
+                crate::utils::profile_utils::is_directory_effectively_empty(&folder).await?;
+            (!is_empty).then_some(folder)
+        } else {
+            None
+        };
         let profile = {
             let mut profiles = self.profiles.write().await;
             let profile = profiles.entry(id).or_insert(current);
             patch.apply(profile);
+            if let Some(folder) = left_folder {
+                profile.remember_previous_folder(&folder);
+            }
             profile.clone()
         };
         self.save_profile_fields(id).await?;
@@ -2087,6 +2131,12 @@ impl ProfileManager {
             final_path
         );
         Ok(final_path)
+    }
+
+    pub fn changes_folder(&self, before: &Profile, after: &Profile) -> Result<bool> {
+        Ok(before.game_version == after.game_version
+            && self.calculate_instance_path_for_profile(before)?
+                != self.calculate_instance_path_for_profile(after)?)
     }
 
     /// Returns the path to the mods directory for individual/isolated profiles.

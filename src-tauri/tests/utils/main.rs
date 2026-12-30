@@ -46,6 +46,7 @@ mod mp4_probe;
 mod path_utils;
 mod preview_cache;
 mod quit_hold;
+mod repair_utils;
 mod screen_time;
 mod security_utils;
 mod server_list;
