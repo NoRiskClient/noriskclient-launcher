@@ -12,6 +12,7 @@ use crate::state::event_state::{
 };
 use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::support::files::{is_crash_report, matching_newest_first};
 use crate::utils::crash_reports::report_of_game;
 use crate::utils::file_utils::read_file_content_lossy;
 use crate::utils::log_archive::session_of_process;
@@ -25,7 +26,7 @@ use log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
@@ -487,6 +488,7 @@ impl ProcessManager {
 
     pub async fn start_process(
         &self,
+        process_id: Uuid,
         profile_id: Uuid,
         mut command: GameCommand,
         account_uuid: Option<String>,
@@ -516,7 +518,6 @@ impl ProcessManager {
             command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
         }
 
-        let process_id = Uuid::new_v4();
         let session_start = Utc::now();
 
         let mut log_session_id: Option<String> = None;
@@ -1291,42 +1292,17 @@ impl ProcessManager {
             return Ok(None);
         }
         
-        // 2. Find the latest crash-*.txt file by modification time
-        let mut crash_files: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
-        
-        let mut entries = async_fs::read_dir(&crash_reports_dir).await.map_err(AppError::Io)?;
-        while let Some(entry) = entries.next_entry().await.map_err(AppError::Io)? {
-            let path = entry.path();
-            if path.is_file() {
-                if let Some(file_name) = path.file_name() {
-                    let name_str = file_name.to_string_lossy();
-                    if name_str.starts_with("crash-") && name_str.ends_with(".txt") {
-                        if let Ok(metadata) = async_fs::metadata(&path).await {
-                            if let Ok(modified) = metadata.modified() {
-                                // Skip crash reports that are older than the process start time
-                                if let Some(start_time) = process_start_time {
-                                    let start_system_time: std::time::SystemTime = start_time.into();
-                                    if modified < start_system_time {
-                                        log::debug!("Skipping crash report {:?} - created before process start time", path);
-                                        continue;
-                                    }
-                                }
-                                crash_files.push((modified, path.clone()));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        crash_files.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
-        let crash_files: Vec<PathBuf> = crash_files.into_iter().map(|(_, path)| path).collect();
-        let crash_file = match process_id.and_then(session_of_process) {
-            Some(session) => report_of_game(&crash_files, &session.log, session.minecraft_version.as_deref()),
+        let since_start = process_start_time.map(|start| (Utc::now() - start).to_std().unwrap_or_default());
+        let crash_files: Vec<PathBuf> = matching_newest_first(&crash_reports_dir, Path::new(""), is_crash_report, since_start)
+            .into_iter()
+            .map(|name| crash_reports_dir.join(name))
+            .collect();
+        let crash_file = match process_id {
+            Some(id) => report_of_game(&crash_files, id, session_of_process(id).as_ref()),
             None => crash_files.into_iter().next(),
         };
 
-        // 3. If found, read content and optionally emit events
+        // 2. If found, read content and optionally emit events
         if let Some(crash_file_path) = crash_file {
             log::info!("Found latest crash report: {:?}", crash_file_path);
             

@@ -140,7 +140,7 @@ pub fn locate_mc_latest_crash(ctx: &SupportContext) -> Located {
             files::newest_matching(
                 root,
                 Path::new("crash-reports"),
-                |n| n.starts_with("crash-") && n.ends_with(".txt"),
+                files::is_crash_report,
                 Some(MAX_CRASH_AGE),
             ),
             "no crash report from the last 14 days",

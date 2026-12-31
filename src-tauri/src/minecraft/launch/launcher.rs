@@ -19,6 +19,7 @@ use crate::state::event_state::EventType;
 use crate::state::profile_state::{ImageSource, ModLoader, Profile, ProfileBanner, WindowSize};
 use crate::state::state_manager::State;
 use crate::utils::api_base::{PROD_DOMAIN, STAGING_DOMAIN};
+use crate::utils::crash_reports::launch_marker;
 use crate::utils::mod_cache_cleanup::remove_broken_fabric_files;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
@@ -501,6 +502,9 @@ impl MinecraftLauncher {
             }
         }
 
+        let process_id = Uuid::new_v4();
+        command.arg(launch_marker(process_id));
+
         // Add additional JVM arguments
         for arg in params.additional_jvm_args {
             command.arg(arg);
@@ -696,6 +700,7 @@ impl MinecraftLauncher {
 
         // Start the process using ProcessManager with additional metadata
         let start = process_manager.start_process(
+            process_id,
             params.profile_id,
             game_command,
             account_uuid,
