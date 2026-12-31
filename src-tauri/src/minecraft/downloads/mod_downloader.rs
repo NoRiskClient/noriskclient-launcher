@@ -13,7 +13,7 @@ use tokio::fs::{self, read_dir};
 use tokio::io::AsyncWriteExt;
 
 const HASH_CONCURRENCY: usize = 8;
-const MOD_CACHE_DIR_NAME: &str = "mod_cache";
+pub(crate) const MOD_CACHE_DIR_NAME: &str = "mod_cache";
 
 pub struct ModDownloadService {
     concurrent_downloads: usize,
@@ -446,6 +446,14 @@ impl ModDownloadService {
                         "File size mismatch: profile={} vs cache={} for {:?}",
                         profile_meta.len(), cache_meta.len(), profile_file
                     );
+                    return false;
+                }
+                let cached_later = matches!(
+                    (cache_meta.modified(), profile_meta.modified()),
+                    (Ok(cached), Ok(copied)) if cached > copied
+                );
+                if cached_later {
+                    debug!("Cache was loaded again after the copy was made: {:?}", profile_file);
                     return false;
                 }
             }

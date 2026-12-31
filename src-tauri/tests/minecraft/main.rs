@@ -18,6 +18,7 @@ mod mc_client_download;
 mod mc_natives_download;
 mod minecraft_auth;
 mod mod_resolver;
+mod mod_sync;
 mod named_assets;
 mod norisk_asset_bucket;
 mod norisk_natives_download;
