@@ -277,10 +277,14 @@ async fn connector_is_recognised_by_its_content() {
 }
 
 #[tokio::test]
-async fn a_world_in_the_mod_list_is_not_loaded() {
+async fn only_mods_in_the_mod_list_are_loaded() {
     let cache = tempfile::tempdir().unwrap();
     for (file, entries, status) in [
         ("world.zip", &["Skyblock/level.dat", "Skyblock/region/r.0.0.mca"][..], ModResolutionStatus::UnsupportedSource),
+        ("Textures-6.0-1.13+.zip", &["pack.mcmeta", "assets/minecraft/a.png"][..], ModResolutionStatus::UnsupportedSource),
+        ("shaders.zip", &["shaders/final.fsh"][..], ModResolutionStatus::UnsupportedSource),
+        ("data.zip", &["pack.mcmeta", "data/minecraft/a.json"][..], ModResolutionStatus::UnsupportedSource),
+        ("mod-without-info.zip", &["pack.mcmeta", "assets/a/b.png", "OldMod.class"][..], ModResolutionStatus::Included),
         ("old-mod.zip", &["mcmod.info", "OldMod.class"][..], ModResolutionStatus::Included),
         ("map-mod.jar", &["fabric.mod.json", "template/level.dat"][..], ModResolutionStatus::Included),
     ] {

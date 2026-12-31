@@ -8,6 +8,7 @@ use crate::state::profile_state::{
     self, CustomModInfo, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile,
 };
 use crate::utils::download_utils::DownloadUtils;
+use crate::utils::dropped_content::{self, DroppedKind};
 use crate::utils::mod_config::read_mod_ids;
 use crate::utils::world_archive::contains_world;
 use async_zip::tokio::read::seek::ZipFileReader;
@@ -591,8 +592,8 @@ pub async fn resolve_profile_mod(
     };
     outcome.filename = Some(filename.clone());
 
-    if is_world_archive(mod_cache_dir.join(&filename)).await {
-        info!("Skipping profile mod '{}': {} is a world", mod_name, filename);
+    if is_zip_without_mod(&mod_cache_dir.join(&filename)).await {
+        info!("Skipping profile mod '{}': {} is not a mod", mod_name, filename);
         outcome.status = ModResolutionStatus::UnsupportedSource;
         return outcome;
     }
@@ -712,11 +713,24 @@ async fn jar_entry_names(jar: &Path) -> Vec<String> {
         .collect()
 }
 
+async fn is_zip_without_mod(file: &Path) -> bool {
+    let is_zip = file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    if !is_zip || jar_entry_names(file).await.iter().any(|name| name.ends_with(".class")) {
+        return false;
+    }
+    match dropped_content::detect(file).await {
+        DroppedKind::ResourcePack
+        | DroppedKind::ShaderPack
+        | DroppedKind::DataPack
+        | DroppedKind::ResourceAndDataPack => true,
+        _ => is_world_archive(file.to_path_buf()).await,
+    }
+}
+
 async fn is_world_archive(file: PathBuf) -> bool {
-    file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
-        && tokio::task::spawn_blocking(move || contains_world(&file))
-            .await
-            .is_ok_and(|found| found.unwrap_or(false))
+    tokio::task::spawn_blocking(move || contains_world(&file))
+        .await
+        .is_ok_and(|found| found.unwrap_or(false))
 }
 
 pub async fn jar_loaders(jar: &Path) -> Vec<ModLoader> {
