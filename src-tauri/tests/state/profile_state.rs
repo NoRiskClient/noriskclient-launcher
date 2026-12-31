@@ -778,3 +778,19 @@ fn a_forced_mod_is_loaded_but_not_built_for_the_version() {
     assert!(!entry.is_built_for("26.4.1"));
     assert!(entry.targets_game_version("26.4.1"));
 }
+
+#[test]
+fn a_pc_gets_the_memory_default_of_the_size_it_was_sold_with() {
+    for (reported_mb, default_mb) in [
+        (0, 2048),
+        (5900, 2048),
+        (7168, 2048),
+        (7891, 4096),
+        (8192, 4096),
+        (15900, 4096),
+        (23900, 6144),
+        (32000, 6144),
+    ] {
+        assert_eq!(memory_tier_mb(reported_mb), default_mb, "{reported_mb} MB");
+    }
+}
