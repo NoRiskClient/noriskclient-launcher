@@ -3521,17 +3521,15 @@ pub const LEGACY_DEFAULT_MEMORY_MAX_MB: u32 = 2048;
 pub fn default_memory_max_mb() -> u32 {
     static TIER: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
-    *TIER.get_or_init(|| {
-        let system_gib = crate::utils::system_info::total_ram_mb() / 1024;
+    *TIER.get_or_init(|| memory_tier_mb(crate::utils::system_info::total_ram_mb()))
+}
 
-        if system_gib < 8 {
-            2048
-        } else if system_gib >= 24 {
-            6144
-        } else {
-            4096
-        }
-    })
+pub fn memory_tier_mb(system_ram_mb: u64) -> u32 {
+    match system_ram_mb.div_ceil(1024) {
+        0..8 => 2048,
+        8..24 => 4096,
+        _ => 6144,
+    }
 }
 
 impl Default for MemorySettings {
