@@ -987,6 +987,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::crash_fix_command::apply_crash_fix,
             #[cfg(desktop)]
+            commands::crash_fix_command::get_crash_fix_dependents,
+            #[cfg(desktop)]
             commands::crash_fix_command::revert_crash_fix,
             commands::nrc_commands::log_message_command,
             #[cfg(desktop)]

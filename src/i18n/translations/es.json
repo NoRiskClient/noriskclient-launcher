@@ -2244,6 +2244,7 @@
   "crash_analysis.toast.copy_failed": "No se pudo copiar el enlace.",
   "crash_analysis.view_issue": "Seguir el progreso",
   "crash_analysis.applies_note": "Solo se aplica a este perfil · reversible",
+  "crash_analysis.also_disables": "También desactiva lo que lo necesita: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraft se quedó sin memoria",
   "crash_analysis.memory.game_title": "Dale más memoria a Minecraft",
   "crash_analysis.memory.game_text": "Podía usar {{current}} y no fue suficiente.",

@@ -2247,6 +2247,7 @@
   "crash_analysis.toast.copy_failed": "लिंक कॉपी नहीं किया जा सका।",
   "crash_analysis.view_issue": "प्रगति ट्रैक करें",
   "crash_analysis.applies_note": "केवल इस प्रोफ़ाइल पर लागू · प्रतिवर्ती",
+  "crash_analysis.also_disables": "इस पर निर्भर मॉड भी बंद होंगे: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraft की मेमोरी खत्म हो गई",
   "crash_analysis.memory.game_title": "Minecraft को ज़्यादा मेमोरी दें",
   "crash_analysis.memory.game_text": "इसे {{current}} इस्तेमाल करने की अनुमति थी, यह काफ़ी नहीं था।",

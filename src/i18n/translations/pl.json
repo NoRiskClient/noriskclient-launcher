@@ -2255,6 +2255,7 @@
   "crash_analysis.toast.copy_failed": "Nie udało się skopiować linku.",
   "crash_analysis.view_issue": "Śledź postęp",
   "crash_analysis.applies_note": "Dotyczy tylko tego profilu · odwracalne",
+  "crash_analysis.also_disables": "Wyłącza też mody, które go potrzebują: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraftowi zabrakło pamięci",
   "crash_analysis.memory.game_title": "Przydziel Minecraftowi więcej pamięci",
   "crash_analysis.memory.game_text": "Mógł używać {{current}}, to nie wystarczyło.",

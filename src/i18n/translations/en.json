@@ -2370,6 +2370,7 @@
   "crash_analysis.toast.copy_failed": "Could not copy the link.",
   "crash_analysis.view_issue": "Track progress",
   "crash_analysis.applies_note": "Applies to this profile only · reversible",
+  "crash_analysis.also_disables": "Also disables what needs it: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraft ran out of memory",
   "crash_analysis.memory.game_title": "Give Minecraft more memory",
   "crash_analysis.memory.game_text": "It was allowed to use {{current}}, that was not enough.",

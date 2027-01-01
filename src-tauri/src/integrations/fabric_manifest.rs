@@ -1,4 +1,5 @@
 use crate::utils::file_utils::read_zip_entry_bytes;
+use crate::utils::mod_config::ModLinks;
 use async_zip::tokio::read::seek::ZipFileReader;
 use semver::{Prerelease, Version};
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,13 @@ impl VersionPredicate {
 impl FabricManifest {
     pub fn parse(content: &str) -> Option<Self> {
         serde_json::from_str(content).ok()
+    }
+
+    pub fn into_links(self) -> ModLinks {
+        ModLinks {
+            provides: std::iter::once(self.id).chain(self.provides).collect(),
+            requires: self.depends.into_keys().collect(),
+        }
     }
 
     pub async fn read(jar: &Path) -> Option<Self> {

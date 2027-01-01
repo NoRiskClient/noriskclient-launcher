@@ -1,17 +1,22 @@
 use crate::commands::content_command::InstallContentPayload;
 use crate::commands::file_command::set_file_enabled;
 use crate::error::{AppError, CommandError};
+use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::integrations::modrinth::{self, ModrinthVersion};
 use crate::integrations::unified_mod::{self, ModPlatform, UnifiedModVersionsParams, UnifiedVersion};
-use crate::state::profile_state::{installed_dependency, mod_platform_ids, mod_project_key, Mod, ModSource, NoriskModIdentifier, Profile};
+use crate::minecraft::downloads::mod_resolver::resolve_target_mods;
+use crate::state::profile_state::{get_profile_mod_filename, installed_dependency, mod_platform_ids, mod_project_key, Mod, ModLoader, ModSource, NoriskModIdentifier, Profile};
 use crate::state::state_manager::State;
 use crate::sync::model::VersionOverride;
+use crate::sync::paths::pack_mods_dir;
 use crate::sync::profile_mods::{self, ProfileSyncModStatus, ProfileSyncPackMod};
 use crate::utils::local_mods::{self, LocalMod};
-use log::info;
+use crate::utils::mod_config::{read_mod_links, ModLinks};
+use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use uuid::Uuid;
 
 // Apply / revert a crash-analysis fix on a profile. Returns an opaque AppliedFix token for undo.
@@ -64,6 +69,18 @@ pub struct ModCopies {
 impl ModCopies {
     fn is_empty(&self) -> bool {
         self.mod_ids.is_empty() && self.sync_mods.is_empty() && self.files.is_empty()
+    }
+
+    fn contains(&self, other: &ModCopies) -> bool {
+        other.mod_ids.iter().all(|id| self.mod_ids.contains(id))
+            && other.sync_mods.iter().all(|entry| self.sync_mods.contains(entry))
+            && other.files.iter().all(|file| self.files.contains(file))
+    }
+
+    fn add(&mut self, other: &ModCopies) {
+        self.mod_ids.extend(&other.mod_ids);
+        self.sync_mods.extend(other.sync_mods.iter().cloned());
+        self.files.extend(other.files.iter().cloned());
     }
 
     async fn switch_off(&self, state: &State, profile_id: Uuid) -> Result<(), CommandError> {
@@ -272,6 +289,120 @@ pub fn enabled_copies(profile: &Profile, sync_mods: &[ProfileSyncPackMod], local
             .collect(),
         files,
     })
+}
+
+#[derive(Clone, Debug)]
+pub struct SwitchedOnMod {
+    pub name: String,
+    pub copy: ModCopies,
+    pub links: ModLinks,
+}
+
+pub fn add_dependents(copies: &mut ModCopies, mods: &[SwitchedOnMod], pack: &[ModLinks]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    loop {
+        let (off, on): (Vec<_>, Vec<_>) = mods.iter().partition(|m| copies.contains(&m.copy));
+        let available: HashSet<&String> = on.iter().map(|m| &m.links).chain(pack).flat_map(|links| &links.provides).collect();
+        let lost: HashSet<&String> = off.iter().flat_map(|m| &m.links.provides).filter(|id| !available.contains(id)).collect();
+        let dependents: Vec<_> = on.into_iter().filter(|m| m.links.requires.iter().any(|id| lost.contains(id))).collect();
+        if dependents.is_empty() {
+            return names;
+        }
+        for dependent in dependents {
+            copies.add(&dependent.copy);
+            if !names.contains(&dependent.name) {
+                names.push(dependent.name.clone());
+            }
+        }
+    }
+}
+
+struct ModJar {
+    name: String,
+    copy: ModCopies,
+    jar: PathBuf,
+}
+
+fn switched_on_jars(profile: &Profile, sync_mods: &[ProfileSyncPackMod], local_mods: &[LocalMod]) -> Vec<ModJar> {
+    let cache_dir = mod_cache_dir();
+    let own = profile.mods.iter().filter(|m| m.enabled && m.targets_game_version(&profile.game_version)).filter_map(|m| {
+        let file = get_profile_mod_filename(&m.source).ok()?;
+        Some(ModJar {
+            name: m.display_name.clone().unwrap_or_else(|| file.clone()),
+            copy: ModCopies { mod_ids: vec![m.id], ..Default::default() },
+            jar: cache_dir.join(file),
+        })
+    });
+    let synced = sync_mods.iter().filter(|entry| entry.is_switched_on()).filter_map(|entry| {
+        let dir = if entry.mod_id.is_some() { cache_dir.clone() } else { pack_mods_dir(entry.pack_id) };
+        Some(ModJar {
+            name: entry.display_name.clone(),
+            copy: ModCopies { sync_mods: vec![(entry.pack_id, entry.mod_key.clone())], ..Default::default() },
+            jar: dir.join(entry.filename.as_ref()?),
+        })
+    });
+    let files = local_mods.iter().map(|m| ModJar {
+        name: m.file_name.clone(),
+        copy: ModCopies { files: vec![m.path.clone()], ..Default::default() },
+        jar: PathBuf::from(&m.path),
+    });
+    own.chain(synced).chain(files).collect()
+}
+
+fn mod_cache_dir() -> PathBuf {
+    LAUNCHER_DIRECTORY.meta_dir().join("mod_cache")
+}
+
+async fn pack_jars(state: &State, profile: &Profile) -> Result<Vec<PathBuf>, CommandError> {
+    let pack_only = Profile { mods: Vec::new(), ..profile.clone() };
+    let config = state.norisk_pack_manager.get_config().await;
+    let loader = profile.loader.as_str();
+    let (targets, _) =
+        resolve_target_mods(&pack_only, Some(&config), None, &[], &[], &profile.game_version, loader, &mod_cache_dir()).await?;
+    Ok(targets.into_iter().map(|target| target.cache_path).collect())
+}
+
+fn links_of(jar: &PathBuf, loader: ModLoader) -> ModLinks {
+    read_mod_links(jar, loader).unwrap_or_else(|e| {
+        warn!("[CrashFix] Could not read what {} needs: {}", jar.display(), e);
+        ModLinks::default()
+    })
+}
+
+struct DisablePlan {
+    copies: ModCopies,
+    dependents: Vec<String>,
+}
+
+async fn plan_disable(state: &State, profile: &Profile, target: &str) -> Result<Option<DisablePlan>, CommandError> {
+    let sync_mods = profile_mods::load_for_profile(state, profile).await?;
+    let local_mods = local_mods::switched_on(profile.id).await?;
+    let jars = switched_on_jars(profile, &sync_mods, &local_mods);
+    let Some(mut copies) = enabled_copies(profile, &sync_mods, local_mods, target) else {
+        return Ok(None);
+    };
+    if copies.is_empty() {
+        return Ok(Some(DisablePlan { copies, dependents: Vec::new() }));
+    }
+    let pack_jars = pack_jars(state, profile).await?;
+    let loader = profile.loader;
+    let plan = tokio::task::spawn_blocking(move || {
+        let mods: Vec<SwitchedOnMod> =
+            jars.into_iter().map(|m| SwitchedOnMod { links: links_of(&m.jar, loader), name: m.name, copy: m.copy }).collect();
+        let pack: Vec<ModLinks> = pack_jars.iter().map(|jar| links_of(jar, loader)).collect();
+        let dependents = add_dependents(&mut copies, &mods, &pack);
+        DisablePlan { copies, dependents }
+    })
+    .await
+    .map_err(|e| AppError::Other(format!("Could not read what the mods need: {e}")))?;
+    Ok(Some(plan))
+}
+
+#[tauri::command]
+pub async fn get_crash_fix_dependents(profile_id: Uuid, target: String) -> Result<Vec<String>, CommandError> {
+    let state = State::get().await?;
+    let profile = state.profile_manager.get_profile(profile_id).await?;
+    Ok(plan_disable(&state, &profile, &target).await?.map(|plan| plan.dependents).unwrap_or_default())
 }
 
 enum Installed<'a> {
@@ -523,17 +654,17 @@ pub async fn apply_crash_fix(profile_id: Uuid, action: CrashActionDto) -> Result
     info!("[CrashFix] apply {}:{} on profile {}", action.action_type, action.target, profile_id);
 
     match action.action_type.as_str() {
-        "disable_mod" => {
-            let sync_mods = profile_mods::load_for_profile(&state, &profile).await?;
-            match enabled_copies(&profile, &sync_mods, local_mods::switched_on(profile_id).await?, &action.target) {
-                None => Ok(skip(&action.target, SkipReason::NotFound)),
-                Some(copies) if copies.is_empty() => Ok(skip(&action.target, SkipReason::AlreadyDisabled)),
-                Some(copies) => {
-                    copies.switch_off(&state, profile_id).await?;
-                    Ok(ApplyOutcome::Applied { fix: AppliedFix::Disable { profile_id, copies } })
+        "disable_mod" => match plan_disable(&state, &profile, &action.target).await? {
+            None => Ok(skip(&action.target, SkipReason::NotFound)),
+            Some(plan) if plan.copies.is_empty() => Ok(skip(&action.target, SkipReason::AlreadyDisabled)),
+            Some(DisablePlan { copies, dependents }) => {
+                if !dependents.is_empty() {
+                    info!("[CrashFix] also switching off what needs {}: {}", action.target, dependents.join(", "));
                 }
+                copies.switch_off(&state, profile_id).await?;
+                Ok(ApplyOutcome::Applied { fix: AppliedFix::Disable { profile_id, copies } })
             }
-        }
+        },
 
         "enable_mod" => match find_target(&state, &profile, &action.target).await? {
             Some(Installed::Profile(m)) => switch_on(&state, &profile, m, &action).await,
