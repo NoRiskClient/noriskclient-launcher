@@ -1,3 +1,4 @@
+import type { ModrinthDisclosure } from './modrinth';
 import type { ModLoader, Mod, ModPackSource } from './profile';
 
 export enum ModPlatform {
@@ -258,6 +259,7 @@ export interface UnifiedProjectDetails {
   date_modified: string;
   // Additional details
   license: UnifiedLicense | null;
+  ai_disclosure: ModrinthDisclosure | null;
   donation_urls: UnifiedDonationLink[];
   client_side: string | null;  // "required" | "optional" | "unsupported"
   server_side: string | null;  // "required" | "optional" | "unsupported"
