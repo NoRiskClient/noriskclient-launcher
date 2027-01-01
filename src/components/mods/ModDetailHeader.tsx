@@ -392,8 +392,8 @@ export function ModDetailHeader({ project, accentColor, showVersions, onToggleVe
       {/* Project Info */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Title Row */}
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="flex-1 basis-48 min-w-0 [overflow-wrap:anywhere]">
             <button
               onClick={handleOpenProjectPage}
               className="text-2xl font-minecraft text-white leading-tight hover:text-accent hover:underline transition-colors text-left"
