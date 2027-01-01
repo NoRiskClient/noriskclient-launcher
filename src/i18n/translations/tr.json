@@ -2246,6 +2246,7 @@
   "crash_analysis.toast.copy_failed": "Bağlantı kopyalanamadı.",
   "crash_analysis.view_issue": "İlerlemeyi takip et",
   "crash_analysis.applies_note": "Yalnızca bu profile uygulanır · geri alınabilir",
+  "crash_analysis.also_disables": "Buna ihtiyaç duyan modları da kapatır: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraft'ın belleği yetmedi",
   "crash_analysis.memory.game_title": "Minecraft'a daha fazla bellek ver",
   "crash_analysis.memory.game_text": "{{current}} kullanabiliyordu, bu yetmedi.",

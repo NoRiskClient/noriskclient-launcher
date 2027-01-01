@@ -1,8 +1,9 @@
 use std::fs;
 use std::io::Write;
 
+use noriskclient_launcher_v3_lib::state::profile_state::ModLoader;
 use noriskclient_launcher_v3_lib::utils::mod_config::{
-    belongs_to_mod, declared_mod_ids, list_config_files, read_config_file, read_mod_ids, write_config_file,
+    belongs_to_mod, declared_mod_ids, list_config_files, read_config_file, read_mod_ids, read_mod_links, write_config_file,
 };
 
 fn ids(ids: &[&str]) -> Vec<String> {
@@ -39,6 +40,62 @@ fn ids_are_read_from_a_jar() {
     zip.finish().unwrap();
     assert_eq!(read_mod_ids(&jar).unwrap(), ids(&["sodium"]));
     assert!(read_mod_ids(&dir.path().join("not-downloaded.jar")).unwrap().is_empty());
+}
+
+fn jar_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, content) in entries {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(content).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn links_of_a_fabric_jar_cover_the_jars_inside() {
+    let dir = tempfile::tempdir().unwrap();
+    let jar = dir.path().join("mod.jar");
+    let inner = jar_bytes(&[("fabric.mod.json", br#"{"id":"inner","version":"1","depends":{"ignored":"*"}}"#)]);
+    let manifest = br#"{"id":"outer","version":"1","provides":["alias"],"depends":{"sodium":">=1"},"recommends":{"iris":"*"}}"#;
+    fs::write(&jar, jar_bytes(&[("fabric.mod.json", manifest), ("META-INF/jars/inner.jar", &inner)])).unwrap();
+
+    let links = read_mod_links(&jar, ModLoader::Fabric).unwrap();
+
+    assert_eq!(links.provides, ids(&["outer", "alias", "inner"]));
+    assert_eq!(links.requires, ids(&["sodium"]));
+}
+
+#[test]
+fn links_of_a_forge_jar_hold_only_what_the_client_must_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let jar = dir.path().join("mod.jar");
+    let toml = br#"
+[[mods]]
+modId="addon"
+[[dependencies.addon]]
+    modId="create" # main
+    mandatory=true
+[[dependencies.addon]]
+    modId="jei"
+    mandatory=false
+[[dependencies.addon]]
+    modId="curios"
+    type="optional"
+[[dependencies.addon]]
+    modId="geckolib"
+    type="required"
+[[dependencies.addon]]
+    modId="serveronly"
+    side="SERVER"
+"#;
+    let other_loader = br#"{"id":"addon","version":"1","depends":{"fabric-api":"*"}}"#;
+    fs::write(&jar, jar_bytes(&[("META-INF/mods.toml", toml), ("fabric.mod.json", other_loader)])).unwrap();
+
+    for loader in [ModLoader::Forge, ModLoader::NeoForge] {
+        let links = read_mod_links(&jar, loader).unwrap();
+        assert_eq!(links.provides, ids(&["addon"]));
+        assert_eq!(links.requires, ids(&["create", "geckolib"]));
+    }
 }
 
 #[test]

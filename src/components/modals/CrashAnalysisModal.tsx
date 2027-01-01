@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
@@ -8,7 +8,7 @@ import { useProfileLaunch } from "../../hooks/useProfileLaunch";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/buttons/Button";
 import type { CrashAction, CrashCheckResult } from "../../types/crash-analysis";
-import { applyCrashFix, revertCrashFix, type AppliedFix } from "../../services/crash-fix-service";
+import { applyCrashFix, getCrashFixDependents, revertCrashFix, type AppliedFix } from "../../services/crash-fix-service";
 import { useAppDragDropStore } from "../../store/appStore";
 import { ContentType } from "../../types/content";
 import { logError } from "../../utils/logging-utils";
@@ -29,7 +29,22 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
   const [applied, setApplied] = useState<Map<number, AppliedFix | null>>(new Map());
   const [busy, setBusy] = useState<Set<number>>(new Set());
   const [actions, setActions] = useState<CrashAction[]>(result.actions);
+  const [dependents, setDependents] = useState<Record<string, string[]>>({});
   const l = look(result);
+
+  const modsToDisable = actions.filter((a) => a.type === "disable_mod").map((a) => a.target).join("\n");
+  useEffect(() => {
+    if (!profileId || !modsToDisable) return;
+    let active = true;
+    modsToDisable.split("\n").forEach((target) => {
+      getCrashFixDependents(profileId, target)
+        .then((names) => active && setDependents((p) => ({ ...p, [target]: names })))
+        .catch((e) => logError(`Could not read which mods need ${target}: ${e}`));
+    });
+    return () => {
+      active = false;
+    };
+  }, [profileId, modsToDisable]);
 
   const setBusyFlag = (i: number, on: boolean) =>
     setBusy((p) => {
@@ -179,6 +194,7 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
               {actions.map((a, i) => {
                 const isApplied = applied.has(i);
                 const isBusy = busy.has(i);
+                const needing = a.type === "disable_mod" ? dependents[a.target] ?? [] : [];
                 const isConflict = a.type === "resolve_conflict";
                 const badgeColor = isApplied ? "#22c55e" : actionColor(a, l.color);
                 return (
@@ -189,9 +205,14 @@ export function CrashAnalysisModal({ result, logUrl, profileId, onClose }: Props
                     >
                       <Icon icon={isApplied ? "solar:check-circle-bold" : actionIcon(a)} className="w-4 h-4" />
                     </span>
-                    <span className={`flex-1 font-minecraft text-base ${isApplied ? "text-white/45 line-through" : "text-white/90"}`}>
-                      {actionLabel(a, t)}
-                    </span>
+                    <div className="flex-1 min-w-0 font-minecraft">
+                      <p className={`text-base ${isApplied ? "text-white/45 line-through" : "text-white/90"}`}>{actionLabel(a, t)}</p>
+                      {needing.length > 0 && (
+                        <p className="text-sm text-white/50 leading-snug break-words">
+                          {t("crash_analysis.also_disables", { mods: needing.join(", ") })}
+                        </p>
+                      )}
+                    </div>
                     {isConflict && !isApplied ? (
                       <div className="flex shrink-0 gap-1.5">
                         <Button

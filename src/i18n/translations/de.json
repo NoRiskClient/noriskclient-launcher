@@ -2375,6 +2375,7 @@
   "crash_analysis.toast.copy_failed": "Link konnte nicht kopiert werden.",
   "crash_analysis.view_issue": "Fortschritt verfolgen",
   "crash_analysis.applies_note": "Gilt nur für dieses Profil · umkehrbar",
+  "crash_analysis.also_disables": "Schaltet auch ab, was davon abhängt: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraft hatte zu wenig Arbeitsspeicher",
   "crash_analysis.memory.game_title": "Gib Minecraft mehr Arbeitsspeicher",
   "crash_analysis.memory.game_text": "Es durfte {{current}} nutzen, das hat nicht gereicht.",

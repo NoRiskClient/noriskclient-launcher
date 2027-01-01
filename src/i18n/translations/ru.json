@@ -2260,6 +2260,7 @@
   "crash_analysis.toast.copy_failed": "Не удалось скопировать ссылку.",
   "crash_analysis.view_issue": "Следить за прогрессом",
   "crash_analysis.applies_note": "Применяется только к этому профилю · обратимо",
+  "crash_analysis.also_disables": "Также отключит моды, которым он нужен: {{mods}}",
   "crash_analysis.summary.memory_full": "Minecraft не хватило памяти",
   "crash_analysis.memory.game_title": "Выделите Minecraft больше памяти",
   "crash_analysis.memory.game_text": "Ему было доступно {{current}}, этого не хватило.",
