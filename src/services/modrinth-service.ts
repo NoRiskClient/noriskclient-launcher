@@ -1,4 +1,5 @@
 import type {
+  ModrinthDisclosure,
   ModrinthProject,
   ModrinthProjectType,
   ModrinthSearchResponse,
@@ -60,6 +61,14 @@ export class ModrinthService {
     return invoke<ModrinthProject[]>("get_modrinth_project_details", {
       ids,
       cacheBehaviour,
+    });
+  }
+
+  static async getProjectDisclosures(
+    projectIdOrSlug: string,
+  ): Promise<ModrinthDisclosure[]> {
+    return invoke<ModrinthDisclosure[]>("get_modrinth_project_disclosures", {
+      projectIdOrSlug,
     });
   }
 

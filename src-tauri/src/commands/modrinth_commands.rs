@@ -389,6 +389,18 @@ pub async fn get_modrinth_project_members(
 }
 
 #[tauri::command]
+pub async fn get_modrinth_project_disclosures(
+    project_id_or_slug: String,
+    cache_behaviour: Option<CacheBehaviour>,
+) -> Result<Vec<modrinth::ModrinthDisclosure>, CommandError> {
+    let state = State::get().await.map_err(CommandError::from)?;
+    Ok(state
+        .content_cache
+        .get_modrinth_project_disclosures(&project_id_or_slug, cache_behaviour.unwrap_or_default())
+        .await?)
+}
+
+#[tauri::command]
 pub async fn clear_content_cache_command(
 ) -> Result<crate::state::content_cache_state::CacheClearStats, CommandError> {
     log::info!("Received clear_content_cache_command");

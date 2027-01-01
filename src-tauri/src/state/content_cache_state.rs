@@ -4,7 +4,7 @@ use crate::error::{AppError, Result};
 use crate::integrations::curseforge::{self, CurseForgeMod, CurseForgeModsResponse};
 #[cfg(desktop)]
 use crate::integrations::modrinth::{
-    self, ModrinthProject, ModrinthTags, ModrinthTeamMember, ModrinthVersion,
+    self, ModrinthDisclosure, ModrinthProject, ModrinthTags, ModrinthTeamMember, ModrinthVersion,
 };
 #[cfg(desktop)]
 use crate::integrations::unified_mod::{
@@ -45,6 +45,7 @@ mod kind {
     pub const MODPACK_VERSIONS: &str = "modpack_versions";
     pub const MODRINTH_TAGS: &str = "modrinth_tags";
     pub const MODRINTH_MEMBERS: &str = "modrinth_project_members";
+    pub const MODRINTH_DISCLOSURES: &str = "modrinth_project_disclosures";
     pub const MODRINTH_PROJECT_VERSIONS: &str = "modrinth_project_versions";
     pub const CURSEFORGE_DESCRIPTION: &str = "curseforge_description";
     pub const PLAYER_OUTFIT: &str = "player_outfit";
@@ -1161,6 +1162,67 @@ impl ContentCacheManager {
         let fetched = modrinth::get_project_members(key.to_string()).await?;
         self.put_entry(
             kind::MODRINTH_MEMBERS,
+            key,
+            None,
+            Some(fetched.clone()),
+            TTL_METADATA_MS,
+        )
+        .await;
+        Ok(fetched)
+    }
+
+    #[cfg(desktop)]
+    pub async fn get_modrinth_project_disclosures(
+        &self,
+        project_id_or_slug: &str,
+        behaviour: CacheBehaviour,
+    ) -> Result<Vec<ModrinthDisclosure>> {
+        let key = project_id_or_slug.to_string();
+
+        if behaviour != CacheBehaviour::Bypass {
+            if let Some(entry) = self
+                .get_entry::<Vec<ModrinthDisclosure>>(kind::MODRINTH_DISCLOSURES, &key)
+                .await
+            {
+                if let Some(data) = entry.data {
+                    if entry.expires_at_ms > now_ms() {
+                        return Ok(data);
+                    }
+                    if behaviour == CacheBehaviour::StaleWhileRevalidate {
+                        let this = self.clone();
+                        let key = key.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = this.fetch_project_disclosures(&key).await {
+                                warn!("Background refresh of project disclosures failed: {}", e);
+                            }
+                        });
+                        return Ok(data);
+                    }
+                }
+            }
+        }
+
+        self.fetch_project_disclosures(&key).await
+    }
+
+    #[cfg(desktop)]
+    async fn fetch_project_disclosures(&self, key: &str) -> Result<Vec<ModrinthDisclosure>> {
+        let _guard = self.project_fetch_lock(&format!("disclosures:{}", key)).await;
+
+        if let Some(entry) = self
+            .get_entry::<Vec<ModrinthDisclosure>>(kind::MODRINTH_DISCLOSURES, key)
+            .await
+        {
+            if entry.is_fresh() {
+                if let Some(data) = entry.data {
+                    return Ok(data);
+                }
+            }
+        }
+
+        let fetched = modrinth::get_project_disclosures(key).await?;
+        self.put_entry(
+            kind::MODRINTH_DISCLOSURES,
             key,
             None,
             Some(fetched.clone()),
