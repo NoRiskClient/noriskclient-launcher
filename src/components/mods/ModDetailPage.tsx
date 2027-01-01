@@ -4,6 +4,7 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { ModrinthService } from "../../services/modrinth-service";
 import { setDiscordState } from "../../utils/discordRpc";
+import { licenseName } from "../../lib/license-name";
 import { CurseForgeService } from "../../services/curseforge-service";
 import type { ModrinthProject } from "../../types/modrinth";
 import type { CurseForgeMod } from "../../types/curseforge";
@@ -61,7 +62,7 @@ function modrinthToUnified(
     date_modified: project.updated,
     license: project.license ? {
       id: project.license.id,
-      name: project.license.name,
+      name: licenseName(project.license),
       url: project.license.url,
     } : null,
     donation_urls: (project.donation_urls || []).map(d => ({
