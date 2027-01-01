@@ -20,7 +20,7 @@ const cape = (id: string, equipped: boolean): VanillaCape => ({
   },
 };
 
-const { equipVanillaCape, getEquippedVanillaCape, getOwnedVanillaCapes } = await import("../../src/services/vanilla-cape-service.ts");
+const { equipVanillaCape, getEquippedVanillaCape, getOwnedVanillaCapes, retryOwnedVanillaCapes } = await import("../../src/services/vanilla-cape-service.ts");
 
 mock.timers.enable({ apis: ["Date"] });
 let account = 0;
@@ -66,5 +66,14 @@ test("a refused request is not repeated for a minute", async () => {
 test("another account gets its own capes", async () => {
   await getOwnedVanillaCapes(player);
   await getOwnedVanillaCapes(`${player}-other`);
+  assert.equal(requests.length, 2);
+});
+
+test("trying again after a refused request asks Mojang at once", async () => {
+  mojangFails = true;
+  await assert.rejects(getOwnedVanillaCapes(player));
+  mojangFails = false;
+  assert.equal((await retryOwnedVanillaCapes(player)).length, 2);
+  await retryOwnedVanillaCapes(player);
   assert.equal(requests.length, 2);
 });

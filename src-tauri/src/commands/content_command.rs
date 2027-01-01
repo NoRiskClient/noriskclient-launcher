@@ -1117,10 +1117,16 @@ pub async fn copy_contents_to_profile(
     Ok(crate::utils::content_copy::copy_contents(request).await?)
 }
 
+#[derive(Serialize, Debug)]
+pub struct InstalledContent {
+    content_type: ContentType,
+    missing_dependencies: Vec<String>,
+}
+
 #[tauri::command]
 pub async fn install_content_to_profile(
     payload: InstallContentPayload,
-) -> Result<ContentType, CommandError> {
+) -> Result<InstalledContent, CommandError> {
     let content_type = payload.target_content_type();
     log::info!(
         "Executing install_content_to_profile for profile {} with content type {:?} from source {:?}",
@@ -1129,6 +1135,7 @@ pub async fn install_content_to_profile(
         payload.source
     );
 
+    let mut missing_dependencies = Vec::new();
     let installed: Result<(), CommandError> = match content_type {
         profile_utils::ContentType::Mod => {
             match payload.source {
@@ -1148,7 +1155,8 @@ pub async fn install_content_to_profile(
                     let profile_manager = &state.profile_manager;
 
                     // Use the new unified method for both platforms with dependency installation
-                    profile_manager.add_mod_from_payload(&payload, true).await.map_err(CommandError::from)
+                    missing_dependencies = profile_manager.add_mod_from_payload(&payload, true).await?;
+                    Ok(())
                 }
             }
         }
@@ -1210,7 +1218,10 @@ pub async fn install_content_to_profile(
             .map_err(CommandError::from)
         }
     };
-    installed.map(|()| content_type)
+    installed.map(|()| InstalledContent {
+        content_type,
+        missing_dependencies,
+    })
 }
 
 // --- New Struct and Command for Installing Local Content (e.g., JARs) ---
@@ -1241,27 +1252,28 @@ pub async fn install_local_content_to_profile(
                 "Processing local file installation as Mod for profile {}.",
                 payload.profile_id
             );
-            let jar_file_paths_str: Vec<String> = payload
+            let mod_file_paths: Vec<String> = payload
                 .file_paths
                 .into_iter()
                 .filter(|path_str| {
                     let lower_path = path_str.to_lowercase();
-                    lower_path.ends_with(".jar") || lower_path.ends_with(".jar.disabled")
+                    let enabled_path = lower_path.strip_suffix(".disabled").unwrap_or(&lower_path);
+                    enabled_path.ends_with(".jar") || enabled_path.ends_with(".zip")
                 })
                 .collect();
 
-            if jar_file_paths_str.is_empty() {
-                log::info!("No .jar or .jar.disabled files found in the provided paths for profile {} to import as Mod.", payload.profile_id);
+            if mod_file_paths.is_empty() {
+                log::info!("No mod files found in the provided paths for profile {} to import as Mod.", payload.profile_id);
                 return Ok(()); // No compatible files to process for Mod type
             }
 
             log::info!(
-                "Found {} .jar or .jar.disabled files from input to import as Mod for profile {}.",
-                jar_file_paths_str.len(),
+                "Found {} mod files from input to import as Mod for profile {}.",
+                mod_file_paths.len(),
                 payload.profile_id
             );
 
-            let tauri_file_paths: Vec<tauri_plugin_fs::FilePath> = jar_file_paths_str
+            let tauri_file_paths: Vec<tauri_plugin_fs::FilePath> = mod_file_paths
                 .iter()
                 .map(|path_str| tauri_plugin_fs::FilePath::Path(PathBuf::from(path_str)))
                 .collect();
@@ -1512,6 +1524,7 @@ pub struct BulkModUpdateEntry {
 pub struct BatchUpdateResult {
     pub applied: Vec<usize>,
     pub failed: Vec<usize>,
+    pub missing_dependencies: Vec<String>,
 }
 
 #[tauri::command]
@@ -1558,7 +1571,8 @@ pub async fn update_contents_from_profile(
             .update_mods_with_switch_payloads(profile_id, &group)
             .await
         {
-            Ok(applied) => {
+            Ok((applied, missing)) => {
+                result.missing_dependencies.extend(missing);
                 let done: HashSet<usize> = applied.iter().copied().collect();
                 for (offset, slot) in slots.iter().enumerate() {
                     if done.contains(&offset) {
@@ -1579,7 +1593,10 @@ pub async fn update_contents_from_profile(
 
     for slot in leftovers {
         match switch_content_version(payloads[slot].clone()).await {
-            Ok(()) => result.applied.push(slot),
+            Ok(missing) => {
+                result.missing_dependencies.extend(missing);
+                result.applied.push(slot);
+            }
             Err(e) => {
                 log::error!("Batch update fell back and failed: {}", e.message);
                 result.failed.push(slot);
@@ -1608,7 +1625,7 @@ pub async fn find_mod_conflicts(profile_id: Uuid) -> Result<Vec<ModConflict>, Co
 #[tauri::command]
 pub async fn switch_content_version(
     payload: SwitchContentVersionPayload,
-) -> Result<(), CommandError> {
+) -> Result<Vec<String>, CommandError> {
     let current_item_details = payload.current_item_details.as_ref().ok_or_else(|| {
         AppError::InvalidInput("Missing current_item_details in payload.".to_string())
     })?;
@@ -1665,7 +1682,7 @@ pub async fn switch_content_version(
                     primary_file.hashes.get("sha1").map(|x| x.as_str()),
                 ).await?;
 
-                Ok(())
+                Ok(Vec::new())
             }
         }
         profile_utils::ContentType::ResourcePack => {
@@ -1695,8 +1712,8 @@ pub async fn switch_content_version(
                 &rp_info,
                 &modrinth_version,
             )
-            .await
-            .map_err(CommandError::from)
+            .await?;
+            Ok(Vec::new())
         }
         profile_utils::ContentType::ShaderPack => {
             let profile = state_manager
@@ -1725,8 +1742,8 @@ pub async fn switch_content_version(
                 &sp_info,
                 &modrinth_version,
             )
-            .await
-            .map_err(CommandError::from)
+            .await?;
+            Ok(Vec::new())
         }
         profile_utils::ContentType::DataPack => {
             let profile = state_manager
@@ -1748,8 +1765,8 @@ pub async fn switch_content_version(
             let modrinth_version: crate::integrations::modrinth::ModrinthVersion = payload.new_version_details.clone().into();
 
             datapack_utils::update_datapack_from_modrinth(&profile, &dp_info, &modrinth_version)
-                .await
-                .map_err(CommandError::from)
+                .await?;
+            Ok(Vec::new())
         }
         profile_utils::ContentType::NoRiskMod => {
             log::error!("Switching version for NoRiskMod is not supported via this command.");

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Modal } from '../../ui/Modal';
 import { Icon } from '@iconify/react';
 import type { ModrinthSearchHit } from '../../../types/modrinth';
@@ -11,9 +11,12 @@ import { useTranslation } from 'react-i18next';
 import { sortRecentFirst } from "../../../utils/profile-sort";
 import { useProfileStore } from "../../../store/profile-store";
 import { ProfilePickerGrid } from "../../profiles/ProfilePickerGrid";
-import { useProfileInstallStatus } from "../../../hooks/useProfileInstallStatus";
+import { isActiveInNoriskPack, useProfileInstallStatus } from "../../../hooks/useProfileInstallStatus";
+import { useConfirmDialog } from "../../../hooks/useConfirmDialog";
 import { cn } from "../../../lib/utils";
 import { PLAIN_TEXT } from "../../ui/typography";
+
+const CONFIRM_Z_INDEX = 1300;
 
 interface ModrinthQuickInstallProfilesModalProps {
   project: ModrinthSearchHit;
@@ -57,13 +60,33 @@ export function ModrinthQuickInstallProfilesModal({
   const [installedOverride, setInstalledOverride] = useState<Record<string, boolean>>({});
   const [removing, setRemoving] = useState<Record<string, boolean>>({});
 
+  const { confirm, confirmDialog, isOpen: isConfirmOpen } = useConfirmDialog();
+  const asking = useRef(false);
+
   const [showQuickProfileView, setShowQuickProfileView] = useState(false);
   const [quickProfileName, setQuickProfileName] = useState('');
   const [quickProfileError, setQuickProfileError] = useState<string | null>(null);
   const [selectedSourceProfileId, setSelectedSourceProfileId] = useState<string | null>(null);
   const [isCreatingProfile, setIsCreatingProfile] = useState(false);
 
-  const handleInstallClick = (profile: Profile) => {
+  const confirmInstall = async (profile: Profile) => {
+    if (!(await isActiveInNoriskPack(project, version, profile))) return true;
+    return confirm({
+      title: t('modrinth.already_in_norisk.title'),
+      message: t('modrinth.already_in_norisk.message', { title: project.title, profile: profile.name }),
+      confirmText: t('modrinth.already_in_norisk.install_anyway'),
+      icon: 'solar:info-circle-bold',
+      zIndex: CONFIRM_Z_INDEX,
+    });
+  };
+
+  const handleInstallClick = async (profile: Profile) => {
+    if (asking.current) return;
+    asking.current = true;
+    const confirmed = await confirmInstall(profile);
+    asking.current = false;
+    if (!confirmed) return;
+
     setInstalledOverride((prev) => ({ ...prev, [profile.id]: true }));
     if (onInstallToProfile) {
       onInstallToProfile(profile.id);
@@ -147,6 +170,7 @@ export function ModrinthQuickInstallProfilesModal({
       titleIcon={<Icon icon="solar:download-minimalistic-bold" className="w-6 h-6" />}
       titleClassName={PLAIN_TEXT}
       onClose={onClose}
+      closeOnClickOutside={!isConfirmOpen}
       width="md"
       footer={
         showQuickProfileView ? (
@@ -245,7 +269,7 @@ export function ModrinthQuickInstallProfilesModal({
                       title={t('modrinth.install')}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleInstallClick(profile);
+                        void handleInstallClick(profile);
                       }}
                       className="w-9 h-9 shrink-0 rounded-md flex items-center justify-center text-emerald-300 bg-emerald-500/10 border border-emerald-400/20 hover:bg-emerald-500/20 transition-colors"
                     >
@@ -259,6 +283,7 @@ export function ModrinthQuickInstallProfilesModal({
           </>
         )}
       </div>
+      {confirmDialog}
     </Modal>
   );
 }

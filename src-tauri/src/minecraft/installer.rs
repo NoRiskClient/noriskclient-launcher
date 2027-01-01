@@ -6,7 +6,7 @@ use crate::integrations::norisk_packs::NoriskModpacksConfig;
 use crate::minecraft::api::mc_api::MinecraftApiService;
 use crate::minecraft::api::NoRiskApi;
 use crate::minecraft::downloads::{copied_mods, switched_off_mods};
-use crate::minecraft::downloads::forge_libraries_download::{required_java, ForgeLibrariesDownload};
+use crate::minecraft::downloads::forge_libraries_download::ForgeLibrariesDownload;
 use crate::minecraft::downloads::java_download::{java_architecture, JavaDownloadService};
 use crate::minecraft::downloads::mc_assets_download::MinecraftAssetsDownloadService;
 use crate::minecraft::downloads::mc_client_download::MinecraftClientDownloadService;
@@ -19,6 +19,7 @@ use crate::minecraft::downloads::ModDownloadService;
 use crate::minecraft::dto::JavaDistribution;
 use crate::minecraft::launch::launch_summary::LaunchSummary;
 use crate::minecraft::launch::pre_launch_hook::run_pre_launch_hook;
+use crate::minecraft::launch::window_size::fit_to_screens;
 use crate::minecraft::{
     base64_intrinsics_mitigation, parse_jvm_rules, plan_jvm_rules, sets_gc, JvmContext, MinecraftLaunchParameters,
     MinecraftLauncher,
@@ -33,7 +34,7 @@ use uuid::Uuid;
 use super::minecraft_auth::Credentials;
 use super::modloader::ModloaderFactory;
 use crate::minecraft::downloads::MinecraftLoggingDownloadService;
-use crate::utils::mc_utils;
+use crate::utils::{main_window, mc_utils};
 use crate::utils::system_info::{OperatingSystem, ARCHITECTURE, OS};
 use tokio::fs as async_fs;
 
@@ -272,11 +273,7 @@ pub async fn install_minecraft_version(
     let piston_meta = api_service.get_piston_meta(&version.url).await?;
     piston_meta.display_info();
 
-    let java_version = required_java(
-        modloader_enum.as_str(),
-        version_id,
-        piston_meta.java_version.major_version as u32,
-    );
+    let java_version = piston_meta.java_version.major_version as u32;
     info!("Checking Java {} for Minecraft...", java_version);
 
     // Emit Java installation event
@@ -500,15 +497,17 @@ pub async fn install_minecraft_version(
             libraries_service.download_libraries(&piston_meta.libraries).await
         }).await?;
 
-        timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", "Extracting natives", || async {
-            natives_service.extract_natives(&piston_meta.libraries, version_id, cache_natives).await
+        let natives_in_use = timed_step(&state, &summary, EventType::ExtractingNatives, profile.id, "natives", "Extracting natives", || async {
+            let is_version_running = state.process_manager.is_version_running(version_id);
+            natives_service.prepare_for_launch(&piston_meta.libraries, version_id, cache_natives, is_version_running).await
         }).await?;
 
         summary_phase!(summary, "assets", {
             assets_service
                 .download_assets_with_progress(&piston_meta.asset_index, profile.id)
                 .await
-        })
+        })?;
+        Ok::<_, AppError>(natives_in_use)
     };
 
     let norisk_overrides_step = async {
@@ -525,7 +524,7 @@ pub async fn install_minecraft_version(
     };
 
     let (vanilla_result, norisk_overrides_result) = tokio::join!(vanilla_steps, norisk_overrides_step);
-    vanilla_result?;
+    let _natives_in_use = vanilla_result?;
     norisk_overrides_result?;
 
     NoriskNativesDownloadService::install_in_background(&FFMPEG);
@@ -557,9 +556,16 @@ pub async fn install_minecraft_version(
         profile.settings.memory.max
     };
 
+    let main_window = state.event_state.app().and_then(main_window::window);
+    let resolution = match (profile.settings.resolution.clone(), main_window) {
+        (Some(wanted), Some(window)) => Some(fit_to_screens(wanted, &window)),
+        (wanted, _) => wanted,
+    };
+
     let mut launch_params = MinecraftLaunchParameters::new(profile.id, memory_max)
         .with_old_minecraft_arguments(piston_meta.minecraft_arguments.clone())
-        .with_resolution(profile.settings.resolution.clone())
+        .with_resolution(resolution)
+        .with_fullscreen(profile.settings.fullscreen)
         .with_experimental_mode(is_experimental_mode);
 
     // Add Quick Play parameters if provided
@@ -617,8 +623,12 @@ pub async fn install_minecraft_version(
             launcher_config.concurrent_downloads,
         );
         let modloader_result = summary_phase!(summary, "modloader", {
-            modloader_installer.install(version_id, &install_profile).await?
+            modloader_installer.install(version_id, &install_profile).await
         });
+        if modloader_result.is_err() {
+            crate::minecraft::downloads::check_files_again_on_next_start().await;
+        }
+        let modloader_result = modloader_result?;
 
         // Apply modloader specific parameters to launch parameters
         if let Some(main_class) = modloader_result.main_class {
@@ -626,6 +636,8 @@ pub async fn install_minecraft_version(
         } else {
             launch_params = launch_params.with_main_class(&piston_meta.main_class);
         }
+
+        launch_params = launch_params.with_loader_version(modloader_result.loader_version);
 
         mods_to_copy = modloader_result.copied_mods;
 

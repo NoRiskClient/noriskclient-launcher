@@ -11,6 +11,7 @@ use crate::utils::string_utils::safe_truncate;
 
 // Base URL for Modrinth API v2
 const MODRINTH_API_BASE_URL: &str = "https://api.modrinth.com/v2";
+const MODRINTH_API_V3_BASE_URL: &str = "https://api.modrinth.com/v3";
 
 async fn read_list<T: serde::de::DeserializeOwned>(
     response: reqwest::Response,
@@ -315,6 +316,21 @@ pub struct ModrinthUser {
     pub role: Option<String>, // User's site-wide role, not team role
 }
 // --- End Structures for Team Members ---
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ModrinthDisclosure {
+    #[serde(rename = "type")]
+    pub disclosure_type: String,
+    pub note: Option<String>,
+    #[serde(default, deserialize_with = "lenient::vec")]
+    pub uses: Vec<String>,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct ModrinthDisclosuresResponse {
+    #[serde(default, deserialize_with = "lenient::vec")]
+    pub disclosures: Vec<ModrinthDisclosure>,
+}
 
 // Enum for project types
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -1106,6 +1122,25 @@ pub async fn get_project_members(project_id_or_slug: String) -> Result<Vec<Modri
         project_id_or_slug
     );
     Ok(members)
+}
+
+pub async fn get_project_disclosures(project_id_or_slug: &str) -> Result<Vec<ModrinthDisclosure>> {
+    let url = format!(
+        "{}/project/{}/disclosures",
+        MODRINTH_API_V3_BASE_URL, project_id_or_slug
+    );
+
+    let response = crate::config::HTTP_CLIENT
+        .get(&url)
+        .send()
+        .await
+        .and_then(|response| response.error_for_status())
+        .map_err(|e| AppError::Other(format!("Failed to fetch Modrinth disclosures: {}", e)))?
+        .json::<ModrinthDisclosuresResponse>()
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to parse Modrinth disclosures: {}", e)))?;
+
+    Ok(response.disclosures)
 }
 
 pub const WHITELISTED_MODPACK_DOMAINS: &[&str] = &[

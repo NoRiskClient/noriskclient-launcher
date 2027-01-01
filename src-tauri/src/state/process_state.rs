@@ -10,8 +10,13 @@ use crate::minecraft::downloads::mod_resolver::{
 use crate::state::event_state::{
     publish_process_exit, EventPayload, EventType, MinecraftProcessExitedPayload,
 };
+use crate::minecraft::downloads::check_files_again_on_next_start;
 use crate::state::{self, post_init::PostInitializationHandler, State};
+use crate::support::files::{is_crash_report, matching_newest_first};
+use crate::utils::crash_reports::report_of_game;
 use crate::utils::file_utils::read_file_content_lossy;
+use crate::utils::log_archive::session_of_process;
+use crate::utils::mod_cache_cleanup::check_unpacked_mods_again;
 #[cfg(desktop)]
 use crate::utils::quit_hold::SANDBOXED_GAMES;
 use async_trait::async_trait;
@@ -21,7 +26,7 @@ use log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Pid, ProcessesToUpdate, System};
@@ -483,6 +488,7 @@ impl ProcessManager {
 
     pub async fn start_process(
         &self,
+        process_id: Uuid,
         profile_id: Uuid,
         mut command: GameCommand,
         account_uuid: Option<String>,
@@ -512,7 +518,6 @@ impl ProcessManager {
             command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
         }
 
-        let process_id = Uuid::new_v4();
         let session_start = Utc::now();
 
         let mut log_session_id: Option<String> = None;
@@ -750,6 +755,14 @@ impl ProcessManager {
                     process_id
                 );
                 success = true;
+            }
+            if !success {
+                check_files_again_on_next_start().await;
+                if let Ok(state) = &state_for_monitor_res {
+                    if let Ok(folder) = state.profile_manager.get_profile_instance_path(profile_id).await {
+                        check_unpacked_mods_again(&folder).await;
+                    }
+                }
             }
 
             let exiting_process_metadata_clone: Option<ProcessMetadata> = {
@@ -1049,6 +1062,18 @@ impl ProcessManager {
         is_launching || !self.processes.read().await.is_empty()
     }
 
+    pub async fn is_version_running(&self, minecraft_version: &str) -> bool {
+        if let Err(e) = self.ensure_loaded().await {
+            log::warn!("Could not load the running games: {}", e);
+            return true;
+        }
+        self.processes
+            .read()
+            .await
+            .values()
+            .any(|process| process.metadata.minecraft_version.as_deref().is_none_or(|version| version == minecraft_version))
+    }
+
     pub async fn is_account_in_game(&self, account_id: Uuid) -> bool {
         if let Err(e) = self.ensure_loaded().await {
             log::warn!("Could not load the running games: {}", e);
@@ -1267,42 +1292,18 @@ impl ProcessManager {
             return Ok(None);
         }
         
-        // 2. Find the latest crash-*.txt file by modification time
-        let mut latest_crash_file: Option<(PathBuf, std::time::SystemTime)> = None;
-        
-        let mut entries = async_fs::read_dir(&crash_reports_dir).await.map_err(AppError::Io)?;
-        while let Some(entry) = entries.next_entry().await.map_err(AppError::Io)? {
-            let path = entry.path();
-            if path.is_file() {
-                if let Some(file_name) = path.file_name() {
-                    let name_str = file_name.to_string_lossy();
-                    if name_str.starts_with("crash-") && name_str.ends_with(".txt") {
-                        if let Ok(metadata) = async_fs::metadata(&path).await {
-                            if let Ok(modified) = metadata.modified() {
-                                // Skip crash reports that are older than the process start time
-                                if let Some(start_time) = process_start_time {
-                                    let start_system_time: std::time::SystemTime = start_time.into();
-                                    if modified < start_system_time {
-                                        log::debug!("Skipping crash report {:?} - created before process start time", path);
-                                        continue;
-                                    }
-                                }
-                                match &latest_crash_file {
-                                    None => latest_crash_file = Some((path.clone(), modified)),
-                                    Some((_, latest_time)) if modified > *latest_time => {
-                                        latest_crash_file = Some((path.clone(), modified));
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        // 3. If found, read content and optionally emit events
-        if let Some((crash_file_path, _)) = latest_crash_file {
+        let since_start = process_start_time.map(|start| (Utc::now() - start).to_std().unwrap_or_default());
+        let crash_files: Vec<PathBuf> = matching_newest_first(&crash_reports_dir, Path::new(""), is_crash_report, since_start)
+            .into_iter()
+            .map(|name| crash_reports_dir.join(name))
+            .collect();
+        let crash_file = match process_id {
+            Some(id) => report_of_game(&crash_files, id, session_of_process(id).as_ref()),
+            None => crash_files.into_iter().next(),
+        };
+
+        // 2. If found, read content and optionally emit events
+        if let Some(crash_file_path) = crash_file {
             log::info!("Found latest crash report: {:?}", crash_file_path);
             
             match async_fs::read_to_string(&crash_file_path).await {

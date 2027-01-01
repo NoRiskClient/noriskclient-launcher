@@ -182,6 +182,13 @@ export interface ModrinthTags {
     game_versions: ModrinthGameVersion[];
 }
 
+// --- Disclosures ---
+export interface ModrinthDisclosure {
+    type: string;
+    note: string | null;
+    uses: string[];
+}
+
 // --- Team Members ---
 export interface ModrinthTeamMember {
     team_id: string;

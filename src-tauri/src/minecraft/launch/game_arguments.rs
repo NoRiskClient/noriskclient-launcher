@@ -1,6 +1,8 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::minecraft::dto::piston_meta::{ArgumentValue, ComplexArgument, GameArgument};
 use crate::minecraft::minecraft_auth::Credentials;
+use crate::state::profile_state::WindowSize;
+use log::info;
 use std::path::PathBuf;
 
 pub struct GameArguments {
@@ -141,4 +143,19 @@ impl GameArguments {
 
         processed_args
     }
+}
+
+pub fn window_arguments(resolution: Option<&WindowSize>, fullscreen: bool) -> Vec<String> {
+    let mut arguments = Vec::new();
+    if let Some(size) = resolution {
+        arguments.extend(["--width".to_string(), size.width.to_string()]);
+        arguments.extend(["--height".to_string(), size.height.to_string()]);
+    }
+    if fullscreen {
+        arguments.push("--fullscreen".to_string());
+    }
+    if !arguments.is_empty() {
+        info!("Adding window arguments: {}", arguments.join(" "));
+    }
+    arguments
 }

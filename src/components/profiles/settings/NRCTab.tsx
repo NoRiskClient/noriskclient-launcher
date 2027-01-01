@@ -61,8 +61,11 @@ export function NRCTab({ profile, editedProfile, updateProfile }: NRCTabProps) {
   const handleRepair = async () => {
     try {
       setIsRepairing(true);
-      await ProfileService.repairProfile(profile.id);
+      const brokenMods = await ProfileService.repairProfile(profile.id);
       toast.success(t("profiles.repair_success"));
+      if (brokenMods.length > 0) {
+        toast(t("profiles.repair_broken_mods", { mods: brokenMods.join(", ") }), { duration: 10000 });
+      }
     } catch (err) {
       logError(`Failed to repair profile: ${err}`);
       toast.error(t("profiles.repair_failed", { error: parseErrorMessage(err) }));

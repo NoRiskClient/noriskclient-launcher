@@ -64,6 +64,11 @@ export interface InstallContentPayload {
   source: ModPlatform; // Added source to distinguish Modrinth/CurseForge
 }
 
+export interface InstalledContent {
+  content_type: ContentType;
+  missing_dependencies: string[];
+}
+
 export type ContentInstallTarget =
   | { type: "profile" }
   | { type: "syncPack"; packId: string; packName: string };

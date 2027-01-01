@@ -120,3 +120,23 @@ fn other_files_keep_the_choice_of_the_author() {
         Some("mod-1.0-sources.jar".to_string())
     );
 }
+
+#[test]
+fn reads_what_the_author_disclosed_about_ai() {
+    let response: ModrinthDisclosuresResponse = serde_json::from_str(
+        r#"{"disclosures":[
+            {"type":"ai_content","note":"The parser was generated.","uses":["code","text"],"updated_at":"2026-12-23T22:38:02Z"},
+            {"type":"epilepsy_triggers","note":null,"updated_at":"2026-12-23T22:38:02Z"}
+        ]}"#,
+    )
+    .unwrap();
+
+    assert_eq!(response.disclosures.len(), 2);
+    assert_eq!(response.disclosures[0].disclosure_type, "ai_content");
+    assert_eq!(response.disclosures[0].uses, ["code", "text"]);
+    assert_eq!(
+        response.disclosures[0].note.as_deref(),
+        Some("The parser was generated.")
+    );
+    assert!(response.disclosures[1].uses.is_empty());
+}

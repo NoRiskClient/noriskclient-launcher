@@ -21,7 +21,7 @@ use log::{error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use serde_json;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tauri_plugin_dialog::FilePath;
 use tokio::fs;
@@ -550,6 +550,8 @@ pub struct CustomModInfo {
     pub path: PathBuf,    // Full path to the file in custom_mods directory
 }
 
+const PREVIOUS_FOLDER_KEY: &str = "previous_folder";
+
 impl Profile {
     /// Returns whether this profile should actually use a shared Minecraft folder.
     /// This method takes into account both the profile setting and special group logic.
@@ -563,6 +565,35 @@ impl Profile {
         
         // Profile has no group, don't use shared folder (use original path logic)
         self.use_shared_minecraft_folder
+    }
+
+    pub fn has_own_mods_folder(&self) -> bool {
+        matches!(
+            self.loader,
+            ModLoader::Fabric | ModLoader::Forge | ModLoader::NeoForge
+        )
+    }
+
+    pub fn remember_previous_folder(&mut self, folder: &Path) {
+        if let Ok(relative) = folder.strip_prefix(default_profile_path()) {
+            self.extra.insert(
+                PREVIOUS_FOLDER_KEY.to_string(),
+                relative.to_string_lossy().into(),
+            );
+        }
+    }
+
+    pub fn previous_folder(&self) -> Option<PathBuf> {
+        let relative = Path::new(self.extra.get(PREVIOUS_FOLDER_KEY)?.as_str()?);
+        let is_inside_profiles = relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        (is_inside_profiles && relative.file_name().is_some())
+            .then(|| default_profile_path().join(relative))
+    }
+
+    pub fn forget_previous_folder(&mut self) {
+        self.extra.remove(PREVIOUS_FOLDER_KEY);
     }
 }
 
@@ -718,6 +749,25 @@ pub fn upsert_mod_from_payload(
         }
         None => ModUpsert::Added(mod_from_payload(payload, source, force_include_versions)),
     }
+}
+
+pub fn upsert_mod(existing: &[Mod], entry: Mod) -> ModUpsert {
+    let Some(index) = find_mod_by_project(existing, &entry.source) else {
+        return ModUpsert::Added(entry);
+    };
+    let current = &existing[index];
+    if mod_platform_ids(&current.source) == mod_platform_ids(&entry.source) {
+        return ModUpsert::Unchanged;
+    }
+
+    ModUpsert::Replaced(Mod {
+        id: current.id,
+        modpack_origin: current.modpack_origin.clone(),
+        updates_enabled: current.updates_enabled,
+        force_include_versions: current.force_include_versions.clone(),
+        extra: current.extra.clone(),
+        ..entry
+    })
 }
 
 pub fn find_mod_for_version_switch(
@@ -1083,10 +1133,23 @@ impl ProfileManager {
         patch: crate::state::profile_patch::ProfilePatch,
     ) -> Result<Profile> {
         let current = self.get_profile(id).await?;
+        let mut patched = current.clone();
+        patch.clone().apply(&mut patched);
+        let left_folder = if self.changes_folder(&current, &patched)? {
+            let folder = self.calculate_instance_path_for_profile(&current)?;
+            let is_empty =
+                crate::utils::profile_utils::is_directory_effectively_empty(&folder).await?;
+            (!is_empty).then_some(folder)
+        } else {
+            None
+        };
         let profile = {
             let mut profiles = self.profiles.write().await;
             let profile = profiles.entry(id).or_insert(current);
             patch.apply(profile);
+            if let Some(folder) = left_folder {
+                profile.remember_previous_folder(&folder);
+            }
             profile.clone()
         };
         self.save_profile_fields(id).await?;
@@ -1350,7 +1413,7 @@ impl ProfileManager {
         &self,
         payload: &crate::commands::content_command::InstallContentPayload,
         add_dependencies: bool,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::unified_mod::ModPlatform;
 
         let display_name_log = payload.content_name.as_deref().unwrap_or(&payload.project_id);
@@ -1417,10 +1480,10 @@ impl ProfileManager {
 
         // Install dependencies if requested
         if add_dependencies {
-            self.install_dependencies_for_mod(payload, display_name_log, platform_name).await?;
+            return self.install_dependencies_for_mod(payload, display_name_log, platform_name).await;
         }
 
-        Ok(())
+        Ok(Vec::new())
     }
 
     // Helper method to install dependencies for a mod
@@ -1429,7 +1492,7 @@ impl ProfileManager {
         payload: &crate::commands::content_command::InstallContentPayload,
         display_name_log: &str,
         platform_name: &str,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::unified_mod::ModPlatform;
 
         info!(
@@ -1457,7 +1520,7 @@ impl ProfileManager {
                             "Failed to get Modrinth version {} for dependency resolution: {}",
                             payload.version_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 }
             }
@@ -1469,7 +1532,7 @@ impl ProfileManager {
                             "Invalid CurseForge project ID '{}' for dependency resolution: {}",
                             payload.project_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 };
                 let file_id = match payload.version_id.parse::<u32>() {
@@ -1479,7 +1542,7 @@ impl ProfileManager {
                             "Invalid CurseForge file ID '{}' for dependency resolution: {}",
                             payload.version_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 };
 
@@ -1490,7 +1553,7 @@ impl ProfileManager {
                             "Failed to get CurseForge file {} for dependency resolution: {}",
                             file_id, e
                         );
-                        return Ok(());
+                        return Ok(Vec::new());
                     }
                 }
             }
@@ -2068,6 +2131,12 @@ impl ProfileManager {
             final_path
         );
         Ok(final_path)
+    }
+
+    pub fn changes_folder(&self, before: &Profile, after: &Profile) -> Result<bool> {
+        Ok(before.game_version == after.game_version
+            && self.calculate_instance_path_for_profile(before)?
+                != self.calculate_instance_path_for_profile(after)?)
     }
 
     /// Returns the path to the mods directory for individual/isolated profiles.
@@ -2894,12 +2963,12 @@ impl ProfileManager {
         &self,
         profile_id: Uuid,
         payloads: &[&crate::commands::content_command::SwitchContentVersionPayload],
-    ) -> Result<Vec<usize>> {
+    ) -> Result<(Vec<usize>, Vec<String>)> {
+        let mut applied = Vec::new();
         if payloads.is_empty() {
-            return Ok(Vec::new());
+            return Ok((applied, Vec::new()));
         }
 
-        let mut applied = Vec::new();
         let mut touched: Vec<Uuid> = Vec::new();
         let mut enabled_updates: Vec<&UnifiedVersion> = Vec::new();
         {
@@ -2942,7 +3011,7 @@ impl ProfileManager {
         }
 
         if applied.is_empty() {
-            return Ok(applied);
+            return Ok((applied, Vec::new()));
         }
 
         self.save_mods(profile_id, &touched).await?;
@@ -2953,18 +3022,22 @@ impl ProfileManager {
             profile_id
         );
 
-        if let Err(e) = self.install_missing_dependencies(profile_id, &enabled_updates).await {
-            error!("Bulk update could not install dependencies: {}", e);
-        }
+        let missing = self
+            .install_missing_dependencies(profile_id, &enabled_updates)
+            .await
+            .unwrap_or_else(|e| {
+                error!("Bulk update could not install dependencies: {}", e);
+                Vec::new()
+            });
 
-        Ok(applied)
+        Ok((applied, missing))
     }
 
     pub async fn update_mod_with_switch_content_version_payload(
         &self,
         profile_id: Uuid,
         payload: &crate::commands::content_command::SwitchContentVersionPayload,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         info!(
             "Updating mod in profile {} using unified version switch",
             profile_id
@@ -3022,25 +3095,25 @@ impl ProfileManager {
 
         if is_enabled && !payload.new_version_details.dependencies.is_empty() {
             info!("Processing {} dependencies for updated mod", payload.new_version_details.dependencies.len());
-            if let Err(e) = self
+            return Ok(self
                 .install_missing_dependencies(profile_id, &[&payload.new_version_details])
                 .await
-            {
-                error!("Failed to install dependencies: {}", e);
-                // Don't fail the entire operation if dependency installation fails
-            }
+                .unwrap_or_else(|e| {
+                    error!("Failed to install dependencies: {}", e);
+                    Vec::new()
+                }));
         }
 
-        Ok(())
+        Ok(Vec::new())
     }
 
     async fn install_missing_dependencies(
         &self,
         profile_id: Uuid,
         parents: &[&UnifiedVersion],
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         use crate::integrations::mod_dependencies::{
-            resolve_required_dependencies_seen, DependencyTarget, DEPENDENCY_DEPTH,
+            names_on, resolve_required_dependencies_seen, DependencyTarget, DEPENDENCY_DEPTH,
         };
 
         let profile = self.get_profile(profile_id).await?;
@@ -3051,7 +3124,9 @@ impl ProfileManager {
 
         let mut seen = HashSet::new();
         let mut resolved = Vec::new();
+        let mut missing = Vec::new();
         for parent in parents {
+            let mut unavailable = Vec::new();
             resolved.extend(
                 resolve_required_dependencies_seen(
                     &parent.source,
@@ -3060,9 +3135,12 @@ impl ProfileManager {
                     &target,
                     DEPENDENCY_DEPTH,
                     &mut seen,
+                    &mut unavailable,
                 )
                 .await,
             );
+            unavailable.retain(|id| !installed_dependency(&profile, id).is_some_and(|m| m.enabled));
+            missing.extend(names_on(&parent.source, unavailable).await);
         }
 
         let mut requiring: Vec<UnifiedVersion> =
@@ -3150,7 +3228,8 @@ impl ProfileManager {
         }
 
         self.update_outdated_dependencies(profile_id, &requiring, present)
-            .await
+            .await?;
+        Ok(missing)
     }
 
     async fn replace_with_fitting_version(
@@ -3442,17 +3521,15 @@ pub const LEGACY_DEFAULT_MEMORY_MAX_MB: u32 = 2048;
 pub fn default_memory_max_mb() -> u32 {
     static TIER: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
-    *TIER.get_or_init(|| {
-        let system_gib = crate::utils::system_info::total_ram_mb() / 1024;
+    *TIER.get_or_init(|| memory_tier_mb(crate::utils::system_info::total_ram_mb()))
+}
 
-        if system_gib < 8 {
-            2048
-        } else if system_gib >= 24 {
-            6144
-        } else {
-            4096
-        }
-    })
+pub fn memory_tier_mb(system_ram_mb: u64) -> u32 {
+    match system_ram_mb.div_ceil(1024) {
+        0..8 => 2048,
+        8..24 => 4096,
+        _ => 6144,
+    }
 }
 
 impl Default for MemorySettings {

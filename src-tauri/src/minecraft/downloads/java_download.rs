@@ -4,6 +4,7 @@ use crate::minecraft::downloads::java_runtime_check::find_damage;
 use crate::minecraft::dto::{JavaDistribution, ZuluApiResponse, ZuluPackage};
 use crate::utils::download_utils::{DownloadConfig, DownloadUtils};
 use crate::utils::mach_o;
+use crate::utils::verified_files;
 use crate::utils::system_info::{Architecture, OperatingSystem, ARCHITECTURE, OS};
 use flate2::read::GzDecoder;
 use log::{debug, error, info, warn};
@@ -61,6 +62,12 @@ impl JavaDownloadService {
 
     pub fn with_path(base_path: PathBuf) -> Self {
         Self { base_path }
+    }
+
+    pub async fn check_again_on_next_start() {
+        if let Ok(java_dir) = Self::new().base_path.canonicalize() {
+            verified_files::forget_in(&java_dir).await;
+        }
     }
 
     pub fn runtime(
@@ -141,6 +148,14 @@ impl JavaDownloadService {
             }
         }
         None
+    }
+
+    pub async fn install_again_on_next_start(&self, runtime: &JavaRuntime) -> Result<()> {
+        let _guard = INSTALL_LOCK.lock().await;
+        for runtime_dir in runtime.dirs.iter().filter(|dir| dir.exists()) {
+            fs::write(unfinished_marker(runtime_dir)?, []).await?;
+        }
+        Ok(())
     }
 
     pub async fn find_intact_java(&self, runtime: &JavaRuntime) -> Option<PathBuf> {
@@ -511,9 +526,12 @@ async fn make_readable_and_executable(binary: &Path) -> std::io::Result<()> {
     fs::set_permissions(binary, permissions).await
 }
 
+fn unfinished_marker(runtime_dir: &Path) -> Result<PathBuf> {
+    Ok(runtime_dir.join(format!("java.{}", OS.get_archive_type()?)))
+}
+
 fn has_unfinished_extraction(runtime_dir: &Path) -> bool {
-    OS.get_archive_type()
-        .is_ok_and(|archive_type| runtime_dir.join(format!("java.{archive_type}")).exists())
+    unfinished_marker(runtime_dir).is_ok_and(|marker| marker.exists())
 }
 
 async fn publish(staging_dir: &Path, runtime: &JavaRuntime) -> Result<()> {

@@ -15,6 +15,7 @@ import { revealItemInDir } from '../utils/opener-utils';
 import { getUpdateIdentifier, getContentPlatform, getInstalledCurseForgeFile } from '../utils/update-identifier-utils';
 import { versionLoadersForContent } from '../utils/mod-install';
 import { parseErrorMessage } from "../utils/error-utils";
+import { warnAboutMissingDependencies } from "../utils/missing-dependency-warning";
 import { warnAboutModConflicts } from "../utils/mod-conflict-warning";
 import { logWarn } from '../utils/logging-utils';
 import { contentCacheKey, useContentCacheStore } from '../store/content-cache-store';
@@ -1153,7 +1154,7 @@ export function useLocalContentManager<T extends LocalContentItem>({
       isUpdateOperation?: boolean;
     } = {}
   ): Promise<T> => {
-    await UnifiedService.switchContentVersion(
+    const missingDependencies = await UnifiedService.switchContentVersion(
       profile.id,
       mapUiContentTypeToBackend(contentType),
       item,
@@ -1162,9 +1163,10 @@ export function useLocalContentManager<T extends LocalContentItem>({
 
     const updatedItem = buildSwitchedItem(item, newVersion);
     applySwitchedItems([{ item, updatedItem }], options.removeUpdateNotification === true);
+    warnAboutMissingDependencies('content.install.missing_dependencies', missingDependencies, getDisplayFileName(item));
     if (contentType === 'Mod') void warnAboutModConflicts(profile.id);
     return updatedItem;
-  }, [profile, contentType, buildSwitchedItem, applySwitchedItems]);
+  }, [profile, contentType, buildSwitchedItem, applySwitchedItems, getDisplayFileName]);
 
   const handleUpdateContentItem = useCallback(async (item: T, updateVersion: UnifiedVersion, suppressOwnToast: boolean = false) => {
     // 1. Initial checks

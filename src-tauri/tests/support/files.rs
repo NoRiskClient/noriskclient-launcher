@@ -98,3 +98,31 @@ fn newest_matching_picks_latest_allowed_file() {
     );
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn newest_matching_ignores_files_from_the_future() {
+    let root = temp_dir("future");
+    let now = std::time::SystemTime::now();
+    let write = |name: &str, modified| {
+        std::fs::File::create(root.join(name))
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+    };
+    let find = |max_age| newest_matching(&root, Path::new(""), is_crash_report, max_age);
+
+    write("crash-2032.txt", now + Duration::from_secs(5 * 365 * 24 * 60 * 60));
+    assert_eq!(find(None), None);
+
+    write("crash-hour-ago.txt", now - Duration::from_secs(60 * 60));
+    assert_eq!(find(Some(Duration::from_secs(60))), None);
+    assert_eq!(find(Some(MAX_CRASH_AGE)), Some(PathBuf::from("crash-hour-ago.txt")));
+
+    write("crash-now.txt", now);
+    assert_eq!(find(Some(Duration::from_secs(60))), Some(PathBuf::from("crash-now.txt")));
+    assert_eq!(
+        matching_newest_first(&root, Path::new(""), is_crash_report, None),
+        ["crash-now.txt", "crash-hour-ago.txt"].map(PathBuf::from)
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

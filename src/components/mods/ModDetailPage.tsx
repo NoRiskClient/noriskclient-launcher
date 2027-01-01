@@ -4,8 +4,9 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { ModrinthService } from "../../services/modrinth-service";
 import { setDiscordState } from "../../utils/discordRpc";
+import { licenseName } from "../../lib/license-name";
 import { CurseForgeService } from "../../services/curseforge-service";
-import type { ModrinthProject } from "../../types/modrinth";
+import type { ModrinthDisclosure, ModrinthProject } from "../../types/modrinth";
 import type { CurseForgeMod } from "../../types/curseforge";
 import type { UnifiedProjectDetails, UnifiedTeamMember, UnifiedProjectDependency } from "../../types/unified";
 import { UnifiedDependencyType } from "../../types/unified";
@@ -25,7 +26,8 @@ function modrinthToUnified(
   authorName?: string,
   authorAvatarUrl?: string | null,
   teamMembers?: UnifiedTeamMember[],
-  dependencies?: UnifiedProjectDependency[]
+  dependencies?: UnifiedProjectDependency[],
+  disclosures: ModrinthDisclosure[] = []
 ): UnifiedProjectDetails {
   return {
     id: project.id,
@@ -61,9 +63,10 @@ function modrinthToUnified(
     date_modified: project.updated,
     license: project.license ? {
       id: project.license.id,
-      name: project.license.name,
+      name: licenseName(project.license),
       url: project.license.url,
     } : null,
+    ai_disclosure: disclosures.find(d => d.type === "ai_content") ?? null,
     donation_urls: (project.donation_urls || []).map(d => ({
       platform: d.platform,
       url: d.url,
@@ -149,6 +152,7 @@ function curseforgeToUnified(
     date_created: mod.dateCreated,
     date_modified: mod.dateModified,
     license: null, // CurseForge doesn't expose license in API
+    ai_disclosure: null,
     donation_urls: [], // CurseForge doesn't have donation URLs
     client_side: null,
     server_side: null,
@@ -267,6 +271,10 @@ export function ModDetailPage({
               console.warn("Failed to fetch team members:", err);
               return [];
             });
+            const disclosuresPromise = ModrinthService.getProjectDisclosures(projectId).catch((err) => {
+              console.warn("Failed to fetch disclosures:", err);
+              return [];
+            });
             const versionsPromise = ModrinthService.getModVersions(projectId).catch((err) => {
               console.warn("Failed to fetch versions:", err);
               return [];
@@ -346,7 +354,7 @@ export function ModDetailPage({
               // Continue without dependencies
             }
 
-            setProject(modrinthToUnified(modrinthProject, authorName, authorAvatarUrl, teamMembers, dependencies));
+            setProject(modrinthToUnified(modrinthProject, authorName, authorAvatarUrl, teamMembers, dependencies, await disclosuresPromise));
           } else {
             setError(t('mod_detail.project_not_found'));
           }

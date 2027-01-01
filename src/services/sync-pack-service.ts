@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { warnAboutMissingDependencies } from "../utils/missing-dependency-warning";
 import type { InstallContentPayload } from "../types/content";
 import type {
   CreateSyncPackParams,
@@ -99,9 +100,10 @@ export async function addContentToSyncPack(
   payload: InstallContentPayload,
   pinVersion = false,
 ): Promise<void> {
-  return invoke<void>("add_content_to_sync_pack", {
+  const missing = await invoke<string[]>("add_content_to_sync_pack", {
     params: { pack_id: packId, payload, pin_version: pinVersion },
   });
+  warnAboutMissingDependencies("syncPacks.mods.missingDependencies", missing);
 }
 
 export async function removeContentFromSyncPack(

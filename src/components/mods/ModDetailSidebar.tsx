@@ -3,6 +3,7 @@ import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n/i18n";
 import { useNavigate } from "react-router-dom";
+import type { ModrinthDisclosure } from "../../types/modrinth";
 import type { UnifiedProjectDetails } from "../../types/unified";
 import { UnifiedDependencyType } from "../../types/unified";
 import type { AccentColor } from "../../store/useThemeStore";
@@ -140,6 +141,34 @@ function formatGameVersions(versions: string[]): string[] {
   }
 
   return formatted;
+}
+
+const AI_USES = ["code", "assets", "text"];
+
+function AiDisclosure({ disclosure }: { disclosure: ModrinthDisclosure }) {
+  const { t } = useTranslation();
+  const uses = AI_USES.filter((use) => disclosure.uses.includes(use));
+
+  return (
+    <div>
+      <div className="flex justify-between items-start gap-3">
+        <span className="text-white/50 shrink-0 flex items-center gap-1">
+          <Icon icon="solar:stars-bold" className="w-3 h-3" />
+          {t("mod_detail.ai_generated")}
+        </span>
+        <span className="text-white/90 text-right">
+          {uses.length > 0
+            ? uses.map((use) => t(`mod_detail.ai_generated.${use}`)).join(", ")
+            : t("mod_detail.ai_generated.unspecified")}
+        </span>
+      </div>
+      {disclosure.note && (
+        <p className="mt-1 text-white/50 whitespace-pre-line [overflow-wrap:anywhere]">
+          {disclosure.note}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function ModDetailSidebar({ project, accentColor }: ModDetailSidebarProps) {
@@ -415,6 +444,8 @@ export function ModDetailSidebar({ project, accentColor }: ModDetailSidebarProps
         </h3>
 
         <div className="space-y-3 text-xs font-minecraft">
+          {project.ai_disclosure && <AiDisclosure disclosure={project.ai_disclosure} />}
+
           {/* License */}
           {project.license && (
             <div className="flex justify-between items-start gap-3">

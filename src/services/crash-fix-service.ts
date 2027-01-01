@@ -16,6 +16,10 @@ export function applyCrashFix(profileId: string, action: CrashAction): Promise<A
   return invoke<ApplyOutcome>("apply_crash_fix", { profileId, action });
 }
 
+export function getCrashFixDependents(profileId: string, target: string): Promise<string[]> {
+  return invoke<string[]>("get_crash_fix_dependents", { profileId, target });
+}
+
 export function revertCrashFix(applied: AppliedFix): Promise<void> {
   return invoke<void>("revert_crash_fix", { applied });
 }

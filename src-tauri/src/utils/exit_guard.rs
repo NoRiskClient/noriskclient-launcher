@@ -17,13 +17,18 @@ pub fn begin<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     log::info!("[Exit] Exit requested, hiding windows");
-    for (label, window) in app.webview_windows() {
+    for (label, window) in app.windows() {
         if let Err(e) = window.hide() {
             log::warn!("[Exit] Could not hide window {label}: {e}");
         }
     }
     #[cfg(not(target_os = "macos"))]
     arm_deadline();
+}
+
+#[cfg(desktop)]
+pub fn ends_with_the_session() -> bool {
+    cfg!(target_os = "windows") && !EXITING.load(Ordering::SeqCst)
 }
 
 #[cfg(all(desktop, not(target_os = "macos")))]

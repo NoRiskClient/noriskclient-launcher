@@ -150,7 +150,7 @@ use commands::modrinth_commands::{
     check_mod_updates_unified_command, download_and_install_modrinth_modpack,
     clear_content_cache_command, get_modrinth_tags_command,
     get_modrinth_mod_versions,
-    get_modpack_versions_unified_command, get_modrinth_project_details, get_modrinth_project_members,
+    get_modpack_versions_unified_command, get_modrinth_project_details, get_modrinth_project_disclosures, get_modrinth_project_members,
     search_modrinth_projects, search_mods_unified_command, get_mod_versions_unified_command,
     switch_modpack_version_command
 };
@@ -767,6 +767,8 @@ pub fn run() {
             #[cfg(desktop)]
             get_modrinth_project_members,
             #[cfg(desktop)]
+            get_modrinth_project_disclosures,
+            #[cfg(desktop)]
             check_mod_updates_unified_command,
             get_icons_for_archives,
             #[cfg(desktop)]
@@ -986,6 +988,8 @@ pub fn run() {
             commands::nrc_commands::check_crash_log_command,
             #[cfg(desktop)]
             commands::crash_fix_command::apply_crash_fix,
+            #[cfg(desktop)]
+            commands::crash_fix_command::get_crash_fix_dependents,
             #[cfg(desktop)]
             commands::crash_fix_command::revert_crash_fix,
             commands::nrc_commands::log_message_command,

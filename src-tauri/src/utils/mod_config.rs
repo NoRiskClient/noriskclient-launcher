@@ -1,11 +1,13 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use zip::ZipArchive;
 
 use crate::error::{AppError, Result};
+use crate::integrations::fabric_manifest::FabricManifest;
+use crate::state::profile_state::ModLoader;
 use crate::utils::file_utils::write_atomic_sync;
 use crate::utils::import_safety::safe_relative_path;
 use crate::utils::mod_icon::MOD_METADATA_FILES;
@@ -20,6 +22,8 @@ const GENERIC_NAME_ENDINGS: [&str; 8] = [
 ];
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const MAX_METADATA_BYTES: u64 = 1024 * 1024;
+const MAX_NESTED_JAR_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_NESTED_JAR_DEPTH: usize = 3;
 const MAX_CONFIG_FILES: usize = 200;
 const MAX_CONFIG_DEPTH: usize = 4;
 
@@ -27,6 +31,12 @@ const MAX_CONFIG_DEPTH: usize = 4;
 pub struct DeclaredMod {
     pub id: String,
     pub version: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModLinks {
+    pub provides: Vec<String>,
+    pub requires: Vec<String>,
 }
 
 pub fn declared_mod_ids(metadata_file: &str, content: &str) -> Vec<String> {
@@ -77,6 +87,52 @@ fn toml_mods(content: &str) -> Vec<DeclaredMod> {
     mods
 }
 
+fn toml_required_ids(content: &str) -> Vec<String> {
+    let mut dependencies: Vec<(String, bool)> = Vec::new();
+    let mut in_dependency = false;
+    for line in content.lines().map(|line| line.split('#').next().unwrap_or_default().trim()) {
+        if line.starts_with('[') {
+            in_dependency = line.replace(' ', "").starts_with("[[dependencies.");
+            if in_dependency {
+                dependencies.push((String::new(), true));
+            }
+            continue;
+        }
+        let (true, Some((key, value)), Some((id, required))) =
+            (in_dependency, line.split_once('='), dependencies.last_mut())
+        else {
+            continue;
+        };
+        let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+        match key.trim() {
+            "modId" => *id = value.to_string(),
+            "mandatory" => *required &= value == "true",
+            "type" => *required &= value.eq_ignore_ascii_case("required"),
+            "side" => *required &= !value.eq_ignore_ascii_case("server"),
+            _ => {}
+        }
+    }
+    dependencies.into_iter().filter(|(id, required)| *required && !id.is_empty()).map(|(id, _)| id).collect()
+}
+
+fn declared_links(metadata_file: &str, content: &str) -> ModLinks {
+    match metadata_file {
+        "fabric.mod.json" => FabricManifest::parse(content).map(FabricManifest::into_links).unwrap_or_default(),
+        _ => ModLinks {
+            provides: declared_mod_ids(metadata_file, content),
+            requires: toml_required_ids(content),
+        },
+    }
+}
+
+fn metadata_files_for(loader: ModLoader) -> &'static [&'static str] {
+    match loader {
+        ModLoader::Forge => &["META-INF/mods.toml", "fabric.mod.json"],
+        ModLoader::NeoForge => &["META-INF/neoforge.mods.toml", "META-INF/mods.toml", "fabric.mod.json"],
+        _ => &["fabric.mod.json"],
+    }
+}
+
 pub fn belongs_to_mod(entry_stem: &str, mod_id: &str) -> bool {
     let id = name_words(mod_id).concat();
     let mut words = name_words(entry_stem);
@@ -110,7 +166,7 @@ fn open_jar(jar: &Path) -> Result<Option<ZipArchive<File>>> {
         .map_err(|e| AppError::ArchiveReadError(format!("{}: {e}", jar.display())))
 }
 
-fn read_metadata(archive: &mut ZipArchive<File>, metadata_file: &str) -> Result<Option<String>> {
+fn read_metadata<R: Read + Seek>(archive: &mut ZipArchive<R>, metadata_file: &str) -> Result<Option<String>> {
     let Ok(entry) = archive.by_name(metadata_file) else {
         return Ok(None);
     };
@@ -135,6 +191,39 @@ pub fn read_mod_ids(jar: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(ids)
+}
+
+pub fn read_mod_links(jar: &Path, loader: ModLoader) -> Result<ModLinks> {
+    let Some(mut archive) = open_jar(jar)? else {
+        return Ok(ModLinks::default());
+    };
+    links_in(&mut archive, loader, MAX_NESTED_JAR_DEPTH)
+}
+
+fn links_in<R: Read + Seek>(archive: &mut ZipArchive<R>, loader: ModLoader, depth: usize) -> Result<ModLinks> {
+    let mut links = ModLinks::default();
+    for metadata_file in metadata_files_for(loader) {
+        if let Some(content) = read_metadata(archive, metadata_file)? {
+            links = declared_links(metadata_file, &content);
+            break;
+        }
+    }
+    if depth == 0 {
+        return Ok(links);
+    }
+    let nested: Vec<String> = archive.file_names().filter(|name| name.ends_with(".jar")).map(str::to_string).collect();
+    for name in nested {
+        links.provides.extend(nested_ids(archive, &name, loader, depth - 1).unwrap_or_default());
+    }
+    Ok(links)
+}
+
+fn nested_ids<R: Read + Seek>(archive: &mut ZipArchive<R>, name: &str, loader: ModLoader, depth: usize) -> Option<Vec<String>> {
+    let entry = archive.by_name(name).ok()?;
+    let mut bytes = Vec::new();
+    entry.take(MAX_NESTED_JAR_BYTES).read_to_end(&mut bytes).ok()?;
+    let mut nested = ZipArchive::new(Cursor::new(bytes)).ok()?;
+    Some(links_in(&mut nested, loader, depth).ok()?.provides)
 }
 
 pub fn read_toml_mods(jar: &Path, metadata_file: &str) -> Result<Vec<DeclaredMod>> {

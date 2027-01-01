@@ -1,17 +1,19 @@
 use crate::config::{ProjectDirsExt, LAUNCHER_DIRECTORY};
 use crate::error::AppError;
 use crate::integrations::norisk_packs;
+use crate::minecraft::downloads::profile_mod_links::{profile_links_root, remove_links_without_mod};
 use crate::minecraft::launch::launch_summary::{format_duration, LaunchSummary};
 use crate::state::state_manager::State;
 use crate::utils::download_utils::DownloadUtils;
-use crate::utils::file_utils::{remove_matching_older_than, ONE_DAY};
+use crate::utils::file_utils::{remove_matching_older_than, write_atomic, ONE_DAY};
 use crate::utils::trash_utils;
+use futures::StreamExt;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::fs;
 use zip::ZipArchive;
 
@@ -19,6 +21,9 @@ const CLEANUP_INTERVAL_MS: i64 = 24 * 3600 * 1000; // 24h
 const FABRIC_CACHE_DIR: &str = ".fabric";
 const FABRIC_GAME_COPIES: &str = "remappedJars";
 const FABRIC_UNPACKED_MODS: &str = "processedMods";
+const LAST_JAR_CHECK: &str = ".nrc-last-check";
+const CONCURRENT_JAR_CHECKS: usize = 16;
+const FILE_TIME_PRECISION: Duration = Duration::from_secs(2);
 
 /// Every filename that ANY profile or ANY pack could place in mod_cache.
 /// Pure, in-memory (config + profiles); no FS, no network. Superset keep-set.
@@ -118,6 +123,10 @@ pub async fn clean_mod_cache(state: &State) -> Result<ModCacheCleanupStats, AppE
         }
     }
 
+    if let Err(e) = remove_links_without_mod(&profile_links_root(), &cache_dir).await {
+        log::warn!("[mod_cache] failed to clean the mod links of the profiles: {}", e);
+    }
+
     log::info!(
         "[mod_cache] cleanup: scanned {}, deleted {}, failed {}, freed {} bytes",
         stats.scanned,
@@ -189,37 +198,85 @@ pub async fn remove_broken_fabric_files(game_directory: &Path, game_version: &st
 }
 
 pub async fn remove_broken_jars(dir: &Path) {
-    let Ok(mut entries) = fs::read_dir(dir).await else {
-        return;
-    };
-    let mut checked = 0;
-    let mut slowest = (Duration::ZERO, PathBuf::new());
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        let start = Instant::now();
-        if DownloadUtils::is_broken_jar(&path, &path).await {
-            remove_broken_jar(&path).await;
-        }
-        checked += 1;
-        if start.elapsed() > slowest.0 {
-            slowest = (start.elapsed(), path);
-        }
-    }
+    let started = SystemTime::now();
+    let last_check = last_jar_check(dir).await;
+    let jars = jars_written_since(dir.to_path_buf(), last_check).await;
+    let checked = jars.len();
     if checked == 0 {
         return;
     }
+    let results: Vec<(bool, Duration)> = futures::stream::iter(jars)
+        .map(|path| async move {
+            let start = Instant::now();
+            let settled = !DownloadUtils::is_broken_jar(&path, &path).await || remove_broken_jar(&path).await;
+            (settled, start.elapsed())
+        })
+        .buffer_unordered(CONCURRENT_JAR_CHECKS)
+        .collect()
+        .await;
+    let slowest = results.iter().map(|(_, elapsed)| *elapsed).max().unwrap_or_default();
     log::info!(
-        "Checked {} unpacked mods, slowest {} for {:?}",
+        "Checked {} unpacked mods, slowest {}",
         checked,
-        format_duration(slowest.0.as_millis()),
-        slowest.1.file_name().unwrap_or_default()
+        format_duration(slowest.as_millis())
     );
+    if results.iter().all(|(settled, _)| *settled) {
+        remember_jar_check(dir, started).await;
+    }
 }
 
-async fn remove_broken_jar(path: &Path) {
+async fn last_jar_check(dir: &Path) -> Option<SystemTime> {
+    let millis = fs::read_to_string(dir.join(LAST_JAR_CHECK)).await.ok()?.parse().ok()?;
+    UNIX_EPOCH.checked_add(Duration::from_millis(millis))
+}
+
+async fn remember_jar_check(dir: &Path, started: SystemTime) {
+    let millis = started.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    if let Err(e) = write_atomic(&dir.join(LAST_JAR_CHECK), millis.to_string()).await {
+        log::warn!("Could not remember the check of the unpacked mods: {}", e);
+    }
+}
+
+async fn jars_written_since(dir: PathBuf, last_check: Option<SystemTime>) -> Vec<PathBuf> {
+    let checked_before = last_check.and_then(|time| time.checked_sub(FILE_TIME_PRECISION));
+    let is_new = move |entry: &std::fs::DirEntry| {
+        let written = entry.metadata().and_then(|metadata| metadata.modified());
+        !matches!((written, checked_before), (Ok(written), Some(checked)) if written < checked)
+    };
+    tokio::task::spawn_blocking(move || {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(is_new)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|extension| extension == "jar"))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+pub async fn check_unpacked_mods_again(game_directory: &Path) {
+    let last_check = game_directory.join(FABRIC_CACHE_DIR).join(FABRIC_UNPACKED_MODS).join(LAST_JAR_CHECK);
+    match fs::remove_file(&last_check).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            log::warn!("Could not forget the check of the unpacked mods: {}", e);
+        }
+        _ => {}
+    }
+}
+
+async fn remove_broken_jar(path: &Path) -> bool {
     match fs::remove_file(path).await {
-        Ok(()) => log::info!("Removed broken jar {:?}", path),
-        Err(e) => log::warn!("Could not remove broken jar {:?}: {}", path, e),
+        Ok(()) => {
+            log::info!("Removed broken jar {:?}", path);
+            true
+        }
+        Err(e) => {
+            log::warn!("Could not remove broken jar {:?}: {}", path, e);
+            false
+        }
     }
 }
 
@@ -251,6 +308,13 @@ fn files_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path())
 }
 
+pub async fn is_damaged_jar(jar: &Path) -> bool {
+    let jar = jar.to_path_buf();
+    tokio::task::spawn_blocking(move || has_damaged_content(&jar))
+        .await
+        .unwrap_or(false)
+}
+
 fn has_damaged_content(jar: &Path) -> bool {
     let Ok(file) = File::open(jar) else {
         return false;
@@ -258,20 +322,14 @@ fn has_damaged_content(jar: &Path) -> bool {
     let Ok(mut archive) = ZipArchive::new(BufReader::new(file)) else {
         return true;
     };
-    (0..archive.len()).any(|index| match archive.by_index(index) {
+    archive.is_empty() || (0..archive.len()).any(|index| match archive.by_index(index) {
         Ok(mut entry) => std::io::copy(&mut entry, &mut std::io::sink()).is_err(),
         Err(_) => true,
     })
 }
 
-pub async fn clear_fabric_cache(game_directory: &Path) -> Result<(), AppError> {
-    for cache in [FABRIC_GAME_COPIES, FABRIC_UNPACKED_MODS] {
-        match fs::remove_dir_all(game_directory.join(FABRIC_CACHE_DIR).join(cache)).await {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(AppError::Io(e)),
-            _ => {}
-        }
-    }
-    Ok(())
+pub fn fabric_cache_folders(game_directory: &Path) -> [PathBuf; 2] {
+    [FABRIC_GAME_COPIES, FABRIC_UNPACKED_MODS].map(|cache| game_directory.join(FABRIC_CACHE_DIR).join(cache))
 }
 
 /// Startup entry: debounced (1×/24h), best-effort. Never panics, swallows all errors.

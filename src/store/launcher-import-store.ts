@@ -49,6 +49,7 @@ interface LauncherImportState {
   search: string;
 
   scan: () => Promise<void>;
+  refresh: () => Promise<void>;
   loadInstances: (key: string) => Promise<void>;
   toggleCollapsed: (key: string) => Promise<void>;
   addManualFolder: (path: string) => Promise<DetectedLauncher | null>;
@@ -89,6 +90,27 @@ function initialCollapsed(launchers: DetectedLauncher[]): Record<string, boolean
   );
 }
 
+async function findLaunchers(
+  onManualError?: (path: string, err: unknown) => void,
+): Promise<DetectedLauncher[]> {
+  const detected = await LauncherImportService.scanExternalLaunchers();
+  const manual: DetectedLauncher[] = [];
+
+  for (const path of useLauncherImportPrefs.getState().manualPaths) {
+    if (detected.some((entry) => entry.root === path)) continue;
+    try {
+      const found = await LauncherImportService.addExternalLauncherRoot(path);
+      if (found) manual.push(found);
+    } catch (err) {
+      onManualError?.(path, err);
+    }
+  }
+
+  return [...detected, ...manual];
+}
+
+let refreshing = false;
+
 export const useLauncherImportStore = create<LauncherImportState>((set, get) => ({
   ...EMPTY_STATE,
   importedThisSession: {},
@@ -97,37 +119,73 @@ export const useLauncherImportStore = create<LauncherImportState>((set, get) => 
     set({ phase: "loading", error: null });
 
     try {
-      const detected = await LauncherImportService.scanExternalLaunchers();
-      const manual: DetectedLauncher[] = [];
-
-      for (const path of useLauncherImportPrefs.getState().manualPaths) {
-        if (detected.some((entry) => entry.root === path)) continue;
-        try {
-          const found = await LauncherImportService.addExternalLauncherRoot(path);
-          if (found) manual.push(found);
-        } catch (err) {
-          logError(
-            `[LauncherImport] Manual root '${path}' failed: ${parseErrorMessage(err)}`,
-          );
-        }
-      }
-
-      const launchers = [...detected, ...manual];
+      const launchers = await findLaunchers((path, err) =>
+        logError(`[LauncherImport] Manual root '${path}' failed: ${parseErrorMessage(err)}`),
+      );
       const collapsed = initialCollapsed(launchers);
 
       logInfo(`[LauncherImport] Found ${launchers.length} launchers`);
-      set({ phase: "ready", launchers, collapsed });
+      const loadedBefore = get().instances;
+      set({ phase: "ready", launchers, collapsed, instancePhase: {}, instanceError: {} });
 
       await Promise.all(
         launchers
           .map(launcherKey)
-          .filter((key) => !collapsed[key])
+          .filter((key) => !collapsed[key] || loadedBefore[key])
           .map((key) => get().loadInstances(key)),
       );
     } catch (err) {
       const error = parseErrorMessage(err);
       logError(`[LauncherImport] Scan failed: ${error}`);
       set({ phase: "error", error });
+    }
+  },
+
+  refresh: async () => {
+    const before = get();
+    if (refreshing || before.phase !== "ready") return;
+    refreshing = true;
+
+    try {
+      const launchers = await findLaunchers();
+      const collapsed = { ...initialCollapsed(launchers), ...before.collapsed };
+      const lists = await Promise.all(
+        launchers
+          .filter((launcher) => {
+            const key = launcherKey(launcher);
+            return !collapsed[key] || before.instances[key];
+          })
+          .map(async (launcher) => {
+            const instances = await LauncherImportService.listExternalInstances(
+              launcher.launcher,
+              launcher.root,
+            ).catch(() => null);
+            return [launcherKey(launcher), instances] as const;
+          }),
+      );
+      const loaded = lists.filter(([, instances]) => instances !== null);
+      const keys = new Set(launchers.map(launcherKey));
+
+      set((state) => {
+        if (state.phase !== "ready" || state.launchers !== before.launchers) return state;
+        return {
+          launchers,
+          collapsed: { ...collapsed, ...state.collapsed },
+          instances: Object.fromEntries(
+            Object.entries({ ...state.instances, ...Object.fromEntries(loaded) }).filter(([key]) =>
+              keys.has(key),
+            ),
+          ),
+          instancePhase: {
+            ...state.instancePhase,
+            ...Object.fromEntries(loaded.map(([key]) => [key, "ready" as const])),
+          },
+        };
+      });
+    } catch (err) {
+      logError(`[LauncherImport] Background scan failed: ${parseErrorMessage(err)}`);
+    } finally {
+      refreshing = false;
     }
   },
 

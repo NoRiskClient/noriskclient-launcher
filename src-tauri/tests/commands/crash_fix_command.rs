@@ -1,8 +1,9 @@
-use noriskclient_launcher_v3_lib::commands::crash_fix_command::{enabled_copies, local_mods_of, pick_conflict_target, pick_update_target, ModCopies, SkipReason};
+use noriskclient_launcher_v3_lib::commands::crash_fix_command::{add_dependents, enabled_copies, local_mods_of, pick_conflict_target, pick_update_target, ModCopies, SkipReason, SwitchedOnMod};
 use noriskclient_launcher_v3_lib::integrations::unified_mod::{ModPlatform, UnifiedVersion, UnifiedVersionFile, UnifiedVersionType};
 use noriskclient_launcher_v3_lib::state::profile_state::{Mod, Profile};
 use noriskclient_launcher_v3_lib::sync::profile_mods::{ProfileSyncModStatus, ProfileSyncPackMod};
 use noriskclient_launcher_v3_lib::utils::local_mods::LocalMod;
+use noriskclient_launcher_v3_lib::utils::mod_config::ModLinks;
 use uuid::Uuid;
 
 fn version(number: &str, mc: &str, date: &str) -> UnifiedVersion {
@@ -196,6 +197,23 @@ fn disabling_a_mod_keeps_its_addons() {
 }
 
 #[test]
+fn a_mod_is_found_by_its_whole_name_in_a_title_or_file() {
+    let finds = |target: &str, name: &str, file: &str| {
+        enabled_copies(&profile(vec![profile_mod(name, local(file), true)]), &[], Vec::new(), target).is_some()
+    };
+
+    assert!(finds("citresewn_neopatcher", "Renamed", "citresewn_neopatcher-1.2.0-1.2.2.jar"));
+    assert!(finds("citresewn_neopatcher", "CITResewnNeoPatcher 1.2.0-1.2.2-1.21.1", "renamed.jar"));
+    assert!(finds("fabric-api", "Renamed", "fabric-api-0.92.2+1.20.1.jar"));
+    assert!(finds("3dskinlayers", "Renamed", "3dskinlayers-fabric-1.6.2-mc1.20.1.jar"));
+    assert!(finds("cloth_config", "Renamed", "cloth-config-11.1.118-fabric.jar"));
+    assert!(finds("customskinloader", "Renamed", "CustomSkinLoader_Universal-15.2.jar"));
+
+    assert!(!finds("citresewn", "CITResewnNeoPatcher 1.2.0", "citresewn_neopatcher-1.2.0-1.2.2.jar"));
+    assert!(!finds("sodium", "Sodium Extra 0.5", "sodium-extra-0.5.jar"));
+}
+
+#[test]
 fn disabling_tells_a_missing_mod_from_one_that_is_off() {
     let off = profile(vec![profile_mod("Sodium", local("sodium-fabric-0.5.jar"), false)]);
 
@@ -237,4 +255,50 @@ fn disabling_a_mod_covers_local_files_too() {
     assert_eq!(copies(&off, "sodium"), only_file("mods/sodium-0.4.jar"));
     assert_eq!(copies(&off, "lithium"), only_file("mods/lithium.jar"));
     assert_eq!(copies(&off, "iris"), None);
+}
+
+fn switched_on(name: &str, provides: &[&str], requires: &[&str]) -> SwitchedOnMod {
+    let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect();
+    SwitchedOnMod {
+        name: name.to_string(),
+        copy: ModCopies { files: vec![name.to_string()], ..Default::default() },
+        links: ModLinks { provides: ids(provides), requires: ids(requires) },
+    }
+}
+
+fn disabled_with(target: &str, mods: &[SwitchedOnMod], pack: &[ModLinks]) -> Vec<String> {
+    let mut copies = ModCopies { files: vec![target.to_string()], ..Default::default() };
+    let names = add_dependents(&mut copies, mods, pack);
+    assert_eq!(copies.files[1..], names);
+    names
+}
+
+#[test]
+fn disabling_a_mod_takes_along_what_needs_it() {
+    let mods = [
+        switched_on("Pregen", &["pregen"], &["voxy-extra"]),
+        switched_on("Voxy Extra", &["voxy-extra"], &["voxy", "fabric-api"]),
+        switched_on("Voxy", &["voxy"], &["sodium"]),
+        switched_on("Sodium", &["sodium"], &["minecraft"]),
+        switched_on("Fabric API", &["fabric-api"], &[]),
+        switched_on("Broken before", &["broken"], &["never-installed"]),
+    ];
+
+    assert_eq!(disabled_with("Voxy", &mods, &[]), ["Voxy Extra", "Pregen"]);
+    assert!(disabled_with("Pregen", &mods, &[]).is_empty());
+}
+
+#[test]
+fn a_mod_stays_on_while_something_else_brings_what_it_needs() {
+    let mods = [
+        switched_on("Library", &["library"], &[]),
+        switched_on("Bundle", &["bundle", "library"], &[]),
+        switched_on("Sodium", &["sodium"], &[]),
+        switched_on("Iris", &["iris"], &["library", "sodium"]),
+    ];
+    let pack = [switched_on("", &["sodium"], &[]).links];
+
+    assert!(disabled_with("Library", &mods, &[]).is_empty());
+    assert_eq!(disabled_with("Sodium", &mods, &[]), ["Iris"]);
+    assert!(disabled_with("Sodium", &mods, &pack).is_empty());
 }
